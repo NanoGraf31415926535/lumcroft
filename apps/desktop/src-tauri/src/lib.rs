@@ -1,10 +1,11 @@
-//! Pagefold desktop: the commands that read files and pages, keep state, and
-//! the window that draws a book.
+//! Pagefold desktop and phone: the commands that read files and pages, keep
+//! state, and the window that draws a book.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::UNIX_EPOCH;
 
 use pagefold_core::Document;
 use pagefold_store::{Cover, LibraryEntry, ReadingPosition, Settings, Store};
@@ -15,6 +16,12 @@ use tauri_plugin_opener::OpenerExt;
 
 /// Folder inside the app data folder that keeps fetched pages.
 const CACHE_DIR: &str = "web-cache";
+
+/// Files the reader can open, the same list the frontend uses.
+const OPENABLE: &[&str] = &[
+    "txt", "md", "markdown", "html", "htm", "epub", "docx", "pdf", "png", "jpg", "jpeg", "webp",
+    "gif", "bmp",
+];
 
 /// State that lives as long as the window.
 struct AppState {
@@ -29,6 +36,14 @@ struct OpenedBook {
     position: ReadingPosition,
 }
 
+/// A file that sits in the app folder on a phone.
+#[derive(Serialize)]
+struct PhoneFile {
+    path: String,
+    name: String,
+    modified: u64,
+}
+
 /// Start the window and the commands behind it.
 pub fn run() {
     tauri::Builder::default()
@@ -36,6 +51,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            // On every platform this is the app data folder of the app, which
+            // iOS, Android, macOS, Windows and Linux each report themselves.
             let folder = app.path().app_data_dir()?;
             let store = Store::open(folder)?;
             app.manage(AppState {
@@ -48,6 +65,8 @@ pub fn run() {
             open_web,
             refresh_web,
             read_clipboard,
+            app_platform,
+            phone_files,
             recent_books,
             remove_book,
             clear_library,
@@ -71,9 +90,24 @@ fn is_web(path: &str) -> bool {
     path.starts_with("http://") || path.starts_with("https://")
 }
 
-/// Parse a file or open a saved web page, then return the book.
+/// The system the app runs on, so the frontend can use the phone layout.
 #[tauri::command]
-fn open_book(
+fn app_platform() -> &'static str {
+    if cfg!(target_os = "ios") {
+        "ios"
+    } else if cfg!(target_os = "android") {
+        "android"
+    } else {
+        std::env::consts::OS
+    }
+}
+
+/// Parse a file or open a saved web page, then return the book.
+///
+/// Parsing a large PDF or EPUB takes time, so it runs on a blocking thread and
+/// never freezes the window.
+#[tauri::command]
+async fn open_book(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     path: String,
@@ -93,7 +127,11 @@ fn open_book(
     }
 
     let file = PathBuf::from(&path);
-    let document = pagefold_core::parse_path(&file).map_err(|error| error.to_string())?;
+    let parsed = file.clone();
+    let document = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&parsed))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
 
     let mut entry = LibraryEntry::new(path.clone(), book_title(&document, &file));
     entry.author = document
@@ -153,12 +191,64 @@ async fn refresh_web(
     open_web(app, state, url).await
 }
 
-/// Text that is on the clipboard, for the paste button.
+/// Text that is on the clipboard. iOS has no clipboard plugin permission, so a
+/// failure is reported and the field stays empty.
 #[tauri::command]
 fn read_clipboard(app: tauri::AppHandle) -> Result<String, String> {
     app.clipboard()
         .read_text()
         .map_err(|error| error.to_string())
+}
+
+/// Files that are already in the app folder on a phone.
+///
+/// `Documents` is the folder the Files app shows for Pagefold, and `Inbox` is
+/// where iOS puts a file that is sent with "Open in Pagefold". No file dialog is
+/// needed for either of them.
+#[tauri::command]
+fn phone_files(app: tauri::AppHandle) -> Result<Vec<PhoneFile>, String> {
+    let Ok(documents) = app.path().document_dir() else {
+        return Ok(Vec::new());
+    };
+    let mut roots = vec![documents.join("Inbox"), documents];
+    let mut files: Vec<PhoneFile> = Vec::new();
+    for root in roots.drain(..) {
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
+                continue;
+            };
+            if !OPENABLE.contains(&extension.to_ascii_lowercase().as_str()) {
+                continue;
+            }
+            let name = path
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("Untitled")
+                .to_string();
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            files.push(PhoneFile {
+                path: path.to_string_lossy().to_string(),
+                name,
+                modified,
+            });
+        }
+    }
+    files.sort_by(|left, right| right.modified.cmp(&left.modified));
+    files.truncate(50);
+    Ok(files)
 }
 
 /// Books on the start screen, most recently opened first.

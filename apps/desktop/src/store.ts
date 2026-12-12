@@ -3,11 +3,24 @@
 import { api, errorMessage } from "./api";
 import { icon } from "./icons";
 import type { PageHandlers, PageState } from "./pages/mod";
-import type { Catalog, CatalogBook } from "./types";
+import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
 const SUBJECTS = ["Fiction", "Poetry", "History", "Philosophy", "Travel", "Science"];
 
 const RIGHTS_CONTACT = "rights@pagefold.app";
+
+/// Books added in this visit. It lives outside the page, so "In your library"
+/// is still there when the reader looks at another page and comes back.
+const added = new Set<string>();
+
+/// One plain sentence about a book that did not come in.
+function plain(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return "the book was not added";
+  }
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -54,10 +67,10 @@ function coverOf(book: CatalogBook): HTMLElement {
 /** One card: cover, title, author, language, licence, source, rights, Add. */
 function cardOf(
   book: CatalogBook,
-  added: Set<string>,
   adding: Set<string>,
+  failed: Map<string, string>,
   paint: () => void,
-  notice: (text: string) => void,
+  saved: (entry: LibraryEntry) => void,
 ): HTMLElement {
   const card = element("article", "store-card");
   card.append(coverOf(book));
@@ -99,22 +112,29 @@ function cardOf(
   add.disabled = inLibrary || adding.has(book.id);
   add.addEventListener("click", () => {
     adding.add(book.id);
+    failed.delete(book.id);
     paint();
     void api
       .storeAdd(book)
-      .then(() => {
+      .then((entry) => {
         adding.delete(book.id);
         added.add(book.id);
-        notice("");
+        saved(entry);
         paint();
       })
       .catch((error) => {
         adding.delete(book.id);
-        notice(errorMessage(error));
+        failed.set(book.id, errorMessage(error));
         paint();
       });
   });
   body.append(add);
+
+  const problem = failed.get(book.id);
+  if (problem) {
+    body.append(element("p", "store-failed", `Could not add this book: ${plain(problem)}`));
+  }
+
   card.append(body);
   return card;
 }
@@ -122,14 +142,13 @@ function cardOf(
 /** The store page. It keeps its own word, subject and added books. */
 export function storePage(state: PageState, handlers: PageHandlers): HTMLElement {
   void state;
-  void handlers;
   const page = element("div", "page");
   let query = "";
   let catalog: Catalog | null = null;
   let loading = false;
   let line = "";
-  const added = new Set<string>();
   const adding = new Set<string>();
+  const failed = new Map<string, string>();
 
   const head = element("header", "page-head");
   const words = element("div", "page-title");
@@ -210,9 +229,11 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       return;
     }
     for (const book of catalog.books) {
-      grid.append(cardOf(book, added, adding, paint, (text) => {
-        line = text;
-      }));
+      grid.append(
+        cardOf(book, adding, failed, paint, (entry) => {
+          handlers.storeAdded(entry);
+        }),
+      );
     }
   };
 

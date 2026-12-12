@@ -14,6 +14,8 @@ export interface PageHandlers {
   setTheme: (theme: string) => void;
   setName: (name: string) => void;
   goStore: () => void;
+  /// A book that came from the store is now on the shelf.
+  storeAdded: (entry: LibraryEntry) => void;
 }
 
 export interface PageState {

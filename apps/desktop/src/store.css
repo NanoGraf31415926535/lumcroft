@@ -115,6 +115,14 @@
   background: var(--surface);
 }
 
+/* Why a book did not come in, in the place the reader looks. */
+.store-failed {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #a8463a;
+}
+
 .store-rights-note {
   margin: var(--space-2xl, 32px) 0 0;
   padding-top: var(--space-lg, 16px);

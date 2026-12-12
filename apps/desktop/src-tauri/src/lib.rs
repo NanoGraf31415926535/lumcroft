@@ -146,8 +146,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         // Read the way on before the page is saved again, or the saved copy
         // would lose it.
         let next = pagefold_app::saved_page_next(&state.shelf, &path)?;
-        let entry =
-            pagefold_app::open_page_with_next(&state.shelf, &path, &page, next.as_deref())?;
+        let entry = pagefold_app::open_page_with_next(&state.shelf, &path, &page, next.as_deref())?;
         let document = pagefold_app::book_document(&state.shelf, &path)?.unwrap_or(page);
         let next = pagefold_app::book_next(&state.shelf, &path)?;
         return Ok(OpenedBook {
@@ -205,12 +204,8 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         return Err("the page has no text to read; the saved copy is unchanged".to_string());
     }
 
-    let opened = pagefold_app::open_web_page(
-        &state.shelf,
-        &target,
-        &flow.document,
-        flow.next.as_deref(),
-    )?;
+    let opened =
+        pagefold_app::open_web_page(&state.shelf, &target, &flow.document, flow.next.as_deref())?;
     // The chapter that was fetched is the one to show, even when it joined a
     // book that the reader has already read.
     Ok(OpenedBook {

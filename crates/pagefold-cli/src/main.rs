@@ -1,15 +1,25 @@
-//! Command line tool to inspect Pagefold documents.
+//! Command line tool to inspect Pagefold documents and use the shelf.
 
-use std::path::PathBuf;
+mod shelf_cmd;
+
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use pagefold_core::detect::{self, Format};
 use pagefold_core::parse_path;
+use pagefold_shelf::Shelf;
 
 #[derive(Parser)]
-#[command(name = "pagefold-cli", version, about = "Inspect a Pagefold document")]
+#[command(
+    name = "pagefold-cli",
+    version,
+    about = "Inspect a Pagefold document and use the shelf"
+)]
 struct Cli {
+    /// Use another shelf file instead of the default one
+    #[arg(long, global = true, value_name = "PATH")]
+    shelf: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -29,6 +39,16 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Use the shelf: the library, positions, marks and settings
+    Shelf {
+        #[command(subcommand)]
+        command: shelf_cmd::ShelfCommand,
+    },
+    /// Manage collections on the shelf
+    Collection {
+        #[command(subcommand)]
+        command: shelf_cmd::CollectionCommand,
+    },
 }
 
 fn main() -> ExitCode {
@@ -43,6 +63,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<(), String> {
+    let shelf_path = cli.shelf;
     match cli.command {
         Command::Dump { file } => {
             let document = parse_path(&file).map_err(|error| error.to_string())?;
@@ -65,8 +86,24 @@ fn run(cli: Cli) -> Result<(), String> {
                 println!("{}", document.plain_text());
             }
         }
+        Command::Shelf { command } => {
+            let shelf = open_shelf(shelf_path.as_deref())?;
+            shelf_cmd::run(command, &shelf)?;
+        }
+        Command::Collection { command } => {
+            let shelf = open_shelf(shelf_path.as_deref())?;
+            shelf_cmd::run_collection(command, &shelf)?;
+        }
     }
     Ok(())
+}
+
+/// Open the shelf file that the flags name, or the one in the data folder.
+fn open_shelf(path: Option<&Path>) -> Result<Shelf, String> {
+    match path {
+        Some(path) => Shelf::open(path).map_err(|error| error.to_string()),
+        None => Shelf::open_default().map_err(|error| error.to_string()),
+    }
 }
 
 /// Print the format table that the README also lists.

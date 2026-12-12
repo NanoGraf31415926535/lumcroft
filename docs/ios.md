@@ -76,6 +76,15 @@ This is needed once. It writes the Xcode project into
 cargo tauri ios init
 ```
 
+Then make the app icon for the phone:
+
+```sh
+cargo tauri icon src-tauri/icons/icon.png
+```
+
+This uses the icon that is already in the repo and writes the picture sizes
+that iOS needs into `src-tauri/gen/apple/Assets.xcassets`. You run it once.
+
 ## 7. Connect the iPhone
 
 1. Connect the iPhone to the MacBook with the cable.
@@ -167,7 +176,11 @@ The built app is in `src-tauri/target/release/bundle/macos/Pagefold.app`.
 * The iPhone does not show in the list — unlock it, replug the cable, and open
   Xcode → **Window → Devices and Simulators** once.
 * The Xcode project is missing or broken — delete
-  `src-tauri/gen/apple` and run `cargo tauri ios init` again.
+  `src-tauri/gen/apple` and run `cargo tauri ios init` again, then
+  `cargo tauri icon src-tauri/icons/icon.png`.
+* Xcode says the app icon is missing — run
+  `cargo tauri icon src-tauri/icons/icon.png` from
+  `~/pagefold/apps/desktop`.
 * A file does not show under **In Pagefold's folder** — check the ending. The
   reader opens `.txt`, `.md`, `.markdown`, `.html`, `.htm`, `.epub`, `.docx`,
   `.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` and `.bmp`.

@@ -8,6 +8,8 @@ mod error;
 mod extract;
 mod fetch;
 mod images;
+/// Address rules for every request that leaves the app.
+pub mod net;
 mod text;
 
 pub use error::{Result, WebError};

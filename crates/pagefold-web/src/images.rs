@@ -83,6 +83,12 @@ struct EmbeddedImage {
 }
 
 fn fill_data_url(asset: &mut ImageAsset) {
+    // Check the encoded text before it is decoded, so a huge data URL cannot
+    // fill the memory on the way to the size check.
+    if asset.src.len() > MAX_IMAGE_BYTES / 3 * 4 + 1024 {
+        asset.note = Some("the image is larger than 4 MB".to_string());
+        return;
+    }
     match decode_data_url(&asset.src) {
         Ok(Some(image)) => {
             if image.bytes.len() > MAX_IMAGE_BYTES {
@@ -137,4 +143,59 @@ fn sniff_media_type(bytes: &[u8]) -> Option<String> {
         return None;
     };
     Some(media.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asset(src: String) -> ImageAsset {
+        ImageAsset {
+            src,
+            alt: None,
+            media_type: None,
+            data_base64: None,
+            note: None,
+        }
+    }
+
+    #[test]
+    fn a_huge_data_url_is_refused_before_decoding() {
+        let mut image = asset(format!(
+            "data:image/png;base64,{}",
+            "A".repeat(MAX_IMAGE_BYTES / 3 * 4 + 2048)
+        ));
+        fill_data_url(&mut image);
+        assert!(image.note.unwrap().contains("4 MB"));
+        assert!(image.data_base64.is_none());
+    }
+
+    #[test]
+    fn a_picture_with_too_many_pixels_is_refused() {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&30000u32.to_be_bytes());
+        png.extend_from_slice(&30000u32.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0]);
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&png);
+        let mut image = asset(format!("data:image/png;base64,{encoded}"));
+        fill_data_url(&mut image);
+        assert!(image.note.unwrap().contains("pixels"));
+        assert!(image.data_base64.is_none());
+    }
+
+    #[test]
+    fn a_small_data_url_is_embedded() {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&1u32.to_be_bytes());
+        png.extend_from_slice(&1u32.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0]);
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&png);
+        let mut image = asset(format!("data:image/png;base64,{encoded}"));
+        fill_data_url(&mut image);
+        assert!(image.data_base64.is_some());
+    }
 }

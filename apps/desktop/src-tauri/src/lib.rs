@@ -134,8 +134,14 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         let document = pagefold_app::saved_page(&state.shelf, &path)?.ok_or_else(|| {
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
-        let entry = pagefold_app::open_page(&state.shelf, &path, &document)?;
+        if has_no_text(&document) {
+            return Err("this page has no text to read; open its address again to fetch it".to_string());
+        }
+        // Read the way on before the page is saved again, or the saved copy
+        // would lose it.
         let next = pagefold_app::saved_page_next(&state.shelf, &path)?;
+        let entry =
+            pagefold_app::open_page_with_next(&state.shelf, &path, &document, next.as_deref())?;
         return Ok(OpenedBook {
             path,
             document,
@@ -150,6 +156,9 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
+    if has_no_text(&document) {
+        return Err("this book has no text to show".to_string());
+    }
 
     let entry = pagefold_app::open_file(&state.shelf, &file, &document)?;
     Ok(OpenedBook {
@@ -158,6 +167,14 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         position: entry.position,
         next: None,
     })
+}
+
+/// True when a document has no words to read.
+fn has_no_text(document: &Document) -> bool {
+    document
+        .chapters
+        .iter()
+        .all(|chapter| chapter.blocks.is_empty())
 }
 
 /// Fetch a web page, keep a copy and return the book.
@@ -172,6 +189,11 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
+    if has_no_text(&flow.document) {
+        // A page that holds no words, such as a sign in page, must not replace
+        // the copy on the shelf.
+        return Err("the page has no text to read; the saved copy is unchanged".to_string());
+    }
 
     let entry = pagefold_app::open_page_with_next(
         &state.shelf,
@@ -393,6 +415,10 @@ async fn store_search(
 }
 
 /// Download one book from the store, keep the file and add it to the shelf.
+///
+/// The file is kept under a temporary name until it reads as a book, so a bad
+/// download leaves no broken file behind. Every failure names the reason and
+/// says that the shelf did not change.
 #[tauri::command]
 async fn store_add(
     state: tauri::State<'_, AppState>,
@@ -403,17 +429,34 @@ async fn store_add(
         .map_err(|error| format!("cannot make the store folder: {error}"))?;
     let name = book.id.replace(':', "-").replace('/', "-");
     let path = folder.join(format!("{name}.epub"));
+    let part = folder.join(format!("{name}.part"));
     let address = book.download_url.clone();
     let bytes = tauri::async_runtime::spawn_blocking(move || pagefold_catalog::download(&address))
         .await
-        .map_err(|error| error.to_string())??;
-    std::fs::write(&path, &bytes)
-        .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
-    let opened = path.clone();
-    let document = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened))
-        .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| format!("the download failed, so the shelf is unchanged ({error})"))?;
+    std::fs::write(&part, &bytes)
+        .map_err(|error| format!("cannot keep the book {}: {error}", part.display()))?;
+    let opened = part.clone();
+    let parsed = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened))
+        .await;
+    let document = match parsed {
+        Ok(Ok(document)) => document,
+        Ok(Err(error)) => {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!(
+                "the book file cannot be read, so the shelf is unchanged ({error})"
+            ));
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!(
+                "the book file cannot be read, so the shelf is unchanged ({error})"
+            ));
+        }
+    };
+    std::fs::rename(&part, &path)
+        .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
     pagefold_app::open_file(&state.shelf, &path, &document)
 }
 

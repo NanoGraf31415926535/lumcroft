@@ -13,7 +13,7 @@ name = "pagefold_desktop"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = "=2.8.0"
+tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 pagefold-app = { path = "../../../crates/pagefold-app" }

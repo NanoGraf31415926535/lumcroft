@@ -1,15 +1,45 @@
+# Build output and machine-local files.
+# Lock files (Cargo.lock, package-lock.json) are committed: they pin the exact
+# library versions a release is tested with.
+
+# Rust build output: the workspace root, the desktop workspace, and the crates.
 /target
-**/*.rs.bk
-.DS_Store
-
-# Local keys and the database connection string
-.env
-
-apps/desktop/node_modules
-apps/desktop/dist
+target/
 apps/desktop/src-tauri/target
+**/*.rs.bk
+
+# Installed packages, Vite's cache and the built web bundle.
+node_modules/
+apps/desktop/node_modules
+apps/desktop/node_modules/.vite
+dist/
+apps/desktop/dist
+
+# Local keys and the database connection string.
+.env
+.env.*
+!.env.example
+
+# Logs from a local run. The sample log is a test fixture, so keep it.
+*.log
+!crates/pagefold-core/tests/fixtures/sample.log
+
+# Editor and Finder files.
+.DS_Store
+Thumbs.db
+
+# The Apple project that `tauri ios init` writes.
 apps/desktop/src-tauri/gen/apple/Externals
 apps/desktop/src-tauri/gen/apple/assets/*
 apps/desktop/src-tauri/gen/apple/build
 apps/desktop/src-tauri/gen/apple/xcuserdata
 apps/desktop/src-tauri/gen/apple/*.xcodeproj
+apps/desktop/src-tauri/gen/apple/Pods
+apps/desktop/src-tauri/gen/apple/Podfile.lock
+
+# The schemas the Tauri CLI writes at build time.
+apps/desktop/src-tauri/gen/schemas
+
+# The shelf and the store cache, if a script points them into the repo.
+/shelf.json
+/store-cache.json

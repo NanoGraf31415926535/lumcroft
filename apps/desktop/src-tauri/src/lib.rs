@@ -109,10 +109,7 @@ fn app_platform() -> &'static str {
 /// Parsing a large PDF or EPUB takes time, so it runs on a blocking thread and
 /// never freezes the window.
 #[tauri::command]
-async fn open_book(
-    state: tauri::State<'_, AppState>,
-    path: String,
-) -> Result<OpenedBook, String> {
+async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<OpenedBook, String> {
     if pagefold_app::is_web(&path) {
         let document = pagefold_app::saved_page(&state.shelf, &path)?.ok_or_else(|| {
             "this page is not saved yet, open its address again to fetch it".to_string()

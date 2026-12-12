@@ -23,10 +23,10 @@ const CACHE_DIR: &str = "web-cache";
 /// `xls`, `ppt` and `cbr`, which Pagefold refuses and explains instead. The
 /// test in `crates/pagefold-cli/tests/app_lists.rs` keeps both lists in step.
 const OPENABLE: &[&str] = &[
-    "txt", "text", "log", "out", "err", "md", "markdown", "mdown", "mkd", "html", "htm",
-    "xhtml", "epub", "docx", "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff",
-    "svg", "avif", "mobi", "prc", "azw3", "azw", "fb2", "rtf", "odt", "ott", "ods", "ots", "cbz",
-    "csv", "tsv", "xlsx", "xlsm", "json", "yaml", "yml", "pptx", "srt", "vtt", "lrc",
+    "txt", "text", "log", "out", "err", "md", "markdown", "mdown", "mkd", "html", "htm", "xhtml",
+    "epub", "docx", "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg",
+    "avif", "mobi", "prc", "azw3", "azw", "fb2", "rtf", "odt", "ott", "ods", "ots", "cbz", "csv",
+    "tsv", "xlsx", "xlsm", "json", "yaml", "yml", "pptx", "srt", "vtt", "lrc",
 ];
 
 /// State that lives as long as the window.

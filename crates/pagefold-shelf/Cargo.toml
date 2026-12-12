@@ -11,4 +11,10 @@ repository.workspace = true
 pagefold-core = { path = "../pagefold-core" }
 serde.workspace = true
 serde_json.workspace = true
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio-rustls",
+    "postgres",
+    "json",
+] }
 thiserror.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

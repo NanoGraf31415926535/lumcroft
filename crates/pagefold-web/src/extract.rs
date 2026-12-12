@@ -122,6 +122,29 @@ fn page_title(document: &Html) -> Option<String> {
         })
 }
 
+/// The text of a heading, without a word count that a script would fill in.
+///
+/// A chapter page often writes `[ ... words ]` into its title, inside a
+/// bracket, for a script to replace with the real number. A saved page keeps
+/// the stub, so the title must drop it. A bracket that holds a real number is
+/// part of the page and stays.
+fn heading_text(element: &ElementRef<'_>) -> String {
+    let text = flat_text(element);
+    let trimmed = text.trim_end();
+    let Some(open) = trimmed.rfind('[') else {
+        return text;
+    };
+    if !trimmed.ends_with(']') {
+        return text;
+    }
+    let inner = trimmed[open + 1..trimmed.len() - 1].trim();
+    let lower = inner.to_ascii_lowercase();
+    if !lower.contains("word") || lower.chars().any(|character| character.is_ascii_digit()) {
+        return text;
+    }
+    trimmed[..open].trim_end().to_string()
+}
+
 fn site_name(document: &Html) -> Option<String> {
     meta_content(document, "property", "og:site_name")
         .or_else(|| meta_content(document, "name", "application-name"))
@@ -327,13 +350,13 @@ impl<'a> Builder<'a> {
             }
             match element.value().name() {
                 "h1" | "h2" | "h3" => {
-                    let text = flat_text(&element);
+                    let text = heading_text(&element);
                     if !text.is_empty() {
                         self.start_chapter(text);
                     }
                 }
                 "h4" | "h5" | "h6" => {
-                    let text = flat_text(&element);
+                    let text = heading_text(&element);
                     if !text.is_empty() {
                         let level = element.value().name()[1..].parse::<u8>().unwrap_or(4);
                         self.push(Block::Heading {

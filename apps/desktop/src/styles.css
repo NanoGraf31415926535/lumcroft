@@ -720,8 +720,14 @@ button {
 
 .flow .figure img {
   max-width: 100%;
-  max-height: 55vh;
+  /* A picture never grows past the page it sits on. */
+  max-height: min(55vh, var(--page-height));
   object-fit: contain;
+}
+
+/* A block taller than a page splits there, so it leaves no empty page. */
+.flow [data-tall] {
+  break-inside: auto;
 }
 
 .flow .figure figcaption {

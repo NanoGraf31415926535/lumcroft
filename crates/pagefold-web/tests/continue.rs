@@ -70,16 +70,76 @@ fn the_book_says_where_it_goes_on() {
     )
     .unwrap();
 
-    assert_eq!(
-        flow.document.chapters.len(),
-        5,
-        "the first five parts are joined"
-    );
-    assert_eq!(source.fetched.borrow().len(), 5);
+    assert_eq!(flow.document.chapters.len(), 1, "one fetch is one chapter");
+    assert_eq!(source.fetched.borrow().len(), 1);
     assert_eq!(
         flow.next.as_deref(),
-        Some("https://novel.example/novel/shadow-slave/chapter-6"),
-        "the next part is offered, not downloaded"
+        Some("https://novel.example/novel/shadow-slave/chapter-2"),
+        "the next chapter is offered, not downloaded"
+    );
+}
+
+/// A chapter page with a list of later chapters at the top. The list is what a
+/// reader must not follow: the link at the end of the text is the next one.
+struct TopList;
+
+impl PageSource for TopList {
+    fn page(&self, url: &Url) -> Result<FetchedPage, WebError> {
+        let words = "word ".repeat(80);
+        let html = format!(
+            r#"<html lang="en"><head><title>Chapter 2080</title></head><body>
+            <nav class="latest">
+              <a rel="next" href="/novel/shadow-slave/chapter-2085">Next</a>
+            </nav>
+            <main><article><h1>Chapter 2080</h1><p>{words}</p>
+              <p><a rel="next" class="nextchap" href="/novel/shadow-slave/chapter-2081">Next Chapter &raquo;</a></p>
+            </article></main></body></html>"#
+        );
+        Ok(FetchedPage {
+            url: url.clone(),
+            html,
+            content_type: Some("text/html; charset=utf-8".to_string()),
+        })
+    }
+
+    fn image(&self, url: &Url) -> Result<Vec<u8>, WebError> {
+        Err(WebError::Connection {
+            host: url.host_str().unwrap_or("").to_string(),
+            message: "no image in this test".to_string(),
+        })
+    }
+}
+
+#[test]
+fn a_next_chapter_link_does_not_jump_five_chapters_ahead() {
+    // The old join loop followed the next chapter five times, so the reader
+    // offered chapter 2085 from chapter 2080.
+    let source = Chapters::new(3000);
+    let flow = load_flow_with(
+        "https://novel.example/novel/shadow-slave/chapter-2080",
+        &source,
+    )
+    .unwrap();
+
+    assert_eq!(flow.document.chapters.len(), 1);
+    assert_eq!(
+        flow.next.as_deref(),
+        Some("https://novel.example/novel/shadow-slave/chapter-2081")
+    );
+}
+
+#[test]
+fn a_top_list_does_not_win_over_the_chapter_that_follows() {
+    let flow = load_flow_with(
+        "https://novel.example/novel/shadow-slave/chapter-2080",
+        &TopList,
+    )
+    .unwrap();
+
+    assert_eq!(
+        flow.next.as_deref(),
+        Some("https://novel.example/novel/shadow-slave/chapter-2081"),
+        "the chapter one number on wins, not the later one in the top list"
     );
 }
 

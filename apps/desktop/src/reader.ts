@@ -63,6 +63,9 @@ export class BookView {
   private chapter = 0;
   private page = 0;
   private pageCount = 1;
+  // Which column of the flow each page shows. A column that holds no text is
+  // skipped, so a chapter never shows a blank sheet.
+  private pageColumns: number[] = [0];
   private pageWidth = 0;
   private spread = false;
   private animating = false;
@@ -330,17 +333,74 @@ export class BookView {
     style.setProperty("--window-height", `${availableHeight}px`);
     style.setProperty("--gap", `${COLUMN_GAP}px`);
 
+    // Let a block that is taller than a page split, so it leaves no gap.
+    this.markTallBlocks(availableHeight);
+
     const measured = Math.round(
       (this.flow.scrollWidth + COLUMN_GAP) / (pageWidth + COLUMN_GAP),
     );
-    this.pageCount = Math.max(1, Number.isFinite(measured) ? measured : 1);
+    const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
+    this.pageColumns = this.measurePages(columns, pageWidth);
+    this.pageCount = this.pageColumns.length;
     this.showPage(Math.min(this.page, this.pageCount - 1), false);
+  }
+
+  /** The columns of the flow that hold text or a picture, in order. */
+  private measurePages(columns: number, pageWidth: number): number[] {
+    const flowLeft = this.flow.getBoundingClientRect().left;
+    const band = pageWidth + COLUMN_GAP;
+    const filled = new Set<number>();
+    const place = (rect: DOMRect) => {
+      if (rect.width < 1 || rect.height < 1) {
+        return;
+      }
+      const column = Math.floor((rect.left - flowLeft) / band);
+      if (column >= 0 && column < columns) {
+        filled.add(column);
+      }
+    };
+
+    const walker = document.createTreeWalker(this.flow, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue?.trim()) {
+        continue;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        place(rect);
+      }
+    }
+    // A picture or a rule fills a page even when it has no words.
+    for (const element of this.flow.querySelectorAll("img, hr, table, pre")) {
+      for (const rect of element.getClientRects()) {
+        place(rect);
+      }
+    }
+
+    const pages = [...filled].sort((first, second) => first - second);
+    return pages.length > 0 ? pages : [0];
+  }
+
+  /** Mark a block that is taller than one page, so it may split there. */
+  private markTallBlocks(pageHeight: number): void {
+    for (const element of this.flow.querySelectorAll<HTMLElement>(".chapter > *")) {
+      const rects = element.getClientRects();
+      const first = rects[0];
+      const tall = rects.length === 1 && first !== undefined && first.height > pageHeight + 1;
+      if (tall) {
+        element.dataset.tall = "true";
+      } else {
+        delete element.dataset.tall;
+      }
+    }
   }
 
   private showPage(index: number, save = true): void {
     const clamped = Math.max(0, Math.min(index, this.pageCount - 1));
     this.page = clamped;
-    const offset = clamped * (this.pageWidth + COLUMN_GAP);
+    const column = this.pageColumns[clamped] ?? 0;
+    const offset = column * (this.pageWidth + COLUMN_GAP);
     this.flow.style.transform = `translateX(${-offset}px)`;
     this.updateChrome();
     if (save) {
@@ -468,7 +528,8 @@ export class BookView {
     const clip = document.createElement("div");
     clip.className = "leaf-page";
     const copy = this.flow.cloneNode(true) as HTMLElement;
-    const offset = pageIndex * (this.pageWidth + COLUMN_GAP);
+    const column = this.pageColumns[pageIndex] ?? pageIndex;
+    const offset = column * (this.pageWidth + COLUMN_GAP);
     copy.style.transform = `translateX(${-offset}px)`;
     clip.append(copy);
     const shade = document.createElement("div");
@@ -488,6 +549,7 @@ export class BookView {
     this.chapter = index;
     this.renderChapter();
     this.page = 0;
+    this.pageColumns = [0];
     this.layout();
     const target = page === "last" ? this.pageCount - 1 : Math.min(page, this.pageCount - 1);
     this.showPage(target);

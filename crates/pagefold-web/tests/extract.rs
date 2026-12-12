@@ -222,6 +222,53 @@ fn a_data_url_image_is_embedded() {
 }
 
 #[test]
+fn a_word_count_stub_is_not_part_of_the_title() {
+    let html = r#"
+        <html lang="en"><head><title>Chapter 2080</title></head><body><article>
+        <h1><a class="booktitle" href="/novel/shadow-slave">Shadow Slave</a>
+        <span class="chapter-title">Chapter 2080 - 2080: Fragments of War (17)</span>
+        <p class="words">[ ... words ]</p></h1>
+        <p>This chapter has enough words to be read as an article by the reader, and the
+        title above holds a word count that a script on the site would fill in.</p>
+        </article></body></html>
+    "#;
+    let document = to_document(
+        html,
+        "https://novelphoenix.com/novel/shadow-slave/chapter-2080",
+    )
+    .unwrap();
+    let title = document.chapters[0].title.clone().unwrap_or_default();
+
+    assert!(
+        !title.to_ascii_lowercase().contains("words"),
+        "the empty stub is left out: {title}"
+    );
+    assert!(
+        title.contains("Fragments of War (17)"),
+        "the real title stays: {title}"
+    );
+}
+
+#[test]
+fn a_real_word_count_stays_in_the_title() {
+    let html = r#"
+        <html lang="en"><head><title>Chapter 2080</title></head><body><article>
+        <h1>Chapter 2080 <span class="words">[ 1,166 words ]</span></h1>
+        <p>This chapter has enough words to be read as an article by the reader,
+        and the count in the title is a real number from the page.</p>
+        </article></body></html>
+    "#;
+    let document = to_document(
+        html,
+        "https://novelphoenix.com/novel/shadow-slave/chapter-2080",
+    )
+    .unwrap();
+    let title = document.chapters[0].title.clone().unwrap_or_default();
+
+    assert!(title.contains("1,166 words"), "a real count stays: {title}");
+}
+
+#[test]
 fn a_page_without_text_is_not_readable() {
     let error = to_document(
         "<html><body><nav>Menu</nav></body></html>",

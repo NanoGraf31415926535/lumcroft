@@ -106,11 +106,16 @@ pub fn load_flow_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<F
             break;
         }
 
-        next = article
+        // The chapter number is the sure rule: a page often lists later
+        // chapters at the top, and a link from that list must not win.
+        let chapter = next_chapter_link(&page.html, &page.url);
+        // Join the parts of this article, but never the next chapter: one
+        // fetch is one chapter, and the reader opens the next one on request.
+        queued = article
             .next
             .clone()
-            .or_else(|| next_chapter_link(&page.html, &page.url));
-        queued = next.clone();
+            .filter(|url| chapter.as_ref() != Some(url));
+        next = chapter.or_else(|| article.next.clone());
         pages.push((page.url.clone(), article));
     }
 
@@ -129,24 +134,27 @@ pub fn load_flow_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<F
     })
 }
 
-/// The link to the next chapter, when it is written as "Next Chapter »" and
-/// the page has no `rel="next"` for the extraction to follow.
+/// The link to the next chapter.
+///
+/// The number wins: the link whose chapter number is one more than this page's.
+/// A page often lists later chapters at the top, and a link from that list is
+/// wrong. When the numbers do not say, the last link that asks for the next
+/// chapter wins, because it sits near the end of the chapter text.
 ///
 /// It only accepts a link that sits in the same folder as the page, so a
 /// chapter never leads to the front page or to another story.
 fn next_chapter_link(html: &str, base: &Url) -> Option<Url> {
     let document = Html::parse_document(html);
     let anchors = Selector::parse("a[href]").expect("static selector is valid");
+    if !is_chapter_address(base) {
+        return None;
+    }
     let folder = base.path().rsplit_once('/').map(|(folder, _)| folder)?;
+    let current = chapter_number(base);
+    let mut by_number: Option<Url> = None;
+    let mut by_label: Option<Url> = None;
+
     for anchor in document.select(&anchors) {
-        let words = text::flat_text(&anchor);
-        let label = words
-            .trim()
-            .trim_matches(|character: char| !character.is_alphanumeric())
-            .to_ascii_lowercase();
-        if !label.starts_with("next chapter") {
-            continue;
-        }
         let Some(href) = anchor.value().attr("href") else {
             continue;
         };
@@ -156,11 +164,71 @@ fn next_chapter_link(html: &str, base: &Url) -> Option<Url> {
         if url == *base || url.host_str() != base.host_str() {
             continue;
         }
-        if url.path().rsplit_once('/').map(|(folder, _)| folder) == Some(folder) {
-            return Some(url);
+        if url.path().rsplit_once('/').map(|(folder, _)| folder) != Some(folder) {
+            continue;
+        }
+
+        if let (Some(current), Some(number)) = (current, chapter_number(&url)) {
+            if number == current + 1 {
+                by_number = Some(url.clone());
+            }
+        }
+
+        let words = text::flat_text(&anchor);
+        let label = words
+            .trim()
+            .trim_matches(|character: char| !character.is_alphanumeric())
+            .to_ascii_lowercase();
+        let rel = anchor
+            .value()
+            .attr("rel")
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let asks_for_next = label.starts_with("next chapter")
+            || rel.split_whitespace().any(|value| value == "next");
+        if asks_for_next {
+            by_label = Some(url);
         }
     }
-    None
+
+    by_number.or(by_label)
+}
+
+/// True when a page address names a chapter, such as `chapter-2080`.
+///
+/// This keeps the rule away from the pages of one article, such as `part-2`,
+/// which are joined into one chapter instead of opened one by one.
+fn is_chapter_address(url: &Url) -> bool {
+    url.path_segments()
+        .and_then(|mut segments| segments.rfind(|part| !part.is_empty()))
+        .map(|part| part.to_ascii_lowercase().contains("chapter"))
+        .unwrap_or(false)
+}
+
+/// The chapter number at the end of a page address, such as `chapter-2080`.
+fn chapter_number(url: &Url) -> Option<u64> {
+    let mut segments = url.path_segments()?;
+    let mut last = segments.rfind(|part| !part.is_empty())?;
+    if let Some((stem, extension)) = last.rsplit_once('.') {
+        if matches!(
+            extension.to_ascii_lowercase().as_str(),
+            "html" | "htm" | "php"
+        ) {
+            last = stem;
+        }
+    }
+    let digits: String = last
+        .chars()
+        .rev()
+        .take_while(|character| character.is_ascii_digit())
+        .collect::<Vec<char>>()
+        .into_iter()
+        .rev()
+        .collect();
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 fn build(first: &Article, base: &Url, rest: &[&Article]) -> Document {

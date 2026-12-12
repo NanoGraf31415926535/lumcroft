@@ -1,10 +1,13 @@
-//! DOCX parser: headings, paragraphs, lists, quotes, tables and links.
+//! DOCX parser: headings, paragraphs, lists, quotes, tables, links and pictures.
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Seek};
 
 use crate::error::{Error, Result};
-use crate::model::{Block, Chapter, Document, Metadata, Style, StyledText, StyledTextBuilder};
+use crate::model::{
+    Block, Chapter, Document, ImageAsset, Metadata, Style, StyledText, StyledTextBuilder,
+};
+use crate::parsers::limits;
 
 /// Parse a DOCX file.
 pub fn parse(bytes: &[u8]) -> Result<Document> {
@@ -13,21 +16,24 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
         message: format!("cannot open the container: {error}"),
     })?;
 
-    let document_xml = read_text(&mut archive, "word/document.xml")?;
-    let relationships = read_text(&mut archive, "word/_rels/document.xml.rels")
-        .map(|xml| read_relationships(&xml))
+    let mut budget = limits::ZipBudget::new();
+
+    let document_xml = budget.read_text(&mut archive, "word/document.xml", "DOCX")?;
+    let relationships_xml = budget
+        .read_text(&mut archive, "word/_rels/document.xml.rels", "DOCX")
         .unwrap_or_default();
-    let metadata = read_text(&mut archive, "docProps/core.xml")
+    let relationships = read_relationships(&relationships_xml);
+    let image_targets = read_image_targets(&relationships_xml);
+    let metadata = budget
+        .read_text(&mut archive, "docProps/core.xml", "DOCX")
         .map(|xml| read_metadata(&xml))
         .unwrap_or_default();
-    let numbering = read_text(&mut archive, "word/numbering.xml")
+    let numbering = budget
+        .read_text(&mut archive, "word/numbering.xml", "DOCX")
         .map(|xml| read_numbering(&xml))
         .unwrap_or_default();
 
-    let xml = roxmltree::Document::parse(&document_xml).map_err(|error| Error::Parse {
-        format: "DOCX".to_string(),
-        message: format!("invalid document.xml: {error}"),
-    })?;
+    let xml = limits::parse_xml(&document_xml, "DOCX")?;
     let body = xml
         .root_element()
         .children()
@@ -36,6 +42,9 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
             format: "DOCX".to_string(),
             message: "document.xml has no body".to_string(),
         })?;
+
+    let media = load_media(&mut archive, &image_targets, &xml, &mut budget);
+    let media = &media;
 
     let mut chapters: Vec<Chapter> = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
@@ -46,7 +55,8 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
     for node in body.children().filter(|node| node.is_element()) {
         match node.tag_name().name() {
             "p" => {
-                let paragraph = read_paragraph(node, &relationships, &numbering);
+                let paragraph = read_paragraph(node, &relationships, &numbering, media);
+                let images = paragraph.images;
                 if let Some(level) = paragraph.heading {
                     flush_list(&mut blocks, &mut list_items, list_ordered);
                     flush_chapter(&mut chapters, &mut blocks, &mut chapter_title);
@@ -67,6 +77,10 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
                             content: paragraph.content,
                         });
                     }
+                }
+                if !images.is_empty() {
+                    flush_list(&mut blocks, &mut list_items, list_ordered);
+                    blocks.extend(images.into_iter().map(Block::Image));
                 }
             }
             "tbl" => {
@@ -103,12 +117,14 @@ struct ParagraphInfo {
     heading: Option<u8>,
     in_list: bool,
     ordered: bool,
+    images: Vec<ImageAsset>,
 }
 
 fn read_paragraph(
     node: roxmltree::Node<'_, '_>,
     relationships: &HashMap<String, String>,
     numbering: &HashMap<String, bool>,
+    media: &HashMap<String, ImageAsset>,
 ) -> ParagraphInfo {
     let properties = node
         .children()
@@ -148,7 +164,46 @@ fn read_paragraph(
         heading: style.and_then(heading_level),
         in_list: numbering_id.is_some(),
         ordered,
+        images: paragraph_images(node, media),
     }
+}
+
+/// Pictures that sit in one paragraph, in the order they appear.
+fn paragraph_images(
+    node: roxmltree::Node<'_, '_>,
+    media: &HashMap<String, ImageAsset>,
+) -> Vec<ImageAsset> {
+    let mut images: Vec<ImageAsset> = Vec::new();
+    for child in node.descendants().filter(|child| child.is_element()) {
+        let id = match child.tag_name().name() {
+            "blip" => attribute(child, "embed"),
+            "imagedata" => attribute(child, "id"),
+            _ => None,
+        };
+        let Some(id) = id else {
+            continue;
+        };
+        let Some(image) = media.get(id) else {
+            continue;
+        };
+        if images.iter().any(|seen| seen.src == image.src) {
+            continue;
+        }
+        let mut image = image.clone();
+        image.alt = child
+            .ancestors()
+            .filter(|ancestor| ancestor.is_element())
+            .find_map(|ancestor| {
+                ancestor
+                    .descendants()
+                    .find(|node| node.is_element() && node.tag_name().name() == "docPr")
+                    .and_then(|node| attribute(node, "descr").or_else(|| attribute(node, "name")))
+                    .map(str::to_string)
+            })
+            .or(image.alt);
+        images.push(image);
+    }
+    images
 }
 
 fn heading_level(style: &str) -> Option<u8> {
@@ -283,6 +338,87 @@ fn flush_chapter(chapters: &mut Vec<Chapter>, blocks: &mut Vec<Block>, title: &m
     });
 }
 
+/// Relationship ids that point at a picture inside the file, and its path.
+fn read_image_targets(xml: &str) -> HashMap<String, String> {
+    let mut targets = HashMap::new();
+    if let Ok(document) = roxmltree::Document::parse(xml) {
+        for node in document
+            .descendants()
+            .filter(|node| node.tag_name().name() == "Relationship")
+        {
+            let (Some(id), Some(target)) = (node.attribute("Id"), node.attribute("Target")) else {
+                continue;
+            };
+            let kind = node.attribute("Type").unwrap_or("");
+            let external = matches!(node.attribute("TargetMode"), Some(mode) if mode.eq_ignore_ascii_case("External"));
+            if external || !kind.ends_with("/image") {
+                continue;
+            }
+            targets.insert(id.to_string(), inside_word(target));
+        }
+    }
+    targets
+}
+
+/// A target from `word/_rels/document.xml.rels`, as a path inside the zip.
+fn inside_word(target: &str) -> String {
+    let mut parts: Vec<&str> = if target.starts_with('/') {
+        Vec::new()
+    } else {
+        vec!["word"]
+    };
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// Read the pictures that the document body uses, and nothing else.
+fn load_media<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    targets: &HashMap<String, String>,
+    document: &roxmltree::Document<'_>,
+    budget: &mut limits::ZipBudget,
+) -> HashMap<String, ImageAsset> {
+    let mut media: HashMap<String, ImageAsset> = HashMap::new();
+    let mut seen: Vec<String> = Vec::new();
+    for node in document.descendants().filter(|node| node.is_element()) {
+        let id = match node.tag_name().name() {
+            "blip" => attribute(node, "embed"),
+            "imagedata" => attribute(node, "id"),
+            _ => None,
+        };
+        let Some(id) = id else {
+            continue;
+        };
+        if seen.iter().any(|seen| seen == id) {
+            continue;
+        }
+        seen.push(id.to_string());
+        let Some(path) = targets.get(id) else {
+            continue;
+        };
+        let Ok(bytes) = budget.read(archive, path, "DOCX") else {
+            continue;
+        };
+        let media_type = crate::detect::image_media_type(
+            Some(bytes.as_slice()),
+            Some(std::path::Path::new(path)),
+        );
+        media.insert(
+            id.to_string(),
+            crate::parsers::image_asset(&bytes, path.clone(), None, media_type),
+        );
+    }
+    media
+}
+
 fn read_relationships(xml: &str) -> HashMap<String, String> {
     let mut relationships = HashMap::new();
     if let Ok(document) = roxmltree::Document::parse(xml) {
@@ -390,17 +526,66 @@ fn node_text(node: roxmltree::Node<'_, '_>) -> Option<String> {
     }
 }
 
-fn read_text<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, name: &str) -> Result<String> {
-    let mut entry = archive.by_name(name).map_err(|error| Error::Parse {
-        format: "DOCX".to_string(),
-        message: format!("cannot read {name}: {error}"),
-    })?;
-    let mut text = String::new();
-    entry
-        .read_to_string(&mut text)
-        .map_err(|error| Error::Parse {
-            format: "DOCX".to_string(),
-            message: format!("cannot read {name}: {error}"),
-        })?;
-    Ok(text)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    const PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, b'I', b'H', b'D',
+        b'R', 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00,
+    ];
+
+    fn build_docx(relationships: &str) -> Vec<u8> {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut buffer);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            let mut add = |name: &str, data: &[u8]| {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(data).unwrap();
+            };
+            add(
+                "word/document.xml",
+                include_str!("../../tests/fixtures/docx-document-images.xml").as_bytes(),
+            );
+            add("word/_rels/document.xml.rels", relationships.as_bytes());
+            add("word/media/image1.png", PNG);
+            writer.finish().unwrap();
+        }
+        buffer.into_inner()
+    }
+
+    #[test]
+    fn inline_picture_becomes_an_image_block() {
+        let relationships = include_str!("../../tests/fixtures/docx-document-images.xml.rels");
+        let document = parse(&build_docx(relationships)).unwrap();
+        let blocks: Vec<&Block> = document
+            .chapters
+            .iter()
+            .flat_map(|chapter| chapter.blocks.iter())
+            .collect();
+
+        assert_eq!(blocks.len(), 3, "one picture and two paragraphs");
+        assert_eq!(blocks[0].plain_text(), "Picture below:");
+        let image = match blocks[1] {
+            Block::Image(image) => image,
+            other => panic!("expected a picture, got {other:?}"),
+        };
+        assert_eq!(image.alt.as_deref(), Some("A small square"));
+        assert_eq!(image.media_type.as_deref(), Some("image/png"));
+        assert!(image.data_base64.is_some());
+        assert_eq!(blocks[2].plain_text(), "Text after the picture.");
+    }
+
+    #[test]
+    fn a_missing_picture_file_does_not_break_the_text() {
+        let relationships = "<?xml version=\"1.0\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/not-here.png\"/>\n</Relationships>\n";
+        let document = parse(&build_docx(relationships)).unwrap();
+        let text = document.plain_text();
+        assert!(text.contains("Picture below:"));
+        assert!(text.contains("Text after the picture."));
+        assert!(!text.contains("image:"));
+    }
 }

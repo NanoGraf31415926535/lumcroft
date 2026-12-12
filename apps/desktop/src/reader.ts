@@ -1,0 +1,573 @@
+// The book view: pages, page turns, chapter list, settings and header.
+
+import { api } from "./api";
+import { chapterElement } from "./render";
+import { settingsPanel } from "./settings-panel";
+import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
+
+const COLUMN_GAP = 56;
+const SAVE_DELAY = 350;
+
+type Direction = "forward" | "backward";
+
+export interface ReaderHandlers {
+  onSettings: (settings: Settings) => void;
+  onLibrary: () => void;
+}
+
+function must<T extends Element>(root: ParentNode, selector: string): T {
+  const found = root.querySelector<T>(selector);
+  if (!found) {
+    throw new Error(`missing element ${selector}`);
+  }
+  return found;
+}
+
+const FONT_STACKS: Record<Settings["font_family"], string> = {
+  serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
+  sans: '"Inter", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  mono: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
+};
+
+export class BookView {
+  readonly element: HTMLElement;
+
+  private readonly stage: HTMLElement;
+  private readonly bookEl: HTMLElement;
+  private readonly flow: HTMLElement;
+  private readonly bookTitle: HTMLElement;
+  private readonly chapterTitle: HTMLElement;
+  private readonly pageLabel: HTMLElement;
+  private readonly percentLabel: HTMLElement;
+  private readonly chapterPanel: HTMLElement;
+  private readonly chapterList: HTMLElement;
+  private readonly settingsPanelEl: HTMLElement;
+  private readonly handlers: ReaderHandlers;
+
+  private settings: Settings;
+  private book: Document | null = null;
+  private bookPath = "";
+  private chapter = 0;
+  private page = 0;
+  private pageCount = 1;
+  private pageWidth = 0;
+  private spread = false;
+  private animating = false;
+  private saveTimer: number | null = null;
+  private audio: AudioContext | null = null;
+  private resizeFrame: number | null = null;
+  private pointerStart: { x: number; y: number; onLink: boolean } | null = null;
+  private readonly observer: ResizeObserver;
+
+  constructor(settings: Settings, handlers: ReaderHandlers) {
+    this.settings = settings;
+    this.handlers = handlers;
+
+    this.element = document.createElement("div");
+    this.element.className = "reader";
+    this.element.innerHTML = `
+      <header class="book-header">
+        <button class="chrome-button" type="button" data-action="library">Library</button>
+        <div class="titles">
+          <span class="book-title"></span>
+          <span class="chapter-title"></span>
+        </div>
+        <div class="header-actions">
+          <button class="chrome-button" type="button" data-action="contents">Contents</button>
+          <button class="chrome-button" type="button" data-action="settings">Type</button>
+        </div>
+      </header>
+      <main class="stage">
+        <div class="book">
+          <div class="page-window"><div class="flow"></div></div>
+        </div>
+      </main>
+      <footer class="book-footer">
+        <span class="page-label"></span>
+        <span class="percent-label"></span>
+      </footer>
+      <aside class="panel chapter-panel" hidden>
+        <div class="panel-head">
+          <h2>Contents</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <ol class="chapter-list"></ol>
+      </aside>
+      <aside class="panel type-panel" hidden>
+        <div class="panel-head">
+          <h2>Type</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body"></div>
+      </aside>
+    `;
+
+    this.stage = must(this.element, ".stage");
+    this.bookEl = must(this.element, ".book");
+    this.flow = must(this.element, ".flow");
+    this.bookTitle = must(this.element, ".book-title");
+    this.chapterTitle = must(this.element, ".chapter-title");
+    this.pageLabel = must(this.element, ".page-label");
+    this.percentLabel = must(this.element, ".percent-label");
+    this.chapterPanel = must(this.element, ".chapter-panel");
+    this.chapterList = must(this.element, ".chapter-list");
+    this.settingsPanelEl = must(this.element, ".type-panel");
+
+    must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
+      settingsPanel(this.settings, (next) => {
+        this.setSettings(next);
+        this.handlers.onSettings(next);
+      }),
+    );
+
+    this.applySettings();
+    this.bindEvents();
+
+    this.observer = new ResizeObserver(() => this.observeResize());
+    this.observer.observe(this.stage);
+    void document.fonts.ready.then(() => {
+      if (this.book) {
+        this.observeResize();
+      }
+    });
+  }
+
+  /** Open a book at the position the reader stopped last time. */
+  open(entry: LibraryEntry, book: Document): void {
+    this.bookPath = entry.path;
+    this.book = book;
+    this.bookTitle.textContent = entry.title;
+    const chapters = book.chapters.length;
+    this.chapter = Math.min(Math.max(entry.position.chapter, 0), Math.max(chapters - 1, 0));
+    this.renderChapterList();
+    this.renderChapter();
+    this.layout();
+    this.showPage(Math.min(entry.position.page, this.pageCount - 1));
+  }
+
+  destroy(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
+    this.observer.disconnect();
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+    }
+    this.saveNow();
+    void this.audio?.close();
+    this.element.remove();
+  }
+
+  /** Apply new typography without losing the place in the book. */
+  setSettings(next: Settings): void {
+    this.settings = next;
+    this.applySettings();
+    this.renderChapter();
+    this.layout();
+    this.showPage(Math.min(this.page, this.pageCount - 1));
+  }
+
+  private applySettings(): void {
+    const style = this.element.style;
+    style.setProperty("--font-body", FONT_STACKS[this.settings.font_family]);
+    style.setProperty("--font-size", `${this.settings.font_size}px`);
+    style.setProperty("--line-height", `${this.settings.line_height}`);
+    style.setProperty("--measure", `${this.settings.text_width}px`);
+    style.setProperty("--margin", `${this.settings.page_margin}px`);
+    style.setProperty("--align", this.settings.alignment === "justified" ? "justify" : "left");
+    style.setProperty("--hyphenate", this.settings.hyphenation ? "auto" : "manual");
+    style.setProperty("--indent", this.settings.paragraph_indent ? "1.6em" : "0");
+    style.setProperty("--para-space", this.settings.paragraph_indent ? "0" : "0.85em");
+    this.element.dataset.theme = this.settings.theme;
+    this.element.dataset.indent = this.settings.paragraph_indent ? "on" : "off";
+  }
+
+  private renderChapter(): void {
+    if (!this.book) {
+      return;
+    }
+    const chapter = this.book.chapters[this.chapter];
+    if (!chapter) {
+      return;
+    }
+    this.flow.replaceChildren(chapterElement(chapter, false));
+    this.chapterTitle.textContent = chapter.title ?? `Chapter ${this.chapter + 1}`;
+    this.flow.scrollLeft = 0;
+    this.flow.style.transform = "translateX(0px)";
+    for (const image of this.flow.querySelectorAll("img")) {
+      image.addEventListener("load", () => this.observeResize(), { once: true });
+    }
+  }
+
+  private layout(): void {
+    const margin = this.settings.page_margin;
+    const availableWidth = Math.max(240, this.stage.clientWidth - margin * 2);
+    const availableHeight = Math.max(200, this.stage.clientHeight - margin * 2);
+
+    const canSpread =
+      this.settings.spread && availableWidth >= this.settings.text_width * 2 + COLUMN_GAP;
+    const pageWidth = canSpread
+      ? Math.min(this.settings.text_width, (availableWidth - COLUMN_GAP) / 2)
+      : Math.min(this.settings.text_width, availableWidth);
+    const windowWidth = canSpread ? pageWidth * 2 + COLUMN_GAP : pageWidth;
+
+    this.spread = canSpread;
+    this.pageWidth = pageWidth;
+    this.bookEl.dataset.spread = canSpread ? "true" : "false";
+
+    const style = this.element.style;
+    style.setProperty("--page-width", `${pageWidth}px`);
+    style.setProperty("--page-height", `${availableHeight}px`);
+    style.setProperty("--window-width", `${windowWidth}px`);
+    style.setProperty("--window-height", `${availableHeight}px`);
+    style.setProperty("--gap", `${COLUMN_GAP}px`);
+
+    const measured = Math.round(
+      (this.flow.scrollWidth + COLUMN_GAP) / (pageWidth + COLUMN_GAP),
+    );
+    this.pageCount = Math.max(1, Number.isFinite(measured) ? measured : 1);
+    this.showPage(Math.min(this.page, this.pageCount - 1), false);
+  }
+
+  private showPage(index: number, save = true): void {
+    const clamped = Math.max(0, Math.min(index, this.pageCount - 1));
+    this.page = clamped;
+    const offset = clamped * (this.pageWidth + COLUMN_GAP);
+    this.flow.style.transform = `translateX(${-offset}px)`;
+    this.updateChrome();
+    if (save) {
+      this.scheduleSave();
+    }
+  }
+
+  private updateChrome(): void {
+    const step = this.spread ? 2 : 1;
+    const last = Math.min(this.page + step, this.pageCount);
+    const range = step > 1 && last > this.page + 1 ? `${this.page + 1}-${last}` : `${this.page + 1}`;
+    this.pageLabel.textContent = `Page ${range} of ${this.pageCount}`;
+    const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
+    const percent = Math.min(1, Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters));
+    this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
+    this.markActiveChapter();
+  }
+
+  private renderChapterList(): void {
+    this.chapterList.replaceChildren();
+    if (!this.book) {
+      return;
+    }
+    this.book.chapters.forEach((chapter, index) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chapter-button";
+      button.dataset.chapter = String(index);
+      button.textContent = chapter.title ?? `Chapter ${index + 1}`;
+      item.append(button);
+      this.chapterList.append(item);
+    });
+    this.markActiveChapter();
+  }
+
+  private markActiveChapter(): void {
+    for (const button of this.chapterList.querySelectorAll<HTMLButtonElement>(".chapter-button")) {
+      const active = Number(button.dataset.chapter) === this.chapter;
+      button.classList.toggle("is-active", active);
+      if (active) {
+        button.setAttribute("aria-current", "true");
+      } else {
+        button.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  private async turn(direction: Direction): Promise<void> {
+    if (!this.book || this.animating) {
+      return;
+    }
+    const step = this.spread ? 2 : 1;
+    const target = this.page + (direction === "forward" ? step : -step);
+    if (target < 0) {
+      this.goToChapter(this.chapter - 1, "last");
+      return;
+    }
+    if (target >= this.pageCount) {
+      this.goToChapter(this.chapter + 1, 0);
+      return;
+    }
+
+    const duration = this.effectiveDuration();
+    if (duration === 0) {
+      this.showPage(target);
+      this.playSound();
+      return;
+    }
+
+    this.animating = true;
+    this.playSound();
+
+    const from = this.page;
+    const leafIndex = this.spread
+      ? (direction === "forward" ? from + 1 : target + 1)
+      : (direction === "forward" ? from : target);
+    const leaf = this.createLeaf(Math.min(leafIndex, this.pageCount - 1));
+    this.bookEl.append(leaf);
+    // Read the first frame, so the browser has a start value to animate from.
+    void leaf.offsetWidth;
+
+    const shade = leaf.querySelector<HTMLElement>(".leaf-shade");
+    const durationText = `${duration}ms`;
+    leaf.style.transition = `transform ${durationText} cubic-bezier(0.3, 0.05, 0.25, 1)`;
+
+    if (direction === "forward") {
+      this.showPage(target);
+      leaf.style.transform = "rotateY(-168deg)";
+    } else {
+      leaf.style.transform = "rotateY(-168deg)";
+      void leaf.offsetWidth;
+      leaf.style.transform = "rotateY(0deg)";
+    }
+    if (shade) {
+      shade.style.transition = `opacity ${durationText} ease-in-out`;
+      shade.style.opacity = direction === "forward" ? "0.45" : "0";
+    }
+
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      const timeout = window.setTimeout(finish, duration + 120);
+      leaf.addEventListener("transitionend", function onEnd(event: TransitionEvent) {
+        if (event.propertyName === "transform") {
+          leaf.removeEventListener("transitionend", onEnd);
+          finish();
+        }
+      });
+    });
+
+    if (direction === "backward") {
+      this.showPage(target);
+    }
+    leaf.remove();
+    this.animating = false;
+  }
+
+  private createLeaf(pageIndex: number): HTMLElement {
+    const leaf = document.createElement("div");
+    leaf.className = "leaf";
+    const clip = document.createElement("div");
+    clip.className = "leaf-page";
+    const copy = this.flow.cloneNode(true) as HTMLElement;
+    const offset = pageIndex * (this.pageWidth + COLUMN_GAP);
+    copy.style.transform = `translateX(${-offset}px)`;
+    clip.append(copy);
+    const shade = document.createElement("div");
+    shade.className = "leaf-shade";
+    clip.append(shade);
+    leaf.append(clip);
+    return leaf;
+  }
+
+  private goToChapter(index: number, page: number | "last"): void {
+    if (!this.book) {
+      return;
+    }
+    if (index < 0 || index >= this.book.chapters.length) {
+      return;
+    }
+    this.chapter = index;
+    this.renderChapter();
+    this.page = 0;
+    this.layout();
+    const target = page === "last" ? this.pageCount - 1 : Math.min(page, this.pageCount - 1);
+    this.showPage(target);
+  }
+
+  private effectiveDuration(): number {
+    if (this.settings.reduced_motion || this.settings.animation_ms === 0) {
+      return 0;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return 0;
+    }
+    return this.settings.animation_ms;
+  }
+
+  private playSound(): void {
+    if (!this.settings.page_turn_sound) {
+      return;
+    }
+    try {
+      this.audio ??= new AudioContext();
+      const context = this.audio;
+      const length = Math.floor(context.sampleRate * 0.2);
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let index = 0; index < length; index += 1) {
+        const fade = Math.pow(1 - index / length, 2.4);
+        data[index] = (Math.random() * 2 - 1) * fade * 0.4;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const filter = context.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 1500;
+      filter.Q.value = 0.7;
+      const gain = context.createGain();
+      gain.gain.value = 0.22;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(context.destination);
+      source.start();
+    } catch {
+      // A sound is a nice extra, never a reason to fail.
+    }
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+    }
+    this.saveTimer = window.setTimeout(() => this.saveNow(), SAVE_DELAY);
+  }
+
+  private saveNow(): void {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (!this.bookPath) {
+      return;
+    }
+    const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
+    const percent = Math.min(1, Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters));
+    const position: ReadingPosition = { chapter: this.chapter, page: this.page, percent };
+    void api.savePosition(this.bookPath, position).catch(() => undefined);
+  }
+
+  private observeResize(): void {
+    if (this.resizeFrame !== null) {
+      window.cancelAnimationFrame(this.resizeFrame);
+    }
+    this.resizeFrame = window.requestAnimationFrame(() => {
+      this.resizeFrame = null;
+      if (this.book) {
+        this.layout();
+      }
+    });
+  }
+
+  private openPanel(panel: HTMLElement): void {
+    this.chapterPanel.hidden = true;
+    this.settingsPanelEl.hidden = true;
+    panel.hidden = false;
+  }
+
+  private closePanels(): void {
+    this.chapterPanel.hidden = true;
+    this.settingsPanelEl.hidden = true;
+  }
+
+  private bindEvents(): void {
+    this.element
+      .querySelector<HTMLElement>(".book-header")
+      ?.addEventListener("click", (event) => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-action]");
+        if (!button) {
+          return;
+        }
+        switch (button.dataset.action) {
+          case "library":
+            this.handlers.onLibrary();
+            break;
+          case "contents":
+            this.openPanel(this.chapterPanel);
+            break;
+          case "settings":
+            this.openPanel(this.settingsPanelEl);
+            break;
+          case "close-panel":
+            this.closePanels();
+            break;
+        }
+      });
+
+    this.chapterList.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>(".chapter-button");
+      if (!button) {
+        return;
+      }
+      const index = Number(button.dataset.chapter);
+      if (Number.isFinite(index)) {
+        this.closePanels();
+        this.goToChapter(index, 0);
+      }
+    });
+
+    this.stage.addEventListener("click", (event) => {
+      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+      if (!anchor) {
+        return;
+      }
+      event.preventDefault();
+      const href = anchor.getAttribute("href");
+      if (href) {
+        void api.openExternal(href).catch(() => undefined);
+      }
+    });
+
+    this.stage.addEventListener("pointerdown", (event) => {
+      this.pointerStart = {
+        x: event.clientX,
+        y: event.clientY,
+        onLink: Boolean((event.target as HTMLElement).closest("a[href]")),
+      };
+    });
+
+    this.stage.addEventListener("pointerup", (event) => {
+      const start = this.pointerStart;
+      this.pointerStart = null;
+      if (!start || start.onLink) {
+        return;
+      }
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        void this.turn(dx < 0 ? "forward" : "backward");
+        return;
+      }
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+        const rect = this.stage.getBoundingClientRect();
+        const relative = (event.clientX - rect.left) / Math.max(rect.width, 1);
+        if (relative < 0.18) {
+          void this.turn("backward");
+        } else if (relative > 0.82) {
+          void this.turn("forward");
+        }
+      }
+    });
+
+    window.addEventListener("keydown", this.onKeyDown);
+  }
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented) {
+      return;
+    }
+    switch (event.key) {
+      case "ArrowRight":
+      case "PageDown":
+      case " ":
+        event.preventDefault();
+        void this.turn("forward");
+        break;
+      case "ArrowLeft":
+      case "PageUp":
+        event.preventDefault();
+        void this.turn("backward");
+        break;
+      case "Escape":
+        this.closePanels();
+        break;
+    }
+  };
+}

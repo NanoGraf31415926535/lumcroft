@@ -375,22 +375,104 @@ fn fetch(url: &str) -> Result<String, String> {
 }
 
 /// Fetch one book file, for the Add button.
+///
+/// Standard Ebooks answers the plain download address with a short page that
+/// holds the address of the real file. A page is followed one time, so the Add
+/// button gets the book and not the page.
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
     let client = client(120)?;
-    let response = client
-        .get(url)
-        .send()
-        .map_err(|_| "no network; the book was not added".to_string())?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "the source answered {}; the book was not added",
-            response.status().as_u16()
-        ));
+    let mut address = url.to_string();
+    let mut followed = 0;
+    loop {
+        let response = client
+            .get(&address)
+            .send()
+            .map_err(|_| "no network; the book was not added".to_string())?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "the source answered {}; the book was not added",
+                response.status().as_u16()
+            ));
+        }
+        let here = response.url().to_string();
+        let bytes = response
+            .bytes()
+            .map(|bytes| bytes.to_vec())
+            .map_err(|_| "the book file cannot be read".to_string())?;
+        if !is_page(&bytes) {
+            return Ok(bytes);
+        }
+        if followed == 1 {
+            break;
+        }
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let Some(found) = page_address(&text) else {
+            break;
+        };
+        address = absolute(&here, &found);
+        followed += 1;
     }
-    response
-        .bytes()
-        .map(|bytes| bytes.to_vec())
-        .map_err(|_| "the book file cannot be read".to_string())
+    Err("the source sent a page, not a book file; the book was not added".to_string())
+}
+
+/// True when the bytes are an HTML page instead of a book file.
+fn is_page(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(2048)];
+    let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+    text.contains("<html") || text.contains("<!doctype html") || text.contains("<meta http-equiv")
+}
+
+/// The address that a page says the book is at, from its meta refresh tag.
+fn page_address(page: &str) -> Option<String> {
+    let document = Html::parse_document(page);
+    let selector = Selector::parse("meta[http-equiv]").ok()?;
+    for tag in document.select(&selector) {
+        let kind = tag.value().attr("http-equiv").unwrap_or("").trim();
+        if !kind.eq_ignore_ascii_case("refresh") {
+            continue;
+        }
+        let content = tag.value().attr("content").unwrap_or("");
+        let lowered = content.to_ascii_lowercase();
+        let Some(start) = lowered.find("url=") else {
+            continue;
+        };
+        let rest = content[start + 4..]
+            .trim()
+            .trim_start_matches(['"', '\''])
+            .trim();
+        let end = rest
+            .find(|letter: char| letter.is_whitespace() || letter == '"' || letter == '\'')
+            .unwrap_or(rest.len());
+        let found = rest[..end].trim();
+        if found.starts_with("http") || found.starts_with('/') {
+            return Some(found.to_string());
+        }
+    }
+    None
+}
+
+/// Turn an address of a page into a full one, with the scheme and host of the
+/// page that holds it.
+fn absolute(base: &str, address: &str) -> String {
+    if address.starts_with("http://") || address.starts_with("https://") {
+        return address.to_string();
+    }
+    let Some((scheme, rest)) = base.split_once("://") else {
+        return address.to_string();
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    let origin = format!("{scheme}://{host}");
+    if let Some(tail) = address.strip_prefix("//") {
+        return format!("{scheme}://{tail}");
+    }
+    if address.starts_with('/') {
+        return format!("{origin}{address}");
+    }
+    let folder = base
+        .rsplit_once('/')
+        .map(|(folder, _)| folder)
+        .unwrap_or(&origin);
+    format!("{folder}/{address}")
 }
 
 /// Search both sources, then fall back to the file on disk and the seed list.

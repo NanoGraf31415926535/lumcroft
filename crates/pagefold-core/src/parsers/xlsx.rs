@@ -88,10 +88,7 @@ fn read_text(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Result
 }
 
 fn parse_xml(xml: &str) -> Result<roxmltree::Document<'_>> {
-    roxmltree::Document::parse(xml).map_err(|error| Error::Parse {
-        format: "XLSX".to_string(),
-        message: format!("invalid XML: {error}"),
-    })
+    crate::parsers::limits::parse_xml(xml, "XLSX")
 }
 
 /// Sheet names with the relationship id of their worksheet.
@@ -118,7 +115,7 @@ fn read_sheets(xml: &str) -> Result<Vec<(String, String)>> {
 /// Relationship id to worksheet path inside the archive.
 fn read_rels(xml: &str) -> HashMap<String, String> {
     let mut map: HashMap<String, String> = HashMap::new();
-    let Ok(document) = roxmltree::Document::parse(xml) else {
+    let Some(document) = tree(xml) else {
         return map;
     };
     for node in document
@@ -140,7 +137,7 @@ fn read_rels(xml: &str) -> HashMap<String, String> {
 }
 
 fn read_shared_strings(xml: &str) -> Vec<String> {
-    let Ok(document) = roxmltree::Document::parse(xml) else {
+    let Some(document) = tree(xml) else {
         return Vec::new();
     };
     document
@@ -158,7 +155,7 @@ fn read_shared_strings(xml: &str) -> Vec<String> {
 
 /// Rows of one sheet as text, the first row used as the header.
 fn read_sheet(xml: &str, shared: &[String]) -> (Vec<StyledText>, Vec<Vec<StyledText>>) {
-    let Ok(document) = roxmltree::Document::parse(xml) else {
+    let Some(document) = tree(xml) else {
         return (Vec::new(), Vec::new());
     };
     let mut rows: Vec<Vec<StyledText>> = Vec::new();
@@ -243,6 +240,11 @@ fn column_index(reference: &str) -> usize {
         }
     }
     column.saturating_sub(1).min(199)
+}
+
+/// Parse XML with no DTD and the shared node limit.
+fn tree(text: &str) -> Option<roxmltree::Document<'_>> {
+    crate::parsers::limits::parse_xml(text, "XLSX").ok()
 }
 
 #[cfg(test)]
@@ -350,5 +352,20 @@ mod tests {
         let bytes = writer.finish().expect("finish").into_inner();
         let error = parse(&bytes, None).expect_err("no sheets");
         assert!(matches!(error, Error::Parse { .. }), "unexpected: {error}");
+    }
+}
+
+#[cfg(test)]
+mod limits_test {
+    /// A file with more than a million nodes must be refused, not followed.
+    /// The nodes are siblings, so the parser never nests deeply.
+    #[test]
+    fn a_node_bomb_is_refused() {
+        let mut xml = String::from("<root>");
+        for _ in 0..1_200_000 {
+            xml.push_str("<a/>");
+        }
+        let error = super::parse_xml(&xml).unwrap_err();
+        assert!(error.to_string().contains("invalid XML"), "{error}");
     }
 }

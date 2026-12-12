@@ -1,0 +1,14 @@
+[package]
+name = "pagefold-shelf"
+description = "One shelf for the Pagefold reader: library, collections, positions, marks and settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+pagefold-core = { path = "../pagefold-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -4,6 +4,7 @@ members = [
     "crates/pagefold-core",
     "crates/pagefold-cli",
     "crates/pagefold-store",
+    "crates/pagefold-shelf",
     "crates/pagefold-web",
 ]
 exclude = ["apps/desktop/src-tauri"]

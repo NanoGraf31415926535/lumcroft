@@ -1,0 +1,36 @@
+# One-time job. It writes the lock files that pin each build, commits them, and
+# removes this file in the same commit. It runs once, from main.
+name: Lock files
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Write the lock files
+        run: |
+          cargo generate-lockfile
+          cargo generate-lockfile --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Write the package lock
+        working-directory: apps/desktop
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit the lock files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/lockfiles.yml
+          git add Cargo.lock apps/desktop/package-lock.json apps/desktop/src-tauri/Cargo.lock
+          git commit -m "Commit the lock files that pin each build"
+          git push

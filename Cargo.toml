@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/pagefold-core", "crates/pagefold-cli"]
+members = ["crates/pagefold-core", "crates/pagefold-cli", "crates/pagefold-store"]
+exclude = ["apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

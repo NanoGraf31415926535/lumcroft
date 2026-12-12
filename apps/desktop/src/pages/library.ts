@@ -1,5 +1,6 @@
 // The library: search, sort, two views, and a menu on a book.
 
+import { icon } from "../icons";
 import type { Collection, LibraryEntry } from "../types";
 import { element, bookButton, coverOf } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
@@ -88,9 +89,12 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   let sort: Sort = "last";
 
   const head = element("header", "page-head");
-  const words = element("div");
+  const words = element("div", "page-title");
+  const title = element("div", "title-row");
+  title.append(icon("library", { size: 22, className: "page-icon" }));
+  title.append(element("h1", "greeting", "Library"));
   words.append(
-    element("h1", "greeting", "Library"),
+    title,
     element("p", "subtle", "Every book you have opened or added."),
   );
   head.append(words);
@@ -106,7 +110,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   searchInput.type = "search";
   searchInput.placeholder = "Search title or author";
   searchInput.setAttribute("aria-label", "Search the library");
-  search.append(searchInput);
+  search.append(icon("search", { size: 16 }), searchInput);
 
   const sorter = element("select", "select");
   sorter.setAttribute("aria-label", "Sort");

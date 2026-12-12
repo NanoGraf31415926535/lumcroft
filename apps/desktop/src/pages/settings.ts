@@ -1,5 +1,6 @@
 // Settings: the look, the reading, where it is kept, and what this is.
 
+import { icon } from "../icons";
 import type { Settings } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
@@ -53,9 +54,12 @@ function toggle(
 export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElement {
   const page = element("div", "page");
   const head = element("header", "page-head");
-  const words = element("div");
+  const words = element("div", "page-title");
+  const title = element("div", "title-row");
+  title.append(icon("settings", { size: 22, className: "page-icon" }));
+  title.append(element("h1", "greeting", "Settings"));
   words.append(
-    element("h1", "greeting", "Settings"),
+    title,
     element("p", "subtle", "The same shelf the terminal reads."),
   );
   head.append(words);

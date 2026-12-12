@@ -25,6 +25,8 @@ export interface OpenedBook {
   position: ReadingPosition;
   /// For a web book: the address of the next part, when the page links to it.
   next?: string | null;
+  /// One line about the page, such as why it is not in the library.
+  notice?: string | null;
 }
 
 /// True inside the window, false in a plain browser.

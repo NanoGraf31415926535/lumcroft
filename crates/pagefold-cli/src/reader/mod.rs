@@ -604,8 +604,16 @@ impl Reader {
             self.message = "this book is already a file on disk".to_string();
             return;
         }
-        match pagefold_app::open_page(&self.shelf, &self.book.location, &self.document) {
-            Ok(_) => self.message = "page saved".to_string(),
+        // The text of the page is kept when it is fetched, so the shelf copy is
+        // the one to save. The open document holds every chapter of the book.
+        match pagefold_app::saved_page(&self.shelf, &self.book.location) {
+            Ok(Some(page)) => {
+                match pagefold_app::open_page(&self.shelf, &self.book.location, &page) {
+                    Ok(_) => self.message = "page saved".to_string(),
+                    Err(error) => self.message = error,
+                }
+            }
+            Ok(None) => self.message = "this page is not saved yet".to_string(),
             Err(error) => self.message = error,
         }
     }
@@ -959,6 +967,10 @@ impl Reader {
 
 fn load_document(shelf: &Shelf, book: &Book) -> Result<Document, String> {
     if book.source == BookSource::SavedPage || pagefold_app::is_web(&book.location) {
+        // A web book holds every saved chapter, in chapter order.
+        if let Some(document) = pagefold_app::book_document(shelf, &book.location)? {
+            return Ok(document);
+        }
         return pagefold_app::saved_page(shelf, &book.location)?
             .ok_or_else(|| "this page is not saved yet, open its address again".to_string());
     }

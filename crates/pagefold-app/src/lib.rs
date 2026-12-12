@@ -102,12 +102,122 @@ pub fn open_page_with_next(
     document: &Document,
     next: Option<&str>,
 ) -> Result<LibraryEntry, String> {
+    open_web_page(shelf, url, document, next).map(|opened| opened.entry)
+}
+
+/// One web book that was just opened, with every saved chapter in order.
+pub struct OpenedPage {
+    /// The shelf entry of the whole book, not of the single chapter.
+    pub entry: LibraryEntry,
+    /// The whole book: every saved chapter, in chapter order.
+    pub document: Document,
+    /// The chapter of `document` that holds the page that was just saved.
+    pub chapter: usize,
+    /// The address after the last chapter, when the book shows one.
+    pub next: Option<String>,
+    /// One line for the reader when the chapter could not join a book.
+    pub notice: Option<String>,
+}
+
+/// Save a fetched chapter into its web book and answer the whole book.
+///
+/// A web book keeps one shelf entry. The chapters of one book go into that
+/// entry in chapter order, so the next chapter joins the book it belongs to
+/// instead of starting a second one.
+pub fn open_web_page(
+    shelf: &Shelf,
+    url: &str,
+    document: &Document,
+    next: Option<&str>,
+) -> Result<OpenedPage, String> {
     save_page(shelf, url, document, next)?;
     let title = title_of(document, None, url);
-    let mut book = record(shelf, url, title, "web".to_string())?;
-    book.source = BookSource::SavedPage;
-    shelf.update_book(&book).map_err(message)?;
-    let book = keep_cover(shelf, &book, document)?;
+    let Some(book) = join_book(shelf, url, &title, document)? else {
+        // No site to match on: read the page, but keep the library as it is.
+        return Ok(OpenedPage {
+            entry: LibraryEntry::new(url, title),
+            document: document.clone(),
+            chapter: 0,
+            next: next.map(str::to_string),
+            notice: Some(
+                "This chapter has no site to join, so it is not in your library.".to_string(),
+            ),
+        });
+    };
+    let pages = book_pages(shelf, &book)?;
+    let mut chapter = 0;
+    let mut whole = document_of_pages(&book, &pages);
+    if whole.chapters.is_empty() {
+        whole.chapters = document.chapters.clone();
+    } else {
+        let mut at = 0;
+        for page in &pages {
+            if page.url == url {
+                chapter = at;
+                break;
+            }
+            at += chapters_of(page.blocks.clone()).len();
+        }
+    }
+    let next = pages.last().and_then(|page| page.next.clone());
+    Ok(OpenedPage {
+        entry: entry_of(shelf, &book),
+        document: whole,
+        chapter,
+        next,
+        notice: None,
+    })
+}
+
+/// The saved chapters of one web book, in chapter order.
+pub fn book_pages(shelf: &Shelf, book: &Book) -> Result<Vec<SavedPage>, String> {
+    let saved = shelf.saved_pages().map_err(message)?;
+    Ok(pages_of(&saved, book))
+}
+
+/// A whole web book as a document with every chapter in order.
+pub fn book_document(shelf: &Shelf, location: &str) -> Result<Option<Document>, String> {
+    let Some(book) = find_book(shelf, location)? else {
+        return Ok(None);
+    };
+    let pages = book_pages(shelf, &book)?;
+    if pages.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(document_of_pages(&book, &pages)))
+}
+
+/// The address after the last chapter of a web book.
+pub fn book_next(shelf: &Shelf, location: &str) -> Result<Option<String>, String> {
+    let Some(book) = find_book(shelf, location)? else {
+        return Ok(None);
+    };
+    Ok(book_pages(shelf, &book)?
+        .last()
+        .and_then(|page| page.next.clone()))
+}
+
+/// Keep the book of a saved page in step, without writing its text again.
+pub fn open_saved_book(shelf: &Shelf, url: &str) -> Result<LibraryEntry, String> {
+    let Some(page) = shelf
+        .saved_pages()
+        .map_err(message)?
+        .into_iter()
+        .find(|page| page.url == url)
+    else {
+        return Err("this page is not saved yet, open its address again".to_string());
+    };
+    let book = match find_book(shelf, url)? {
+        Some(mut known) => {
+            known.source = BookSource::SavedPage;
+            shelf.update_book(&known).map_err(message)?;
+            known
+        }
+        None => {
+            let fresh = Book::new(page.title.clone(), "web".to_string(), url);
+            shelf.add_book(fresh).map_err(message)?
+        }
+    };
     Ok(entry_of(shelf, &book))
 }
 
@@ -127,6 +237,163 @@ pub fn saved_page_next(shelf: &Shelf, url: &str) -> Result<Option<String>, Strin
         .into_iter()
         .find(|page| page.url == url)
         .and_then(|page| page.next))
+}
+
+/// The book a fetched chapter belongs to, or a new book for it.
+///
+/// A chapter joins a book in three ways, in this order: the address is the
+/// place of a book, a saved chapter of a book points at it, or the address
+/// names the same book of the same site. Nothing joins when the address names
+/// no site, so a broken address can never make an entry.
+fn join_book(
+    shelf: &Shelf,
+    url: &str,
+    title: &str,
+    document: &Document,
+) -> Result<Option<Book>, String> {
+    let books = shelf.books().map_err(message)?;
+    let known = if let Some(book) = books.iter().find(|book| book.location == url) {
+        Some(book.clone())
+    } else {
+        let saved = shelf.saved_pages().map_err(message)?;
+        let from_chain = books.iter().find(|book| {
+            book.source == BookSource::SavedPage
+                && pages_of(&saved, book)
+                    .iter()
+                    .any(|page| page.next.as_deref() == Some(url))
+        });
+        let key = series_key(url);
+        let from_site = books.iter().find(|book| {
+            book.source == BookSource::SavedPage
+                && !book.location.trim().is_empty()
+                && series_key(&book.location) == key
+        });
+        from_chain.or(from_site).cloned()
+    };
+    match known {
+        Some(mut book) => {
+            if book.title.trim().is_empty() {
+                book.title = title.to_string();
+            }
+            book.source = BookSource::SavedPage;
+            book.format = "web".to_string();
+            shelf.update_book(&book).map_err(message)?;
+            let book = keep_cover(shelf, &book, document)?;
+            Ok(Some(book))
+        }
+        None => {
+            if series_key(url).is_none() {
+                return Ok(None);
+            }
+            let mut fresh = Book::new(title, "web".to_string(), url);
+            fresh.added_at = now();
+            fresh.source = BookSource::SavedPage;
+            let book = shelf.add_book(fresh).map_err(message)?;
+            let book = keep_cover(shelf, &book, document)?;
+            Ok(Some(book))
+        }
+    }
+}
+
+/// The chapters of one book, in chapter order.
+///
+/// The chain of next addresses gives the order. A chapter of the same book that
+/// came in without a link in the chain joins the rest, and a book whose
+/// chapters are numbered is put in number order.
+fn pages_of(saved: &[SavedPage], book: &Book) -> Vec<SavedPage> {
+    let mut chain: Vec<SavedPage> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut url = Some(book.location.clone());
+    while let Some(current) = url {
+        if current.trim().is_empty() || seen.iter().any(|known| known == &current) {
+            break;
+        }
+        seen.push(current.clone());
+        let Some(page) = saved.iter().find(|page| page.url == current) else {
+            break;
+        };
+        url = page.next.clone();
+        chain.push(page.clone());
+    }
+
+    let key = series_key(&book.location);
+    let mut extra: Vec<SavedPage> = saved
+        .iter()
+        .filter(|page| !seen.iter().any(|known| known == &page.url))
+        .filter(|page| key.is_some() && series_key(&page.url) == key)
+        .cloned()
+        .collect();
+    extra.sort_by_key(|page| page.saved_at);
+    chain.extend(extra);
+
+    if chain.iter().all(|page| chapter_number(&page.url).is_some()) {
+        chain.sort_by_key(|page| chapter_number(&page.url).unwrap_or(0));
+    }
+    chain
+}
+
+/// A whole book as one document, with a chapter at every page and heading.
+fn document_of_pages(book: &Book, pages: &[SavedPage]) -> Document {
+    let metadata = Metadata {
+        title: Some(book.title.clone()).filter(|title| !title.trim().is_empty()),
+        author: book.author.clone(),
+        source: Some(Source::Url {
+            url: book.location.clone(),
+        }),
+        ..Metadata::default()
+    };
+    let mut document = Document::new(metadata);
+    for page in pages {
+        document.chapters.extend(chapters_of(page.blocks.clone()));
+    }
+    document
+}
+
+/// The site of an address, without the path.
+fn host_of(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let host = rest.split(['/', '?', '#']).next()?.trim();
+    if host.is_empty() {
+        return None;
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+/// What makes two chapters parts of the same book of one site.
+///
+/// A chapter address ends in a number, such as `chapter-2080`, so the number is
+/// dropped. An address without a number at the end is a book of its own, and a
+/// chapter of one site never joins a book of another site.
+fn series_key(url: &str) -> Option<String> {
+    let host = host_of(url)?;
+    let rest = url.split_once("://")?.1;
+    let after_host = &rest[rest.find(['/', '?', '#']).unwrap_or(rest.len())..];
+    let path = after_host.split(['?', '#']).next().unwrap_or("");
+    let path = path.trim_end_matches('/');
+    let (parent, last) = match path.rsplit_once('/') {
+        Some((parent, last)) => (parent, last),
+        None => ("", path),
+    };
+    let stem = last.trim_end_matches(|letter: char| letter.is_ascii_digit());
+    let stem = stem.trim_end_matches(['-', '_', '.']);
+    if stem.is_empty() || stem.len() == last.len() {
+        return Some(format!("{host}{path}"));
+    }
+    Some(format!("{host}{parent}/{stem}"))
+}
+
+/// The number at the end of a chapter address, when it has one.
+fn chapter_number(url: &str) -> Option<u64> {
+    let last = url.trim_end_matches('/').rsplit('/').next()?;
+    let digits: String = last
+        .chars()
+        .rev()
+        .take_while(|letter| letter.is_ascii_digit())
+        .collect();
+    if digits.is_empty() {
+        return None;
+    }
+    digits.chars().rev().collect::<String>().parse().ok()
 }
 
 /// Where the reader stopped in a book, from the place the app knows it by.

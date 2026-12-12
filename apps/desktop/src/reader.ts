@@ -3,6 +3,7 @@
 import { api } from "./api";
 import { icon } from "./icons";
 import type { IconName } from "./icons";
+import { countIsFinal, pageLabelText } from "./page-count";
 import { chapterElement } from "./render";
 import { settingsPanel } from "./settings-panel";
 import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
@@ -76,6 +77,13 @@ export class BookView {
   private readonly observer: ResizeObserver;
   private readonly compact: boolean;
   private chromeTimer: number | null = null;
+  private author: string | null = null;
+  private notice = "";
+  // A page count is true only for the text that is on the screen. Until the
+  // fonts are ready and the window has a size, no count is shown.
+  private fontsReady = false;
+  private countFinal = false;
+  private measureTimer: number | null = null;
 
   constructor(
     settings: Settings,
@@ -193,11 +201,9 @@ export class BookView {
 
     this.observer = new ResizeObserver(() => this.observeResize());
     this.observer.observe(this.stage);
-    void document.fonts.ready.then(() => {
-      if (this.book) {
-        this.observeResize();
-      }
-    });
+    // A page area that changes size makes the count again, with the same
+    // measure. The fonts are watched after the text is in, in `measureText`.
+    this.observer.observe(this.flow);
   }
 
   /** Open a book at the position the reader stopped last time. */
@@ -207,20 +213,36 @@ export class BookView {
     this.book = book;
     this.bookTitle.textContent = entry.title;
     this.webUrl = entry.path.startsWith("http") ? entry.path : null;
+    this.author = entry.author ?? null;
     this.refreshButton.hidden = this.webUrl === null;
-    this.bookMeta.hidden = this.webUrl === null;
-    this.bookMeta.textContent = this.webUrl
-      ? `${entry.author ?? "site"} - ${this.webUrl}`
-      : "";
+    this.showMeta();
 
     const chapters = book.chapters.length;
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     this.chapter = Math.min(Math.max(wanted, 0), Math.max(chapters - 1, 0));
     this.renderChapterList();
     this.renderChapter();
-    this.layout();
+    this.measureText();
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
     this.showPage(Math.min(page, this.pageCount - 1));
+  }
+
+  /** Show one line about the book, such as why a chapter is not in the library. */
+  setNotice(text: string | null): void {
+    this.notice = text?.trim() ?? "";
+    this.showMeta();
+  }
+
+  private showMeta(): void {
+    if (this.notice) {
+      this.bookMeta.textContent = this.notice;
+      this.bookMeta.hidden = false;
+      return;
+    }
+    this.bookMeta.textContent = this.webUrl
+      ? `${this.author ?? "site"} - ${this.webUrl}`
+      : "";
+    this.bookMeta.hidden = this.webUrl === null;
   }
 
   /** Show the way to the next part of a web book, or hide it. */
@@ -238,7 +260,7 @@ export class BookView {
     this.chapter = Math.min(this.chapter, Math.max(book.chapters.length - 1, 0));
     this.renderChapterList();
     this.renderChapter();
-    this.layout();
+    this.measureText();
     this.showPage(Math.min(this.page, this.pageCount - 1));
   }
 
@@ -246,6 +268,10 @@ export class BookView {
     window.removeEventListener("keydown", this.onKeyDown);
     this.observer.disconnect();
     this.clearChromeTimer();
+    if (this.measureTimer !== null) {
+      window.clearTimeout(this.measureTimer);
+      this.measureTimer = null;
+    }
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
     }
@@ -259,7 +285,7 @@ export class BookView {
     this.settings = next;
     this.applySettings();
     this.renderChapter();
-    this.layout();
+    this.measureText();
     this.showPage(Math.min(this.page, this.pageCount - 1));
   }
 
@@ -303,6 +329,17 @@ export class BookView {
   }
 
   private layout(): void {
+    // A stage without a size cannot hold a page. Measure again when it has
+    // one, and keep the count quiet until then.
+    if (this.stage.clientWidth < 1 || this.stage.clientHeight < 1) {
+      this.countFinal = false;
+      this.pageColumns = [0];
+      this.pageCount = 1;
+      this.showPage(0, false);
+      this.measureLater();
+      return;
+    }
+
     // The stage padding holds the page margin and the safe area of a phone,
     // so the real page size comes from the computed padding.
     const stageStyle = window.getComputedStyle(this.stage);
@@ -342,7 +379,55 @@ export class BookView {
     const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
     this.pageColumns = this.measurePages(columns, pageWidth);
     this.pageCount = this.pageColumns.length;
+    // A count taken before the fonts settle is a guess, and the next measure
+    // replaces it. Two measures of one chapter can disagree; the later wins.
+    this.countFinal = countIsFinal(
+      this.fontsReady,
+      this.stage.clientWidth,
+      this.stage.clientHeight,
+    );
     this.showPage(Math.min(this.page, this.pageCount - 1), false);
+  }
+
+  /// Measure the text that is on the screen, and wait for a font that is still
+  /// on its way. The count of a chapter that is not measured yet is no count.
+  private measureText(): void {
+    this.layout();
+    this.watchFonts();
+    if (this.fontsReady) {
+      this.layout();
+    }
+  }
+
+  /// Take the fonts promise again, now that the text is in the page.
+  ///
+  /// A promise taken before the text was added resolves at once and says
+  /// nothing about a font that the new text asks for.
+  private watchFonts(): void {
+    if (window.document.fonts.status === "loaded") {
+      this.fontsReady = true;
+      return;
+    }
+    this.fontsReady = false;
+    void window.document.fonts.ready.then(() => {
+      this.fontsReady = true;
+      if (this.book) {
+        this.observeResize();
+      }
+    });
+  }
+
+  /** Try the measure again when the page area has a size. */
+  private measureLater(): void {
+    if (this.measureTimer !== null) {
+      return;
+    }
+    this.measureTimer = window.setTimeout(() => {
+      this.measureTimer = null;
+      if (this.book) {
+        this.layout();
+      }
+    }, 60);
   }
 
   /**
@@ -430,13 +515,23 @@ export class BookView {
   }
 
   private updateChrome(): void {
-    const step = this.spread ? 2 : 1;
-    const last = Math.min(this.page + step, this.pageCount);
-    const range = step > 1 && last > this.page + 1 ? `${this.page + 1}-${last}` : `${this.page + 1}`;
-    this.pageLabel.textContent = `Page ${range} of ${this.pageCount}`;
-    const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
-    const percent = Math.min(1, Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters));
-    this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
+    // A count that was not measured against the settled text says nothing.
+    this.pageLabel.textContent = pageLabelText({
+      page: this.page,
+      count: this.pageCount,
+      final: this.countFinal,
+      spread: this.spread,
+    });
+    if (this.countFinal) {
+      const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
+      const percent = Math.min(
+        1,
+        Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters),
+      );
+      this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
+    } else {
+      this.percentLabel.textContent = "";
+    }
     this.markActiveChapter();
   }
 
@@ -570,7 +665,7 @@ export class BookView {
     this.renderChapter();
     this.page = 0;
     this.pageColumns = [0];
-    this.layout();
+    this.measureText();
     const target = page === "last" ? this.pageCount - 1 : Math.min(page, this.pageCount - 1);
     this.showPage(target);
   }

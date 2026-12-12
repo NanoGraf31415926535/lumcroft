@@ -65,21 +65,24 @@ async function boot(): Promise<void> {
     });
   };
 
+  /// The shelf entry of the book that was just opened. The place comes from
+  /// the book itself, because a fetched chapter joins a book and asks for the
+  /// chapter that was just fetched, not for the place saved last time.
   const entryFor = async (
     book: Awaited<ReturnType<typeof api.openBook>>,
   ): Promise<LibraryEntry> => {
     const entries = await api.recentBooks();
-    return (
-      entries.find((candidate) => candidate.path === book.path) ?? {
-        path: book.path,
-        title: book.document.metadata.title ?? book.path,
-        author: book.document.metadata.author,
-        cover: null,
-        position: book.position,
-        added_at: 0,
-        last_opened: 0,
-      }
-    );
+    const found = entries.find((candidate) => candidate.path === book.path);
+    const entry: LibraryEntry = found ?? {
+      path: book.path,
+      title: book.document.metadata.title ?? book.path,
+      author: book.document.metadata.author,
+      cover: null,
+      position: book.position,
+      added_at: 0,
+      last_opened: 0,
+    };
+    return { ...entry, position: book.position };
   };
 
   const showShell = () => {
@@ -125,6 +128,7 @@ async function boot(): Promise<void> {
     app.replaceChildren(bookView.element);
     bookView.open(entry, book.document);
     bookView.setNext(book.next ?? null);
+    bookView.setNotice(book.notice ?? null);
   };
 
   const openUrl = async (raw: string) => {
@@ -187,6 +191,7 @@ async function boot(): Promise<void> {
       if (view) {
         view.open(entry, book.document);
         view.setNext(book.next ?? null);
+        view.setNotice(book.notice ?? null);
       } else {
         showBook(entry, book);
       }

@@ -15,6 +15,21 @@ pub fn parse(bytes: &[u8], _path: Option<&Path>) -> Result<Document> {
     Ok(document)
 }
 
+/// Show bytes as they are, in a monospace block, with no parsing at all.
+///
+/// This is the way out for every text file Pagefold has no parser for: code,
+/// configuration, SQL, LaTeX, notes, and logs.
+pub fn parse_fallback(bytes: &[u8]) -> Result<Document> {
+    let text = crate::detect::decode_text(bytes)
+        .unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned());
+    let cleaned = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .trim_end_matches(['\n', '\u{feff}'])
+        .to_string();
+    Ok(super::code_document(cleaned, None))
+}
+
 /// Decode bytes as UTF-8, falling back to windows-1252 for legacy files.
 pub(crate) fn decode(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {

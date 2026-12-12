@@ -1,19 +1,30 @@
 //! Format parsers and the entry points that pick one.
 
+pub mod comic;
+pub mod data;
+pub mod delimited;
 pub mod docx;
 pub mod epub;
+pub mod fb2;
 pub mod html;
 pub mod image;
 pub mod markdown;
+pub mod mobi;
+pub mod ods;
+pub mod odt;
 pub mod pdf;
+pub mod pptx;
+pub mod rtf;
+pub mod subtitles;
 pub mod text;
+pub mod xlsx;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::detect::{self, Format};
 use crate::error::{Error, Result};
-use crate::model::{Document, ImageAsset, Source};
+use crate::model::{Block, Chapter, Document, ImageAsset, Source};
 
 /// Read a file from disk and parse it.
 pub fn parse_path(path: &Path) -> Result<Document> {
@@ -36,24 +47,57 @@ pub fn parse_path(path: &Path) -> Result<Document> {
 
 /// Parse bytes with an optional path hint for detection and relative images.
 pub fn parse_bytes(bytes: &[u8], path_hint: Option<&Path>) -> Result<Document> {
-    let format = detect::detect(path_hint, bytes)?;
+    let format = match detect::detect(path_hint, bytes) {
+        Ok(format) => format,
+        Err(Error::UnknownFormat { hint }) => {
+            return Err(Error::UnsupportedFormat {
+                format: hint,
+                message: "Pagefold cannot read this file. It looked for PDF, EPUB, DOCX, \
+                          MOBI, FB2, RTF, ODT, ODS, CBZ, XLSX and PPTX markers and for \
+                          pictures, and the bytes are not text in UTF-8, UTF-16 or \
+                          Windows-1252."
+                    .to_string(),
+            });
+        }
+        Err(other) => return Err(other),
+    };
     match format {
-        Format::Text => text::parse(bytes, path_hint),
+        Format::Text | Format::Log => text::parse(bytes, path_hint),
         Format::Markdown => markdown::parse(bytes, path_hint),
         Format::Html => html::parse(bytes, path_hint),
         Format::Epub => epub::parse(bytes),
         Format::Docx => docx::parse(bytes),
         Format::Pdf => pdf::parse(bytes),
         Format::Image => image::parse(bytes, path_hint),
-        Format::Mobi => Err(Error::UnsupportedFormat {
-            format: "MOBI".to_string(),
-            message: "convert the file to EPUB first".to_string(),
-        }),
-        Format::Azw3 => Err(Error::UnsupportedFormat {
-            format: "AZW3".to_string(),
-            message: "convert the file to EPUB first".to_string(),
+        Format::Mobi | Format::Azw3 => mobi::parse(bytes, path_hint),
+        Format::Fb2 => fb2::parse(bytes, path_hint),
+        Format::Rtf => rtf::parse(bytes, path_hint),
+        Format::Odt => odt::parse(bytes, path_hint),
+        Format::Ods => ods::parse(bytes, path_hint),
+        Format::Cbz | Format::Cbr => comic::parse(bytes, path_hint),
+        Format::Csv | Format::Tsv => delimited::parse(bytes, path_hint),
+        Format::Xlsx => xlsx::parse(bytes, path_hint),
+        Format::Json | Format::Yaml => data::parse(bytes, path_hint),
+        Format::Pptx => pptx::parse(bytes, path_hint),
+        Format::Srt | Format::Vtt | Format::Lrc => subtitles::parse(bytes, path_hint),
+        Format::Fallback => text::parse_fallback(bytes),
+        Format::Doc => Err(Error::UnsupportedFormat {
+            format: "old Word file".to_string(),
+            message: "Pagefold cannot read .doc files yet. Open the file in Word, Pages \
+                      or LibreOffice and save it as DOCX or RTF, then open that copy."
+                .to_string(),
         }),
     }
+}
+
+/// A document with one code block, used when only the raw text is known.
+pub(crate) fn code_document(text: String, language: Option<String>) -> Document {
+    let mut document = Document::new(Default::default());
+    document.chapters.push(Chapter {
+        title: None,
+        blocks: vec![Block::Code { language, text }],
+    });
+    document
 }
 
 /// Build an image asset from bytes, with the size cap applied.

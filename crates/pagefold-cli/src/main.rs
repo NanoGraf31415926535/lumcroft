@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use pagefold_core::detect::{self, Format};
 use pagefold_core::parse_path;
 
 #[derive(Parser)]
@@ -19,6 +20,8 @@ enum Command {
     Dump { file: PathBuf },
     /// Print the plain text of the document
     Text { file: PathBuf },
+    /// List every format Pagefold reads
+    Formats,
     /// Read a web page as a book and print it
     Web {
         url: String,
@@ -51,6 +54,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let document = parse_path(&file).map_err(|error| error.to_string())?;
             println!("{}", document.plain_text());
         }
+        Command::Formats => print_formats(),
         Command::Web { url, json } => {
             let document = pagefold_web::load(&url).map_err(|error| error.to_string())?;
             if json {
@@ -63,4 +67,29 @@ fn run(cli: Cli) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Print the format table that the README also lists.
+fn print_formats() {
+    let formats = detect::supported();
+    let widest_name = formats
+        .iter()
+        .map(|format| format.as_str().len())
+        .max()
+        .unwrap_or(0);
+
+    println!("Pagefold reads {} kinds of file:", formats.len());
+    for format in formats {
+        let mut endings = format.extensions().join(", ");
+        if format == Format::Fallback {
+            endings = "any other text file".to_string();
+        }
+        println!(
+            "  {:<width$}  {:<28}  {}",
+            format.as_str(),
+            endings,
+            format.description(),
+            width = widest_name
+        );
+    }
 }

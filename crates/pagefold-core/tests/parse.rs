@@ -197,23 +197,44 @@ fn image_becomes_a_one_page_document() {
 }
 
 #[test]
-fn mobi_is_detected_and_rejected() {
-    let mut bytes = vec![0u8; 128];
-    bytes[60..68].copy_from_slice(b"BOOKMOBI");
-    let error = parse_bytes(&bytes, None).unwrap_err();
+fn old_word_file_asks_for_a_newer_copy() {
+    let mut bytes = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    bytes.resize(64, 0);
+    let error = parse_bytes(&bytes, Some(Path::new("old.doc"))).unwrap_err();
     assert!(
-        matches!(error, Error::UnsupportedFormat { ref format, .. } if format == "MOBI"),
+        matches!(error, Error::UnsupportedFormat { ref format, .. } if format == "old Word file"),
         "unexpected error: {error}"
     );
+    assert!(error.to_string().contains("DOCX or RTF"));
 }
 
 #[test]
-fn azw3_extension_is_rejected() {
-    let error = parse_bytes(b"not a book", Some(Path::new("book.azw3"))).unwrap_err();
+fn log_files_are_text() {
+    let document = parse_path(&fixture("sample.log")).unwrap();
+    let text = document.plain_text();
+    assert!(text.contains("pagefold: start"), "text was: {text}");
+    assert!(text.contains("cannot read book.epub"), "text was: {text}");
+}
+
+#[test]
+fn unknown_text_file_is_shown_in_a_monospace_block() {
+    let bytes = b"SELECT title\nFROM books\nWHERE year > 2000;\n";
+    let document = parse_bytes(bytes, Some(Path::new("query.sql"))).unwrap();
+    assert_eq!(document.chapters.len(), 1);
+    let block = &document.chapters[0].blocks[0];
     assert!(
-        matches!(error, Error::UnsupportedFormat { ref format, .. } if format == "AZW3"),
-        "unexpected error: {error}"
+        matches!(block, Block::Code { language: None, .. }),
+        "{block:?}"
     );
+    assert!(document.plain_text().contains("SELECT title"));
+    assert!(document.plain_text().contains("WHERE year > 2000;"));
+}
+
+#[test]
+fn latin1_text_is_still_shown_as_text() {
+    let bytes = [b'c', b'a', b'f', 0xE9, b'\n'];
+    let document = parse_bytes(&bytes, Some(Path::new("notes.cfg"))).unwrap();
+    assert!(document.plain_text().contains("caf\u{e9}"));
 }
 
 #[test]
@@ -225,7 +246,8 @@ fn empty_input_is_rejected() {
 #[test]
 fn random_bytes_are_rejected() {
     let error = parse_bytes(&[0u8; 32], Some(Path::new("book.bin"))).unwrap_err();
-    assert!(matches!(error, Error::UnknownFormat { .. }));
+    assert!(matches!(error, Error::UnsupportedFormat { .. }));
+    assert!(error.to_string().contains("Pagefold cannot read this file"));
 }
 
 #[test]

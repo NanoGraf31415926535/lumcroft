@@ -91,10 +91,7 @@ fn read_slide<R: Read + Seek>(
     relationships: &HashMap<String, Relationship>,
     archive: &mut zip::ZipArchive<R>,
 ) -> Result<Vec<Block>> {
-    let xml = roxmltree::Document::parse(xml_text).map_err(|error| Error::Parse {
-        format: FORMAT.to_string(),
-        message: format!("invalid slide: {error}"),
-    })?;
+    let xml = crate::parsers::limits::parse_xml(xml_text, FORMAT)?;
 
     let mut blocks: Vec<Block> = Vec::new();
     let mut bullets: Vec<StyledText> = Vec::new();
@@ -186,7 +183,7 @@ fn shape_lines(shape: roxmltree::Node<'_, '_>) -> Vec<(u8, String)> {
 
 /// The text of the title placeholder, when the slide has one.
 fn slide_title(xml_text: &str) -> Option<String> {
-    let xml = roxmltree::Document::parse(xml_text).ok()?;
+    let xml = tree(xml_text)?;
     for shape in xml
         .descendants()
         .filter(|node| node.is_element() && node.tag_name().name() == "sp")
@@ -219,7 +216,7 @@ fn read_notes<R: Read + Seek>(
     let Some(xml_text) = read_text(archive, &path)? else {
         return Ok(Vec::new());
     };
-    let Ok(xml) = roxmltree::Document::parse(&xml_text) else {
+    let Some(xml) = tree(&xml_text) else {
         return Ok(Vec::new());
     };
     let mut notes: Vec<Block> = Vec::new();
@@ -274,7 +271,7 @@ fn picture_asset<R: Read + Seek>(
 /// Slide targets in presentation order, or the files as they sit in the zip.
 fn slide_targets(presentation: &str, relationships: &HashMap<String, Relationship>) -> Vec<String> {
     let mut targets: Vec<String> = Vec::new();
-    if let Ok(xml) = roxmltree::Document::parse(presentation) {
+    if let Some(xml) = tree(presentation) {
         for slide in xml
             .descendants()
             .filter(|node| node.is_element() && node.tag_name().name() == "sldId")
@@ -301,7 +298,7 @@ struct Relationship {
 
 fn read_relationships(xml: &str) -> HashMap<String, Relationship> {
     let mut relationships = HashMap::new();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document
             .descendants()
             .filter(|node| node.tag_name().name() == "Relationship")
@@ -324,7 +321,7 @@ fn read_relationships(xml: &str) -> HashMap<String, Relationship> {
 
 fn read_metadata(xml: &str) -> Metadata {
     let mut metadata = Metadata::default();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document.descendants().filter(|node| node.is_element()) {
             let text = node
                 .children()
@@ -413,6 +410,11 @@ fn read_bytes<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, name: &str) -> O
     let mut bytes = Vec::new();
     entry.read_to_end(&mut bytes).ok()?;
     Some(bytes)
+}
+
+/// Parse XML with no DTD and the shared node limit.
+fn tree(text: &str) -> Option<roxmltree::Document<'_>> {
+    crate::parsers::limits::parse_xml(text, "PPTX").ok()
 }
 
 #[cfg(test)]
@@ -529,5 +531,19 @@ mod tests {
     fn a_file_that_is_not_a_presentation_gives_an_error() {
         let error = parse(b"not a zip", None).unwrap_err();
         assert!(matches!(error, Error::Parse { .. }));
+    }
+}
+
+#[cfg(test)]
+mod limits_test {
+    /// A file with more than a million nodes must be refused, not followed.
+    /// The nodes are siblings, so the parser never nests deeply.
+    #[test]
+    fn a_node_bomb_is_refused() {
+        let mut xml = String::from("<root>");
+        for _ in 0..1_200_000 {
+            xml.push_str("<a/>");
+        }
+        assert!(super::tree(&xml).is_none(), "the node bomb was read");
     }
 }

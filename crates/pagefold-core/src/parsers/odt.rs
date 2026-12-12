@@ -105,10 +105,7 @@ pub(crate) fn read_entry(
 
 /// Parse XML text into a tree.
 pub(crate) fn xml_document(xml: &str) -> Result<roxmltree::Document<'_>> {
-    roxmltree::Document::parse(xml).map_err(|error| Error::Parse {
-        format: "OpenDocument".to_string(),
-        message: format!("the XML is not well formed: {error}"),
-    })
+    crate::parsers::limits::parse_xml(xml, "OpenDocument")
 }
 
 /// An attribute value by local name, whatever the prefix is.
@@ -142,7 +139,7 @@ fn read_metadata(meta: Option<&str>) -> Metadata {
     let Some(meta) = meta else {
         return metadata;
     };
-    let Ok(document) = roxmltree::Document::parse(meta) else {
+    let Some(document) = tree(meta) else {
         return metadata;
     };
     for node in document.descendants().filter(|node| node.is_element()) {
@@ -648,6 +645,11 @@ fn style_marks(name: &str, context: &Context) -> Vec<Style> {
     marks
 }
 
+/// Parse XML with no DTD and the shared node limit.
+fn tree(text: &str) -> Option<roxmltree::Document<'_>> {
+    crate::parsers::limits::parse_xml(text, "OpenDocument").ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -786,5 +788,20 @@ mod tests {
         let bytes = build_zip(&[("mimetype", b"application/vnd.oasis.opendocument.text")]);
         let error = parse(&bytes, None).unwrap_err();
         assert!(matches!(error, Error::Parse { .. }), "error was: {error}");
+    }
+}
+
+#[cfg(test)]
+mod limits_test {
+    /// A file with more than a million nodes must be refused, not followed.
+    /// The nodes are siblings, so the parser never nests deeply.
+    #[test]
+    fn a_node_bomb_is_refused() {
+        let mut xml = String::from("<root>");
+        for _ in 0..1_200_000 {
+            xml.push_str("<a/>");
+        }
+        let error = super::xml_document(&xml).unwrap_err();
+        assert!(error.to_string().contains("invalid XML"), "{error}");
     }
 }

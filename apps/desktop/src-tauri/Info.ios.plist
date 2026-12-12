@@ -15,7 +15,9 @@
 	<false/>
 
 	<!-- File types that can be sent to Pagefold with "Open in". iOS copies
-	     them into Documents/Inbox, which the app reads on the next launch. -->
+	     them into Documents/Inbox, which the app reads on the next launch.
+	     Every ending that `pagefold-cli formats` prints is here, except doc,
+	     xls and ppt (old Office) and cbr (RAR), which Pagefold refuses. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -30,9 +32,25 @@
 				<string>org.idpf.epub-container</string>
 				<string>com.adobe.pdf</string>
 				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>org.oasis-open.opendocument.text</string>
+				<string>org.oasis-open.opendocument.spreadsheet</string>
+				<string>com.pagefold.mobi</string>
+				<string>com.pagefold.azw3</string>
+				<string>com.pagefold.fb2</string>
+				<string>com.pagefold.comic-zip</string>
+				<string>public.rtf</string>
 				<string>public.html</string>
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.tab-separated-values-text</string>
+				<string>public.json</string>
+				<string>public.yaml</string>
+				<string>com.pagefold.subrip</string>
+				<string>com.pagefold.webvtt</string>
+				<string>com.pagefold.lrc</string>
 			</array>
 		</dict>
 		<dict>
@@ -49,7 +67,136 @@
 				<string>public.webp</string>
 				<string>com.compuserve.gif</string>
 				<string>com.microsoft.bmp</string>
+				<string>public.tiff</string>
+				<string>public.svg-image</string>
+				<string>public.avif</string>
 			</array>
+		</dict>
+	</array>
+
+	<!-- Types that have no system name, so Pagefold declares them itself. -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.mobi</string>
+			<key>UTTypeDescription</key>
+			<string>Kindle book</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mobi</string>
+					<string>prc</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.azw3</string>
+			<key>UTTypeDescription</key>
+			<string>Kindle book, newer format</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>azw3</string>
+					<string>azw</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.fb2</string>
+			<key>UTTypeDescription</key>
+			<string>FictionBook</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fb2</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.comic-zip</string>
+			<key>UTTypeDescription</key>
+			<string>Comic archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.subrip</string>
+			<key>UTTypeDescription</key>
+			<string>SubRip subtitles</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>srt</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.webvtt</string>
+			<key>UTTypeDescription</key>
+			<string>WebVTT subtitles</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vtt</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.pagefold.lrc</string>
+			<key>UTTypeDescription</key>
+			<string>Lyrics with time stamps</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lrc</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 </dict>

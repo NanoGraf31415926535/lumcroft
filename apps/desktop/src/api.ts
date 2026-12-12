@@ -6,9 +6,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
-import { demoBooks, demoCollections, demoSettings } from "./demo";
+import { demoBooks, demoCatalog, demoCollections, demoSettings } from "./demo";
 import type {
   Appearance,
+  Catalog,
+  CatalogBook,
   Collection,
   Document,
   LibraryEntry,
@@ -133,6 +135,12 @@ export const api = {
       name,
       shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
     })),
+  storeSearch: (query: string) =>
+    call<Catalog>("store_search", { query }, () => demoCatalog(query)),
+  storeAdd: (book: CatalogBook) =>
+    call<LibraryEntry>("store_add", { book }, () => {
+      throw new Error("Downloading a book needs the window.");
+    }),
   openExternal: (url: string) =>
     call<void>("open_external", { url }, () => undefined),
   async pickFile(): Promise<string | null> {

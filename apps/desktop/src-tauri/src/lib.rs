@@ -41,6 +41,14 @@ struct OpenedBook {
     position: ReadingPosition,
 }
 
+/// The look of the shelf, the reader's name, and where the shelf lives.
+#[derive(Serialize)]
+struct Appearance {
+    theme: String,
+    name: String,
+    shelf_path: String,
+}
+
 /// A file that sits in the app folder on a phone.
 #[derive(Serialize)]
 struct PhoneFile {
@@ -86,6 +94,9 @@ pub fn run() {
             notes,
             add_note,
             collections,
+            add_to_collection,
+            appearance,
+            set_appearance,
             open_external
         ])
         .run(tauri::generate_context!())
@@ -311,6 +322,62 @@ fn add_note(
 #[tauri::command]
 fn collections(state: tauri::State<'_, AppState>) -> Result<Vec<Collection>, String> {
     pagefold_app::collections(&state.shelf)
+}
+
+/// Put one book in one collection of the shelf.
+#[tauri::command]
+fn add_to_collection(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    collection: String,
+) -> Result<(), String> {
+    let books = state.shelf.books().map_err(|error| error.to_string())?;
+    let book = books
+        .into_iter()
+        .find(|book| book.location == path)
+        .ok_or_else(|| format!("there is no book at {path}"))?;
+    let collections = state
+        .shelf
+        .collections()
+        .map_err(|error| error.to_string())?;
+    let group = collections
+        .into_iter()
+        .find(|group| group.name == collection || group.id == collection)
+        .ok_or_else(|| format!("there is no collection named {collection}"))?;
+    state
+        .shelf
+        .add_to_collection(&book.id, &group.id)
+        .map_err(|error| error.to_string())
+}
+
+/// The theme name, the reader's name and the shelf path.
+#[tauri::command]
+fn appearance(state: tauri::State<'_, AppState>) -> Result<Appearance, String> {
+    let stored = state.shelf.settings().map_err(|error| error.to_string())?;
+    Ok(Appearance {
+        theme: stored.theme,
+        name: stored.extra.get("reader_name").cloned().unwrap_or_default(),
+        shelf_path: state.shelf.path().display().to_string(),
+    })
+}
+
+/// Keep a theme name and the reader's name on the shelf.
+#[tauri::command]
+fn set_appearance(
+    state: tauri::State<'_, AppState>,
+    theme: String,
+    name: String,
+) -> Result<Appearance, String> {
+    let mut stored = state.shelf.settings().map_err(|error| error.to_string())?;
+    stored.theme = theme;
+    stored
+        .extra
+        .insert("reader_name".to_string(), name.trim().to_string());
+    state
+        .shelf
+        .set_settings(stored)
+        .map_err(|error| error.to_string())?;
+    appearance(state)
 }
 
 /// Open a web link in the system browser.

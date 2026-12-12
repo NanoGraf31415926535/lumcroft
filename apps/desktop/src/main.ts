@@ -48,6 +48,9 @@ async function boot(): Promise<void> {
 
   let settings: Settings = await api.loadSettings();
   let view: BookView | null = null;
+  // A number for the reading session. A book that arrives after the reader was
+  // left must stay away, or the reader would come back on its own.
+  let session = 0;
 
   const platform = await api.platform().catch(() => "unknown");
   const isPhone = platform === "ios" || platform === "android";
@@ -80,6 +83,7 @@ async function boot(): Promise<void> {
   };
 
   const showShell = () => {
+    session += 1;
     view?.destroy();
     view = null;
     mountShell(app, {
@@ -128,26 +132,44 @@ async function boot(): Promise<void> {
     if (!url) {
       return;
     }
+    const mine = ++session;
     app.replaceChildren(loadingScreen(hostOf(url)));
     try {
       const book = await api.openWeb(url);
-      showBook(await entryFor(book), book);
+      const entry = await entryFor(book);
+      if (mine !== session) {
+        return;
+      }
+      showBook(entry, book);
     } catch (error) {
+      if (mine !== session) {
+        return;
+      }
       showShell();
       window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };
 
   const refresh = async (url: string) => {
+    const mine = session;
     try {
       const book = await api.refreshWeb(url);
+      if (mine !== session) {
+        return;
+      }
       if (view) {
         view.reload(book.document);
         view.setNext(book.next ?? null);
       } else {
-        showBook(await entryFor(book), book);
+        const entry = await entryFor(book);
+        if (mine === session) {
+          showBook(entry, book);
+        }
       }
     } catch (error) {
+      if (mine !== session) {
+        return;
+      }
       showShell();
       window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
@@ -155,9 +177,13 @@ async function boot(): Promise<void> {
 
   /// Go on with the next part of a web book, in the book view that is open.
   const openNext = async (url: string) => {
+    const mine = ++session;
     try {
       const book = await api.openWeb(url);
       const entry = await entryFor(book);
+      if (mine !== session) {
+        return;
+      }
       if (view) {
         view.open(entry, book.document);
         view.setNext(book.next ?? null);
@@ -165,6 +191,9 @@ async function boot(): Promise<void> {
         showBook(entry, book);
       }
     } catch (error) {
+      if (mine !== session) {
+        return;
+      }
       window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };
@@ -182,11 +211,19 @@ async function boot(): Promise<void> {
         return;
       }
     }
+    const mine = ++session;
     app.replaceChildren(loadingScreen(fileName(path)));
     try {
       const book = await api.openBook(path);
-      showBook(await entryFor(book), book);
+      const entry = await entryFor(book);
+      if (mine !== session) {
+        return;
+      }
+      showBook(entry, book);
     } catch (error) {
+      if (mine !== session) {
+        return;
+      }
       if (web) {
         await openUrl(path);
         return;

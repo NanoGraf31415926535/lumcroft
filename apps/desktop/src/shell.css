@@ -312,7 +312,7 @@ h3 {
 
 .continue-card {
   display: grid;
-  grid-template-columns: 132px minmax(0, 1fr) auto;
+  grid-template-columns: 132px minmax(0, max-content) minmax(180px, 1fr);
   align-items: center;
   gap: var(--space-xl);
   padding: var(--space-xl);
@@ -382,15 +382,25 @@ h3 {
 .continue-side {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--space-sm);
-  width: 200px;
+  width: 100%;
+}
+
+.continue-side .progress {
+  max-width: none;
+}
+
+.continue-meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
 }
 
 .continue-go {
   padding: var(--space-sm) var(--space-lg);
   font-size: 13px;
-  margin-top: var(--space-xs);
 }
 
 .byline {

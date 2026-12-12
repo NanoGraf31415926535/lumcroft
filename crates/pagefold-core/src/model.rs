@@ -35,9 +35,10 @@ impl Document {
         for chapter in &self.chapters {
             let mut lines: Vec<String> = Vec::new();
             if let Some(title) = &chapter.title {
-                let already_shown = chapter.blocks.iter().any(
-                    |block| matches!(block, Block::Heading { content, .. } if &content.text == title),
-                );
+                let already_shown = chapter
+                    .blocks
+                    .iter()
+                    .any(|block| matches!(block, Block::Heading { content, .. } if &content.text == title));
                 if !already_shown {
                     lines.push(title.clone());
                 }

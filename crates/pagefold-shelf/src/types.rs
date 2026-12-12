@@ -1,0 +1,313 @@
+//! The things the shelf keeps: books, collections, positions, marks and
+//! settings. Every one of them is written to the file and to the database.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BookSource {
+    /// A file on this machine.
+    #[default]
+    LocalFile,
+    /// A book from a shop or a cloud library.
+    Store,
+    /// A web page that was saved to the shelf.
+    SavedPage,
+}
+
+/// One book in the library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Book {
+    /// Stable id. An empty id is filled in when the book is added.
+    #[serde(default)]
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    /// Short name of the kind of file, such as `epub` or `web`.
+    #[serde(default)]
+    pub format: String,
+    /// Path on disk, or the address of a saved page.
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub source: BookSource,
+    /// Seconds since the Unix epoch.
+    #[serde(default)]
+    pub added_at: u64,
+    /// Seconds since the Unix epoch, or nothing when the book was never read.
+    #[serde(default)]
+    pub last_read: Option<u64>,
+    #[serde(default)]
+    pub cover_path: Option<String>,
+    #[serde(default)]
+    pub collections: Vec<String>,
+}
+
+impl Book {
+    /// A local file that is not in any collection yet.
+    pub fn new(
+        title: impl Into<String>,
+        format: impl Into<String>,
+        location: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: String::new(),
+            title: title.into(),
+            author: None,
+            format: format.into(),
+            location: location.into(),
+            source: BookSource::LocalFile,
+            added_at: 0,
+            last_read: None,
+            cover_path: None,
+            collections: Vec::new(),
+        }
+    }
+}
+
+/// A named group of books, in a chosen order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Collection {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    /// Place of the name in the list. A smaller number comes first.
+    #[serde(default)]
+    pub order: u32,
+}
+
+impl Collection {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            id: String::new(),
+            name: name.into(),
+            order: 0,
+        }
+    }
+}
+
+/// Where the reader stopped, as a place in the book and not in a font size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Position {
+    pub book: String,
+    pub chapter: usize,
+    pub block: usize,
+    /// How far the reader got, from 0 to 100.
+    #[serde(default)]
+    pub percent: f32,
+    /// Seconds since the Unix epoch.
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+impl Position {
+    pub fn new(book: impl Into<String>, chapter: usize, block: usize) -> Self {
+        Self {
+            book: book.into(),
+            chapter,
+            block,
+            percent: 0.0,
+            updated_at: 0,
+        }
+    }
+}
+
+/// A marked piece of text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Highlight {
+    #[serde(default)]
+    pub id: String,
+    pub book: String,
+    #[serde(default)]
+    pub chapter: usize,
+    #[serde(default)]
+    pub block: usize,
+    pub text: String,
+    /// Name of the colour, such as `yellow`. The front end picks the shade.
+    #[serde(default = "default_colour")]
+    pub colour: String,
+    #[serde(default)]
+    pub created_at: u64,
+}
+
+fn default_colour() -> String {
+    "yellow".to_string()
+}
+
+impl Highlight {
+    pub fn new(
+        book: impl Into<String>,
+        chapter: usize,
+        block: usize,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: String::new(),
+            book: book.into(),
+            chapter,
+            block,
+            text: text.into(),
+            colour: default_colour(),
+            created_at: 0,
+        }
+    }
+}
+
+/// A thought that the reader wrote next to a block.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    #[serde(default)]
+    pub id: String,
+    pub book: String,
+    #[serde(default)]
+    pub chapter: usize,
+    #[serde(default)]
+    pub block: usize,
+    pub text: String,
+    /// The highlight this note belongs to, when it has one.
+    #[serde(default)]
+    pub highlight: Option<String>,
+    #[serde(default)]
+    pub created_at: u64,
+}
+
+impl Note {
+    pub fn new(
+        book: impl Into<String>,
+        chapter: usize,
+        block: usize,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: String::new(),
+            book: book.into(),
+            chapter,
+            block,
+            text: text.into(),
+            highlight: None,
+            created_at: 0,
+        }
+    }
+}
+
+/// A place in a book that the reader wants to find again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bookmark {
+    #[serde(default)]
+    pub id: String,
+    pub book: String,
+    #[serde(default)]
+    pub chapter: usize,
+    #[serde(default)]
+    pub block: usize,
+    #[serde(default)]
+    pub label: String,
+}
+
+impl Bookmark {
+    pub fn new(book: impl Into<String>, chapter: usize, block: usize) -> Self {
+        Self {
+            id: String::new(),
+            book: book.into(),
+            chapter,
+            block,
+            label: String::new(),
+        }
+    }
+}
+
+/// Look and feel. `extra` holds new keys, so a new setting needs no migration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default = "default_font")]
+    pub font: String,
+    #[serde(default = "default_size")]
+    pub size: f32,
+    #[serde(default = "default_line_height")]
+    pub line_height: f32,
+    #[serde(default = "default_margin")]
+    pub margin: f32,
+    #[serde(default = "default_layout")]
+    pub layout: String,
+    #[serde(default)]
+    pub extra: BTreeMap<String, String>,
+}
+
+fn default_theme() -> String {
+    "paper".to_string()
+}
+
+fn default_font() -> String {
+    "serif".to_string()
+}
+
+fn default_size() -> f32 {
+    18.0
+}
+
+fn default_line_height() -> f32 {
+    1.5
+}
+
+fn default_margin() -> f32 {
+    1.0
+}
+
+fn default_layout() -> String {
+    "single".to_string()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: default_theme(),
+            font: default_font(),
+            size: default_size(),
+            line_height: default_line_height(),
+            margin: default_margin(),
+            layout: default_layout(),
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// Keep the numbers in a range that a screen can show.
+    pub fn clamped(mut self) -> Self {
+        self.size = self.size.clamp(8.0, 72.0);
+        self.line_height = self.line_height.clamp(1.0, 3.0);
+        self.margin = self.margin.clamp(0.0, 4.0);
+        self
+    }
+}
+
+/// A web page that was kept for reading again.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedPage {
+    #[serde(default)]
+    pub id: String,
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub blocks: Vec<pagefold_core::Block>,
+    #[serde(default)]
+    pub saved_at: u64,
+}
+
+impl SavedPage {
+    pub fn new(url: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: String::new(),
+            url: url.into(),
+            title: title.into(),
+            blocks: Vec::new(),
+            saved_at: 0,
+        }
+    }
+}

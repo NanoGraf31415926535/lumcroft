@@ -369,9 +369,10 @@ async fn store_search(
     query: String,
 ) -> Result<pagefold_catalog::Catalog, String> {
     let path = store_folder(&state).join("store-cache.json");
-    let catalog = tauri::async_runtime::spawn_blocking(move || pagefold_catalog::search(&path, &query))
-        .await
-        .map_err(|error| error.to_string())?;
+    let catalog =
+        tauri::async_runtime::spawn_blocking(move || pagefold_catalog::search(&path, &query))
+            .await
+            .map_err(|error| error.to_string())?;
     Ok(catalog)
 }
 

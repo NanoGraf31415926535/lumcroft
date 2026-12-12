@@ -1,0 +1,643 @@
+//! The bridge between the desktop app and the shared shelf.
+//!
+//! The window still talks in the words it always used: a book is a `path`, a
+//! position has a `page`, and settings keep every field of the type panel. This
+//! crate maps those words onto the shelf, which the terminal reads too. The
+//! app keeps no file of its own.
+//!
+//! Two things move into the shelf folder on the first run: the cover images of
+//! the library, kept as files next to the shelf so the shelf stays small, and
+//! the saved web pages, kept as blocks instead of a JSON copy of the whole
+//! document. The old `pagefold-store` files and the old `web-cache` folder are
+//! read once each, and a key in the shelf settings says when that is done.
+
+use std::path::{Path, PathBuf};
+
+use base64::Engine;
+use pagefold_core::{Block, Chapter, Document, Metadata, Source};
+pub use pagefold_shelf::{
+    Book, BookSource, Collection, Highlight, Note, Position, SavedPage, Shelf, ShelfError,
+};
+pub use pagefold_store::{
+    Alignment, Cover, FontFamily, LibraryEntry, ReadingPosition, Settings, Theme,
+};
+
+/// Environment variable that points at another shelf file, for a test.
+pub const SHELF_ENV: &str = "PAGEFOLD_SHELF";
+
+/// Folder inside the shelf folder that keeps cover images.
+const COVERS_DIR: &str = "covers";
+
+/// Folder the old app kept its fetched pages in.
+const CACHE_DIR: &str = "web-cache";
+
+/// Shelf settings key that holds the whole type panel as JSON.
+const APP_SETTINGS_KEY: &str = "app_settings";
+
+/// Shelf settings key that says the old store file was imported.
+const STORE_IMPORT_KEY: &str = "imported_store";
+
+/// Shelf settings key that says the old page folder was imported.
+const PAGE_IMPORT_KEY: &str = "imported_web_cache";
+
+/// One pixel of page margin is this much of the shelf margin.
+const MARGIN_SCALE: f32 = 40.0;
+
+/// The shelf the app uses: the one in the data folder, or one from the
+/// environment when a test or a script points somewhere else.
+pub fn open_shelf() -> Result<Shelf, String> {
+    match std::env::var_os(SHELF_ENV) {
+        Some(path) if !path.is_empty() => shelf_at(PathBuf::from(path)),
+        _ => Shelf::open_default().map_err(message),
+    }
+}
+
+/// Open the shelf at one path.
+pub fn shelf_at(path: impl Into<std::path::PathBuf>) -> Result<Shelf, String> {
+    Shelf::open(path).map_err(message)
+}
+
+/// Run the two one time imports, then answer how many books and pages came in.
+///
+/// A shelf that was already imported is left alone, and so is a folder that
+/// never held an old store or an old page cache.
+pub fn prepare(shelf: &Shelf, folder: &Path) -> Result<(usize, usize), String> {
+    let books = import_store(shelf, folder)?;
+    let pages = import_web_cache(shelf, folder)?;
+    Ok((books, pages))
+}
+
+/// Books in the library, the book opened last first.
+pub fn library(shelf: &Shelf) -> Result<Vec<LibraryEntry>, String> {
+    let books = shelf.books().map_err(message)?;
+    let mut entries = Vec::with_capacity(books.len());
+    for book in &books {
+        entries.push(entry_of(shelf, book));
+    }
+    entries.sort_by_key(|entry: &LibraryEntry| std::cmp::Reverse(entry.last_opened));
+    Ok(entries)
+}
+
+/// Add a file that was just opened, or refresh the book that is already there.
+pub fn open_file(shelf: &Shelf, path: &Path, document: &Document) -> Result<LibraryEntry, String> {
+    let location = path.to_string_lossy().to_string();
+    let title = title_of(document, Some(path), &location);
+    let book = record(shelf, &location, title, format_of(&location))?;
+    let book = keep_cover(shelf, &book, document)?;
+    Ok(entry_of(shelf, &book))
+}
+
+/// Save a fetched page and add its book to the library.
+pub fn open_page(shelf: &Shelf, url: &str, document: &Document) -> Result<LibraryEntry, String> {
+    save_page(shelf, url, document)?;
+    let title = title_of(document, None, url);
+    let mut book = record(shelf, url, title, "web".to_string())?;
+    book.source = BookSource::SavedPage;
+    shelf.update_book(&book).map_err(message)?;
+    let book = keep_cover(shelf, &book, document)?;
+    Ok(entry_of(shelf, &book))
+}
+
+/// A saved page as a document again, or nothing when it was never saved.
+pub fn saved_page(shelf: &Shelf, url: &str) -> Result<Option<Document>, String> {
+    let pages = shelf.saved_pages().map_err(message)?;
+    let Some(page) = pages.into_iter().find(|page| page.url == url) else {
+        return Ok(None);
+    };
+    Ok(Some(document_of(page)))
+}
+
+/// Where the reader stopped in a book, from the place the app knows it by.
+pub fn position(shelf: &Shelf, location: &str) -> Result<ReadingPosition, String> {
+    let books = shelf.books().map_err(message)?;
+    let Some(book) = books.into_iter().find(|book| book.location == location) else {
+        return Ok(ReadingPosition::default());
+    };
+    Ok(position_of(shelf, &book))
+}
+
+/// Save where the reader stopped and answer the new library.
+pub fn save_position(
+    shelf: &Shelf,
+    location: &str,
+    position: ReadingPosition,
+) -> Result<Vec<LibraryEntry>, String> {
+    let book = book_at(shelf, location)?;
+    let mut place = Position::new(book.id.clone(), position.chapter, position.page);
+    place.percent = position.percent.clamp(0.0, 1.0) * 100.0;
+    shelf.set_position(place).map_err(message)?;
+    library(shelf)
+}
+
+/// Reader settings, with defaults on the first run.
+pub fn settings(shelf: &Shelf) -> Result<Settings, String> {
+    let stored = shelf.settings().map_err(message)?;
+    if let Some(text) = stored.extra.get(APP_SETTINGS_KEY) {
+        if let Ok(mut found) = serde_json::from_str::<Settings>(text) {
+            found.clamp();
+            return Ok(found);
+        }
+    }
+    let mut found = Settings {
+        theme: theme_of(&stored.theme),
+        font_family: font_of(&stored.font),
+        font_size: stored.size,
+        line_height: stored.line_height,
+        page_margin: (stored.margin * MARGIN_SCALE).round().max(8.0) as u32,
+        spread: stored.layout == "spread",
+        ..Settings::default()
+    };
+    found.clamp();
+    Ok(found)
+}
+
+/// Save reader settings and answer the values that were kept.
+pub fn save_settings(shelf: &Shelf, settings: Settings) -> Result<Settings, String> {
+    let mut wanted = settings;
+    wanted.clamp();
+    let stored = want_on_shelf(&wanted)?;
+    shelf.set_settings(stored).map_err(message)?;
+    let mut kept = wanted;
+    kept.clamp();
+    Ok(kept)
+}
+
+/// Remove one book and its marks, then answer the new library.
+pub fn remove_book(shelf: &Shelf, location: &str) -> Result<Vec<LibraryEntry>, String> {
+    let book = book_at(shelf, location)?;
+    shelf.remove_book(&book.id).map_err(message)?;
+    library(shelf)
+}
+
+/// Remove every book and every mark.
+pub fn clear_library(shelf: &Shelf) -> Result<Vec<LibraryEntry>, String> {
+    let books = shelf.books().map_err(message)?;
+    let highlights = shelf.highlights(None).map_err(message)?;
+    let notes = shelf.notes(None).map_err(message)?;
+    for highlight in highlights {
+        shelf.remove_highlight(&highlight.id).map_err(message)?;
+    }
+    for note in notes {
+        shelf.remove_note(&note.id).map_err(message)?;
+    }
+    for book in books {
+        shelf.remove_book(&book.id).map_err(message)?;
+    }
+    library(shelf)
+}
+
+/// Highlights of one book, by the place the app knows it by.
+pub fn highlights(shelf: &Shelf, location: &str) -> Result<Vec<Highlight>, String> {
+    let book = book_at(shelf, location)?;
+    shelf.highlights(Some(&book.id)).map_err(message)
+}
+
+/// Add a highlight and answer it.
+pub fn add_highlight(
+    shelf: &Shelf,
+    location: &str,
+    chapter: usize,
+    block: usize,
+    text: &str,
+    colour: &str,
+) -> Result<Highlight, String> {
+    let book = book_at(shelf, location)?;
+    if text.trim().is_empty() {
+        return Err("the highlight is empty".to_string());
+    }
+    let mut highlight = Highlight::new(book.id, chapter, block, text.trim());
+    highlight.colour = colour.to_string();
+    shelf.add_highlight(highlight).map_err(message)
+}
+
+/// Notes of one book, by the place the app knows it by.
+pub fn notes(shelf: &Shelf, location: &str) -> Result<Vec<Note>, String> {
+    let book = book_at(shelf, location)?;
+    shelf.notes(Some(&book.id)).map_err(message)
+}
+
+/// Add a note and answer it.
+pub fn add_note(
+    shelf: &Shelf,
+    location: &str,
+    chapter: usize,
+    block: usize,
+    text: &str,
+) -> Result<Note, String> {
+    let book = book_at(shelf, location)?;
+    if text.trim().is_empty() {
+        return Err("the note is empty".to_string());
+    }
+    shelf
+        .add_note(Note::new(book.id, chapter, block, text.trim()))
+        .map_err(message)
+}
+
+/// Collections in their chosen order.
+pub fn collections(shelf: &Shelf) -> Result<Vec<Collection>, String> {
+    shelf.collections().map_err(message)
+}
+
+/// Read the old `pagefold-store` files once and answer how many books came in.
+///
+/// A book that is already on the shelf keeps its marks, and a place that the
+/// shelf already knows wins over the old one. The import runs one time only, so
+/// a book that the reader removes later does not come back.
+pub fn import_store(shelf: &Shelf, folder: &Path) -> Result<usize, String> {
+    let stored = shelf.settings().map_err(message)?;
+    if stored.extra.contains_key(STORE_IMPORT_KEY) {
+        return Ok(0);
+    }
+    let legacy = pagefold_store::Legacy::open(folder);
+    let mut count = 0;
+    for old in legacy.library() {
+        let location = old.path.clone();
+        if location.trim().is_empty() {
+            continue;
+        }
+        let mut book = match find_book(shelf, &location)? {
+            Some(known) => known,
+            None => {
+                let mut book = Book::new(old.title.clone(), format_of(&location), &location);
+                book.source = if is_web(&location) {
+                    BookSource::SavedPage
+                } else {
+                    BookSource::LocalFile
+                };
+                book.added_at = old.added_at;
+                let book = shelf.add_book(book).map_err(message)?;
+                count += 1;
+                book
+            }
+        };
+        book.author = book.author.or_else(|| old.author.clone());
+        book.last_read = book.last_read.or(Some(old.last_opened));
+        if let Some(image) = &old.cover {
+            keep_cover_image(shelf, &book, image)?;
+        }
+        shelf.update_book(&book).map_err(message)?;
+        let known = shelf.position(&book.id).map_err(message)?;
+        if known.is_none() && (old.position.chapter > 0 || old.position.page > 0) {
+            let mut place = Position::new(book.id.clone(), old.position.chapter, old.position.page);
+            place.percent = old.position.percent.clamp(0.0, 1.0) * 100.0;
+            shelf.set_position(place).map_err(message)?;
+        }
+    }
+
+    let mut merged = stored;
+    let old_settings = legacy.settings();
+    let from_old = want_on_shelf(&old_settings)?;
+    let old_had_settings = folder.join("settings.json").is_file();
+    if old_had_settings && !merged.extra.contains_key(APP_SETTINGS_KEY) {
+        merged.theme = from_old.theme;
+        merged.font = from_old.font;
+        merged.size = from_old.size;
+        merged.line_height = from_old.line_height;
+        merged.margin = from_old.margin;
+        merged.layout = from_old.layout;
+        merged.extra = from_old.extra;
+    }
+    merged
+        .extra
+        .insert(STORE_IMPORT_KEY.to_string(), "1".to_string());
+    shelf.set_settings(merged).map_err(message)?;
+    Ok(count)
+}
+
+/// Read the old `web-cache` folder once and answer how many pages came in.
+pub fn import_web_cache(shelf: &Shelf, folder: &Path) -> Result<usize, String> {
+    let stored = shelf.settings().map_err(message)?;
+    if stored.extra.contains_key(PAGE_IMPORT_KEY) {
+        return Ok(0);
+    }
+    let mut count = 0;
+    let cache = folder.join(CACHE_DIR);
+    if let Ok(entries) = std::fs::read_dir(&cache) {
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("json"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let Ok(document) = serde_json::from_slice::<Document>(&bytes) else {
+                continue;
+            };
+            let Some(url) = url_of(&document) else {
+                continue;
+            };
+            save_page(shelf, &url, &document)?;
+            count += 1;
+        }
+    }
+    let mut merged = stored;
+    merged
+        .extra
+        .insert(PAGE_IMPORT_KEY.to_string(), "1".to_string());
+    shelf.set_settings(merged).map_err(message)?;
+    Ok(count)
+}
+
+/// Keep a fetched page in the shelf. A page with the same address is replaced.
+fn save_page(shelf: &Shelf, url: &str, document: &Document) -> Result<SavedPage, String> {
+    let title = title_of(document, None, url);
+    let mut page = SavedPage::new(url, title);
+    let known = shelf.saved_pages().map_err(message)?;
+    if let Some(found) = known.into_iter().find(|page| page.url == url) {
+        page.id = found.id;
+    }
+    page.blocks = document
+        .chapters
+        .iter()
+        .flat_map(|chapter| chapter.blocks.clone())
+        .collect();
+    shelf.add_saved_page(page).map_err(message)
+}
+
+/// A saved page as one document, with a chapter at every heading.
+fn document_of(page: SavedPage) -> Document {
+    let metadata = Metadata {
+        title: Some(page.title.clone()).filter(|title| !title.trim().is_empty()),
+        source: Some(Source::Url {
+            url: page.url.clone(),
+        }),
+        ..Metadata::default()
+    };
+    let mut document = Document::new(metadata);
+    document.chapters = chapters_of(page.blocks);
+    document
+}
+
+fn chapters_of(blocks: Vec<Block>) -> Vec<Chapter> {
+    let mut chapters: Vec<Chapter> = Vec::new();
+    for block in blocks {
+        let start = match &block {
+            Block::Heading { level, content } if *level <= 3 => {
+                Some(content.text.trim().to_string())
+            }
+            _ => None,
+        };
+        match start {
+            Some(title) => chapters.push(Chapter {
+                title: Some(title),
+                blocks: vec![block],
+            }),
+            None => match chapters.last_mut() {
+                Some(chapter) => chapter.blocks.push(block),
+                None => chapters.push(Chapter {
+                    title: None,
+                    blocks: vec![block],
+                }),
+            },
+        }
+    }
+    chapters
+}
+
+/// Add a book or refresh the one at the same place, and mark it read now.
+fn record(shelf: &Shelf, location: &str, title: String, format: String) -> Result<Book, String> {
+    let mut book = match find_book(shelf, location)? {
+        Some(known) => known,
+        None => {
+            let mut fresh = Book::new(title.as_str(), format, location);
+            fresh.added_at = now();
+            shelf.add_book(fresh).map_err(message)?
+        }
+    };
+    book.title = title;
+    if book.added_at == 0 {
+        book.added_at = now();
+    }
+    shelf.update_book(&book).map_err(message)?;
+    let mut place = shelf.position(&book.id).map_err(message)?;
+    if place.is_none() {
+        place = Some(Position::new(book.id.clone(), 0, 0));
+    }
+    if let Some(mut place) = place {
+        place.updated_at = 0;
+        shelf.set_position(place).map_err(message)?;
+    }
+    let fresh = shelf.book(&book.id).map_err(message)?;
+    fresh.ok_or_else(|| "the book went away while it was opened".to_string())
+}
+
+/// Write the cover of a document next to the shelf, when it has one.
+fn keep_cover(shelf: &Shelf, book: &Book, document: &Document) -> Result<Book, String> {
+    let Some(image) = &document.metadata.cover else {
+        return Ok(book.clone());
+    };
+    let (Some(media_type), Some(data)) = (&image.media_type, &image.data_base64) else {
+        return Ok(book.clone());
+    };
+    let cover = match Cover::new(media_type.clone(), data.clone()) {
+        Some(cover) => cover,
+        None => return Ok(book.clone()),
+    };
+    keep_cover_image(shelf, book, &cover)
+}
+
+/// Write one cover into the covers folder and point the book at it.
+fn keep_cover_image(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Book, String> {
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&cover.data_base64) else {
+        return Ok(book.clone());
+    };
+    if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
+        return Ok(book.clone());
+    }
+    let folder = cover_folder(shelf)?;
+    let path = folder.join(format!("{}.{}", book.id, extension_of(&cover.media_type)));
+    std::fs::write(&path, &bytes)
+        .map_err(|error| format!("cannot write the cover {}: {error}", path.display()))?;
+    let mut saved = book.clone();
+    saved.cover_path = Some(path.to_string_lossy().to_string());
+    shelf.update_book(&saved).map_err(message)?;
+    Ok(saved)
+}
+
+fn cover_folder(shelf: &Shelf) -> Result<PathBuf, String> {
+    let folder = shelf
+        .path()
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(COVERS_DIR);
+    std::fs::create_dir_all(&folder).map_err(|error| {
+        format!(
+            "cannot make the covers folder {}: {error}",
+            folder.display()
+        )
+    })?;
+    Ok(folder)
+}
+
+/// The cover of a book as a small image the start screen can draw.
+fn cover_of(shelf: &Shelf, book: &Book) -> Option<Cover> {
+    let path = book.cover_path.as_ref()?;
+    let path = Path::new(path);
+    let path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        shelf
+            .path()
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(path)
+    };
+    let bytes = std::fs::read(&path).ok()?;
+    if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
+        return None;
+    }
+    let media_type = match path.extension().and_then(|value| value.to_str()) {
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    };
+    Some(Cover {
+        media_type: media_type.to_string(),
+        data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
+}
+
+fn extension_of(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        _ => "jpg",
+    }
+}
+
+/// One library entry, the way the start screen expects it.
+fn entry_of(shelf: &Shelf, book: &Book) -> LibraryEntry {
+    let mut entry = LibraryEntry::new(book.location.clone(), book.title.clone());
+    entry.author = book.author.clone();
+    entry.cover = cover_of(shelf, book);
+    entry.position = position_of(shelf, book);
+    entry.added_at = book.added_at;
+    entry.last_opened = book.last_read.unwrap_or(0);
+    entry
+}
+
+/// The place of one book, from the shelf scale to the app scale.
+fn position_of(shelf: &Shelf, book: &Book) -> ReadingPosition {
+    match shelf.position(&book.id) {
+        Ok(Some(place)) => ReadingPosition::new(place.chapter, place.block, place.percent / 100.0),
+        _ => ReadingPosition::default(),
+    }
+}
+
+/// The book at one place, when the shelf has one.
+fn find_book(shelf: &Shelf, location: &str) -> Result<Option<Book>, String> {
+    let books = shelf.books().map_err(message)?;
+    Ok(books.into_iter().find(|book| book.location == location))
+}
+
+/// The book at one place, or a short message when there is none.
+fn book_at(shelf: &Shelf, location: &str) -> Result<Book, String> {
+    find_book(shelf, location)?
+        .ok_or_else(|| format!("there is no book at {location}; add it first"))
+}
+
+/// The app settings, written in the words of the shelf.
+fn want_on_shelf(settings: &Settings) -> Result<pagefold_shelf::Settings, String> {
+    let text = serde_json::to_string(settings)
+        .map_err(|error| format!("cannot keep the settings: {error}"))?;
+    let mut extra = std::collections::BTreeMap::new();
+    extra.insert(APP_SETTINGS_KEY.to_string(), text);
+    let stored = pagefold_shelf::Settings {
+        theme: theme_name(settings.theme).to_string(),
+        font: font_name(settings.font_family).to_string(),
+        size: settings.font_size,
+        line_height: settings.line_height,
+        margin: (settings.page_margin as f32 / MARGIN_SCALE).clamp(0.0, 4.0),
+        layout: if settings.spread { "spread" } else { "single" }.to_string(),
+        extra,
+    };
+    Ok(stored)
+}
+
+fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Light => "light",
+        Theme::Sepia => "sepia",
+        Theme::Dark => "dark",
+        Theme::Black => "black",
+    }
+}
+
+fn theme_of(name: &str) -> Theme {
+    match name {
+        "sepia" => Theme::Sepia,
+        "dark" => Theme::Dark,
+        "black" => Theme::Black,
+        _ => Theme::Light,
+    }
+}
+
+fn font_name(font: FontFamily) -> &'static str {
+    match font {
+        FontFamily::Serif => "serif",
+        FontFamily::Sans => "sans",
+        FontFamily::Mono => "mono",
+    }
+}
+
+fn font_of(name: &str) -> FontFamily {
+    match name {
+        "sans" => FontFamily::Sans,
+        "mono" => FontFamily::Mono,
+        _ => FontFamily::Serif,
+    }
+}
+
+fn title_of(document: &Document, file: Option<&Path>, fallback: &str) -> String {
+    document
+        .metadata
+        .title
+        .clone()
+        .filter(|title| !title.trim().is_empty())
+        .or_else(|| {
+            file.and_then(|file| file.file_stem())
+                .and_then(|stem| stem.to_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn format_of(location: &str) -> String {
+    if is_web(location) {
+        return "web".to_string();
+    }
+    Path::new(location)
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .unwrap_or_else(|| "text".to_string())
+}
+
+fn url_of(document: &Document) -> Option<String> {
+    match &document.metadata.source {
+        Some(Source::Url { url }) if is_web(url) => Some(url.clone()),
+        _ => None,
+    }
+}
+
+/// True for an address that the app opens with the web reader.
+pub fn is_web(location: &str) -> bool {
+    location.starts_with("http://") || location.starts_with("https://")
+}
+
+fn message(error: ShelfError) -> String {
+    error.to_string()
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}

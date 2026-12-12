@@ -1,21 +1,20 @@
 //! Pagefold desktop and phone: the commands that read files and pages, keep
 //! state, and the window that draws a book.
+//!
+//! The state lives in the shelf that the terminal uses too, so a position or a
+//! highlight made in one front end shows in the other. Every command below is a
+//! thin shell over `pagefold-app`: the words of the window in, shelf work, the
+//! words of the window out.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
+use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
 use pagefold_core::Document;
-use pagefold_store::{Cover, LibraryEntry, ReadingPosition, Settings, Store};
 use serde::Serialize;
 use tauri::Manager;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
-
-/// Folder inside the app data folder that keeps fetched pages.
-const CACHE_DIR: &str = "web-cache";
 
 /// Files the reader can open, the same list the frontend uses.
 ///
@@ -31,7 +30,7 @@ const OPENABLE: &[&str] = &[
 
 /// State that lives as long as the window.
 struct AppState {
-    store: Mutex<Store>,
+    shelf: Shelf,
 }
 
 /// One parsed book, ready to be drawn.
@@ -59,11 +58,14 @@ pub fn run() {
         .setup(|app| {
             // On every platform this is the app data folder of the app, which
             // iOS, Android, macOS, Windows and Linux each report themselves.
+            // It is also where the files of the old store still lie, so the
+            // import runs before the window can ask for a book.
             let folder = app.path().app_data_dir()?;
-            let store = Store::open(folder)?;
-            app.manage(AppState {
-                store: Mutex::new(store),
-            });
+            let shelf = pagefold_app::open_shelf()?;
+            // A failed import leaves its mark unset, so the next start tries
+            // again. It must not stop the window.
+            let _ = pagefold_app::prepare(&shelf, &folder);
+            app.manage(AppState { shelf });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -79,21 +81,15 @@ pub fn run() {
             load_settings,
             save_settings,
             save_position,
+            highlights,
+            add_highlight,
+            notes,
+            add_note,
+            collections,
             open_external
         ])
         .run(tauri::generate_context!())
         .expect("cannot start the Pagefold window");
-}
-
-fn store<'a>(state: &'a tauri::State<'_, AppState>) -> Result<MutexGuard<'a, Store>, String> {
-    state
-        .store
-        .lock()
-        .map_err(|_| "the library is busy, try again".to_string())
-}
-
-fn is_web(path: &str) -> bool {
-    path.starts_with("http://") || path.starts_with("https://")
 }
 
 /// The system the app runs on, so the frontend can use the phone layout.
@@ -114,21 +110,18 @@ fn app_platform() -> &'static str {
 /// never freezes the window.
 #[tauri::command]
 async fn open_book(
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<OpenedBook, String> {
-    if is_web(&path) {
-        let document = read_cache(&app, &path)?.ok_or_else(|| {
+    if pagefold_app::is_web(&path) {
+        let document = pagefold_app::saved_page(&state.shelf, &path)?.ok_or_else(|| {
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
-        let store = store(&state)?;
-        record_web(&store, &path, &document)?;
-        let position = store.position(&path);
+        let entry = pagefold_app::open_page(&state.shelf, &path, &document)?;
         return Ok(OpenedBook {
             path,
             document,
-            position,
+            position: entry.position,
         });
     }
 
@@ -139,33 +132,17 @@ async fn open_book(
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
 
-    let mut entry = LibraryEntry::new(path.clone(), book_title(&document, &file));
-    entry.author = document
-        .metadata
-        .author
-        .clone()
-        .filter(|author| !author.trim().is_empty());
-    entry.cover = cover_of(&document);
-
-    let store = store(&state)?;
-    store
-        .record_open(entry)
-        .map_err(|error| error.to_string())?;
-    let position = store.position(&path);
+    let entry = pagefold_app::open_file(&state.shelf, &file, &document)?;
     Ok(OpenedBook {
         path,
         document,
-        position,
+        position: entry.position,
     })
 }
 
 /// Fetch a web page, keep a copy and return the book.
 #[tauri::command]
-async fn open_web(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    url: String,
-) -> Result<OpenedBook, String> {
+async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<OpenedBook, String> {
     let target = url.trim().to_string();
     if target.is_empty() {
         return Err("the address is empty".to_string());
@@ -176,25 +153,18 @@ async fn open_web(
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
 
-    write_cache(&app, &target, &document)?;
-    let store = store(&state)?;
-    record_web(&store, &target, &document)?;
-    let position = store.position(&target);
+    let entry = pagefold_app::open_page(&state.shelf, &target, &document)?;
     Ok(OpenedBook {
         path: target,
         document,
-        position,
+        position: entry.position,
     })
 }
 
 /// Fetch a web page again and replace the saved copy.
 #[tauri::command]
-async fn refresh_web(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    url: String,
-) -> Result<OpenedBook, String> {
-    open_web(app, state, url).await
+async fn refresh_web(state: tauri::State<'_, AppState>, url: String) -> Result<OpenedBook, String> {
+    open_web(state, url).await
 }
 
 /// Text that is on the clipboard. iOS has no clipboard plugin permission, so a
@@ -260,7 +230,7 @@ fn phone_files(app: tauri::AppHandle) -> Result<Vec<PhoneFile>, String> {
 /// Books on the start screen, most recently opened first.
 #[tauri::command]
 fn recent_books(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    Ok(store(&state)?.library())
+    pagefold_app::library(&state.shelf)
 }
 
 /// Remove one book from the start screen.
@@ -269,23 +239,19 @@ fn remove_book(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Vec<LibraryEntry>, String> {
-    store(&state)?
-        .remove_book(&path)
-        .map_err(|error| error.to_string())
+    pagefold_app::remove_book(&state.shelf, &path)
 }
 
 /// Remove every book from the start screen.
 #[tauri::command]
 fn clear_library(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    let store = store(&state)?;
-    store.clear_library().map_err(|error| error.to_string())?;
-    Ok(store.library())
+    pagefold_app::clear_library(&state.shelf)
 }
 
 /// Reader settings, with defaults on the first run.
 #[tauri::command]
 fn load_settings(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
-    Ok(store(&state)?.settings())
+    pagefold_app::settings(&state.shelf)
 }
 
 /// Save reader settings and return the values that were kept.
@@ -294,11 +260,7 @@ fn save_settings(
     state: tauri::State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    let store = store(&state)?;
-    store
-        .save_settings(&settings)
-        .map_err(|error| error.to_string())?;
-    Ok(store.settings())
+    pagefold_app::save_settings(&state.shelf, settings)
 }
 
 /// Save the reading position of a book and return the new library.
@@ -308,88 +270,59 @@ fn save_position(
     path: String,
     position: ReadingPosition,
 ) -> Result<Vec<LibraryEntry>, String> {
-    store(&state)?
-        .save_position(&path, position)
-        .map_err(|error| error.to_string())
+    pagefold_app::save_position(&state.shelf, &path, position)
+}
+
+/// Highlights of one book.
+#[tauri::command]
+fn highlights(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Highlight>, String> {
+    pagefold_app::highlights(&state.shelf, &path)
+}
+
+/// Add a highlight to one book and return it.
+#[tauri::command]
+fn add_highlight(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    chapter: usize,
+    block: usize,
+    text: String,
+    colour: String,
+) -> Result<Highlight, String> {
+    pagefold_app::add_highlight(&state.shelf, &path, chapter, block, &text, &colour)
+}
+
+/// Notes of one book.
+#[tauri::command]
+fn notes(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Note>, String> {
+    pagefold_app::notes(&state.shelf, &path)
+}
+
+/// Add a note to one book and return it.
+#[tauri::command]
+fn add_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    chapter: usize,
+    block: usize,
+    text: String,
+) -> Result<Note, String> {
+    pagefold_app::add_note(&state.shelf, &path, chapter, block, &text)
+}
+
+/// Collections of the shelf, in their chosen order.
+#[tauri::command]
+fn collections(state: tauri::State<'_, AppState>) -> Result<Vec<Collection>, String> {
+    pagefold_app::collections(&state.shelf)
 }
 
 /// Open a web link in the system browser.
 #[tauri::command]
 fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    if !is_web(&url) {
+    if !pagefold_app::is_web(&url) {
         return Err("only http and https links open in the browser".to_string());
     }
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|error| error.to_string())
-}
-
-/// Book title from the file, with the file name as a fallback.
-fn book_title(document: &Document, file: &Path) -> String {
-    document
-        .metadata
-        .title
-        .clone()
-        .filter(|title| !title.trim().is_empty())
-        .or_else(|| {
-            file.file_stem()
-                .and_then(|stem| stem.to_str())
-                .map(str::to_string)
-        })
-        .unwrap_or_else(|| "Untitled".to_string())
-}
-
-fn cover_of(document: &Document) -> Option<Cover> {
-    document.metadata.cover.as_ref().and_then(|image| {
-        match (&image.media_type, &image.data_base64) {
-            (Some(media_type), Some(data)) => Cover::new(media_type.clone(), data.clone()),
-            _ => None,
-        }
-    })
-}
-
-fn record_web(store: &Store, url: &str, document: &Document) -> Result<(), String> {
-    let title = document
-        .metadata
-        .title
-        .clone()
-        .filter(|title| !title.trim().is_empty())
-        .unwrap_or_else(|| url.to_string());
-    let mut entry = LibraryEntry::new(url.to_string(), title);
-    entry.author = document
-        .metadata
-        .author
-        .clone()
-        .filter(|author| !author.trim().is_empty());
-    entry.cover = cover_of(document);
-    store
-        .record_open(entry)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-fn cache_file(app: &tauri::AppHandle, url: &str) -> Result<PathBuf, String> {
-    let folder = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(CACHE_DIR);
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let mut hasher = DefaultHasher::new();
-    url.hash(&mut hasher);
-    Ok(folder.join(format!("{:016x}.json", hasher.finish())))
-}
-
-fn read_cache(app: &tauri::AppHandle, url: &str) -> Result<Option<Document>, String> {
-    let path = cache_file(app, url)?;
-    let Ok(bytes) = std::fs::read(&path) else {
-        return Ok(None);
-    };
-    Ok(serde_json::from_slice(&bytes).ok())
-}
-
-fn write_cache(app: &tauri::AppHandle, url: &str, document: &Document) -> Result<(), String> {
-    let path = cache_file(app, url)?;
-    let json = serde_json::to_vec(document).map_err(|error| error.to_string())?;
-    std::fs::write(path, json).map_err(|error| error.to_string())
 }

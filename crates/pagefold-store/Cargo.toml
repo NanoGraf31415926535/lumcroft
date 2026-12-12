@@ -1,6 +1,6 @@
 [package]
 name = "pagefold-store"
-description = "Settings, library and reading position for the Pagefold reader"
+description = "Reads the old Pagefold state files one time"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,4 +10,3 @@ repository.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true

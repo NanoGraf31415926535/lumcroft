@@ -95,6 +95,8 @@ pub fn run() {
             add_note,
             collections,
             add_to_collection,
+            store_search,
+            store_add,
             appearance,
             set_appearance,
             open_external
@@ -348,6 +350,54 @@ fn add_to_collection(
         .shelf
         .add_to_collection(&book.id, &group.id)
         .map_err(|error| error.to_string())
+}
+
+/// The folder that holds the store cache and the books it adds.
+fn store_folder(state: &AppState) -> PathBuf {
+    state
+        .shelf
+        .path()
+        .parent()
+        .map(|folder| folder.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// The free books for one word, from the two sources or from the kept list.
+#[tauri::command]
+async fn store_search(
+    state: tauri::State<'_, AppState>,
+    query: String,
+) -> Result<pagefold_catalog::Catalog, String> {
+    let path = store_folder(&state).join("store-cache.json");
+    let catalog = tauri::async_runtime::spawn_blocking(move || pagefold_catalog::search(&path, &query))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(catalog)
+}
+
+/// Download one book from the store, keep the file and add it to the shelf.
+#[tauri::command]
+async fn store_add(
+    state: tauri::State<'_, AppState>,
+    book: pagefold_catalog::CatalogBook,
+) -> Result<LibraryEntry, String> {
+    let folder = store_folder(&state).join("store");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("cannot make the store folder: {error}"))?;
+    let name = book.id.replace(':', "-").replace('/', "-");
+    let path = folder.join(format!("{name}.epub"));
+    let address = book.download_url.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || pagefold_catalog::download(&address))
+        .await
+        .map_err(|error| error.to_string())??;
+    std::fs::write(&path, &bytes)
+        .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
+    let opened = path.clone();
+    let document = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    pagefold_app::open_file(&state.shelf, &path, &document)
 }
 
 /// The theme name, the reader's name and the shelf path.

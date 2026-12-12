@@ -66,13 +66,21 @@ export class BookView {
   private resizeFrame: number | null = null;
   private pointerStart: { x: number; y: number; onLink: boolean } | null = null;
   private readonly observer: ResizeObserver;
+  private readonly compact: boolean;
+  private chromeTimer: number | null = null;
 
-  constructor(settings: Settings, handlers: ReaderHandlers) {
+  constructor(
+    settings: Settings,
+    handlers: ReaderHandlers,
+    options: { compact?: boolean } = {},
+  ) {
     this.settings = settings;
     this.handlers = handlers;
+    this.compact = options.compact ?? false;
 
     this.element = document.createElement("div");
     this.element.className = "reader";
+    this.element.dataset.compact = this.compact ? "true" : "false";
     this.element.innerHTML = `
       <header class="book-header">
         <button class="chrome-button" type="button" data-action="library">Library</button>
@@ -199,6 +207,7 @@ export class BookView {
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
     this.observer.disconnect();
+    this.clearChromeTimer();
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
     }
@@ -249,12 +258,20 @@ export class BookView {
   }
 
   private layout(): void {
-    const margin = this.settings.page_margin;
-    const availableWidth = Math.max(240, this.stage.clientWidth - margin * 2);
-    const availableHeight = Math.max(200, this.stage.clientHeight - margin * 2);
+    // The stage padding holds the page margin and the safe area of a phone,
+    // so the real page size comes from the computed padding.
+    const stageStyle = window.getComputedStyle(this.stage);
+    const paddingX =
+      Number.parseFloat(stageStyle.paddingLeft) + Number.parseFloat(stageStyle.paddingRight);
+    const paddingY =
+      Number.parseFloat(stageStyle.paddingTop) + Number.parseFloat(stageStyle.paddingBottom);
+    const availableWidth = Math.max(200, this.stage.clientWidth - paddingX);
+    const availableHeight = Math.max(160, this.stage.clientHeight - paddingY);
 
     const canSpread =
-      this.settings.spread && availableWidth >= this.settings.text_width * 2 + COLUMN_GAP;
+      !this.compact &&
+      this.settings.spread &&
+      availableWidth >= this.settings.text_width * 2 + COLUMN_GAP;
     const pageWidth = canSpread
       ? Math.min(this.settings.text_width, (availableWidth - COLUMN_GAP) / 2)
       : Math.min(this.settings.text_width, availableWidth);
@@ -286,6 +303,7 @@ export class BookView {
     this.updateChrome();
     if (save) {
       this.scheduleSave();
+      this.scheduleChromeHide();
     }
   }
 
@@ -512,12 +530,56 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
+    this.showChrome();
   }
 
   private closePanels(): void {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
     this.urlPanel.hidden = true;
+    this.scheduleChromeHide();
+  }
+
+  /** Show the header and footer, and hide them again after a short pause. */
+  private showChrome(): void {
+    this.element.classList.remove("is-immersive");
+    this.scheduleChromeHide();
+  }
+
+  private hideChrome(): void {
+    if (!this.compact) {
+      return;
+    }
+    const panelOpen =
+      !this.chapterPanel.hidden || !this.settingsPanelEl.hidden || !this.urlPanel.hidden;
+    if (panelOpen || !this.book) {
+      return;
+    }
+    this.element.classList.add("is-immersive");
+  }
+
+  private toggleChrome(): void {
+    if (this.element.classList.contains("is-immersive")) {
+      this.showChrome();
+      return;
+    }
+    this.clearChromeTimer();
+    this.element.classList.add("is-immersive");
+  }
+
+  private scheduleChromeHide(): void {
+    if (!this.compact) {
+      return;
+    }
+    this.clearChromeTimer();
+    this.chromeTimer = window.setTimeout(() => this.hideChrome(), 4000);
+  }
+
+  private clearChromeTimer(): void {
+    if (this.chromeTimer !== null) {
+      window.clearTimeout(this.chromeTimer);
+      this.chromeTimer = null;
+    }
   }
 
   private openUrlFromPanel(): void {
@@ -629,10 +691,13 @@ export class BookView {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
         const rect = this.stage.getBoundingClientRect();
         const relative = (event.clientX - rect.left) / Math.max(rect.width, 1);
-        if (relative < 0.18) {
+        const edge = this.compact ? 0.22 : 0.18;
+        if (relative < edge) {
           void this.turn("backward");
-        } else if (relative > 0.82) {
+        } else if (relative > 1 - edge) {
           void this.turn("forward");
+        } else if (this.compact) {
+          this.toggleChrome();
         }
       }
     });

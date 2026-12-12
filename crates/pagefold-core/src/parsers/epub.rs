@@ -1,13 +1,13 @@
 //! EPUB parser: the OPF spine gives the chapters.
 
 use std::collections::HashMap;
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 use std::path::Path;
 
 use crate::detect::image_media_type;
 use crate::error::{Error, Result};
 use crate::model::{Block, Chapter, Document, ImageAsset, Metadata};
-use crate::parsers::{html, image_asset};
+use crate::parsers::{html, image_asset, limits};
 
 struct ManifestItem {
     href: String,
@@ -21,9 +21,10 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
         format: "EPUB".to_string(),
         message: format!("cannot open the container: {error}"),
     })?;
+    let mut budget = limits::ZipBudget::new();
 
-    let container = read_text(&mut archive, "META-INF/container.xml")?;
-    let container_doc = parse_xml(&container)?;
+    let container = budget.read_text(&mut archive, "META-INF/container.xml", "EPUB")?;
+    let container_doc = limits::parse_xml(&container, "EPUB")?;
     let opf_path = container_doc
         .descendants()
         .find(|node| node.tag_name().name() == "rootfile")
@@ -34,8 +35,8 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
             message: "container.xml has no rootfile".to_string(),
         })?;
 
-    let opf = read_text(&mut archive, &opf_path)?;
-    let opf_doc = parse_xml(&opf)?;
+    let opf = budget.read_text(&mut archive, &opf_path, "EPUB")?;
+    let opf_doc = limits::parse_xml(&opf, "EPUB")?;
     let opf_dir = directory_of(&opf_path);
     let metadata = read_metadata(&opf_doc);
 
@@ -62,7 +63,7 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
         .filter_map(|node| node.attribute("idref").map(str::to_string))
         .collect();
 
-    let cover = read_cover(&opf_doc, &manifest, &opf_dir, &mut archive);
+    let cover = read_cover(&opf_doc, &manifest, &opf_dir, &mut archive, &mut budget);
 
     let mut chapters: Vec<Chapter> = Vec::new();
     for idref in spine {
@@ -77,14 +78,14 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
             continue;
         }
         let path = resolve_path(&opf_dir, &item.href);
-        let Ok(content) = read_bytes(&mut archive, &path) else {
+        let Ok(content) = budget.read(&mut archive, &path, "EPUB") else {
             continue;
         };
         let text = String::from_utf8_lossy(&content);
         let document = scraper::Html::parse_document(&text);
         let item_dir = directory_of(&path);
         let mut item_chapters = html::chapters_from_html(&document, None, None);
-        embed_images(&mut item_chapters, &item_dir, &mut archive);
+        embed_images(&mut item_chapters, &item_dir, &mut archive, &mut budget);
         chapters.extend(item_chapters);
     }
 
@@ -119,6 +120,7 @@ fn read_cover(
     manifest: &HashMap<String, ManifestItem>,
     opf_dir: &str,
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    budget: &mut limits::ZipBudget,
 ) -> Option<ImageAsset> {
     let mut cover: Option<(String, Option<String>)> = None;
     for item in manifest.values() {
@@ -148,7 +150,7 @@ fn read_cover(
 
     let (href, media_type) = cover?;
     let path = resolve_path(opf_dir, &href);
-    let bytes = read_bytes(archive, &path).ok()?;
+    let bytes = budget.read(archive, &path, "EPUB").ok()?;
     let media_type = media_type.or_else(|| image_media_type(Some(&bytes), Some(Path::new(&href))));
     Some(image_asset(
         &bytes,
@@ -162,6 +164,7 @@ fn embed_images(
     chapters: &mut [Chapter],
     base: &str,
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    budget: &mut limits::ZipBudget,
 ) {
     for chapter in chapters.iter_mut() {
         for block in chapter.blocks.iter_mut() {
@@ -172,7 +175,7 @@ fn embed_images(
                 continue;
             }
             let path = resolve_path(base, &asset.src);
-            if let Ok(bytes) = read_bytes(archive, &path) {
+            if let Ok(bytes) = budget.read(archive, &path, "EPUB") {
                 let media_type = image_media_type(Some(&bytes), Some(Path::new(&asset.src)));
                 let alt = asset.alt.clone();
                 let src = asset.src.clone();
@@ -190,13 +193,6 @@ fn is_remote(href: &str) -> bool {
         || lower.starts_with("mailto:")
 }
 
-fn parse_xml(text: &str) -> Result<roxmltree::Document<'_>> {
-    roxmltree::Document::parse(text).map_err(|error| Error::Parse {
-        format: "EPUB".to_string(),
-        message: format!("invalid XML: {error}"),
-    })
-}
-
 fn node_text(node: roxmltree::Node<'_, '_>) -> Option<String> {
     let text = node
         .children()
@@ -208,26 +204,6 @@ fn node_text(node: roxmltree::Node<'_, '_>) -> Option<String> {
     } else {
         Some(text.to_string())
     }
-}
-
-fn read_bytes<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, name: &str) -> Result<Vec<u8>> {
-    let mut entry = archive.by_name(name).map_err(|error| Error::Parse {
-        format: "EPUB".to_string(),
-        message: format!("cannot read {name}: {error}"),
-    })?;
-    let mut bytes = Vec::new();
-    entry
-        .read_to_end(&mut bytes)
-        .map_err(|error| Error::Parse {
-            format: "EPUB".to_string(),
-            message: format!("cannot read {name}: {error}"),
-        })?;
-    Ok(bytes)
-}
-
-fn read_text<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, name: &str) -> Result<String> {
-    let bytes = read_bytes(archive, name)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn directory_of(path: &str) -> String {

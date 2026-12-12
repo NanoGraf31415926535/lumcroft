@@ -1,7 +1,7 @@
 /* The app shell: one rail, one page, room to breathe. */
 
 :root {
-  --rail: 88px;
+  --rail: 104px;
   --radius: 14px;
   --accent: #3b6b5a;
   --accent-ink: #ffffff;
@@ -141,18 +141,19 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-lg) 10px;
+  padding: var(--space-lg) var(--space-md);
   border-right: 1px solid var(--line);
   background: var(--surface);
 }
 
 .rail-brand {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 13px;
   text-align: center;
+  white-space: nowrap;
   color: var(--ink);
   margin-bottom: 14px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.06em;
 }
 
 .rail-item {

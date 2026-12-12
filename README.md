@@ -26,7 +26,7 @@ Supported now:
 | Markdown | md, markdown, mdown, mkd | CommonMark, headings become chapters |
 | HTML | html, htm, xhtml | Chapters from h1 to h3, title, author and language |
 | EPUB | epub | Spine items become chapters, cover image, metadata |
-| DOCX | docx | Headings, lists, tables and hyperlinks |
+| DOCX | docx | Headings, lists, tables, hyperlinks and inline pictures |
 | Old Word | doc | Detected and answered with advice to save as DOCX or RTF |
 | PDF | pdf | Text per page, one chapter per page |
 | Images | png, jpg, jpeg, gif, webp, bmp, tif, tiff, svg, avif | One page document with the image |
@@ -64,7 +64,14 @@ block keeps plain text and optional inline spans for bold, italic, code and
 links.
 
 The model is serializable with serde. Images are embedded as base64 up to 4 MB
-per image. A bigger image keeps only its source path and a note.
+per image, and a picture over 12 000 pixels a side or 40 megapixels is left out
+with a note. A bigger file keeps only its source path and a note.
+
+## Limits
+
+Every parser takes its size limits from `crates/pagefold-core/src/parsers/limits.rs`:
+64 MB for one input file, 512 zip entries, 8 MB per entry, 32 MB for all entries
+of one document, and 1 000 000 XML nodes with no DTD.
 
 ## Web pages
 
@@ -76,15 +83,19 @@ best container becomes the book. Chapters start at h1 to h3, relative links and
 images are made absolute, images up to 4 MB are embedded, and a clear
 `rel="next"` link on the same article joins up to five pages into one book.
 
-A failed image keeps a placeholder with its alt text, so a broken picture never
-fails the page.
+Before a request and on every redirect hop, `pagefold_web::net` resolves the
+host and refuses loopback, private, link local, multicast, cloud metadata and
+`.local`/`.internal` addresses. A request follows at most five redirects, and
+credentials are dropped when the host changes. A failed image keeps a
+placeholder with its alt text, so a broken picture never fails the page.
 
 ## Desktop reader
 
 The desktop app is a Tauri 2 window. Rust opens files and web pages, parses them
 with `pagefold-core`, keeps the library, the settings and the reading position
 with `pagefold-store`, and sends the document to the web view. The web view only
-draws the book: pages, page turns, panels and the start screen.
+draws the book: pages, page turns, panels and the start screen. The web view runs
+under a strict content security policy, set in `tauri.conf.json`.
 
 A web page is typed or pasted into the start screen or the Website panel of the
 reader. The page model is kept as JSON in a `web-cache` folder in the app data

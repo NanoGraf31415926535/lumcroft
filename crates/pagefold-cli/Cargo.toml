@@ -14,4 +14,5 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 pagefold-core = { path = "../pagefold-core", version = "0.1.0" }
+pagefold-web = { path = "../pagefold-web", version = "0.1.0" }
 serde_json.workspace = true

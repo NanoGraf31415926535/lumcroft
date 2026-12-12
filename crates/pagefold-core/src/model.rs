@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 /// Version of the document model. Increase it when a change needs a migration.
-pub const SCHEMA_VERSION: u32 = 1;
+///
+/// Version 2 adds `Metadata::fetched_at`. The field is optional, so documents
+/// written with version 1 still load.
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Images above this size are kept as a source path only.
 pub const MAX_EMBEDDED_IMAGE_BYTES: usize = 4 * 1024 * 1024;
@@ -32,10 +35,9 @@ impl Document {
         for chapter in &self.chapters {
             let mut lines: Vec<String> = Vec::new();
             if let Some(title) = &chapter.title {
-                let already_shown = chapter
-                    .blocks
-                    .iter()
-                    .any(|block| matches!(block, Block::Heading { content, .. } if &content.text == title));
+                let already_shown = chapter.blocks.iter().any(
+                    |block| matches!(block, Block::Heading { content, .. } if &content.text == title),
+                );
                 if !already_shown {
                     lines.push(title.clone());
                 }
@@ -62,6 +64,9 @@ pub struct Metadata {
     pub language: Option<String>,
     pub source: Option<Source>,
     pub cover: Option<ImageAsset>,
+    /// Unix time in seconds when the page was downloaded. Only web books set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetched_at: Option<u64>,
 }
 
 /// Where the document came from.

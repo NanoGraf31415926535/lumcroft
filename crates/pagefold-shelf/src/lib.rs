@@ -537,6 +537,51 @@ impl Shelf {
         Ok(books)
     }
 
+    /// Books whose title, author, highlight text or note text holds `query`.
+    ///
+    /// A book is listed once, even when several of its marks match. An empty
+    /// query finds nothing.
+    pub fn search_all(&self, query: &str) -> Result<Vec<Book>> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Ok(Vec::new());
+        }
+        let database = self.read()?;
+        let mut found: Vec<String> = Vec::new();
+        let remember = |found: &mut Vec<String>, id: &str| {
+            if !found.iter().any(|known| known == id) {
+                found.push(id.to_string());
+            }
+        };
+        for book in &database.books {
+            let in_title = book.title.to_lowercase().contains(&needle);
+            let in_author = book
+                .author
+                .as_deref()
+                .is_some_and(|author| author.to_lowercase().contains(&needle));
+            if in_title || in_author {
+                remember(&mut found, &book.id);
+            }
+        }
+        for highlight in &database.highlights {
+            if highlight.text.to_lowercase().contains(&needle) {
+                remember(&mut found, &highlight.book);
+            }
+        }
+        for note in &database.notes {
+            if note.text.to_lowercase().contains(&needle) {
+                remember(&mut found, &note.book);
+            }
+        }
+        let mut books: Vec<Book> = database
+            .books
+            .into_iter()
+            .filter(|book| found.iter().any(|id| id == &book.id))
+            .collect();
+        books.sort_by_key(|book| std::cmp::Reverse(book.last_read.unwrap_or(book.added_at)));
+        Ok(books)
+    }
+
     // Collections.
 
     pub fn collections(&self) -> Result<Vec<Collection>> {

@@ -18,9 +18,15 @@ use tauri_plugin_opener::OpenerExt;
 const CACHE_DIR: &str = "web-cache";
 
 /// Files the reader can open, the same list the frontend uses.
+///
+/// This holds every ending that `pagefold-cli formats` prints, except `doc`,
+/// `xls`, `ppt` and `cbr`, which Pagefold refuses and explains instead. The
+/// test in `crates/pagefold-cli/tests/app_lists.rs` keeps both lists in step.
 const OPENABLE: &[&str] = &[
-    "txt", "md", "markdown", "html", "htm", "epub", "docx", "pdf", "png", "jpg", "jpeg", "webp",
-    "gif", "bmp",
+    "txt", "text", "log", "out", "err", "md", "markdown", "mdown", "mkd", "html", "htm",
+    "xhtml", "epub", "docx", "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff",
+    "svg", "avif", "mobi", "prc", "azw3", "azw", "fb2", "rtf", "odt", "ott", "ods", "ots", "cbz",
+    "csv", "tsv", "xlsx", "xlsm", "json", "yaml", "yml", "pptx", "srt", "vtt", "lrc",
 ];
 
 /// State that lives as long as the window.

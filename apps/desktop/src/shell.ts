@@ -167,6 +167,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
         });
     },
     goStore: () => go("store"),
+    storeAdded: (entry) => {
+      // Keep the list in step at once. The Store page stays as it is, and the
+      // Library shows the new book when the reader goes there.
+      state.books = [entry, ...state.books.filter((book) => book.path !== entry.path)];
+    },
   };
 
   const applyTheme = async (theme: string) => {

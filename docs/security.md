@@ -80,7 +80,7 @@ Fix:
 3. Use one helper `read_entry_capped(archive, name, budget)` in a new `parsers/limits.rs`, and use it in epub, docx, and detect. Do not change the format logic.
 4. Reject entry names that start with `/`, contain `..`, or contain a backslash. `resolve_path` at `epub.rs:239` already keeps lookups inside the archive, but this must be explicit and tested.
 5. In `split.rs`, count words without cloning the text. `block_words` calls `plain_text()`, which allocates the whole paragraph. Count on `&str` slices instead, and call it once per block.
-6. Cap text input at 32 MB and return a clear message for a large log, for example `"This file is larger than 32 MB. It was not opened."`
+6. Cap text input at 32 MB and return a clear message for a large log, for example "This file is larger than 32 MB. It was not opened."
 7. Cap the document model: 200,000 blocks and 50 MB of text in total. Stop with an error, not a panic.
 
 ### H3. Arbitrary local file read through an image source
@@ -243,13 +243,13 @@ The local account must work with no server. A local account is a local profile. 
 
 1. Store sessions server side as a hash of a 32 byte random token. Never store the token itself.
 2. Session lifetime: 30 days idle, 90 days absolute. Rotate the session id after sign in and after a password change.
-3. Offer `"Sign out this device"` and `"Sign out all devices"`. Revoking all devices must revoke every session and every refresh token at every provider.
+3. Offer "Sign out this device" and "Sign out all devices". Revoking all devices must revoke every session and every refresh token at every provider.
 4. Changing the password revokes all sessions except the current one.
 5. Account deletion must delete: the user row, sessions, identity links, provider tokens, files in the app folder, and any derived data. Call each provider's revoke endpoint before deleting the token. Finish provider revocation within 24 hours, and local deletion immediately.
 6. Account deletion must remove local data in the same run: `settings.json`, `library.json`, `web-cache/`, connector caches, downloaded files the app created, temp files, all Keychain items, and all Keystore entries.
 7. Provide deletion in the app, not only by email. Apple requires it (guideline 5.1.1(v)), and Google Play requires it.
 8. Provide a web page for deletion for users who cannot sign in, and link it from the privacy policy and the store listing.
-9. Confirm deletion once, then sign out. Do not keep a `"deleted"` account that can be restored by signing in again.
+9. Confirm deletion once, then sign out. Do not keep a "deleted" account that can be restored by signing in again.
 
 ### Minimum for password accounts, if a server exists
 

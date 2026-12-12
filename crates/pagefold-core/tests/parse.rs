@@ -269,3 +269,88 @@ fn missing_file_gives_an_io_error() {
     let error = parse_path(&fixture("does-not-exist.txt")).unwrap_err();
     assert!(matches!(error, Error::Io { .. }));
 }
+
+#[test]
+fn any_code_file_is_shown_as_text() {
+    for (name, body) in [
+        ("main.rs", "fn main() {\n    println!(\"hi\");\n}\n"),
+        ("tool.py", "def main():\n    print('hi')\n"),
+        ("Cargo.toml", "[package]\nname = \"demo\"\n"),
+        ("setup.ini", "[server]\nport = 8080\n"),
+        ("query.sql", "SELECT title FROM books;\n"),
+        ("fix.diff", "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"),
+    ] {
+        let document = parse_bytes(body.as_bytes(), Some(Path::new(name))).unwrap();
+        let block = &document.chapters[0].blocks[0];
+        assert!(matches!(block, Block::Code { .. }), "{name}: {block:?}");
+        let first = body.lines().next().unwrap();
+        assert!(document.plain_text().contains(first), "{name}");
+    }
+}
+
+fn scratch_folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("pagefold-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn an_image_outside_the_document_folder_is_refused() {
+    let outer = scratch_folder("outside");
+    let inner = outer.join("book");
+    std::fs::create_dir_all(&inner).unwrap();
+    std::fs::write(outer.join("secret.txt"), "secret").unwrap();
+    std::fs::write(
+        inner.join("page.md"),
+        "![a](../secret.txt)\n\n![b](/etc/passwd)\n\n![c](missing.png)\n",
+    )
+    .unwrap();
+
+    let document = parse_path(&inner.join("page.md")).unwrap();
+    let notes: Vec<String> = blocks(&document)
+        .iter()
+        .filter_map(|block| match block {
+            Block::Image(asset) => Some(asset.note.clone().unwrap_or_default()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.len(), 3, "notes: {notes:?}");
+    for note in &notes {
+        assert!(!note.is_empty(), "a refused image needs a note");
+        assert!(
+            note.contains("document folder") || note.contains("not found"),
+            "unclear note: {note}"
+        );
+    }
+    for block in blocks(&document) {
+        if let Block::Image(asset) = block {
+            assert!(asset.data_base64.is_none(), "a refused image was embedded");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&outer);
+}
+
+#[test]
+fn an_image_next_to_the_document_is_embedded() {
+    let folder = scratch_folder("inside");
+    std::fs::copy(fixture("sample.png"), folder.join("picture.png")).unwrap();
+    std::fs::write(folder.join("page.md"), "![a](picture.png)\n").unwrap();
+    let document = parse_path(&folder.join("page.md")).unwrap();
+    let image = blocks(&document)
+        .iter()
+        .find_map(|block| match block {
+            Block::Image(asset) => Some(asset),
+            _ => None,
+        })
+        .unwrap();
+    assert!(image.data_base64.is_some(), "{image:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_file_larger_than_the_limit_is_refused() {
+    let bytes = vec![b'a'; (64 * 1024 * 1024) + 1];
+    let error = parse_bytes(&bytes, Some(Path::new("big.log"))).unwrap_err();
+    assert!(error.to_string().contains("larger than 64 MB"), "{error}");
+}

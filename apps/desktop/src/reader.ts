@@ -1,6 +1,8 @@
 // The book view: pages, page turns, chapter list, settings and header.
 
 import { api } from "./api";
+import { icon } from "./icons";
+import type { IconName } from "./icons";
 import { chapterElement } from "./render";
 import { settingsPanel } from "./settings-panel";
 import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
@@ -15,6 +17,7 @@ export interface ReaderHandlers {
   onLibrary: () => void;
   onOpenUrl: (url: string) => void;
   onRefresh: (url: string) => void;
+  onNext?: (url: string) => void;
   onPaste: () => Promise<string>;
 }
 
@@ -43,6 +46,7 @@ export class BookView {
   private readonly bookMeta: HTMLElement;
   private readonly pageLabel: HTMLElement;
   private readonly percentLabel: HTMLElement;
+  private readonly nextButton: HTMLButtonElement;
   private readonly chapterPanel: HTMLElement;
   private readonly chapterList: HTMLElement;
   private readonly settingsPanelEl: HTMLElement;
@@ -55,6 +59,7 @@ export class BookView {
   private book: Document | null = null;
   private bookPath = "";
   private webUrl: string | null = null;
+  private nextUrl: string | null = null;
   private chapter = 0;
   private page = 0;
   private pageCount = 1;
@@ -103,7 +108,10 @@ export class BookView {
       </main>
       <footer class="book-footer">
         <span class="page-label"></span>
-        <span class="percent-label"></span>
+        <div class="footer-actions">
+          <span class="percent-label"></span>
+          <button class="chrome-button footer-next" type="button" data-action="next" hidden>Next chapter</button>
+        </div>
       </footer>
       <aside class="panel chapter-panel" hidden>
         <div class="panel-head">
@@ -137,6 +145,22 @@ export class BookView {
       </aside>
     `;
 
+    const toolbar: [string, IconName][] = [
+      ["library", "back"],
+      ["web", "globe"],
+      ["refresh", "refresh"],
+      ["contents", "bookmark"],
+      ["settings", "settings"],
+    ];
+    for (const [action, name] of toolbar) {
+      this.element
+        .querySelector(`[data-action="${action}"]`)
+        ?.prepend(icon(name, { size: 16 }));
+    }
+    for (const button of this.element.querySelectorAll('[data-action="close-panel"]')) {
+      button.prepend(icon("close", { size: 16 }));
+    }
+
     this.stage = must(this.element, ".stage");
     this.bookEl = must(this.element, ".book");
     this.flow = must(this.element, ".flow");
@@ -145,6 +169,8 @@ export class BookView {
     this.bookMeta = must(this.element, ".book-meta");
     this.pageLabel = must(this.element, ".page-label");
     this.percentLabel = must(this.element, ".percent-label");
+    this.nextButton = must<HTMLButtonElement>(this.element, ".footer-next");
+    this.nextButton.prepend(icon("forward", { size: 16 }));
     this.chapterPanel = must(this.element, ".chapter-panel");
     this.chapterList = must(this.element, ".chapter-list");
     this.settingsPanelEl = must(this.element, ".type-panel");
@@ -173,6 +199,7 @@ export class BookView {
 
   /** Open a book at the position the reader stopped last time. */
   open(entry: LibraryEntry, book: Document): void {
+    this.setNext(null);
     this.bookPath = entry.path;
     this.book = book;
     this.bookTitle.textContent = entry.title;
@@ -189,6 +216,12 @@ export class BookView {
     this.renderChapter();
     this.layout();
     this.showPage(Math.min(entry.position.page, this.pageCount - 1));
+  }
+
+  /** Show the way to the next part of a web book, or hide it. */
+  setNext(url: string | null): void {
+    this.nextUrl = url;
+    this.nextButton.hidden = url === null;
   }
 
   /** Replace the content of a web book after a refresh, and keep the place. */
@@ -625,6 +658,12 @@ export class BookView {
             break;
         }
       });
+
+    this.nextButton.addEventListener("click", () => {
+      if (this.nextUrl) {
+        this.handlers.onNext?.(this.nextUrl);
+      }
+    });
 
     must<HTMLFormElement>(this.urlPanel, ".url-form").addEventListener("submit", (event) => {
       event.preventDefault();

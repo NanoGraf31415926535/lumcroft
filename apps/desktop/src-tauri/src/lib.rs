@@ -39,6 +39,9 @@ struct OpenedBook {
     path: String,
     document: Document,
     position: ReadingPosition,
+    /// For a web book: the address of the next part, so the reader can go on
+    /// without pasting the link of the next chapter.
+    next: Option<String>,
 }
 
 /// The look of the shelf, the reader's name, and where the shelf lives.
@@ -136,6 +139,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
             path,
             document,
             position: entry.position,
+            next: None,
         });
     }
 
@@ -151,6 +155,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         path,
         document,
         position: entry.position,
+        next: None,
     })
 }
 
@@ -162,16 +167,17 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         return Err("the address is empty".to_string());
     }
     let address = target.clone();
-    let document = tauri::async_runtime::spawn_blocking(move || pagefold_web::load(&address))
+    let flow = tauri::async_runtime::spawn_blocking(move || pagefold_web::load_flow(&address))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
 
-    let entry = pagefold_app::open_page(&state.shelf, &target, &document)?;
+    let entry = pagefold_app::open_page(&state.shelf, &target, &flow.document)?;
     Ok(OpenedBook {
         path: target,
-        document,
+        document: flow.document,
         position: entry.position,
+        next: flow.next,
     })
 }
 

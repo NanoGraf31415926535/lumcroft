@@ -169,21 +169,28 @@ async function boot(): Promise<void> {
     }
   };
 
+  /// Open a book from the library, or a file from the disk.
+  ///
+  /// A saved web chapter is on the shelf, so it opens from the shelf and needs
+  /// no network. Only a link that was never saved is fetched from its site.
   const openPath = async (path: string) => {
-    if (path.startsWith("http://") || path.startsWith("https://")) {
-      await openUrl(path);
-      return;
-    }
-    const suffix = extension(path);
-    if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
-      window.alert(`Cannot open .${suffix} files.`);
-      return;
+    const web = path.startsWith("http://") || path.startsWith("https://");
+    if (!web) {
+      const suffix = extension(path);
+      if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
+        window.alert(`Cannot open .${suffix} files.`);
+        return;
+      }
     }
     app.replaceChildren(loadingScreen(fileName(path)));
     try {
       const book = await api.openBook(path);
       showBook(await entryFor(book), book);
     } catch (error) {
+      if (web) {
+        await openUrl(path);
+        return;
+      }
       showShell();
       window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }

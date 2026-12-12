@@ -46,6 +46,13 @@
   display: none;
 }
 
+/* A book with no words says so, in the place where the text would be. */
+.flow-note {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
 @media (max-width: 760px) {
   .link-bar .link-input {
     flex: 1 1 100%;

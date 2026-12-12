@@ -211,11 +211,13 @@ export class BookView {
       : "";
 
     const chapters = book.chapters.length;
-    this.chapter = Math.min(Math.max(entry.position.chapter, 0), Math.max(chapters - 1, 0));
+    const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
+    this.chapter = Math.min(Math.max(wanted, 0), Math.max(chapters - 1, 0));
     this.renderChapterList();
     this.renderChapter();
     this.layout();
-    this.showPage(Math.min(entry.position.page, this.pageCount - 1));
+    const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
+    this.showPage(Math.min(page, this.pageCount - 1));
   }
 
   /** Show the way to the next part of a web book, or hide it. */
@@ -278,11 +280,18 @@ export class BookView {
       return;
     }
     const chapter = this.book.chapters[this.chapter];
-    if (!chapter) {
-      return;
+    const empty = !chapter || chapter.blocks.length === 0;
+    if (empty) {
+      // Never show a blank sheet: a book with no words says so.
+      const note = document.createElement("p");
+      note.className = "flow-note";
+      note.textContent = "This book has no text to show.";
+      this.flow.replaceChildren(note);
+    } else {
+      this.flow.replaceChildren(chapterElement(chapter, false));
     }
-    this.flow.replaceChildren(chapterElement(chapter, false));
-    this.chapterTitle.textContent = chapter.title ?? `Chapter ${this.chapter + 1}`;
+    this.chapterTitle.textContent =
+      chapter?.title ?? this.book.metadata.title ?? `Chapter ${this.chapter + 1}`;
     this.flow.scrollLeft = 0;
     this.flow.style.transform = "translateX(0px)";
     for (const image of this.flow.querySelectorAll("img")) {

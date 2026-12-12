@@ -122,3 +122,28 @@ export interface Appearance {
   name: string;
   shelf_path: string;
 }
+
+/// One book in the free store.
+export interface CatalogBook {
+  id: string;
+  source: string;
+  source_id: string;
+  title: string;
+  authors: string[];
+  language: string;
+  licence: string;
+  licence_url: string;
+  source_url: string;
+  download_url: string;
+  cover_url: string | null;
+  cover_licence: string;
+}
+
+/// What the store knows after one search.
+export interface Catalog {
+  books: CatalogBook[];
+  offline: boolean;
+  cached: boolean;
+  fetched_at: number;
+  notice: string | null;
+}

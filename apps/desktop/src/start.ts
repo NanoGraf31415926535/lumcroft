@@ -1,10 +1,12 @@
-// The start screen: recent books as cards, plus the open button.
+// The start screen: a website field, recent books as cards, and the open button.
 
 import type { LibraryEntry } from "./types";
 
 export interface StartHandlers {
   onOpenFile: () => void;
   onOpenEntry: (entry: LibraryEntry) => void;
+  onOpenUrl: (url: string) => void;
+  onPaste: () => Promise<string>;
   onRemove: (path: string) => void;
   onClear: () => void;
 }
@@ -49,7 +51,10 @@ function card(entry: LibraryEntry, handlers: StartHandlers): HTMLElement {
   title.textContent = entry.title;
   const author = document.createElement("span");
   author.className = "card-author";
-  author.textContent = entry.author ?? "Unknown author";
+  const isWeb = entry.path.startsWith("http");
+  author.textContent = isWeb
+    ? `Web - ${entry.author ?? "site"}`
+    : entry.author ?? "Unknown author";
   const progress = document.createElement("div");
   progress.className = "card-progress";
   const bar = document.createElement("span");
@@ -77,6 +82,48 @@ function card(entry: LibraryEntry, handlers: StartHandlers): HTMLElement {
   return element;
 }
 
+/** The field where a web address is typed or pasted. */
+function urlBar(handlers: StartHandlers): HTMLElement {
+  const form = document.createElement("form");
+  form.className = "url-bar";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "url-input";
+  input.placeholder = "https://example.com/article";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("aria-label", "Web address");
+
+  const open = document.createElement("button");
+  open.className = "primary-button";
+  open.type = "submit";
+  open.textContent = "Open website";
+
+  const paste = document.createElement("button");
+  paste.className = "chrome-button";
+  paste.type = "button";
+  paste.textContent = "Paste";
+  paste.addEventListener("click", () => {
+    void handlers.onPaste().then((text) => {
+      if (text.trim()) {
+        input.value = text.trim();
+        input.focus();
+      }
+    });
+  });
+
+  form.append(input, open, paste);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = input.value.trim();
+    if (value) {
+      handlers.onOpenUrl(value);
+    }
+  });
+  return form;
+}
+
 /** Build the start screen. */
 export function startScreen(
   entries: LibraryEntry[],
@@ -92,13 +139,13 @@ export function startScreen(
   const name = document.createElement("h1");
   name.textContent = "Pagefold";
   const tagline = document.createElement("p");
-  tagline.textContent = "Open a file and read it as a book.";
+  tagline.textContent = "Open a file or a web page and read it as a book.";
   brand.append(name, tagline);
 
   const actions = document.createElement("div");
   actions.className = "start-actions";
   const open = document.createElement("button");
-  open.className = "primary-button";
+  open.className = "chrome-button";
   open.type = "button";
   open.textContent = "Open a file";
   open.addEventListener("click", () => handlers.onOpenFile());
@@ -113,6 +160,7 @@ export function startScreen(
   }
   header.append(brand, actions);
   screen.append(header);
+  screen.append(urlBar(handlers));
 
   if (message) {
     const notice = document.createElement("p");
@@ -125,7 +173,7 @@ export function startScreen(
     const empty = document.createElement("div");
     empty.className = "empty";
     const line = document.createElement("p");
-    line.textContent = "No books yet. Open a file, or drop one on this window.";
+    line.textContent = "No books yet. Open a file, paste a web address, or drop a file on this window.";
     empty.append(line);
     screen.append(empty);
     return screen;

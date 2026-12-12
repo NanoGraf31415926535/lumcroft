@@ -1,4 +1,4 @@
-// Boot the window: the start screen, file opening, drag and drop.
+// Boot the window: the start screen, files, web pages, drag and drop.
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -11,6 +11,28 @@ import type { LibraryEntry, Settings } from "./types";
 function extension(path: string): string {
   const dot = path.lastIndexOf(".");
   return dot === -1 ? "" : path.slice(dot + 1).toLowerCase();
+}
+
+function hostOf(url: string): string {
+  try {
+    const parsed = new URL(url.includes("://") ? url : `https://${url}`);
+    return parsed.host || url;
+  } catch {
+    return url;
+  }
+}
+
+function loadingScreen(host: string): HTMLElement {
+  const screen = document.createElement("div");
+  screen.className = "loading";
+  const site = document.createElement("p");
+  site.className = "loading-site";
+  site.textContent = host;
+  const note = document.createElement("p");
+  note.className = "loading-note";
+  note.textContent = "Fetching the page and setting the type.";
+  screen.append(site, note);
+  return screen;
 }
 
 async function boot(): Promise<void> {
@@ -30,6 +52,21 @@ async function boot(): Promise<void> {
     });
   };
 
+  const entryFor = async (book: Awaited<ReturnType<typeof api.openBook>>): Promise<LibraryEntry> => {
+    const entries = await api.recentBooks();
+    return (
+      entries.find((candidate) => candidate.path === book.path) ?? {
+        path: book.path,
+        title: book.document.metadata.title ?? book.path,
+        author: book.document.metadata.author,
+        cover: null,
+        position: book.position,
+        added_at: 0,
+        last_opened: 0,
+      }
+    );
+  };
+
   const showLibrary = async () => {
     view?.destroy();
     view = null;
@@ -44,6 +81,10 @@ async function boot(): Promise<void> {
           onOpenEntry: (entry) => {
             void openPath(entry.path);
           },
+          onOpenUrl: (url) => {
+            void openUrl(url);
+          },
+          onPaste: () => api.readClipboard().catch(() => ""),
           onRemove: (path) => {
             void api.removeBook(path).then(() => showLibrary());
           },
@@ -64,13 +105,53 @@ async function boot(): Promise<void> {
       onLibrary: () => {
         void showLibrary();
       },
+      onOpenUrl: (url) => {
+        void openUrl(url);
+      },
+      onRefresh: (url) => {
+        void refresh(url);
+      },
+      onPaste: () => api.readClipboard().catch(() => ""),
     });
     view = bookView;
     app.replaceChildren(bookView.element);
     bookView.open(entry, book.document);
   };
 
+  const openUrl = async (raw: string) => {
+    const url = raw.trim();
+    if (!url) {
+      return;
+    }
+    app.replaceChildren(loadingScreen(hostOf(url)));
+    try {
+      const book = await api.openWeb(url);
+      showBook(await entryFor(book), book);
+    } catch (error) {
+      notice = errorMessage(error);
+      await showLibrary();
+    }
+  };
+
+  const refresh = async (url: string) => {
+    try {
+      const book = await api.refreshWeb(url);
+      if (view) {
+        view.reload(book.document);
+      } else {
+        showBook(await entryFor(book), book);
+      }
+    } catch (error) {
+      notice = errorMessage(error);
+      await showLibrary();
+    }
+  };
+
   const openPath = async (path: string) => {
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      await openUrl(path);
+      return;
+    }
     const suffix = extension(path);
     if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
       notice = `Cannot open .${suffix} files.`;
@@ -79,19 +160,7 @@ async function boot(): Promise<void> {
     }
     try {
       const book = await api.openBook(path);
-      const entries = await api.recentBooks();
-      const entry =
-        entries.find((candidate) => candidate.path === book.path) ??
-        ({
-          path: book.path,
-          title: book.document.metadata.title ?? path,
-          author: book.document.metadata.author,
-          cover: null,
-          position: book.position,
-          added_at: 0,
-          last_opened: 0,
-        } satisfies LibraryEntry);
-      showBook(entry, book);
+      showBook(await entryFor(book), book);
     } catch (error) {
       notice = errorMessage(error);
       await showLibrary();

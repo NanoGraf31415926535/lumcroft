@@ -95,6 +95,7 @@ export interface Metadata {
   language: string | null;
   source: Source | null;
   cover: ImageAsset | null;
+  fetched_at?: number | null;
 }
 
 export interface Document {

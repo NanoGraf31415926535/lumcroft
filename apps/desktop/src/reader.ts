@@ -345,18 +345,27 @@ export class BookView {
     this.showPage(Math.min(this.page, this.pageCount - 1), false);
   }
 
-  /** The columns of the flow that hold text or a picture, in order. */
+  /**
+   * The columns of the flow that hold text or a picture, in order.
+   *
+   * Two sources count, because they do not fail in the same way: WebKit gives
+   * a text run in a multi-column flow a rect of zero height, while a block
+   * fragment keeps its height. So the width alone decides that a text run is
+   * there, and the block fragments are the second opinion. When nothing at all
+   * is measured, or only the first column of a wider flow, the flow width
+   * decides instead, because a page count that hides text is worse than a page
+   * that looks empty.
+   */
   private measurePages(columns: number, pageWidth: number): number[] {
     const flowLeft = this.flow.getBoundingClientRect().left;
     const band = pageWidth + COLUMN_GAP;
-    const filled = new Set<number>();
-    const place = (rect: DOMRect) => {
-      if (rect.width < 1 || rect.height < 1) {
-        return;
-      }
-      const column = Math.floor((rect.left - flowLeft) / band);
+    const columnOf = (rect: DOMRect): number => Math.floor((rect.left - flowLeft) / band);
+    const text = new Set<number>();
+    const blocks = new Set<number>();
+    const place = (set: Set<number>, rect: DOMRect) => {
+      const column = columnOf(rect);
       if (column >= 0 && column < columns) {
-        filled.add(column);
+        set.add(column);
       }
     };
 
@@ -368,18 +377,29 @@ export class BookView {
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) {
-        place(rect);
+        if (rect.width >= 1) {
+          place(text, rect);
+        }
       }
     }
-    // A picture or a rule fills a page even when it has no words.
-    for (const element of this.flow.querySelectorAll("img, hr, table, pre")) {
+    // A block, a picture or a rule fills a page even when it has no words.
+    for (const element of this.flow.querySelectorAll(".chapter > *, img, hr, table, pre")) {
       for (const rect of element.getClientRects()) {
-        place(rect);
+        if (rect.width >= 1 && rect.height >= 1) {
+          place(blocks, rect);
+        }
       }
     }
 
+    const filled = new Set<number>([...text, ...blocks]);
     const pages = [...filled].sort((first, second) => first - second);
-    return pages.length > 0 ? pages : [0];
+    const oldCount = Array.from({ length: Math.max(1, columns) }, (_, column) => column);
+    // Nothing measured, or one page out of several columns while the flow is
+    // wider: the measurement saw only the start. Then the old count is safe.
+    if (pages.length === 0 || (pages.length === 1 && columns > 1)) {
+      return oldCount;
+    }
+    return pages;
   }
 
   /** Mark a block that is taller than one page, so it may split there. */

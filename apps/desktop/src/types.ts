@@ -109,3 +109,16 @@ export interface PhoneFile {
   name: string;
   modified: number;
 }
+
+export interface Collection {
+  id: string;
+  name: string;
+  order: number;
+}
+
+/// The look of the shelf, shared with the terminal, and where it lives.
+export interface Appearance {
+  theme: string;
+  name: string;
+  shelf_path: string;
+}

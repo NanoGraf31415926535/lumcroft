@@ -1,15 +1,31 @@
 // Every call into the Rust side lives here.
+//
+// In a browser, without the Rust side, the same calls answer with sample data
+// so the pages can be looked at. The window always takes the real path.
 
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
-import type { Document, LibraryEntry, PhoneFile, ReadingPosition, Settings } from "./types";
+import { demoBooks, demoCollections, demoSettings } from "./demo";
+import type {
+  Appearance,
+  Collection,
+  Document,
+  LibraryEntry,
+  PhoneFile,
+  ReadingPosition,
+  Settings,
+} from "./types";
 
 export interface OpenedBook {
   path: string;
   document: Document;
   position: ReadingPosition;
 }
+
+/// True inside the window, false in a plain browser.
+export const live =
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /// Every ending that `pagefold-cli formats` prints, except the ones Pagefold
 /// refuses on purpose: doc, xls, ppt and cbr. A test in
@@ -64,33 +80,72 @@ export const OPENABLE_EXTENSIONS = [
   "lrc",
 ];
 
+function call<T>(
+  command: string,
+  args: Record<string, unknown> | undefined,
+  demo: () => T | Promise<T>,
+): Promise<T> {
+  if (!live) {
+    return Promise.resolve(demo());
+  }
+  return invoke<T>(command, args);
+}
+
 export const api = {
-  openBook: (path: string) => invoke<OpenedBook>("open_book", { path }),
-  openWeb: (url: string) => invoke<OpenedBook>("open_web", { url }),
-  refreshWeb: (url: string) => invoke<OpenedBook>("refresh_web", { url }),
-  readClipboard: () => invoke<string>("read_clipboard"),
-  platform: () => invoke<string>("app_platform"),
-  phoneFiles: () => invoke<PhoneFile[]>("phone_files"),
-  recentBooks: () => invoke<LibraryEntry[]>("recent_books"),
-  removeBook: (path: string) => invoke<LibraryEntry[]>("remove_book", { path }),
-  clearLibrary: () => invoke<LibraryEntry[]>("clear_library"),
-  loadSettings: () => invoke<Settings>("load_settings"),
+  openBook: (path: string) =>
+    call<OpenedBook>("open_book", { path }, () => {
+      throw new Error("The reader needs the window.");
+    }),
+  openWeb: (url: string) =>
+    call<OpenedBook>("open_web", { url }, () => {
+      throw new Error("The reader needs the window.");
+    }),
+  refreshWeb: (url: string) =>
+    call<OpenedBook>("refresh_web", { url }, () => {
+      throw new Error("The reader needs the window.");
+    }),
+  readClipboard: () => call<string>("read_clipboard", undefined, () => ""),
+  platform: () => call<string>("app_platform", undefined, () => "browser"),
+  phoneFiles: () => call<PhoneFile[]>("phone_files", undefined, () => []),
+  recentBooks: () => call<LibraryEntry[]>("recent_books", undefined, demoBooks),
+  removeBook: (path: string) =>
+    call<LibraryEntry[]>("remove_book", { path }, () =>
+      demoBooks().filter((entry) => entry.path !== path),
+    ),
+  clearLibrary: () => call<LibraryEntry[]>("clear_library", undefined, () => []),
+  loadSettings: () => call<Settings>("load_settings", undefined, demoSettings),
   saveSettings: (settings: Settings) =>
-    invoke<Settings>("save_settings", { settings }),
+    call<Settings>("save_settings", { settings }, () => settings),
   savePosition: (path: string, position: ReadingPosition) =>
-    invoke<LibraryEntry[]>("save_position", { path, position }),
-  openExternal: (url: string) => invoke<void>("open_external", { url }),
+    call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
+  collections: () => call<Collection[]>("collections", undefined, demoCollections),
+  addToCollection: (path: string, collection: string) =>
+    call<void>("add_to_collection", { path, collection }, () => undefined),
+  appearance: () =>
+    call<Appearance>("appearance", undefined, () => ({
+      theme: "paper",
+      name: "",
+      shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+    })),
+  setAppearance: (theme: string, name: string) =>
+    call<Appearance>("set_appearance", { theme, name }, () => ({
+      theme,
+      name,
+      shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+    })),
+  openExternal: (url: string) =>
+    call<void>("open_external", { url }, () => undefined),
   async pickFile(): Promise<string | null> {
+    if (!live) {
+      return null;
+    }
     const picked = await openDialog({
       multiple: false,
       directory: false,
       title: "Open a book",
       filters: [{ name: "Books and documents", extensions: OPENABLE_EXTENSIONS }],
     });
-    if (typeof picked === "string") {
-      return picked;
-    }
-    return null;
+    return typeof picked === "string" ? picked : null;
   },
 };
 

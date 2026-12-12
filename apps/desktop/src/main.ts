@@ -1,12 +1,12 @@
-// Boot the window: the start screen, files, web pages, drag and drop.
+// Boot the window: the shell, the reader, files, web pages, drag and drop.
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { BookView } from "./reader";
-import { startScreen } from "./start";
-import type { LibraryEntry, PhoneFile, Settings } from "./types";
+import { mountShell } from "./shell";
+import type { LibraryEntry, Settings } from "./types";
 
 function extension(path: string): string {
   const dot = path.lastIndexOf(".");
@@ -48,12 +48,9 @@ async function boot(): Promise<void> {
 
   let settings: Settings = await api.loadSettings();
   let view: BookView | null = null;
-  let notice: string | null = null;
-  let phoneFiles: PhoneFile[] = [];
 
   const platform = await api.platform().catch(() => "unknown");
   const isPhone = platform === "ios" || platform === "android";
-
   if (isPhone) {
     document.documentElement.dataset.platform = platform;
   }
@@ -65,7 +62,9 @@ async function boot(): Promise<void> {
     });
   };
 
-  const entryFor = async (book: Awaited<ReturnType<typeof api.openBook>>): Promise<LibraryEntry> => {
+  const entryFor = async (
+    book: Awaited<ReturnType<typeof api.openBook>>,
+  ): Promise<LibraryEntry> => {
     const entries = await api.recentBooks();
     return (
       entries.find((candidate) => candidate.path === book.path) ?? {
@@ -80,47 +79,20 @@ async function boot(): Promise<void> {
     );
   };
 
-  const loadPhoneFiles = async () => {
-    if (!isPhone) {
-      return;
-    }
-    phoneFiles = await api.phoneFiles().catch(() => []);
-  };
-
-  const showLibrary = async () => {
+  const showShell = () => {
     view?.destroy();
     view = null;
-    const entries = await api.recentBooks();
-    await loadPhoneFiles();
-    app.replaceChildren(
-      startScreen(
-        entries,
-        {
-          onOpenFile: () => {
-            void openFromDialog();
-          },
-          onOpenEntry: (entry) => {
-            void openPath(entry.path);
-          },
-          onOpenUrl: (url) => {
-            void openUrl(url);
-          },
-          onPaste: () => api.readClipboard().catch(() => ""),
-          onRemove: (path) => {
-            void api.removeBook(path).then(() => showLibrary());
-          },
-          onClear: () => {
-            void api.clearLibrary().then(() => showLibrary());
-          },
-          onOpenPhoneFile: (file) => {
-            void openPath(file.path);
-          },
-        },
-        notice,
-        phoneFiles,
-      ),
-    );
-    notice = null;
+    mountShell(app, {
+      openFile: () => {
+        void openFromDialog();
+      },
+      openEntry: (entry) => {
+        void openPath(entry.path);
+      },
+      openUrl: (url) => {
+        void openUrl(url);
+      },
+    });
   };
 
   const showBook = (entry: LibraryEntry, book: Awaited<ReturnType<typeof api.openBook>>) => {
@@ -130,7 +102,7 @@ async function boot(): Promise<void> {
       {
         onSettings: persistSettings,
         onLibrary: () => {
-          void showLibrary();
+          showShell();
         },
         onOpenUrl: (url) => {
           void openUrl(url);
@@ -157,8 +129,8 @@ async function boot(): Promise<void> {
       const book = await api.openWeb(url);
       showBook(await entryFor(book), book);
     } catch (error) {
-      notice = errorMessage(error);
-      await showLibrary();
+      showShell();
+      window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };
 
@@ -171,8 +143,8 @@ async function boot(): Promise<void> {
         showBook(await entryFor(book), book);
       }
     } catch (error) {
-      notice = errorMessage(error);
-      await showLibrary();
+      showShell();
+      window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };
 
@@ -183,8 +155,7 @@ async function boot(): Promise<void> {
     }
     const suffix = extension(path);
     if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
-      notice = `Cannot open .${suffix} files.`;
-      await showLibrary();
+      window.alert(`Cannot open .${suffix} files.`);
       return;
     }
     app.replaceChildren(loadingScreen(fileName(path)));
@@ -192,8 +163,8 @@ async function boot(): Promise<void> {
       const book = await api.openBook(path);
       showBook(await entryFor(book), book);
     } catch (error) {
-      notice = errorMessage(error);
-      await showLibrary();
+      showShell();
+      window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };
 
@@ -204,8 +175,7 @@ async function boot(): Promise<void> {
         await openPath(picked);
       }
     } catch (error) {
-      notice = errorMessage(error);
-      await showLibrary();
+      window.alert(errorMessage(error));
     }
   };
 
@@ -235,20 +205,7 @@ async function boot(): Promise<void> {
     }
   }
 
-  // A file sent with "Open in Pagefold" lands in the app folder while the app
-  // is in the background, so the start screen looks again when it returns.
-  window.addEventListener("focus", () => {
-    if (!view) {
-      void showLibrary();
-    }
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (!view && document.visibilityState === "visible") {
-      void showLibrary();
-    }
-  });
-
-  await showLibrary();
+  showShell();
 }
 
 void boot();

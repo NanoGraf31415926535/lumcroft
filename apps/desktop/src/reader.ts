@@ -635,38 +635,45 @@ export class BookView {
     this.handlers.onOpenUrl(value);
   }
 
+  /** What one control of the reading session does, wherever it sits. */
+  private runAction(action: string | undefined): void {
+    switch (action) {
+      case "library":
+        this.handlers.onLibrary();
+        break;
+      case "contents":
+        this.openPanel(this.chapterPanel);
+        break;
+      case "settings":
+        this.openPanel(this.settingsPanelEl);
+        break;
+      case "web":
+        this.openPanel(this.urlPanel);
+        this.urlInput.focus();
+        break;
+      case "refresh":
+        if (this.webUrl) {
+          this.handlers.onRefresh(this.webUrl);
+        }
+        break;
+      case "close-panel":
+        this.closePanels();
+        break;
+    }
+  }
+
   private bindEvents(): void {
-    this.element
-      .querySelector<HTMLElement>(".book-header")
-      ?.addEventListener("click", (event) => {
-        const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-action]");
-        if (!button) {
-          return;
-        }
-        switch (button.dataset.action) {
-          case "library":
-            this.handlers.onLibrary();
-            break;
-          case "contents":
-            this.openPanel(this.chapterPanel);
-            break;
-          case "settings":
-            this.openPanel(this.settingsPanelEl);
-            break;
-          case "web":
-            this.openPanel(this.urlPanel);
-            this.urlInput.focus();
-            break;
-          case "refresh":
-            if (this.webUrl) {
-              this.handlers.onRefresh(this.webUrl);
-            }
-            break;
-          case "close-panel":
-            this.closePanels();
-            break;
-        }
-      });
+    // One listener for every control: the header, the panels and the footer.
+    // It sits on the whole view, so a panel Close button works even when the
+    // panel lies over the header.
+    this.element.addEventListener("click", (event) => {
+      const target = event.target as Element | null;
+      const button = target?.closest<HTMLButtonElement>("button[data-action]");
+      if (!button) {
+        return;
+      }
+      this.runAction(button.dataset.action);
+    });
 
     this.nextButton.addEventListener("click", () => {
       if (this.nextUrl) {
@@ -757,6 +764,12 @@ export class BookView {
     if (event.defaultPrevented) {
       return;
     }
+    // Escape leaves the reading session, the same as the way back.
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.handlers.onLibrary();
+      return;
+    }
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -778,9 +791,6 @@ export class BookView {
       case "PageUp":
         event.preventDefault();
         void this.turn("backward");
-        break;
-      case "Escape":
-        this.closePanels();
         break;
     }
   };

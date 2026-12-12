@@ -1,0 +1,7 @@
+Pagefold reads a file and turns it into a book.
+
+This is the plain text fixture. It has three short paragraphs so the parser
+has something to find.
+
+The second paragraph exists to show that paragraphs stay apart, and that
+hard wrapped lines become one block.

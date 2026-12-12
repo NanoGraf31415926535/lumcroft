@@ -298,6 +298,9 @@ pub struct SavedPage {
     pub blocks: Vec<pagefold_core::Block>,
     #[serde(default)]
     pub saved_at: u64,
+    /// The address of the next part, when the page showed the way on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 
 impl SavedPage {
@@ -308,6 +311,7 @@ impl SavedPage {
             title: title.into(),
             blocks: Vec::new(),
             saved_at: 0,
+            next: None,
         }
     }
 }

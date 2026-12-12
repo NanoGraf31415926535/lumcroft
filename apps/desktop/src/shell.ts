@@ -1,9 +1,13 @@
 // The app shell: one rail, one page at a time, and a palette on Cmd-K.
 
 import { api, errorMessage } from "./api";
-import { homePage, libraryPage, settingsPage, themesPage, THEMES } from "./pages";
+import { THEMES } from "./pages/mod";
+import { homePage } from "./pages/home";
+import { libraryPage } from "./pages/library";
+import { settingsPage } from "./pages/settings";
+import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
-import type { PageHandlers, PageState } from "./pages";
+import type { PageHandlers, PageState } from "./pages/mod";
 import type { LibraryEntry, Settings } from "./types";
 
 export type Route = "home" | "library" | "store" | "settings" | "themes";
@@ -60,7 +64,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
       reduced_motion: false,
       page_turn_sound: false,
     },
-    appearance: { theme: "paper", name: "", shelf_path: "" },
+    appearance: {
+      theme: "paper",
+      name: "",
+      shelf_path: "",
+      storage: { mode: "local_file", place: "", reason: null },
+      storage_sentence: "Local file on this computer",
+    },
     notice: null,
   };
 

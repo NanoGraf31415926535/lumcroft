@@ -24,6 +24,10 @@ pub const MAX_ENTRIES: usize = 512;
 /// Most nodes that one XML document may have.
 pub const MAX_XML_NODES: u32 = 1_000_000;
 
+/// Most elements that one XML document may nest. A deeper file is refused
+/// before the parser walks it, because a deep tree can overflow the stack.
+pub const MAX_XML_DEPTH: usize = 256;
+
 fn megabytes(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
 }
@@ -166,8 +170,61 @@ pub fn check_entry_name(name: &str, format: &str) -> Result<()> {
     Ok(())
 }
 
-/// Parse XML with the rules of the review: no DTD, and a node limit.
+/// Refuse XML that nests deeper than `MAX_XML_DEPTH`.
+///
+/// The scan walks the tags only, so it is cheap. Comments, CDATA, processing
+/// instructions and the doctype are skipped, and a self closing tag does not
+/// open a level.
+fn check_depth(text: &str, format: &str) -> Result<()> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index] != b'<' {
+            index += 1;
+            continue;
+        }
+        let rest = &text[index..];
+        // Length of a construct that holds no element of its own.
+        let skipped = if rest.starts_with("<!--") {
+            rest.find("-->").map(|end| end + 3)
+        } else if rest.starts_with("<![CDATA[") {
+            rest.find("]]>").map(|end| end + 3)
+        } else if rest.starts_with("<?") {
+            rest.find("?>").map(|end| end + 2)
+        } else if rest.starts_with("<!") {
+            rest.find('>').map(|end| end + 1)
+        } else {
+            None
+        };
+        if let Some(length) = skipped {
+            index += length;
+            continue;
+        }
+        let Some(end) = rest.find('>') else {
+            break;
+        };
+        let inside = &rest[1..end];
+        if inside.starts_with('/') {
+            depth = depth.saturating_sub(1);
+        } else if !inside.trim_end().ends_with('/') {
+            depth += 1;
+            if depth > MAX_XML_DEPTH {
+                return Err(Error::InvalidDocument {
+                    message: format!(
+                        "the XML in this {format} nests deeper than {MAX_XML_DEPTH} levels, so it was not opened"
+                    ),
+                });
+            }
+        }
+        index += end + 1;
+    }
+    Ok(())
+}
+
+/// Parse XML with the rules of the review: no DTD, a depth cap and a node cap.
 pub fn parse_xml<'a>(text: &'a str, format: &str) -> Result<roxmltree::Document<'a>> {
+    check_depth(text, format)?;
     let options = roxmltree::ParsingOptions {
         allow_dtd: false,
         nodes_limit: MAX_XML_NODES,
@@ -242,6 +299,38 @@ mod tests {
         let text = "<?xml version=\"1.0\"?><!DOCTYPE book [<!ENTITY a \"b\">]><book/>";
         let error = parse_xml(text, "EPUB").unwrap_err();
         assert!(error.to_string().contains("invalid XML"), "{error}");
+    }
+
+    #[test]
+    fn a_deeply_nested_file_is_refused() {
+        let mut text = String::from("<root>");
+        for _ in 0..MAX_XML_DEPTH + 1 {
+            text.push_str("<a>");
+        }
+        let error = parse_xml(&text, "EPUB").unwrap_err();
+        assert!(error.to_string().contains("nests deeper"), "{error}");
+    }
+
+    #[test]
+    fn xml_at_the_depth_cap_is_read() {
+        // `root` plus 255 nested elements is exactly the cap.
+        let mut text = String::from("<root>");
+        for _ in 0..MAX_XML_DEPTH - 1 {
+            text.push_str("<a>");
+        }
+        for _ in 0..MAX_XML_DEPTH - 1 {
+            text.push_str("</a>");
+        }
+        text.push_str("</root>");
+        let document = parse_xml(&text, "EPUB").unwrap();
+        assert_eq!(document.root_element().tag_name().name(), "root");
+    }
+
+    #[test]
+    fn comments_and_cdata_do_not_count_as_depth() {
+        let text = "<root><!-- <a><a><a> --><![CDATA[ <a><a> ]]><b/></root>";
+        let document = parse_xml(text, "EPUB").unwrap();
+        assert_eq!(document.root_element().tag_name().name(), "root");
     }
 
     #[test]

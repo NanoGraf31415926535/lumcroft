@@ -341,7 +341,7 @@ fn flush_chapter(chapters: &mut Vec<Chapter>, blocks: &mut Vec<Block>, title: &m
 /// Relationship ids that point at a picture inside the file, and its path.
 fn read_image_targets(xml: &str) -> HashMap<String, String> {
     let mut targets = HashMap::new();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document
             .descendants()
             .filter(|node| node.tag_name().name() == "Relationship")
@@ -421,7 +421,7 @@ fn load_media<R: Read + Seek>(
 
 fn read_relationships(xml: &str) -> HashMap<String, String> {
     let mut relationships = HashMap::new();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document
             .descendants()
             .filter(|node| node.tag_name().name() == "Relationship")
@@ -436,7 +436,7 @@ fn read_relationships(xml: &str) -> HashMap<String, String> {
 
 fn read_metadata(xml: &str) -> Metadata {
     let mut metadata = Metadata::default();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document.descendants().filter(|node| node.is_element()) {
             let text = node_text(node);
             match node.tag_name().name() {
@@ -453,7 +453,7 @@ fn read_metadata(xml: &str) -> Metadata {
 fn read_numbering(xml: &str) -> HashMap<String, bool> {
     let mut formats: HashMap<String, String> = HashMap::new();
     let mut numbers: HashMap<String, String> = HashMap::new();
-    if let Ok(document) = roxmltree::Document::parse(xml) {
+    if let Some(document) = tree(xml) {
         for node in document.descendants().filter(|node| node.is_element()) {
             match node.tag_name().name() {
                 "abstractNum" => {
@@ -503,6 +503,12 @@ fn read_numbering(xml: &str) -> HashMap<String, bool> {
     ordered
 }
 
+/// Parse XML of a helper part with the shared rules: no DTD, a depth cap and a
+/// node cap.
+fn tree(text: &str) -> Option<roxmltree::Document<'_>> {
+    limits::parse_xml(text, "DOCX").ok()
+}
+
 fn attribute<'a>(node: roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
     if let Some(value) = node.attribute(name) {
         return Some(value);
@@ -537,6 +543,14 @@ mod tests {
     ];
 
     fn build_docx(relationships: &str) -> Vec<u8> {
+        build_docx_with(
+            include_str!("../../tests/fixtures/docx-document-images.xml"),
+            relationships,
+        )
+    }
+
+    /// Build a DOCX whose body is `document`, so a test can try a hostile one.
+    fn build_docx_with(document: &str, relationships: &str) -> Vec<u8> {
         let mut buffer = Cursor::new(Vec::new());
         {
             let mut writer = zip::ZipWriter::new(&mut buffer);
@@ -546,10 +560,7 @@ mod tests {
                 writer.start_file(name, options).unwrap();
                 writer.write_all(data).unwrap();
             };
-            add(
-                "word/document.xml",
-                include_str!("../../tests/fixtures/docx-document-images.xml").as_bytes(),
-            );
+            add("word/document.xml", document.as_bytes());
             add("word/_rels/document.xml.rels", relationships.as_bytes());
             add("word/media/image1.png", PNG);
             writer.finish().unwrap();
@@ -587,5 +598,35 @@ mod tests {
         assert!(text.contains("Picture below:"));
         assert!(text.contains("Text after the picture."));
         assert!(!text.contains("image:"));
+    }
+
+    #[test]
+    fn a_deeply_nested_document_is_refused() {
+        let mut document = String::from("<w:document xmlns:w=\"urn:schemas\"><w:body>");
+        for _ in 0..400 {
+            document.push_str("<w:p>");
+        }
+        let bytes = build_docx_with(&document, "");
+        let error = parse(&bytes).expect_err("a deep file must be refused");
+        assert!(error.to_string().contains("nests deeper"), "{error}");
+    }
+
+    #[test]
+    fn a_node_bomb_in_a_helper_part_is_refused() {
+        // The relationship file is the bomb. The body must still read, and the
+        // helper must give nothing back instead of walking a million nodes.
+        let mut relationships = String::from("<Relationships>");
+        for _ in 0..1_200_000 {
+            relationships.push_str("<a/>");
+        }
+        assert!(read_relationships(&relationships).is_empty());
+        assert!(read_image_targets(&relationships).is_empty());
+        assert!(read_numbering(&relationships).is_empty());
+        let bytes = build_docx_with(
+            include_str!("../../tests/fixtures/docx-document-images.xml"),
+            &relationships,
+        );
+        let document = parse(&bytes).expect("the body still reads");
+        assert!(document.plain_text().contains("Picture below:"));
     }
 }

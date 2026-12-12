@@ -16,13 +16,24 @@ pub use error::{Result, WebError};
 pub use fetch::{FetchedPage, HttpSource, PageSource, MAX_IMAGE_BYTES, MAX_PAGE_BYTES, USER_AGENT};
 
 use pagefold_core::{Chapter, Document, Metadata, Source};
-use scraper::Html;
+use scraper::{Html, Selector};
 use url::Url;
 
 use extract::Article;
 
 /// Most pages that are joined into one book.
 pub const MAX_PAGES: usize = 5;
+
+/// A fetched web book, and the address of the part after it.
+///
+/// A long story is never downloaded in one go. The book holds the first
+/// [`MAX_PAGES`] parts, and `next` is the address that the last part pointed to,
+/// so the reader can go on with one more fetch and no pasted link.
+pub struct Flow {
+    pub document: Document,
+    /// The next part that the last page pointed to. Not downloaded yet.
+    pub next: Option<String>,
+}
 
 /// Download one page.
 pub fn fetch(url: &str) -> Result<FetchedPage> {
@@ -51,12 +62,24 @@ pub fn load(url: &str) -> Result<Document> {
 
 /// Like `load`, with a source that can be replaced in tests.
 pub fn load_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Document> {
+    load_flow_with(url, source).map(|flow| flow.document)
+}
+
+/// Download a page, join the next parts, and say where the book goes on.
+pub fn load_flow(url: &str) -> Result<Flow> {
+    let source = HttpSource::new()?;
+    load_flow_with(url, &source)
+}
+
+/// Like `load_flow`, with a source that can be replaced in tests.
+pub fn load_flow_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Flow> {
     let start = parse_url(url)?;
     let mut visited: Vec<Url> = Vec::new();
     let mut pages: Vec<(Url, Article)> = Vec::new();
-    let mut next = Some(start.clone());
+    let mut queued: Option<Url> = Some(start.clone());
+    let mut next: Option<Url> = None;
 
-    while let Some(page_url) = next {
+    while let Some(page_url) = queued.take() {
         if pages.len() >= MAX_PAGES || visited.iter().any(|seen| seen == &page_url) {
             break;
         }
@@ -83,7 +106,11 @@ pub fn load_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Docume
             break;
         }
 
-        next = article.next.clone();
+        next = article
+            .next
+            .clone()
+            .or_else(|| next_chapter_link(&page.html, &page.url));
+        queued = next.clone();
         pages.push((page.url.clone(), article));
     }
 
@@ -96,7 +123,44 @@ pub fn load_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Docume
     let mut document = build(first, base, &rest);
     document.metadata.fetched_at = Some(now_seconds());
     images::attach(&mut document, source);
-    Ok(document)
+    Ok(Flow {
+        document,
+        next: next.map(|url| url.to_string()),
+    })
+}
+
+/// The link to the next chapter, when it is written as "Next Chapter »" and
+/// the page has no `rel="next"` for the extraction to follow.
+///
+/// It only accepts a link that sits in the same folder as the page, so a
+/// chapter never leads to the front page or to another story.
+fn next_chapter_link(html: &str, base: &Url) -> Option<Url> {
+    let document = Html::parse_document(html);
+    let anchors = Selector::parse("a[href]").expect("static selector is valid");
+    let folder = base.path().rsplit_once('/').map(|(folder, _)| folder)?;
+    for anchor in document.select(&anchors) {
+        let words = text::flat_text(&anchor);
+        let label = words
+            .trim()
+            .trim_matches(|character: char| !character.is_alphanumeric())
+            .to_ascii_lowercase();
+        if !label.starts_with("next chapter") {
+            continue;
+        }
+        let Some(href) = anchor.value().attr("href") else {
+            continue;
+        };
+        let Ok(url) = base.join(href.trim()) else {
+            continue;
+        };
+        if url == *base || url.host_str() != base.host_str() {
+            continue;
+        }
+        if url.path().rsplit_once('/').map(|(folder, _)| folder) == Some(folder) {
+            return Some(url);
+        }
+    }
+    None
 }
 
 fn build(first: &Article, base: &Url, rest: &[&Article]) -> Document {

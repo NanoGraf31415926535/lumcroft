@@ -7,6 +7,9 @@ settings for phone and desktop.
 This repository holds the Rust core, the web extractor, the local state store,
 and one Tauri 2 app that runs on the desktop and on the iPhone.
 
+On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
+`sh scripts/dev.sh`.
+
 ## Current state
 
 | Part | What it does |

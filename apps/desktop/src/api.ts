@@ -128,12 +128,24 @@ export const api = {
       theme: "paper",
       name: "",
       shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+      storage: {
+        mode: "local_file",
+        place: "~/Library/Application Support/Pagefold/shelf.json",
+        reason: null,
+      },
+      storage_sentence: "Local file on this computer",
     })),
   setAppearance: (theme: string, name: string) =>
     call<Appearance>("set_appearance", { theme, name }, () => ({
       theme,
       name,
       shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+      storage: {
+        mode: "local_file",
+        place: "~/Library/Application Support/Pagefold/shelf.json",
+        reason: null,
+      },
+      storage_sentence: "Local file on this computer",
     })),
   storeSearch: (query: string) =>
     call<Catalog>("store_search", { query }, () => demoCatalog(query)),

@@ -116,11 +116,23 @@ export interface Collection {
   order: number;
 }
 
+/// Where the shelf keeps its data right now.
+export interface StorageStatus {
+  mode: "local_file" | "database";
+  /// The file path, or the database host. Never a password.
+  place: string;
+  /// Why the local file is used instead of the database, when that happened.
+  reason: string | null;
+}
+
 /// The look of the shelf, shared with the terminal, and where it lives.
 export interface Appearance {
   theme: string;
   name: string;
   shelf_path: string;
+  storage: StorageStatus;
+  /// The same place in one sentence, such as "Local file on this Mac".
+  storage_sentence: string;
 }
 
 /// One book in the free store.

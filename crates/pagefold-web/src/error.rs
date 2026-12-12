@@ -21,6 +21,9 @@ pub enum WebError {
     #[error("the page is not readable: {message}")]
     NotReadable { message: String },
 
+    #[error("{url} was not opened: {message}")]
+    Blocked { url: String, message: String },
+
     #[error("the image at {url} could not be used: {message}")]
     Image { url: String, message: String },
 }

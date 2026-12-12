@@ -9,6 +9,7 @@ use reqwest::StatusCode;
 use url::Url;
 
 use crate::error::{Result, WebError};
+use crate::net;
 
 /// Largest page that is downloaded.
 pub const MAX_PAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -18,6 +19,20 @@ pub const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 
 /// The user agent the reader sends.
 pub const USER_AGENT: &str = "Pagefold/0.1";
+
+/// The redirect policy: every hop is checked with the address rules, and a
+/// request never follows more than [`net::MAX_REDIRECTS`] hops.
+fn policy() -> Policy {
+    Policy::custom(|attempt| {
+        if attempt.previous().len() >= net::MAX_REDIRECTS {
+            return attempt.error("too many redirects");
+        }
+        match net::check_redirect(attempt.previous(), attempt.url()) {
+            Ok(()) => attempt.follow(),
+            Err(error) => attempt.error(error.to_string()),
+        }
+    })
+}
 
 /// One downloaded page.
 #[derive(Debug, Clone)]
@@ -46,7 +61,7 @@ impl HttpSource {
         let page_client = Client::builder()
             .user_agent(USER_AGENT)
             .timeout(Duration::from_secs(30))
-            .redirect(Policy::limited(10))
+            .redirect(policy())
             .build()
             .map_err(|error| WebError::NotReadable {
                 message: error.to_string(),
@@ -54,7 +69,7 @@ impl HttpSource {
         let image_client = Client::builder()
             .user_agent(USER_AGENT)
             .timeout(Duration::from_secs(15))
-            .redirect(Policy::limited(10))
+            .redirect(policy())
             .build()
             .map_err(|error| WebError::NotReadable {
                 message: error.to_string(),
@@ -72,11 +87,11 @@ impl Default for HttpSource {
         // caller sees as an error from `new`. Fall back to plain clients.
         Self::new().unwrap_or_else(|_| Self {
             page_client: Client::builder()
-                .redirect(Policy::limited(10))
+                .redirect(policy())
                 .build()
                 .expect("a plain HTTP client always builds"),
             image_client: Client::builder()
-                .redirect(Policy::limited(10))
+                .redirect(policy())
                 .build()
                 .expect("a plain HTTP client always builds"),
         })
@@ -85,6 +100,7 @@ impl Default for HttpSource {
 
 impl PageSource for HttpSource {
     fn page(&self, url: &Url) -> Result<FetchedPage> {
+        net::check_target(url)?;
         let response = self
             .page_client
             .get(url.clone())
@@ -116,6 +132,7 @@ impl PageSource for HttpSource {
     }
 
     fn image(&self, url: &Url) -> Result<Vec<u8>> {
+        net::check_target(url)?;
         let response = self
             .image_client
             .get(url.clone())

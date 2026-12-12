@@ -135,11 +135,12 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
         let entry = pagefold_app::open_page(&state.shelf, &path, &document)?;
+        let next = pagefold_app::saved_page_next(&state.shelf, &path)?;
         return Ok(OpenedBook {
             path,
             document,
             position: entry.position,
-            next: None,
+            next,
         });
     }
 
@@ -172,7 +173,12 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
 
-    let entry = pagefold_app::open_page(&state.shelf, &target, &flow.document)?;
+    let entry = pagefold_app::open_page_with_next(
+        &state.shelf,
+        &target,
+        &flow.document,
+        flow.next.as_deref(),
+    )?;
     Ok(OpenedBook {
         path: target,
         document: flow.document,

@@ -1,6 +1,8 @@
 // The app shell: one rail, one page at a time, and a palette on Cmd-K.
 
 import { api, errorMessage } from "./api";
+import { icon } from "./icons";
+import type { IconName } from "./icons";
 import { THEMES } from "./pages/mod";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
@@ -16,27 +18,6 @@ export interface ShellActions {
   openFile: () => void;
   openEntry: (entry: LibraryEntry) => void;
   openUrl: (url: string) => void;
-}
-
-const ICONS: Record<string, string> = {
-  home: "M3 11.5 12 4l9 7.5M6 10v9h12v-9",
-  library: "M4 5h4v14H4zM10 5h4v14h-4zM16.5 6l3 13",
-  store: "M4 8h16l-1 12H5zM8 8V6a4 4 0 0 1 8 0v2",
-  settings:
-    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4",
-  read: "M5 5c3 0 5 1 7 2.5C14 6 16 5 19 5v13c-3 0-5 1-7 2.5C10 19 8 18 5 18zM12 7.5V21",
-  themes: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 9-9c0-2-1.6-3-3.4-3H16a2 2 0 0 1 0-4 2 2 0 0 0-2-2z",
-};
-
-function svg(path: string): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const icon = document.createElementNS(ns, "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("aria-hidden", "true");
-  const line = document.createElementNS(ns, "path");
-  line.setAttribute("d", path);
-  icon.append(line);
-  return icon;
 }
 
 function baseTheme(name: string): Settings["theme"] {
@@ -90,21 +71,21 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   rail.append(brand);
   const railButtons: { route: Route; button: HTMLButtonElement }[] = [];
 
-  const addRail = (name: Route, label: string, icon: string) => {
+  const addRail = (name: Route, label: string, iconName: IconName) => {
     const button = document.createElement("button");
     button.className = "rail-item";
     button.type = "button";
-    button.append(svg(icon), document.createTextNode(label));
+    button.append(icon(iconName, { size: 22 }), document.createTextNode(label));
     button.addEventListener("click", () => go(name));
     rail.append(button);
     railButtons.push({ route: name, button });
   };
 
-  addRail("home", "Home", ICONS.home ?? "");
-  addRail("library", "Library", ICONS.library ?? "");
-  addRail("store", "Store", ICONS.store ?? "");
-  addRail("settings", "Settings", ICONS.settings ?? "");
-  addRail("themes", "Themes", ICONS.themes ?? "");
+  addRail("home", "Home", "home");
+  addRail("library", "Library", "library");
+  addRail("store", "Store", "store");
+  addRail("settings", "Settings", "settings");
+  addRail("themes", "Themes", "themes");
 
   const spacer = document.createElement("div");
   spacer.className = "rail-spacer";
@@ -113,7 +94,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   const readButton = document.createElement("button");
   readButton.className = "rail-item";
   readButton.type = "button";
-  readButton.append(svg(ICONS.read ?? ""), document.createTextNode("Read"));
+  readButton.append(icon("read", { size: 22 }), document.createTextNode("Read"));
   readButton.title = "Open the book you read last";
   readButton.addEventListener("click", () => {
     const last = [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0];
@@ -256,18 +237,19 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
     const list = document.createElement("div");
     list.className = "palette-list";
 
-    type Action = { label: string; hint: string; run: () => void };
+    type Action = { label: string; hint: string; icon: IconName; run: () => void };
     const actions: Action[] = [
-      { label: "Go to Home", hint: "G H", run: () => go("home") },
-      { label: "Go to Library", hint: "G L", run: () => go("library") },
-      { label: "Go to Store", hint: "G S", run: () => go("store") },
-      { label: "Go to Settings", hint: "G ,", run: () => go("settings") },
-      { label: "Go to Themes", hint: "G T", run: () => go("themes") },
-      { label: "Open a file", hint: "O", run: () => hooks.openFile() },
-      { label: "Open a web address", hint: "W", run: askForUrl },
+      { label: "Go to Home", hint: "G H", icon: "home", run: () => go("home") },
+      { label: "Go to Library", hint: "G L", icon: "library", run: () => go("library") },
+      { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
+      { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
+      { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
+      { label: "Open a file", hint: "O", icon: "plus", run: () => hooks.openFile() },
+      { label: "Open a web address", hint: "W", icon: "globe", run: askForUrl },
       {
         label: "Continue reading",
         hint: "C",
+        icon: "read",
         run: () => {
           const last = [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0];
           if (last) {
@@ -291,7 +273,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
         item.type = "button";
         item.setAttribute("aria-selected", String(index === chosen));
         const label = document.createElement("span");
-        label.textContent = action.label;
+        label.className = "palette-label";
+        label.append(icon(action.icon, { size: 16 }), document.createTextNode(action.label));
         const hint = document.createElement("small");
         hint.textContent = action.hint;
         item.append(label, hint);

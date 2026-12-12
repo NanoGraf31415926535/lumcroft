@@ -649,10 +649,47 @@ fn same_article(current: &Url, next: &Url) -> bool {
     if next_path.starts_with(current_path) && next_path.len() > current_path.len() {
         return true;
     }
+    // A chapter often links the next chapter with `rel="next"` or the words
+    // "next chapter". That link goes on to another chapter, not to another
+    // part of this one, so it must never be joined into the same chapter.
+    if names_another_chapter(current, next) {
+        return false;
+    }
     let current_dir = current_path.rsplit_once('/').map(|(dir, _)| dir);
     let next_dir = next_path.rsplit_once('/').map(|(dir, _)| dir);
     if current_path != "/" && current_dir == next_dir && current_path != next_path {
         return true;
     }
     current_path == next_path
+}
+
+/// True when both addresses name a chapter, and not the same one.
+fn names_another_chapter(current: &Url, next: &Url) -> bool {
+    let current = last_segment(current);
+    let next = last_segment(next);
+    if !current.contains("chapter") || !next.contains("chapter") {
+        return false;
+    }
+    let current = trailing_number(&current);
+    let next = trailing_number(&next);
+    current.is_some() && next.is_some() && current != next
+}
+
+fn last_segment(url: &Url) -> String {
+    url.path_segments()
+        .and_then(|mut segments| segments.rfind(|part| !part.is_empty()))
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+fn trailing_number(segment: &str) -> Option<u64> {
+    let digits: String = segment
+        .chars()
+        .rev()
+        .take_while(|letter| letter.is_ascii_digit())
+        .collect::<Vec<char>>()
+        .into_iter()
+        .rev()
+        .collect();
+    digits.parse().ok()
 }

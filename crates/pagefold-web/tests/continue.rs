@@ -155,3 +155,45 @@ fn the_last_part_offers_nothing() {
     assert_eq!(flow.document.chapters.len(), 1);
     assert_eq!(flow.next, None);
 }
+
+/// A page whose head says `rel="next"` points at a later chapter. That link is
+/// not another part of this chapter, so it must not be joined into it.
+struct HeadNext;
+
+impl PageSource for HeadNext {
+    fn page(&self, url: &Url) -> Result<FetchedPage, WebError> {
+        let words = "word ".repeat(80);
+        let html = format!(
+            r#"<html lang="en"><head><title>Chapter 2085</title>
+            <link rel="next" href="/novel/shadow-slave/chapter-2090"></head>
+            <body><main><article><h1>Chapter 2085</h1><p>{words}</p></article></main></body></html>"#
+        );
+        Ok(FetchedPage {
+            url: url.clone(),
+            html,
+            content_type: Some("text/html; charset=utf-8".to_string()),
+        })
+    }
+
+    fn image(&self, url: &Url) -> Result<Vec<u8>, WebError> {
+        Err(WebError::Connection {
+            host: url.host_str().unwrap_or("").to_string(),
+            message: "no image in this test".to_string(),
+        })
+    }
+}
+
+#[test]
+fn a_next_link_to_another_chapter_is_not_joined_into_this_one() {
+    let flow = load_flow_with(
+        "https://novel.example/novel/shadow-slave/chapter-2085",
+        &HeadNext,
+    )
+    .expect("read the chapter");
+
+    assert_eq!(
+        flow.document.chapters.len(),
+        1,
+        "five chapters must not become one chapter"
+    );
+}

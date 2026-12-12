@@ -78,6 +78,45 @@ fn the_next_chapter_joins_the_book_instead_of_making_a_second_entry() {
 }
 
 #[test]
+fn a_saved_chapter_keeps_the_title_that_was_read() {
+    let shelf = shelf_at(scratch("titles")).expect("open the shelf");
+    let chapter: Document = serde_json::from_value(serde_json::json!({
+        "schema_version": 2,
+        "metadata": {
+            "title": "Chapter 2081 - Shadow Slave - Novel Phoenix",
+            "author": null,
+            "language": null,
+            "source": null,
+            "cover": null
+        },
+        "chapters": [{
+            "title": "Shadow Slave - Chapter 2081 - Fragments of War (18)",
+            "blocks": [{
+                "type": "paragraph",
+                "content": { "text": "Sunny hesitated.", "spans": [] }
+            }]
+        }]
+    }))
+    .expect("read the chapter");
+
+    let opened = open_web_page(&shelf, CHAPTER_2081, &chapter, None).expect("save the chapter");
+    assert_eq!(
+        opened.document.chapters[0].title.as_deref(),
+        Some("Shadow Slave - Chapter 2081 - Fragments of War (18)"),
+        "the title of the page is kept when the chapter is read again"
+    );
+
+    let whole = book_document(&shelf, CHAPTER_2081)
+        .expect("read the book")
+        .expect("the book is there");
+    assert_eq!(
+        whole.chapters[0].title.as_deref(),
+        Some("Shadow Slave - Chapter 2081 - Fragments of War (18)"),
+        "the title stays with the saved chapter"
+    );
+}
+
+#[test]
 fn a_chapter_of_another_site_is_its_own_book() {
     let shelf = shelf_at(scratch("other-site")).expect("open the shelf");
     let chapter_2080 = page(include_str!("fixtures/shadow-2080.json"));

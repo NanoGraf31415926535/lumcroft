@@ -156,7 +156,7 @@ pub fn open_web_page(
                 chapter = at;
                 break;
             }
-            at += chapters_of(page.blocks.clone()).len();
+            at += chapters_of_page(page).len();
         }
     }
     let next = pages.last().and_then(|page| page.next.clone());
@@ -344,7 +344,7 @@ fn document_of_pages(book: &Book, pages: &[SavedPage]) -> Document {
     };
     let mut document = Document::new(metadata);
     for page in pages {
-        document.chapters.extend(chapters_of(page.blocks.clone()));
+        document.chapters.extend(chapters_of_page(page));
     }
     document
 }
@@ -649,7 +649,24 @@ fn save_page(
         .iter()
         .flat_map(|chapter| chapter.blocks.clone())
         .collect();
+    page.chapters = document.chapters.clone();
     shelf.add_saved_page(page).map_err(message)
+}
+
+/// The chapters of a saved page, keeping the titles that were read.
+///
+/// A page saved before the titles were kept has only its blocks, so its
+/// chapters are split at the headings the way they always were.
+fn chapters_of_page(page: &SavedPage) -> Vec<Chapter> {
+    if page.chapters.is_empty() {
+        let mut chapters = chapters_of(page.blocks.clone());
+        if chapters.len() == 1 && chapters[0].title.is_none() {
+            chapters[0].title = Some(page.title.clone()).filter(|title| !title.trim().is_empty());
+        }
+        chapters
+    } else {
+        page.chapters.clone()
+    }
 }
 
 /// A saved page as one document, with a chapter at every heading.
@@ -662,7 +679,7 @@ fn document_of(page: SavedPage) -> Document {
         ..Metadata::default()
     };
     let mut document = Document::new(metadata);
-    document.chapters = chapters_of(page.blocks);
+    document.chapters = chapters_of_page(&page);
     document
 }
 

@@ -373,9 +373,16 @@ export class BookView {
     // Let a block that is taller than a page split, so it leaves no gap.
     this.markTallBlocks(availableHeight);
 
-    const measured = Math.round(
-      (this.flow.scrollWidth + COLUMN_GAP) / (pageWidth + COLUMN_GAP),
-    );
+    // WebKit clips a multi-column flow to its own border box, so the columns
+    // past the first are never painted while the flow is only one page wide:
+    // turning the page moves the box away and shows blank paper. Let the flow
+    // be as wide as all of its columns, so every column sits inside the box and
+    // is painted. The page window still clips the view to one page or spread.
+    this.flow.style.width = "";
+    const flowWidth = this.flow.scrollWidth;
+    this.flow.style.width = `${Math.max(windowWidth, flowWidth)}px`;
+
+    const measured = Math.round((flowWidth + COLUMN_GAP) / (pageWidth + COLUMN_GAP));
     const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
     this.pageColumns = this.measurePages(columns, pageWidth);
     this.pageCount = this.pageColumns.length;

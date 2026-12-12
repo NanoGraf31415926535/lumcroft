@@ -296,6 +296,10 @@ pub struct SavedPage {
     pub title: String,
     #[serde(default)]
     pub blocks: Vec<pagefold_core::Block>,
+    /// The chapters as they were read, titles and all. Older files kept only
+    /// the blocks, so their chapters are split at the headings instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<pagefold_core::Chapter>,
     #[serde(default)]
     pub saved_at: u64,
     /// The address of the next part, when the page showed the way on.
@@ -310,6 +314,7 @@ impl SavedPage {
             url: url.into(),
             title: title.into(),
             blocks: Vec::new(),
+            chapters: Vec::new(),
             saved_at: 0,
             next: None,
         }

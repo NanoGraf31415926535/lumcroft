@@ -13,6 +13,9 @@ type Direction = "forward" | "backward";
 export interface ReaderHandlers {
   onSettings: (settings: Settings) => void;
   onLibrary: () => void;
+  onOpenUrl: (url: string) => void;
+  onRefresh: (url: string) => void;
+  onPaste: () => Promise<string>;
 }
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -37,16 +40,21 @@ export class BookView {
   private readonly flow: HTMLElement;
   private readonly bookTitle: HTMLElement;
   private readonly chapterTitle: HTMLElement;
+  private readonly bookMeta: HTMLElement;
   private readonly pageLabel: HTMLElement;
   private readonly percentLabel: HTMLElement;
   private readonly chapterPanel: HTMLElement;
   private readonly chapterList: HTMLElement;
   private readonly settingsPanelEl: HTMLElement;
+  private readonly urlPanel: HTMLElement;
+  private readonly urlInput: HTMLInputElement;
+  private readonly refreshButton: HTMLButtonElement;
   private readonly handlers: ReaderHandlers;
 
   private settings: Settings;
   private book: Document | null = null;
   private bookPath = "";
+  private webUrl: string | null = null;
   private chapter = 0;
   private page = 0;
   private pageCount = 1;
@@ -71,8 +79,11 @@ export class BookView {
         <div class="titles">
           <span class="book-title"></span>
           <span class="chapter-title"></span>
+          <span class="book-meta" hidden></span>
         </div>
         <div class="header-actions">
+          <button class="chrome-button" type="button" data-action="web">Website</button>
+          <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
         </div>
@@ -100,6 +111,22 @@ export class BookView {
         </div>
         <div class="panel-body"></div>
       </aside>
+      <aside class="panel url-panel" hidden>
+        <div class="panel-head">
+          <h2>Website</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body">
+          <form class="url-form">
+            <input class="url-input" type="text" placeholder="https://example.com/article" aria-label="Web address" autocomplete="off" spellcheck="false">
+            <div class="url-actions">
+              <button class="primary-button" type="submit">Open website</button>
+              <button class="chrome-button" type="button" data-action="paste">Paste</button>
+            </div>
+          </form>
+          <p class="url-note">Pagefold keeps a copy of the page, so it opens again without a connection. Refresh fetches it again.</p>
+        </div>
+      </aside>
     `;
 
     this.stage = must(this.element, ".stage");
@@ -107,11 +134,15 @@ export class BookView {
     this.flow = must(this.element, ".flow");
     this.bookTitle = must(this.element, ".book-title");
     this.chapterTitle = must(this.element, ".chapter-title");
+    this.bookMeta = must(this.element, ".book-meta");
     this.pageLabel = must(this.element, ".page-label");
     this.percentLabel = must(this.element, ".percent-label");
     this.chapterPanel = must(this.element, ".chapter-panel");
     this.chapterList = must(this.element, ".chapter-list");
     this.settingsPanelEl = must(this.element, ".type-panel");
+    this.urlPanel = must(this.element, ".url-panel");
+    this.urlInput = must<HTMLInputElement>(this.element, ".url-input");
+    this.refreshButton = must<HTMLButtonElement>(this.element, "[data-action='refresh']");
 
     must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
       settingsPanel(this.settings, (next) => {
@@ -137,12 +168,32 @@ export class BookView {
     this.bookPath = entry.path;
     this.book = book;
     this.bookTitle.textContent = entry.title;
+    this.webUrl = entry.path.startsWith("http") ? entry.path : null;
+    this.refreshButton.hidden = this.webUrl === null;
+    this.bookMeta.hidden = this.webUrl === null;
+    this.bookMeta.textContent = this.webUrl
+      ? `${entry.author ?? "site"} - ${this.webUrl}`
+      : "";
+
     const chapters = book.chapters.length;
     this.chapter = Math.min(Math.max(entry.position.chapter, 0), Math.max(chapters - 1, 0));
     this.renderChapterList();
     this.renderChapter();
     this.layout();
     this.showPage(Math.min(entry.position.page, this.pageCount - 1));
+  }
+
+  /** Replace the content of a web book after a refresh, and keep the place. */
+  reload(book: Document): void {
+    if (!this.book) {
+      return;
+    }
+    this.book = book;
+    this.chapter = Math.min(this.chapter, Math.max(book.chapters.length - 1, 0));
+    this.renderChapterList();
+    this.renderChapter();
+    this.layout();
+    this.showPage(Math.min(this.page, this.pageCount - 1));
   }
 
   destroy(): void {
@@ -459,12 +510,25 @@ export class BookView {
   private openPanel(panel: HTMLElement): void {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
+    this.urlPanel.hidden = true;
     panel.hidden = false;
   }
 
   private closePanels(): void {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
+    this.urlPanel.hidden = true;
+  }
+
+  private openUrlFromPanel(): void {
+    const value = this.urlInput.value.trim();
+    if (!value) {
+      this.urlInput.focus();
+      return;
+    }
+    this.urlInput.value = "";
+    this.closePanels();
+    this.handlers.onOpenUrl(value);
   }
 
   private bindEvents(): void {
@@ -485,11 +549,38 @@ export class BookView {
           case "settings":
             this.openPanel(this.settingsPanelEl);
             break;
+          case "web":
+            this.openPanel(this.urlPanel);
+            this.urlInput.focus();
+            break;
+          case "refresh":
+            if (this.webUrl) {
+              this.handlers.onRefresh(this.webUrl);
+            }
+            break;
           case "close-panel":
             this.closePanels();
             break;
         }
       });
+
+    must<HTMLFormElement>(this.urlPanel, ".url-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.openUrlFromPanel();
+    });
+
+    this.urlPanel.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-action='paste']");
+      if (!button) {
+        return;
+      }
+      void this.handlers.onPaste().then((text) => {
+        if (text.trim()) {
+          this.urlInput.value = text.trim();
+          this.urlInput.focus();
+        }
+      });
+    });
 
     this.chapterList.addEventListener("click", (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>(".chapter-button");
@@ -551,6 +642,16 @@ export class BookView {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
       return;
     }
     switch (event.key) {

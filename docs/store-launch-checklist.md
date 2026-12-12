@@ -559,3 +559,4 @@ The pattern: most rejections for a reader come from the account system and from 
 
 3. **The Apple Developer Program at 99 USD a year, forever.** Small next to the others, but it never stops, and it is the only way to keep the app listed, keep TestFlight working and keep iCloud and Sign in with Apple alive.
 
+The Google Play 25 USD fee is one time and does not matter. The real Play cost is time: four weeks of closed testing before you can publish.

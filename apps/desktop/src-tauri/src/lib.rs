@@ -135,7 +135,9 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
         if has_no_text(&document) {
-            return Err("this page has no text to read; open its address again to fetch it".to_string());
+            return Err(
+                "this page has no text to read; open its address again to fetch it".to_string(),
+            );
         }
         // Read the way on before the page is saved again, or the saved copy
         // would lose it.
@@ -438,8 +440,8 @@ async fn store_add(
     std::fs::write(&part, &bytes)
         .map_err(|error| format!("cannot keep the book {}: {error}", part.display()))?;
     let opened = part.clone();
-    let parsed = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened))
-        .await;
+    let parsed =
+        tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened)).await;
     let document = match parsed {
         Ok(Ok(document)) => document,
         Ok(Err(error)) => {

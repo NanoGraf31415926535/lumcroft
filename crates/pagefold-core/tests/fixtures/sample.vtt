@@ -1,0 +1,13 @@
+WEBVTT
+
+NOTE this is a note that must be skipped
+
+STYLE
+::cue { color: white }
+
+00:00:01.000 --> 00:00:03.000 align:start position:0%
+Hello from WebVTT
+
+cue-2
+00:00:04.000 --> 00:00:05.000
+Second cue

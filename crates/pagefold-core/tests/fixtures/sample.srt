@@ -1,0 +1,12 @@
+1
+00:00:01,000 --> 00:00:02,500
+The first line
+
+2
+00:00:03,000 --> 00:00:04,000
+Second cue here
+
+3
+00:00:05,000 --> 00:00:06,500
+A first row
+Two lines in one cue

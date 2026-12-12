@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <book-title>Sample FB2</book-title>
+      <author>
+        <first-name>Ada</first-name>
+        <last-name>Example</last-name>
+      </author>
+      <lang>en</lang>
+      <coverpage>
+        <image l:href="#cover.png"/>
+      </coverpage>
+    </title-info>
+  </description>
+  <body>
+    <title><p>Sample FB2</p></title>
+    <section>
+      <title><p>Chapter one</p></title>
+      <p>This line has <strong>bold</strong> and <emphasis>italic</emphasis> words.</p>
+      <subtitle>A small heading</subtitle>
+      <epigraph>
+        <p>A quoted line</p>
+      </epigraph>
+      <image l:href="#picture.png"/>
+      <poem>
+        <stanza>
+          <v>First verse</v>
+          <v>Second verse</v>
+        </stanza>
+      </poem>
+      <empty-line/>
+      <section>
+        <title><p>Chapter two</p></title>
+        <p>The second chapter body.</p>
+      </section>
+    </section>
+  </body>
+  <body name="notes">
+    <section id="note1">
+      <title><p>1</p></title>
+      <p>a note about the word</p>
+    </section>
+  </body>
+  <binary id="cover.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==</binary>
+  <binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==</binary>
+</FictionBook>

@@ -110,6 +110,9 @@ async function boot(): Promise<void> {
         onRefresh: (url) => {
           void refresh(url);
         },
+        onNext: (url) => {
+          void openNext(url);
+        },
         onPaste: () => api.readClipboard().catch(() => ""),
       },
       { compact: isPhone },
@@ -117,6 +120,7 @@ async function boot(): Promise<void> {
     view = bookView;
     app.replaceChildren(bookView.element);
     bookView.open(entry, book.document);
+    bookView.setNext(book.next ?? null);
   };
 
   const openUrl = async (raw: string) => {
@@ -139,11 +143,28 @@ async function boot(): Promise<void> {
       const book = await api.refreshWeb(url);
       if (view) {
         view.reload(book.document);
+        view.setNext(book.next ?? null);
       } else {
         showBook(await entryFor(book), book);
       }
     } catch (error) {
       showShell();
+      window.setTimeout(() => window.alert(errorMessage(error)), 0);
+    }
+  };
+
+  /// Go on with the next part of a web book, in the book view that is open.
+  const openNext = async (url: string) => {
+    try {
+      const book = await api.openWeb(url);
+      const entry = await entryFor(book);
+      if (view) {
+        view.open(entry, book.document);
+        view.setNext(book.next ?? null);
+      } else {
+        showBook(entry, book);
+      }
+    } catch (error) {
       window.setTimeout(() => window.alert(errorMessage(error)), 0);
     }
   };

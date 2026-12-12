@@ -23,6 +23,8 @@ export interface OpenedBook {
   path: string;
   document: Document;
   position: ReadingPosition;
+  /// For a web book: the address of the next part, when the page links to it.
+  next?: string | null;
 }
 
 /// True inside the window, false in a plain browser.

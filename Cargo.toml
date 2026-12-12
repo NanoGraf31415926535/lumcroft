@@ -5,6 +5,7 @@ members = [
     "crates/pagefold-cli",
     "crates/pagefold-app",
     "crates/pagefold-store",
+    "crates/pagefold-catalog",
     "crates/pagefold-shelf",
     "crates/pagefold-web",
 ]
@@ -20,18 +21,18 @@ repository = "https://github.com/NanoGraf31415926535/pagefold"
 [workspace.dependencies]
 base64 = "=0.22.1"
 clap = { version = "=4.6.10", features = ["derive"] }
-crossterm = "=0.28.1"
 ego-tree = "=0.6.3"
 encoding_rs = "=0.8.44"
 pdf-extract = "=0.10.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-ratatui = "=0.29.0"
 reqwest = { version = "=0.12.28", default-features = false, features = [
     "blocking",
     "rustls-tls",
     "gzip",
     "deflate",
 ] }
+crossterm = "=0.28.1"
+ratatui = "=0.29.0"
 roxmltree = "=0.20.0"
 scraper = "=0.20.0"
 serde = { version = "=1.0.230", features = ["derive"] }

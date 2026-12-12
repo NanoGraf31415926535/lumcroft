@@ -76,7 +76,9 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     progress.append(bar);
     const go = element("span", "button primary continue-go");
     go.append(icon("read", { size: 16 }), document.createTextNode("Continue"));
-    side.append(progress, element("p", "progress-label", `${percent}% read`), go);
+    const meter = element("div", "continue-meter");
+    meter.append(element("p", "progress-label", `${percent}% read`), go);
+    side.append(progress, meter);
     card.append(body, side);
     card.addEventListener("click", () => handlers.openEntry(current));
     page.append(card);

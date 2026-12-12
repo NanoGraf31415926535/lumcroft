@@ -127,6 +127,9 @@ button {
 /* ---------- shared chrome ---------- */
 
 .chrome-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -136,6 +139,10 @@ button {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+.chrome-button svg {
+  flex: 0 0 auto;
 }
 
 .chrome-button:hover {

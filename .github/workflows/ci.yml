@@ -66,15 +66,4 @@ jobs:
           npm install --no-audit --no-fund
           npm run build
       - run: cargo fmt --check --manifest-path apps/desktop/src-tauri/Cargo.toml
-      - name: Compile check
-        shell: bash
-        run: |
-          set +e
-          cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml > check.log 2>&1
-          status=$?
-          if [ $status -ne 0 ]; then
-            tail -n 40 check.log
-            body=$(tail -n 40 check.log | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN { ORS = "%0A" } { print }')
-            echo "::error title=cargo check::${body}" | cut -c 1-6000
-          fi
-          exit $status
+      - run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml

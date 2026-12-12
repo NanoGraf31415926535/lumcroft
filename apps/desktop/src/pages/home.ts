@@ -21,6 +21,30 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   head.append(words, actions);
   page.append(head);
 
+  // Paste a link and read the page as a book, chapter after chapter.
+  const link = element("form", "link-bar");
+  const field = element("input", "link-input");
+  field.type = "text";
+  field.placeholder = "Paste a link, such as a chapter address";
+  field.setAttribute("aria-label", "Web address");
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  const readLink = element("button", "button", "Read link");
+  readLink.type = "submit";
+  readLink.prepend(icon("globe", { size: 16 }));
+  link.append(field, readLink);
+  link.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const url = field.value.trim();
+    if (url) {
+      field.value = "";
+      handlers.openUrl(url);
+    } else {
+      field.focus();
+    }
+  });
+  page.append(link);
+
   if (state.notice) {
     page.append(element("p", "page-notice", state.notice));
   }

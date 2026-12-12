@@ -7,7 +7,7 @@ import type { Appearance, Collection, LibraryEntry, Settings } from "../types";
 export interface PageHandlers {
   openFile: () => void;
   openEntry: (entry: LibraryEntry) => void;
-  openUrl: () => void;
+  openUrl: (url: string) => void;
   removeBook: (path: string) => void;
   addToCollection: (path: string, collection: string) => void;
   saveSettings: (settings: Settings) => void;

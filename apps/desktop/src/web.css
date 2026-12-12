@@ -1,0 +1,57 @@
+/* Reading a web page as a book: the link field on Home, and the way on to the
+   next chapter in the reader footer. This file loads after shell.css. */
+
+.link-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-xl);
+}
+
+.link-input {
+  flex: 1 1 320px;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+}
+
+.link-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.link-bar .button {
+  height: var(--control-h);
+  padding: 0 var(--space-lg);
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.footer-next {
+  color: var(--accent);
+  border-color: var(--edge);
+}
+
+.footer-next[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .link-bar .link-input {
+    flex: 1 1 100%;
+  }
+
+  .footer-next {
+    padding: 6px 8px;
+  }
+}

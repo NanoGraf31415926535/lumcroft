@@ -119,7 +119,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   const handlers: PageHandlers = {
     openFile: hooks.openFile,
     openEntry: hooks.openEntry,
-    openUrl: () => askForUrl(),
+    openUrl: hooks.openUrl,
     removeBook: (path) => {
       void api
         .removeBook(path)

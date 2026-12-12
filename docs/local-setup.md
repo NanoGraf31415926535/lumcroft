@@ -142,6 +142,9 @@ Books, reading positions, highlights, notes, bookmarks, settings and saved
 pages are in that file. The window and the terminal use the same file, so a
 position set in one shows in the other. Cover images sit in a folder next to it.
 
+When `DATABASE_URL` is set and the database answers, the same shelf lives in
+Neon Postgres instead. The section below has the details.
+
 The `--shelf <path>` flag points the terminal at another shelf file. The
 `PAGEFOLD_SHELF` environment variable does the same for the window.
 
@@ -289,13 +292,9 @@ This connector is macOS only. A Windows or Linux build cannot use this path.
 
 ### Neon Postgres
 
-**The app does not read the database yet.** This section prepares the ground.
-Nothing in the window or the terminal opens this connection today.
-
-The database is meant to hold the reading positions, the highlights, the notes
-and the library list, so a second device can pick up where you stopped.
-
-**What it is for.** One Postgres database in the cloud, for those four things.
+**What it is for.** One Postgres database in the cloud, so the same shelf can
+be reached from more than one place. The app reads it when `DATABASE_URL` is
+set; the section below has the switch.
 
 **What it needs on your machine.** A Neon account and a browser.
 
@@ -323,3 +322,49 @@ roles, billing and the yearly security review.
 
 It is one person and one machine, so the parts a company needs are a choice
 left for later, not a gap.
+
+## Storage: the local file or a Neon database
+
+The shelf keeps books, collections, positions, highlights, notes, bookmarks,
+saved pages and settings. It has two places to keep them, and the app, the
+command line tool and the terminal reader pick one at start.
+
+- `DATABASE_URL` is set and the database answers: the shelf lives in Neon
+  Postgres.
+- `DATABASE_URL` is not set: the shelf lives in `shelf.json` in the Pagefold
+  data folder, as it always did.
+- `DATABASE_URL` is set but the database does not answer: the shelf lives in
+  `shelf.json`, one clear line says why, and every write still lands in the
+  file. The start is never blocked and no window opens.
+
+The address is read from the environment, and from `.env` at the repo root when
+it exists. `.env.example` shows the name.
+
+### Tables
+
+The database keeps the same document as the file, under the same schema
+version (`pagefold-shelf` `SCHEMA_VERSION`), so a migration reaches both.
+
+| Table | What it holds |
+| --- | --- |
+| `pagefold_shelf` | One row, `id = 'shelf'`, with the whole shelf in `data jsonb` |
+| `pagefold_schema` | One row with the `version` of the shelf document |
+
+The tables are made on the first connect.
+
+### Commands
+
+- `pagefold shelf status` prints the mode, where the data lives, and the reason
+  when the local file is used.
+- `pagefold shelf sync --to-database` copies the local shelf into the database
+  once. The copy goes one way: the database keeps what it already has, and the
+  local file is not changed. The database starts empty, so run the command once
+  after you set `DATABASE_URL`.
+
+### When the database is down
+
+Nothing stops. Use the app and the terminal as usual; everything is written to
+`shelf.json`. `pagefold shelf status` shows the reason, and the Storage card in
+Settings shows the same words. When the database answers again, the next start
+uses it. Run `pagefold shelf sync --to-database` to copy the work you did while
+it was down.

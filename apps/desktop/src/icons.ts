@@ -1,0 +1,76 @@
+// One icon set for the whole window.
+//
+// Each name is one path in a 24 by 24 grid. The stroke, the caps, the joins and
+// the size live in `icon`, so every icon looks like the others. To change an
+// icon, change its path here and it changes in the rail, the pages, the buttons
+// and the reader.
+
+export type IconName =
+  | "home"
+  | "library"
+  | "store"
+  | "settings"
+  | "themes"
+  | "read"
+  | "search"
+  | "plus"
+  | "minus"
+  | "close"
+  | "back"
+  | "forward"
+  | "bookmark"
+  | "note"
+  | "highlight"
+  | "globe"
+  | "refresh"
+  | "check";
+
+export const ICON_PATHS: Record<IconName, string> = {
+  home: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
+  library: "M3 5h18M3 12.5h18M3 19.5h18M7.5 5v7.5M16.5 12.5v7",
+  store: "M5.5 8h13l-1 12h-11zM9 8V6.5a3 3 0 0 1 6 0V8",
+  settings: "M4 7.5h5M13 7.5h7M4 16.5h3M11 16.5h9M12 4.5v6M8 14v5",
+  themes: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 3.5v17",
+  read: "M12 6.5C10.2 5.1 7.8 4.5 4.5 4.5v13c3.3 0 5.7.6 7.5 2 1.8-1.4 4.2-2 7.5-2v-13c-3.3 0-5.7.6-7.5 2zM12 6.5v13",
+  search: "M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15.6 15.6 21 21",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  close: "M6 6 18 18M18 6 6 18",
+  back: "M15 4.5 7.5 12l7.5 7.5",
+  forward: "M9 4.5 16.5 12 9 19.5",
+  bookmark: "M7 4h10v16l-5-3.5L7 20z",
+  note: "M6 3.5h8l4 4V20.5H6zM14 3.5v4h4M9 12h6M9 16h4",
+  highlight: "M4 20.5h16M7.5 17 16 8.5l-2-2L5.5 15zM15 5.5 17.5 3l3 3L18 8.5",
+  globe:
+    "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.2 2.3 3.4 5.3 3.4 8.5s-1.2 6.2-3.4 8.5c-2.2-2.3-3.4-5.3-3.4-8.5S9.8 5.8 12 3.5z",
+  refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5",
+  check: "M5 12.5 9.5 17 19 7",
+};
+
+export interface IconOptions {
+  /** The box the icon is drawn in, in pixels. Default 18. */
+  size?: number;
+  className?: string;
+}
+
+/** One icon: same grid, same stroke and same caps for every name. */
+export function icon(name: IconName, options: IconOptions = {}): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const size = options.size ?? 18;
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.5");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("class", options.className ? `icon ${options.className}` : "icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICON_PATHS[name]);
+  svg.append(path);
+  return svg;
+}

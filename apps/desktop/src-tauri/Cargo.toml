@@ -19,6 +19,7 @@ tauri-build = "=2.8.0"
 pagefold-app = { path = "../../../crates/pagefold-app" }
 pagefold-catalog = { path = "../../../crates/pagefold-catalog" }
 pagefold-core = { path = "../../../crates/pagefold-core" }
+pagefold-shelf = { path = "../../../crates/pagefold-shelf" }
 pagefold-web = { path = "../../../crates/pagefold-web" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

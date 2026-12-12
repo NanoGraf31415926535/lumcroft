@@ -47,6 +47,10 @@ struct Appearance {
     theme: String,
     name: String,
     shelf_path: String,
+    /// Which place the shelf uses: the local file or the database.
+    storage: pagefold_shelf::StorageStatus,
+    /// The same place in one sentence for the Storage card.
+    storage_sentence: String,
 }
 
 /// A file that sits in the app folder on a phone.
@@ -405,10 +409,13 @@ async fn store_add(
 #[tauri::command]
 fn appearance(state: tauri::State<'_, AppState>) -> Result<Appearance, String> {
     let stored = state.shelf.settings().map_err(|error| error.to_string())?;
+    let storage = state.shelf.storage();
     Ok(Appearance {
         theme: stored.theme,
         name: stored.extra.get("reader_name").cloned().unwrap_or_default(),
         shelf_path: state.shelf.path().display().to_string(),
+        storage_sentence: storage.sentence(),
+        storage,
     })
 }
 

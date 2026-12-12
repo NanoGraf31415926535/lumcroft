@@ -163,8 +163,11 @@ pub fn parse_standard_list(html: &str) -> Vec<CatalogBook> {
             language: "en".to_string(),
             licence: "CC0 1.0".to_string(),
             licence_url: "https://creativecommons.org/publicdomain/zero/1.0/".to_string(),
-            source_url: format!("https://standardebooks.org/ebooks/{slug}"),
-            download_url: format!("https://standardebooks.org/ebooks/{href_author}/{slug}/downloads/{slug}.epub", href_author = parts[0]),
+            source_url: format!("https://standardebooks.org/ebooks/{}/{slug}", parts[0]),
+            download_url: format!(
+                "https://standardebooks.org/ebooks/{href_author}/{slug}/downloads/{slug}.epub",
+                href_author = parts[0]
+            ),
             cover_url: Some(format!(
                 "https://standardebooks.org/ebooks/{}/{slug}/downloads/cover.jpg",
                 parts[0]
@@ -178,29 +181,40 @@ pub fn parse_standard_list(html: &str) -> Vec<CatalogBook> {
     books
 }
 
-/// The author of each Standard Ebooks book: the first author link on the page.
+/// The author of each Standard Ebooks book, from the author link that shares
+/// its address. A one part link points at an author, a two part link at a book.
 fn fill_standard_authors(html: &str, books: &mut [CatalogBook]) {
     let document = Html::parse_document(html);
     let Ok(selector) = Selector::parse("a[href^=\"/ebooks/\"]") else {
         return;
     };
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
     for link in document.select(&selector) {
         let Some(href) = link.value().attr("href") else {
             continue;
         };
         let parts: Vec<&str> = href.trim_start_matches("/ebooks/").split('/').collect();
-        if parts.len() != 2 {
+        if parts.len() != 1 {
             continue;
         }
-        let author = link.text().collect::<String>().trim().to_string();
-        if author.is_empty() {
+        let name = link.text().collect::<String>().trim().to_string();
+        if name.is_empty() {
             continue;
         }
-        let slug = parts[1];
-        for book in books.iter_mut() {
-            if book.source_id == slug && book.authors.is_empty() && author != book.title {
-                book.authors.push(author);
-            }
+        names.insert(parts[0].to_string(), name);
+    }
+    for book in books.iter_mut() {
+        if !book.authors.is_empty() {
+            continue;
+        }
+        let after = book
+            .source_url
+            .trim_start_matches("https://standardebooks.org/ebooks/");
+        let Some((author, _)) = after.split_once('/') else {
+            continue;
+        };
+        if let Some(name) = names.get(author) {
+            book.authors.push(name.clone());
         }
     }
 }
@@ -316,7 +330,11 @@ pub fn keep_in_cache(path: &Path, query: &str, books: &[CatalogBook]) -> Result<
 
 /// The answer kept on disk for one word, when it is still fresh or when any
 /// answer will do.
-pub fn read_from_cache(path: &Path, query: &str, fresh_only: bool) -> Option<(u64, Vec<CatalogBook>)> {
+pub fn read_from_cache(
+    path: &Path,
+    query: &str,
+    fresh_only: bool,
+) -> Option<(u64, Vec<CatalogBook>)> {
     let cache = read_cache(path);
     let found = cache.queries.get(&key(query))?;
     if fresh_only && now().saturating_sub(found.fetched_at) > CACHE_SECONDS {
@@ -537,7 +555,10 @@ mod tests {
         let first = books.first().expect("a first book");
         assert_eq!(first.id, "gutenberg:84");
         assert_eq!(first.title, "Frankenstein; Or, The Modern Prometheus");
-        assert_eq!(first.authors, vec!["Mary Wollstonecraft Shelley".to_string()]);
+        assert_eq!(
+            first.authors,
+            vec!["Mary Wollstonecraft Shelley".to_string()]
+        );
         assert_eq!(first.source_url, "https://www.gutenberg.org/ebooks/84");
         assert_eq!(
             first.download_url,
@@ -553,8 +574,10 @@ mod tests {
     fn a_standard_page_keeps_books_and_skips_author_links() {
         let books = parse_standard_list(STANDARD_PAGE);
         assert_eq!(books.len(), 2);
-        let first = books.first().expect("a first book");
-        assert_eq!(first.id, "standard:persuasion");
+        let first = books
+            .iter()
+            .find(|book| book.id == "standard:persuasion")
+            .expect("a persuasion book");
         assert_eq!(first.title, "Persuasion");
         assert_eq!(first.authors, vec!["Jane Austen".to_string()]);
         assert_eq!(first.licence, "CC0 1.0");
@@ -581,7 +604,10 @@ mod tests {
 
         let fresh = read_from_cache(&path, "Frankenstein", true).expect("a fresh answer");
         assert_eq!(fresh.1.len(), 3);
-        assert_eq!(fresh.1.first().map(|book| book.id.as_str()), Some("gutenberg:84"));
+        assert_eq!(
+            fresh.1.first().map(|book| book.id.as_str()),
+            Some("gutenberg:84")
+        );
 
         let stale = read_from_cache(&path, "frankenstein", false).expect("any answer");
         assert_eq!(stale.1, books);
@@ -614,7 +640,10 @@ mod tests {
                 .pop()
                 .expect("a standard book"),
         ]);
-        assert_eq!(books.first().map(|book| book.source.as_str()), Some("standard"));
+        assert_eq!(
+            books.first().map(|book| book.source.as_str()),
+            Some("standard")
+        );
     }
 
     #[test]

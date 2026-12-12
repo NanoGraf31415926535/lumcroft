@@ -1,0 +1,104 @@
+// Types shared with the Rust side. The document model comes from pagefold-core.
+
+export type FontFamily = "serif" | "sans" | "mono";
+export type Alignment = "left" | "justified";
+export type Theme = "light" | "sepia" | "dark" | "black";
+
+export interface Settings {
+  version: number;
+  font_family: FontFamily;
+  font_size: number;
+  line_height: number;
+  text_width: number;
+  page_margin: number;
+  alignment: Alignment;
+  hyphenation: boolean;
+  paragraph_indent: boolean;
+  theme: Theme;
+  spread: boolean;
+  animation_ms: number;
+  reduced_motion: boolean;
+  page_turn_sound: boolean;
+}
+
+export interface ReadingPosition {
+  chapter: number;
+  page: number;
+  percent: number;
+}
+
+export interface Cover {
+  media_type: string;
+  data_base64: string;
+}
+
+export interface LibraryEntry {
+  path: string;
+  title: string;
+  author: string | null;
+  cover: Cover | null;
+  position: ReadingPosition;
+  added_at: number;
+  last_opened: number;
+}
+
+export type Style =
+  | { kind: "bold" }
+  | { kind: "italic" }
+  | { kind: "code" }
+  | { kind: "link"; href: string };
+
+export interface Span {
+  start: number;
+  end: number;
+  style: Style;
+}
+
+export interface StyledText {
+  text: string;
+  spans: Span[];
+}
+
+export interface ImageAsset {
+  src: string;
+  alt: string | null;
+  media_type: string | null;
+  data_base64?: string;
+  note?: string;
+}
+
+export type Block =
+  | { type: "heading"; level: number; content: StyledText }
+  | { type: "paragraph"; content: StyledText }
+  | { type: "list"; ordered: boolean; items: StyledText[] }
+  | { type: "quote"; content: StyledText }
+  | { type: "code"; language: string | null; text: string }
+  | ({ type: "image" } & ImageAsset)
+  | { type: "table"; header: StyledText[]; rows: StyledText[][] }
+  | { type: "footnote"; label: string; content: StyledText }
+  | { type: "divider" };
+
+export interface Chapter {
+  title: string | null;
+  blocks: Block[];
+}
+
+export interface Source {
+  kind: "path" | "url";
+  path?: string;
+  url?: string;
+}
+
+export interface Metadata {
+  title: string | null;
+  author: string | null;
+  language: string | null;
+  source: Source | null;
+  cover: ImageAsset | null;
+}
+
+export interface Document {
+  schema_version: number;
+  metadata: Metadata;
+  chapters: Chapter[];
+}

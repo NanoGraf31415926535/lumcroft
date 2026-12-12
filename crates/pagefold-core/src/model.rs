@@ -11,6 +11,12 @@ pub const SCHEMA_VERSION: u32 = 2;
 /// Images above this size are kept as a source path only.
 pub const MAX_EMBEDDED_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 
+/// Largest image side that Pagefold embeds, in pixels.
+pub const MAX_IMAGE_SIDE: u32 = 12_000;
+
+/// Largest image that Pagefold embeds, in pixels in total.
+pub const MAX_IMAGE_PIXELS: u64 = 40_000_000;
+
 /// A parsed book, article or image.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Document {
@@ -183,7 +189,11 @@ pub struct ImageAsset {
 }
 
 impl ImageAsset {
-    /// Build an image asset and embed the bytes when they fit the size cap.
+    /// Build an image asset and embed the bytes when they fit the caps.
+    ///
+    /// A picture whose header says more than 12 000 pixels a side, or more than
+    /// 40 megapixels in total, is not embedded. A raster picture whose header
+    /// cannot be read is not embedded either, because its size is unknown.
     pub fn from_bytes(
         bytes: &[u8],
         src: impl Into<String>,
@@ -193,26 +203,237 @@ impl ImageAsset {
         use base64::Engine as _;
 
         let src = src.into();
-        if bytes.len() <= MAX_EMBEDDED_IMAGE_BYTES {
-            Self {
+        if bytes.len() > MAX_EMBEDDED_IMAGE_BYTES {
+            return Self::held_back(
                 src,
                 alt,
                 media_type,
-                data_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
-                note: None,
-            }
-        } else {
-            Self {
-                src,
-                alt,
-                media_type,
-                data_base64: None,
-                note: Some(format!(
+                format!(
                     "image is larger than {} MB, only the source path is kept",
                     MAX_EMBEDDED_IMAGE_BYTES / (1024 * 1024)
-                )),
+                ),
+            );
+        }
+        match image_size(bytes) {
+            Some((width, height)) => {
+                if width > MAX_IMAGE_SIDE
+                    || height > MAX_IMAGE_SIDE
+                    || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
+                {
+                    return Self::held_back(
+                        src,
+                        alt,
+                        media_type,
+                        format!(
+                            "image is {width} by {height} pixels, larger than the {MAX_IMAGE_SIDE} pixel limit"
+                        ),
+                    );
+                }
+            }
+            None => {
+                if media_type.as_deref().is_some_and(is_raster_type) {
+                    return Self::held_back(
+                        src,
+                        alt,
+                        media_type,
+                        "image size could not be read, so the picture is not shown".to_string(),
+                    );
+                }
             }
         }
+        Self {
+            src,
+            alt,
+            media_type,
+            data_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
+            note: None,
+        }
+    }
+
+    /// The asset for a picture that is not embedded, with the words for the reader.
+    fn held_back(
+        src: String,
+        alt: Option<String>,
+        media_type: Option<String>,
+        note: String,
+    ) -> Self {
+        Self {
+            src,
+            alt,
+            media_type,
+            data_base64: None,
+            note: Some(note),
+        }
+    }
+}
+
+fn is_raster_type(media_type: &str) -> bool {
+    matches!(
+        media_type,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
+    )
+}
+
+/// Read the pixel size from an image header. No pixels are decoded.
+pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    png_size(bytes)
+        .or_else(|| gif_size(bytes))
+        .or_else(|| jpeg_size(bytes))
+        .or_else(|| webp_size(bytes))
+        .or_else(|| bmp_size(bytes))
+}
+
+fn be32(bytes: &[u8]) -> Option<u32> {
+    let slice: [u8; 4] = bytes.get(..4)?.try_into().ok()?;
+    Some(u32::from_be_bytes(slice))
+}
+
+fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) || bytes.len() < 24 {
+        return None;
+    }
+    if &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    Some((be32(&bytes[16..])?, be32(&bytes[20..])?))
+}
+
+fn gif_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !(bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) || bytes.len() < 10 {
+        return None;
+    }
+    let width = u16::from_le_bytes([bytes[6], bytes[7]]);
+    let height = u16::from_le_bytes([bytes[8], bytes[9]]);
+    Some((u32::from(width), u32::from(height)))
+}
+
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut index = 2usize;
+    while index + 9 < bytes.len() {
+        if bytes[index] != 0xFF {
+            index += 1;
+            continue;
+        }
+        let marker = bytes[index + 1];
+        if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            index += 2;
+            continue;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[index + 2], bytes[index + 3]]));
+        let is_sof = (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
+        if is_sof {
+            let height = u16::from_be_bytes([bytes[index + 5], bytes[index + 6]]);
+            let width = u16::from_be_bytes([bytes[index + 7], bytes[index + 8]]);
+            return Some((u32::from(width), u32::from(height)));
+        }
+        if length < 2 {
+            return None;
+        }
+        index += 2 + length;
+    }
+    None
+}
+
+fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 30 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return None;
+    }
+    let chunk = &bytes[12..16];
+    let data = &bytes[20..];
+    match chunk {
+        b"VP8X" => {
+            let width = 1 + u32::from_le_bytes([data[4], data[5], data[6], 0]);
+            let height = 1 + u32::from_le_bytes([data[7], data[8], data[9], 0]);
+            Some((width, height))
+        }
+        b"VP8 " => {
+            if data.len() < 10 || data[3..6] != [0x9D, 0x01, 0x2A] {
+                return None;
+            }
+            let width = u16::from_le_bytes([data[6], data[7]]) & 0x3FFF;
+            let height = u16::from_le_bytes([data[8], data[9]]) & 0x3FFF;
+            Some((u32::from(width), u32::from(height)))
+        }
+        b"VP8L" => {
+            if data.len() < 5 || data[0] != 0x2F {
+                return None;
+            }
+            let bits = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
+            let width = (bits & 0x3FFF) + 1;
+            let height = ((bits >> 14) & 0x3FFF) + 1;
+            Some((width, height))
+        }
+        _ => None,
+    }
+}
+
+fn bmp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(b"BM") || bytes.len() < 26 {
+        return None;
+    }
+    let width = i32::from_le_bytes(bytes[18..22].try_into().ok()?);
+    let height = i32::from_le_bytes(bytes[22..26].try_into().ok()?);
+    Some((width.unsigned_abs(), height.unsigned_abs()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png_with_size(width: u32, height: u32) -> Vec<u8> {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&width.to_be_bytes());
+        png.extend_from_slice(&height.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0]);
+        png
+    }
+
+    #[test]
+    fn reads_png_size() {
+        assert_eq!(image_size(&png_with_size(16, 8)), Some((16, 8)));
+    }
+
+    #[test]
+    fn reads_gif_size() {
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend_from_slice(&[0x20, 0x00, 0x10, 0x00, 0, 0]);
+        assert_eq!(image_size(&gif), Some((32, 16)));
+    }
+
+    #[test]
+    fn a_huge_picture_is_not_embedded() {
+        let asset = ImageAsset::from_bytes(
+            &png_with_size(30_000, 30_000),
+            "big.png",
+            None,
+            Some("image/png".to_string()),
+        );
+        assert!(asset.data_base64.is_none());
+        assert!(asset.note.unwrap().contains("pixels"));
+    }
+
+    #[test]
+    fn a_broken_raster_header_is_not_embedded() {
+        let asset = ImageAsset::from_bytes(
+            &[0x89, b'P', b'N', b'G'],
+            "broken.png",
+            None,
+            Some("image/png".to_string()),
+        );
+        assert!(asset.data_base64.is_none());
+        assert!(asset.note.unwrap().contains("could not be read"));
+    }
+
+    #[test]
+    fn a_small_picture_is_embedded() {
+        let asset =
+            ImageAsset::from_bytes(&[1, 2, 3], "a.svg", None, Some("image/svg+xml".to_string()));
+        assert!(asset.data_base64.is_some());
     }
 }
 

@@ -64,14 +64,7 @@ block keeps plain text and optional inline spans for bold, italic, code and
 links.
 
 The model is serializable with serde. Images are embedded as base64 up to 4 MB
-per image, and a picture over 12 000 pixels a side or 40 megapixels is left out
-with a note. A bigger file keeps only its source path and a note.
-
-## Limits
-
-Every parser takes its size limits from `crates/pagefold-core/src/parsers/limits.rs`:
-64 MB for one input file, 512 zip entries, 8 MB per entry, 32 MB for all entries
-of one document, and 1 000 000 XML nodes with no DTD.
+per image. A bigger image keeps only its source path and a note.
 
 ## Web pages
 
@@ -83,19 +76,15 @@ best container becomes the book. Chapters start at h1 to h3, relative links and
 images are made absolute, images up to 4 MB are embedded, and a clear
 `rel="next"` link on the same article joins up to five pages into one book.
 
-Before a request and on every redirect hop, `pagefold_web::net` resolves the
-host and refuses loopback, private, link local, multicast, cloud metadata and
-`.local`/`.internal` addresses. A request follows at most five redirects, and
-credentials are dropped when the host changes. A failed image keeps a
-placeholder with its alt text, so a broken picture never fails the page.
+A failed image keeps a placeholder with its alt text, so a broken picture never
+fails the page.
 
 ## Desktop reader
 
 The desktop app is a Tauri 2 window. Rust opens files and web pages, parses them
 with `pagefold-core`, keeps the library, the settings and the reading position
 with `pagefold-store`, and sends the document to the web view. The web view only
-draws the book: pages, page turns, panels and the start screen. The web view runs
-under a strict content security policy, set in `tauri.conf.json`.
+draws the book: pages, page turns, panels and the start screen.
 
 A web page is typed or pasted into the start screen or the Website panel of the
 reader. The page model is kept as JSON in a `web-cache` folder in the app data
@@ -154,6 +143,28 @@ cargo run -p pagefold-cli -- web https://example.com/article --json
 `dump` prints the document model as JSON, `text` prints plain text, `formats`
 lists every format with its endings, and `web` fetches a page before printing.
 The `web` command needs no window, so the extraction can be checked on its own.
+
+### Shelf
+
+The shelf holds the library, the reading position, highlights, notes, bookmarks,
+settings and saved pages. Every subcommand takes `--json` and prints one JSON
+value, so a script can pipe it to `jq`. The global `--shelf <path>` flag points
+at another shelf file.
+
+| Command | What it does |
+| --- | --- |
+| `shelf list [--collection NAME] [--sort added\|title\|last-read]` | List the books |
+| `shelf add <path or URL> [--collection NAME]` | Add a file or a web page |
+| `shelf search <words>` | Find a title, an author, a highlight or a note |
+| `shelf show <id>` | Show one book with its position and mark counts |
+| `shelf remove <id> [--yes]` | Remove a book and its marks |
+| `shelf position <id> [--chapter N] [--block N] [--percent N]` | Read or set the position |
+| `shelf highlight <id> --chapter N --block N --text "..." [--colour NAME]` | Add a highlight |
+| `shelf highlight <id> --list` or `--remove <id>` | List or remove highlights |
+| `shelf note <id> --chapter N --block N --text "..."` or `--list` | Add or list notes |
+| `shelf settings [--set key=value]` | Read or change the settings |
+| `shelf collections` | List the collections |
+| `collection add <name>` or `collection remove <name>` | Make or remove a collection |
 
 ## Build and test
 

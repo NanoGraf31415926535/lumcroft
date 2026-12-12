@@ -1,7 +1,7 @@
 // The Store page: free books from Standard Ebooks and Project Gutenberg.
 
 import { api, errorMessage } from "./api";
-import type { PageHandlers, PageState } from "./pages";
+import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook } from "./types";
 
 const SUBJECTS = ["Fiction", "Poetry", "History", "Philosophy", "Travel", "Science"];

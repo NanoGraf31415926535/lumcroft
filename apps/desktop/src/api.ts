@@ -30,6 +30,9 @@ export const OPENABLE_EXTENSIONS = [
 
 export const api = {
   openBook: (path: string) => invoke<OpenedBook>("open_book", { path }),
+  openWeb: (url: string) => invoke<OpenedBook>("open_web", { url }),
+  refreshWeb: (url: string) => invoke<OpenedBook>("refresh_web", { url }),
+  readClipboard: () => invoke<string>("read_clipboard"),
   recentBooks: () => invoke<LibraryEntry[]>("recent_books"),
   removeBook: (path: string) => invoke<LibraryEntry[]>("remove_book", { path }),
   clearLibrary: () => invoke<LibraryEntry[]>("clear_library"),

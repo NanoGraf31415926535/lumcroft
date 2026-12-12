@@ -89,7 +89,20 @@ pub fn open_file(shelf: &Shelf, path: &Path, document: &Document) -> Result<Libr
 
 /// Save a fetched page and add its book to the library.
 pub fn open_page(shelf: &Shelf, url: &str, document: &Document) -> Result<LibraryEntry, String> {
-    save_page(shelf, url, document)?;
+    open_page_with_next(shelf, url, document, None)
+}
+
+/// Save a fetched page with the address of its next part, and add its book.
+///
+/// The next address stays on the shelf, so the reader can go on to the next
+/// chapter days later, without fetching the page again.
+pub fn open_page_with_next(
+    shelf: &Shelf,
+    url: &str,
+    document: &Document,
+    next: Option<&str>,
+) -> Result<LibraryEntry, String> {
+    save_page(shelf, url, document, next)?;
     let title = title_of(document, None, url);
     let mut book = record(shelf, url, title, "web".to_string())?;
     book.source = BookSource::SavedPage;
@@ -105,6 +118,15 @@ pub fn saved_page(shelf: &Shelf, url: &str) -> Result<Option<Document>, String> 
         return Ok(None);
     };
     Ok(Some(document_of(page)))
+}
+
+/// The next part of a saved page, or nothing when the page had no way on.
+pub fn saved_page_next(shelf: &Shelf, url: &str) -> Result<Option<String>, String> {
+    let pages = shelf.saved_pages().map_err(message)?;
+    Ok(pages
+        .into_iter()
+        .find(|page| page.url == url)
+        .and_then(|page| page.next))
 }
 
 /// Where the reader stopped in a book, from the place the app knows it by.
@@ -329,7 +351,7 @@ pub fn import_web_cache(shelf: &Shelf, folder: &Path) -> Result<usize, String> {
             let Some(url) = url_of(&document) else {
                 continue;
             };
-            save_page(shelf, &url, &document)?;
+            save_page(shelf, &url, &document, None)?;
             count += 1;
         }
     }
@@ -342,9 +364,15 @@ pub fn import_web_cache(shelf: &Shelf, folder: &Path) -> Result<usize, String> {
 }
 
 /// Keep a fetched page in the shelf. A page with the same address is replaced.
-fn save_page(shelf: &Shelf, url: &str, document: &Document) -> Result<SavedPage, String> {
+fn save_page(
+    shelf: &Shelf,
+    url: &str,
+    document: &Document,
+    next: Option<&str>,
+) -> Result<SavedPage, String> {
     let title = title_of(document, None, url);
     let mut page = SavedPage::new(url, title);
+    page.next = next.map(str::to_string);
     let known = shelf.saved_pages().map_err(message)?;
     if let Some(found) = known.into_iter().find(|page| page.url == url) {
         page.id = found.id;

@@ -1,14 +1,18 @@
 // The themes, each one a live page of text.
 
+import { icon } from "../icons";
 import { element, THEMES, THEME_PREVIEW } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
 export function themesPage(state: PageState, handlers: PageHandlers): HTMLElement {
   const page = element("div", "page");
   const head = element("header", "page-head");
-  const words = element("div");
+  const words = element("div", "page-title");
+  const title = element("div", "title-row");
+  title.append(icon("themes", { size: 22, className: "page-icon" }));
+  title.append(element("h1", "greeting", "Themes"));
   words.append(
-    element("h1", "greeting", "Themes"),
+    title,
     element("p", "subtle", "Pick a paper. It is saved to the shelf."),
   );
   head.append(words);

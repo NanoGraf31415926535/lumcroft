@@ -1,0 +1,14 @@
+[package]
+name = "pagefold-catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The free book store: Standard Ebooks and Project Gutenberg, with a cache on disk."
+
+[dependencies]
+reqwest.workspace = true
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true

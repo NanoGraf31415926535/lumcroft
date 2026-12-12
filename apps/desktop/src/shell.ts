@@ -1,14 +1,8 @@
 // The app shell: one rail, one page at a time, and a palette on Cmd-K.
 
 import { api, errorMessage } from "./api";
-import {
-  homePage,
-  libraryPage,
-  settingsPage,
-  storePage,
-  themesPage,
-  THEMES,
-} from "./pages";
+import { homePage, libraryPage, settingsPage, themesPage, THEMES } from "./pages";
+import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages";
 import type { LibraryEntry, Settings } from "./types";
 

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use base64::Engine as _;
-use roxmltree::{Document as Xml, Node};
+use roxmltree::Node;
 
 use crate::error::{Error, Result};
 use crate::model::{
@@ -20,10 +20,7 @@ pub fn parse(bytes: &[u8], _path: Option<&Path>) -> Result<Document> {
 
 /// Parse FictionBook XML text.
 pub fn parse_str(text: &str) -> Result<Document> {
-    let xml = Xml::parse(text).map_err(|error| Error::Parse {
-        format: "FB2".to_string(),
-        message: error.to_string(),
-    })?;
+    let xml = crate::parsers::limits::parse_xml(text, "FB2")?;
     let root = xml.root_element();
     if !root.has_tag_name("FictionBook") {
         return Err(Error::InvalidDocument {
@@ -495,5 +492,20 @@ mod tests {
     fn broken_xml_is_an_error() {
         let error = parse_str("<FictionBook><body>").unwrap_err();
         assert!(matches!(error, Error::Parse { .. }));
+    }
+}
+
+#[cfg(test)]
+mod limits_test {
+    /// A file with more than a million nodes must be refused, not followed.
+    /// The nodes are siblings, so the parser never nests deeply.
+    #[test]
+    fn a_node_bomb_is_refused() {
+        let mut xml = String::from("<root>");
+        for _ in 0..1_200_000 {
+            xml.push_str("<a/>");
+        }
+        let error = super::parse_str(&xml).unwrap_err();
+        assert!(error.to_string().contains("invalid XML"), "{error}");
     }
 }

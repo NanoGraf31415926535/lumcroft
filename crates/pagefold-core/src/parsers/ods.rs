@@ -55,7 +55,7 @@ fn read_metadata(meta: Option<&str>) -> Metadata {
     let Some(meta) = meta else {
         return metadata;
     };
-    let Ok(document) = roxmltree::Document::parse(meta) else {
+    let Some(document) = tree(meta) else {
         return metadata;
     };
     for node in document.descendants().filter(|node| node.is_element()) {
@@ -205,6 +205,11 @@ fn collect_inline(node: roxmltree::Node, builder: &mut StyledTextBuilder) {
     }
 }
 
+/// Parse XML with no DTD and the shared node limit.
+fn tree(text: &str) -> Option<roxmltree::Document<'_>> {
+    crate::parsers::limits::parse_xml(text, "ODS").ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +287,19 @@ mod tests {
     fn broken_zip_returns_an_error() {
         let error = parse(b"PK\x03\x04 not really", None).unwrap_err();
         assert!(matches!(error, Error::Parse { .. }), "error was: {error}");
+    }
+}
+
+#[cfg(test)]
+mod limits_test {
+    /// A file with more than a million nodes must be refused, not followed.
+    /// The nodes are siblings, so the parser never nests deeply.
+    #[test]
+    fn a_node_bomb_is_refused() {
+        let mut xml = String::from("<root>");
+        for _ in 0..1_200_000 {
+            xml.push_str("<a/>");
+        }
+        assert!(super::tree(&xml).is_none(), "the node bomb was read");
     }
 }

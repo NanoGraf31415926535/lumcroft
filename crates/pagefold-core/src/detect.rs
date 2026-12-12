@@ -336,7 +336,7 @@ fn is_image(bytes: &[u8]) -> bool {
     if bytes.starts_with(b"BM") {
         return true;
     }
-    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*\0") {
         return true;
     }
     let head = &bytes[..bytes.len().min(512)];
@@ -354,7 +354,11 @@ fn from_zip(bytes: &[u8]) -> Option<Format> {
     let names: Vec<String> = archive.file_names().map(str::to_string).collect();
     if let Ok(mut entry) = archive.by_name("mimetype") {
         let mut mimetype = String::new();
-        if std::io::Read::read_to_string(&mut entry, &mut mimetype).is_ok() {
+        // The mimetype entry is a few bytes. Read it with a cap, so a hostile
+        // zip cannot use the probe to fill the memory.
+        if std::io::Read::read_to_string(&mut std::io::Read::take(&mut entry, 1024), &mut mimetype)
+            .is_ok()
+        {
             let mimetype = mimetype.trim();
             if mimetype.contains("epub") {
                 return Some(Format::Epub);

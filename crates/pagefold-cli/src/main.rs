@@ -1,5 +1,6 @@
 //! Command line tool to inspect Pagefold documents and use the shelf.
 
+mod read_cmd;
 mod shelf_cmd;
 
 use std::path::{Path, PathBuf};
@@ -38,6 +39,11 @@ enum Command {
         /// Print the document model as JSON instead of plain text
         #[arg(long)]
         json: bool,
+    },
+    /// Open the reading screen, or the shelf picker when no book is named
+    Read {
+        /// A file, a web address or a book id
+        target: Option<String>,
     },
     /// Use the shelf: the library, positions, marks and settings
     Shelf {
@@ -85,6 +91,10 @@ fn run(cli: Cli) -> Result<(), String> {
             } else {
                 println!("{}", document.plain_text());
             }
+        }
+        Command::Read { target } => {
+            let shelf = open_shelf(shelf_path.as_deref())?;
+            read_cmd::run(shelf, target)?;
         }
         Command::Shelf { command } => {
             let shelf = open_shelf(shelf_path.as_deref())?;

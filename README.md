@@ -13,8 +13,10 @@ and one Tauri 2 app that runs on the desktop and on the iPhone.
 | --- | --- |
 | `crates/pagefold-core` | Turns a file into one document model |
 | `crates/pagefold-web` | Turns a web page into the same document |
-| `crates/pagefold-store` | Settings, library and reading position |
-| `crates/pagefold-cli` | Prints the model or the plain text from the shell |
+| `crates/pagefold-shelf` | One shelf: library, positions, marks, settings, saved pages |
+| `crates/pagefold-app` | The bridge from the window and the terminal to the shelf |
+| `crates/pagefold-store` | Reads the state files of the app before the shelf |
+| `crates/pagefold-cli` | Reads books and uses the shelf from the shell |
 | `apps/desktop` | Tauri 2 reader for desktop and iPhone |
 
 Supported now:
@@ -83,13 +85,12 @@ fails the page.
 
 The desktop app is a Tauri 2 window. Rust opens files and web pages, parses them
 with `pagefold-core`, keeps the library, the settings and the reading position
-with `pagefold-store`, and sends the document to the web view. The web view only
-draws the book: pages, page turns, panels and the start screen.
+with the shelf, and sends the document to the web view. The web view only draws
+the book: pages, page turns, panels and the start screen.
 
 A web page is typed or pasted into the start screen or the Website panel of the
-reader. The page model is kept as JSON in a `web-cache` folder in the app data
-folder, so a saved web book opens again without a connection. Refresh fetches
-the page again.
+reader. The page is kept in the shelf as saved blocks, so a saved web book opens
+again without a connection. Refresh fetches the page again.
 
 Features: native open dialog, drag and drop, website field with paste, chapter
 list, page turns with CSS 3D, typography panel, themes, two page spread, reading
@@ -107,9 +108,10 @@ npm install
 npm run tauri dev
 ```
 
-Settings, the library and reading positions are JSON files in the app data
-folder of the platform, for example `~/.local/share/dev.pagefold.reader` on
-Linux. Remove that folder to start fresh.
+Settings, the library, positions and saved pages are in the shelf file in the
+data folder of the platform, for example `~/.local/share/pagefold` on Linux.
+The first start reads the files of the older app, `library.json`,
+`settings.json` and `web-cache`, one time and then leaves them alone.
 
 ### Frontend checks
 
@@ -133,6 +135,8 @@ The build guide is written for a Mac with Xcode and no terminal habit:
 ## CLI
 
 ```sh
+cargo run -p pagefold-cli -- read book.epub
+cargo run -p pagefold-cli -- read
 cargo run -p pagefold-cli -- dump book.epub
 cargo run -p pagefold-cli -- text book.epub
 cargo run -p pagefold-cli -- formats
@@ -140,9 +144,54 @@ cargo run -p pagefold-cli -- web https://example.com/article
 cargo run -p pagefold-cli -- web https://example.com/article --json
 ```
 
-`dump` prints the document model as JSON, `text` prints plain text, `formats`
-lists every format with its endings, and `web` fetches a page before printing.
-The `web` command needs no window, so the extraction can be checked on its own.
+`read` opens the reading screen, `dump` prints the document model as JSON,
+`text` prints plain text, `formats` lists every format with its endings, and
+`web` fetches a page before printing. The `web` command needs no window, so the
+extraction can be checked on its own.
+
+### Reading screen
+
+`pagefold read <file or book id>` opens the book on the terminal. With no
+argument it opens the shelf as a picker list. The text is centred with a
+readable line length, chapter headings are strong with a blank line above and
+below, and an image shows as one line with its alt text. A status line holds the
+title, the chapter, the share read and the time, and a line under it lists a few
+keys.
+
+The place, the highlights, the notes and the settings live on the shelf, so a
+mark or a position made here shows in the app too. The place is saved on every
+chapter change, when the window loses focus and on quit. When the output is not
+a terminal, the text is printed plainly and the command exits.
+
+| Key | What it does |
+| --- | --- |
+| `space`, `j`, `down`, `pagedown` | Forward |
+| `k`, `up`, `pageup` | Back |
+| `h`, `l` | One line back or forward |
+| `g` | Go to a percent |
+| `G` | Go to the end |
+| `n`, `p` | Next or previous chapter |
+| `/` | Search in the book |
+| `n`, `N` | Next or previous hit, while a search is on |
+| `m` | Highlight the current block |
+| `M` | Highlight the chosen range |
+| `v` | Start or end a selection |
+| `2` to `5` | Pick the highlight colour |
+| `H` | List the highlights |
+| `a` | Add a note |
+| `N` | List the notes, when no search is on |
+| `b`, `B` | Bookmark this spot, or list the bookmarks |
+| `Tab` | Cycle the sidebar: contents, highlights, notes, bookmarks |
+| `c` | Chapter list |
+| `t`, `f` | Theme and font pickers |
+| `+`, `-` | Bigger or smaller text |
+| `w`, `o`, `i`, `s` | Open an address, back, forward, save the page |
+| `F1`, `?` | Show or hide the key line |
+| `q`, `Esc` | Quit |
+| `Ctrl-C` | Quit |
+
+The sidebar hides itself below 80 columns, and the text takes the full width.
+Below 40 columns the layout narrows to one column with a small margin.
 
 ### Shelf
 

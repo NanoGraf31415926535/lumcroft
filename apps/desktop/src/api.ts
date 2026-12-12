@@ -11,21 +11,57 @@ export interface OpenedBook {
   position: ReadingPosition;
 }
 
+/// Every ending that `pagefold-cli formats` prints, except the ones Pagefold
+/// refuses on purpose: doc, xls, ppt and cbr. A test in
+/// `crates/pagefold-cli/tests/app_lists.rs` keeps this list in step.
 export const OPENABLE_EXTENSIONS = [
   "txt",
+  "text",
+  "log",
+  "out",
+  "err",
   "md",
   "markdown",
+  "mdown",
+  "mkd",
   "html",
   "htm",
+  "xhtml",
   "epub",
   "docx",
   "pdf",
   "png",
   "jpg",
   "jpeg",
-  "webp",
   "gif",
+  "webp",
   "bmp",
+  "tif",
+  "tiff",
+  "svg",
+  "avif",
+  "mobi",
+  "prc",
+  "azw3",
+  "azw",
+  "fb2",
+  "rtf",
+  "odt",
+  "ott",
+  "ods",
+  "ots",
+  "cbz",
+  "csv",
+  "tsv",
+  "xlsx",
+  "xlsm",
+  "json",
+  "yaml",
+  "yml",
+  "pptx",
+  "srt",
+  "vtt",
+  "lrc",
 ];
 
 export const api = {

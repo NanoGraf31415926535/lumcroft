@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
-import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
+import type { Document, LibraryEntry, PhoneFile, ReadingPosition, Settings } from "./types";
 
 export interface OpenedBook {
   path: string;
@@ -33,6 +33,8 @@ export const api = {
   openWeb: (url: string) => invoke<OpenedBook>("open_web", { url }),
   refreshWeb: (url: string) => invoke<OpenedBook>("refresh_web", { url }),
   readClipboard: () => invoke<string>("read_clipboard"),
+  platform: () => invoke<string>("app_platform"),
+  phoneFiles: () => invoke<PhoneFile[]>("phone_files"),
   recentBooks: () => invoke<LibraryEntry[]>("recent_books"),
   removeBook: (path: string) => invoke<LibraryEntry[]>("remove_book", { path }),
   clearLibrary: () => invoke<LibraryEntry[]>("clear_library"),

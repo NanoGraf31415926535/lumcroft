@@ -103,3 +103,9 @@ export interface Document {
   metadata: Metadata;
   chapters: Chapter[];
 }
+
+export interface PhoneFile {
+  path: string;
+  name: string;
+  modified: number;
+}

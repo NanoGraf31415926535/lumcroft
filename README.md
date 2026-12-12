@@ -4,8 +4,8 @@ Pagefold is a universal reader. The target app opens any file type and any web
 page and shows it as a book: one page at a time, a real page turn, and layout
 settings for phone and desktop.
 
-This repository holds the Rust core, the web extractor, the local state store
-and the desktop reader.
+This repository holds the Rust core, the web extractor, the local state store,
+and one Tauri 2 app that runs on the desktop and on the iPhone.
 
 ## Current state
 
@@ -15,7 +15,7 @@ and the desktop reader.
 | `crates/pagefold-web` | Turns a web page into the same document |
 | `crates/pagefold-store` | Settings, library and reading position |
 | `crates/pagefold-cli` | Prints the model or the plain text from the shell |
-| `apps/desktop` | Tauri 2 desktop reader |
+| `apps/desktop` | Tauri 2 reader for desktop and iPhone |
 
 Supported now:
 
@@ -97,6 +97,17 @@ cd apps/desktop
 npm run check
 npm run build
 ```
+
+## iPhone
+
+The same app builds for iOS. On a phone it shows one page at a time, turns the
+page with a swipe or a tap near the edge, hides the header while you read, and
+uses full screen sheets for the contents and the type panel. The app id is
+`dev.pagefold.app`. Books arrive through the Files app, through the system file
+picker, or with "Open in Pagefold".
+
+The build guide is written for a Mac with Xcode and no terminal habit:
+[docs/ios.md](docs/ios.md).
 
 ## CLI
 

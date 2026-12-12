@@ -1,6 +1,6 @@
-// The start screen: a website field, recent books as cards, and the open button.
+// The start screen: a website field, files on a phone, recent books as cards.
 
-import type { LibraryEntry } from "./types";
+import type { LibraryEntry, PhoneFile } from "./types";
 
 export interface StartHandlers {
   onOpenFile: () => void;
@@ -9,6 +9,7 @@ export interface StartHandlers {
   onPaste: () => Promise<string>;
   onRemove: (path: string) => void;
   onClear: () => void;
+  onOpenPhoneFile: (file: PhoneFile) => void;
 }
 
 function initials(title: string): string {
@@ -124,14 +125,50 @@ function urlBar(handlers: StartHandlers): HTMLElement {
   return form;
 }
 
+/** Files that are already in the app folder, which a phone can always read. */
+function phoneSection(files: PhoneFile[], handlers: StartHandlers): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "phone-files";
+  const heading = document.createElement("h2");
+  heading.textContent = "In Pagefold's folder";
+  const hint = document.createElement("p");
+  hint.className = "phone-hint";
+  hint.textContent =
+    "Put books in the Pagefold folder in Files, or share a book to Pagefold. They appear here.";
+  section.append(heading, hint);
+
+  const list = document.createElement("div");
+  list.className = "phone-list";
+  for (const file of files) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "phone-file";
+    const name = document.createElement("span");
+    name.className = "phone-file-name";
+    name.textContent = file.name;
+    const open = document.createElement("span");
+    open.className = "phone-file-open";
+    open.textContent = "Open";
+    button.append(name, open);
+    button.addEventListener("click", () => handlers.onOpenPhoneFile(file));
+    list.append(button);
+  }
+  section.append(list);
+  return section;
+}
+
 /** Build the start screen. */
 export function startScreen(
   entries: LibraryEntry[],
   handlers: StartHandlers,
   message: string | null,
+  phoneFiles: PhoneFile[] | null = null,
 ): HTMLElement {
   const screen = document.createElement("div");
   screen.className = "start";
+  if (phoneFiles) {
+    screen.classList.add("is-phone");
+  }
 
   const header = document.createElement("header");
   header.className = "start-header";
@@ -169,11 +206,17 @@ export function startScreen(
     screen.append(notice);
   }
 
+  if (phoneFiles) {
+    screen.append(phoneSection(phoneFiles, handlers));
+  }
+
   if (entries.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty";
     const line = document.createElement("p");
-    line.textContent = "No books yet. Open a file, paste a web address, or drop a file on this window.";
+    line.textContent = phoneFiles
+      ? "No books yet. Share a book to Pagefold, or paste a web address."
+      : "No books yet. Open a file, paste a web address, or drop a file on this window.";
     empty.append(line);
     screen.append(empty);
     return screen;

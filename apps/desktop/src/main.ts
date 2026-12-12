@@ -6,7 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { BookView } from "./reader";
 import { startScreen } from "./start";
-import type { LibraryEntry, Settings } from "./types";
+import type { LibraryEntry, PhoneFile, Settings } from "./types";
 
 function extension(path: string): string {
   const dot = path.lastIndexOf(".");
@@ -35,6 +35,11 @@ function loadingScreen(host: string): HTMLElement {
   return screen;
 }
 
+function fileName(path: string): string {
+  const parts = path.split("/");
+  return parts[parts.length - 1] || path;
+}
+
 async function boot(): Promise<void> {
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) {
@@ -44,6 +49,14 @@ async function boot(): Promise<void> {
   let settings: Settings = await api.loadSettings();
   let view: BookView | null = null;
   let notice: string | null = null;
+  let phoneFiles: PhoneFile[] = [];
+
+  const platform = await api.platform().catch(() => "unknown");
+  const isPhone = platform === "ios" || platform === "android";
+
+  if (isPhone) {
+    document.documentElement.dataset.platform = platform;
+  }
 
   const persistSettings = (next: Settings) => {
     settings = next;
@@ -67,10 +80,18 @@ async function boot(): Promise<void> {
     );
   };
 
+  const loadPhoneFiles = async () => {
+    if (!isPhone) {
+      return;
+    }
+    phoneFiles = await api.phoneFiles().catch(() => []);
+  };
+
   const showLibrary = async () => {
     view?.destroy();
     view = null;
     const entries = await api.recentBooks();
+    await loadPhoneFiles();
     app.replaceChildren(
       startScreen(
         entries,
@@ -91,8 +112,12 @@ async function boot(): Promise<void> {
           onClear: () => {
             void api.clearLibrary().then(() => showLibrary());
           },
+          onOpenPhoneFile: (file) => {
+            void openPath(file.path);
+          },
         },
         notice,
+        phoneFiles,
       ),
     );
     notice = null;
@@ -100,19 +125,23 @@ async function boot(): Promise<void> {
 
   const showBook = (entry: LibraryEntry, book: Awaited<ReturnType<typeof api.openBook>>) => {
     view?.destroy();
-    const bookView = new BookView(settings, {
-      onSettings: persistSettings,
-      onLibrary: () => {
-        void showLibrary();
+    const bookView = new BookView(
+      settings,
+      {
+        onSettings: persistSettings,
+        onLibrary: () => {
+          void showLibrary();
+        },
+        onOpenUrl: (url) => {
+          void openUrl(url);
+        },
+        onRefresh: (url) => {
+          void refresh(url);
+        },
+        onPaste: () => api.readClipboard().catch(() => ""),
       },
-      onOpenUrl: (url) => {
-        void openUrl(url);
-      },
-      onRefresh: (url) => {
-        void refresh(url);
-      },
-      onPaste: () => api.readClipboard().catch(() => ""),
-    });
+      { compact: isPhone },
+    );
     view = bookView;
     app.replaceChildren(bookView.element);
     bookView.open(entry, book.document);
@@ -158,6 +187,7 @@ async function boot(): Promise<void> {
       await showLibrary();
       return;
     }
+    app.replaceChildren(loadingScreen(fileName(path)));
     try {
       const book = await api.openBook(path);
       showBook(await entryFor(book), book);
@@ -180,7 +210,7 @@ async function boot(): Promise<void> {
   };
 
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "F11") {
+    if (event.key !== "F11" || isPhone) {
       return;
     }
     event.preventDefault();
@@ -190,18 +220,33 @@ async function boot(): Promise<void> {
       .catch(() => undefined);
   });
 
-  try {
-    await getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === "drop" && event.payload.paths.length > 0) {
-        const first = event.payload.paths[0];
-        if (first) {
-          void openPath(first);
+  if (!isPhone) {
+    try {
+      await getCurrentWebview().onDragDropEvent((event) => {
+        if (event.payload.type === "drop" && event.payload.paths.length > 0) {
+          const first = event.payload.paths[0];
+          if (first) {
+            void openPath(first);
+          }
         }
-      }
-    });
-  } catch {
-    // Without drag and drop the open button still works.
+      });
+    } catch {
+      // Without drag and drop the open button still works.
+    }
   }
+
+  // A file sent with "Open in Pagefold" lands in the app folder while the app
+  // is in the background, so the start screen looks again when it returns.
+  window.addEventListener("focus", () => {
+    if (!view) {
+      void showLibrary();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!view && document.visibilityState === "visible") {
+      void showLibrary();
+    }
+  });
 
   await showLibrary();
 }

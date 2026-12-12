@@ -2,9 +2,9 @@
 
 .subject-row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-sm, 8px);
   flex-wrap: wrap;
-  margin: -12px 0 22px;
+  margin: 0 0 var(--space-lg, 16px);
 }
 
 .store-status {
@@ -17,7 +17,7 @@
 .store-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
-  gap: 20px;
+  gap: var(--space-lg, 16px);
 }
 
 .store-card {
@@ -100,7 +100,10 @@
 }
 
 .store-add {
-  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
   align-self: flex-start;
   padding: 7px 16px;
   font-size: 13px;
@@ -113,8 +116,8 @@
 }
 
 .store-rights-note {
-  margin: 34px 0 0;
-  padding-top: 16px;
+  margin: var(--space-2xl, 32px) 0 0;
+  padding-top: var(--space-lg, 16px);
   border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--muted);

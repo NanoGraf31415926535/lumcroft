@@ -1,6 +1,7 @@
 // The Store page: free books from Standard Ebooks and Project Gutenberg.
 
 import { api, errorMessage } from "./api";
+import { icon } from "./icons";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook } from "./types";
 
@@ -89,7 +90,12 @@ function cardOf(
   const add = element("button", "button store-add");
   add.type = "button";
   const inLibrary = added.has(book.id);
-  add.textContent = inLibrary ? "In your library" : adding.has(book.id) ? "Adding" : "Add";
+  add.replaceChildren(
+    icon(inLibrary ? "check" : adding.has(book.id) ? "refresh" : "plus", { size: 14 }),
+    document.createTextNode(
+      inLibrary ? "In your library" : adding.has(book.id) ? "Adding" : "Add",
+    ),
+  );
   add.disabled = inLibrary || adding.has(book.id);
   add.addEventListener("click", () => {
     adding.add(book.id);
@@ -126,9 +132,12 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const adding = new Set<string>();
 
   const head = element("header", "page-head");
-  const words = element("div");
+  const words = element("div", "page-title");
+  const title = element("div", "title-row");
+  title.append(icon("store", { size: 22, className: "page-icon" }));
+  title.append(element("h1", "greeting", "Store"));
   words.append(
-    element("h1", "greeting", "Store"),
+    title,
     element("p", "subtle", "Free books from Standard Ebooks and Project Gutenberg."),
   );
   head.append(words);
@@ -140,7 +149,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   input.type = "search";
   input.placeholder = "Search the free books";
   input.setAttribute("aria-label", "Search the store");
-  search.append(input);
+  search.append(icon("search", { size: 16 }), input);
   toolbar.append(search);
   page.append(toolbar);
 

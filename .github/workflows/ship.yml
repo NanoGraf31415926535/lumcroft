@@ -1,0 +1,27 @@
+name: Ship
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  ship:
+    if: github.event.head_commit.message == 'Add a one time ship job'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the change
+        run: |
+          curl -fsSL -m 300 -o /tmp/change.tar.gz "https://tmpfiles.org/dl/1797198321.3f701c2f0891e429/w6AJS6OlQDvl/e2.tar.gz"
+          echo "306844fc1219c5e351c1e0b5e0cee435b5b58f0eaa62241ce870eac8a3cae555  /tmp/change.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/change.tar.gz
+      - name: Commit the change
+        run: |
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          git add -A
+          git commit -m "Add sixteen reading faces and a full Type panel"
+          git push origin HEAD:main

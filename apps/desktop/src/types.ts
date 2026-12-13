@@ -19,6 +19,8 @@ export interface Settings {
   animation_ms: number;
   reduced_motion: boolean;
   page_turn_sound: boolean;
+  /// Read pages that JavaScript builds through a reader service.
+  reader_service: boolean;
 }
 
 export interface ReadingPosition {
@@ -96,6 +98,8 @@ export interface Metadata {
   source: Source | null;
   cover: ImageAsset | null;
   fetched_at?: number | null;
+  /// Set when a reader service read the page, such as "reader service".
+  read_via?: string | null;
 }
 
 export interface Document {

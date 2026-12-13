@@ -1,0 +1,18 @@
+{
+  "url": "https://simonwillison.net/2023/Oct/26/add-a-walrus/",
+  "kind": "personal blog post",
+  "title": "Now add a walrus: Prompt engineering in DALL",
+  "min_chars": 1800,
+  "must_contain": [
+    "The really fun thing though is that you can ask it follow-ups.",
+    "Next I added what is becoming my universal DALL-E 3 follow-up prompt",
+    "Whenever a description of an image is given, use dalle to create the images",
+    "ChatGPT then turns your query into several prompts"
+  ],
+  "must_not_contain": [
+    "Sponsor me for $10/month and get a curated email digest",
+    "Previous: Execute Jina embeddings with a CLI using llm-embed-jina",
+    "Disclosures Colophon",
+    "Sponsored by: Fireworks"
+  ]
+}

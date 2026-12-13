@@ -1,0 +1,18 @@
+{
+  "url": "https://doc.rust-lang.org/book/ch01-01-installation.html",
+  "kind": "documentation page split into parts with a next-page link",
+  "title": "Installation",
+  "min_chars": 1500,
+  "must_contain": [
+    "The command downloads a script and starts the installation of the rustup tool",
+    "You will also need a linker",
+    "Once Rust is installed via rustup",
+    "This will cache the downloads for these packages so you will not need to download them later."
+  ],
+  "must_not_contain": [
+    "Keyboard shortcuts Press",
+    "Auto Light Rust Coal Navy Ayu",
+    "Press S or / to search in the book",
+    "to navigate between chapters"
+  ]
+}

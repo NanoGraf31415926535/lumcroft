@@ -1,0 +1,17 @@
+{
+  "url": "https://www.astralcodexten.com/p/among-the-giants",
+  "kind": "Substack post",
+  "title": "Among The Giants",
+  "min_chars": 1200,
+  "must_contain": [
+    "The US equivalent is my in-laws.",
+    "In the process of some unrelated mad science, we sent my children",
+    "So the results came back, and my wife said okay",
+    "My wife, who is much more practical than I am, said no"
+  ],
+  "must_not_contain": [
+    "Start your Substack",
+    "Substack is the home for writing, podcasting, and media founders.",
+    "Subscribe Sign in Among The Giants"
+  ]
+}

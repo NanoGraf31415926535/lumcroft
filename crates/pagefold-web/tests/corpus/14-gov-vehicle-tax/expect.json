@@ -1,0 +1,20 @@
+{
+  "url": "https://www.gov.uk/vehicle-tax",
+  "kind": "government service page",
+  "title": "Tax your vehicle",
+  "min_chars": 500,
+  "must_contain": [
+    "Use this service to tax your car, motorcycle or other vehicle using a reference number from:",
+    "You can pay vehicle tax by Direct Debit",
+    "It can take up to 2 days for MOT information to be updated",
+    "Use this service to tax your car, motorcycle or other vehicle using a reference number from"
+  ],
+  "must_not_contain": [
+    "Cookies on GOV.UK",
+    "Check tax rates for new unregistered cars",
+    "Explore the topic Vehicle tax, MOT and insurance",
+    "Departments, agencies and public bodies",
+    "Do not include personal or financial information",
+    "Help us improve GOV.UK"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch",
+  "kind": "documentation page with a sidebar of links",
+  "title": "Using the Fetch API",
+  "min_chars": 8000,
+  "must_contain": [
+    "In this section we'll look at some of the most commonly-used options",
+    "The request body is the payload of the request",
+    "Note that just like response bodies, request bodies are streams",
+    "it normalizes header names to lowercase"
+  ],
+  "must_not_contain": [
+    "Filter sidebar Clear filter input",
+    "In this article Making a request Canceling a request",
+    "This page was last modified on Aug 20, 2025 by MDN contributors",
+    "by individual mozilla.org contributors."
+  ]
+}

@@ -4,16 +4,21 @@
 //! model, and `load` does both and fills the images. The document is the same
 //! model the file parsers return, so the reader and the store need no change.
 
+mod clean;
 mod error;
 mod extract;
 mod fetch;
+mod furniture;
 mod images;
 /// Address rules for every request that leaves the app.
 pub mod net;
+mod reader_service;
+mod score;
 mod text;
 
 pub use error::{Result, WebError};
 pub use fetch::{FetchedPage, HttpSource, PageSource, MAX_IMAGE_BYTES, MAX_PAGE_BYTES, USER_AGENT};
+pub use reader_service::{MIN_LOCAL_CHARS, READER_SERVICE_ENV};
 
 use pagefold_core::{Chapter, Document, Metadata, Source};
 use scraper::{Html, Selector};
@@ -33,6 +38,96 @@ pub struct Flow {
     pub document: Document,
     /// The next part that the last page pointed to. Not downloaded yet.
     pub next: Option<String>,
+}
+
+/// The choices for one read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Options {
+    /// Send a page that gives too little text to a reader service, which opens
+    /// it in a real browser. Off when `PAGEFOLD_READER_SERVICE` says so.
+    pub reader_service: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            reader_service: reader_service::enabled_from_env(),
+        }
+    }
+}
+
+impl Options {
+    pub fn new(reader_service: bool) -> Self {
+        Self { reader_service }
+    }
+}
+
+/// One block that the extractor left out of the article, and the reason.
+#[derive(Debug, Clone)]
+pub struct Dropped {
+    /// One word: menu, nav, ad, share, comments, related, cookie, hidden,
+    /// link-density, empty, caption or byline.
+    pub reason: &'static str,
+    /// The tag of the block, such as `div` or `aside`.
+    pub tag: String,
+    /// How many characters the block held.
+    pub characters: usize,
+    /// The first words of the block.
+    pub text: String,
+}
+
+/// What the extractor did with one page.
+#[derive(Debug, Clone)]
+pub struct Inspection {
+    /// The book that the page gives.
+    pub document: Document,
+    /// The address the page was read as.
+    pub url: String,
+    /// The number of kept blocks.
+    pub blocks: usize,
+    /// The number of kept characters.
+    pub characters: usize,
+    /// Set when the text came from a reader service.
+    pub read_via: Option<String>,
+    /// Every block that was left out, in page order.
+    pub dropped: Vec<Dropped>,
+}
+
+/// Read one page of HTML and report what was kept and what was left out.
+pub fn inspect_html(html: &str, base_url: &str) -> Result<Inspection> {
+    let base = parse_url(base_url)?;
+    let parsed = Html::parse_document(html);
+    let extracted = extract::extract_with_report(&parsed, &base);
+    if !extracted.article.has_content() {
+        return Err(WebError::NotReadable {
+            message: "no article text was found".to_string(),
+        });
+    }
+    let document = build(&extracted.article, &base, &[]);
+    let blocks = document
+        .chapters
+        .iter()
+        .map(|chapter| chapter.blocks.len())
+        .sum();
+    let characters = document.plain_text().chars().count();
+    Ok(Inspection {
+        read_via: document.metadata.read_via.clone(),
+        document,
+        url: base.to_string(),
+        blocks,
+        characters,
+        dropped: extracted
+            .dropped
+            .into_iter()
+            .map(|drop| Dropped {
+                reason: drop.reason,
+                tag: drop.tag,
+                characters: drop.characters,
+                text: drop.text,
+            })
+            .collect(),
+    })
 }
 
 /// Download one page.
@@ -67,12 +162,86 @@ pub fn load_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Docume
 
 /// Download a page, join the next parts, and say where the book goes on.
 pub fn load_flow(url: &str) -> Result<Flow> {
-    let source = HttpSource::new()?;
-    load_flow_with(url, &source)
+    load_flow_with_options(url, &HttpSource::new()?, Options::default())
+}
+
+/// Read a page with the choices of the window, such as its reader service
+/// setting.
+pub fn load_flow_with_choices(url: &str, options: Options) -> Result<Flow> {
+    load_flow_with_options(url, &HttpSource::new()?, options)
 }
 
 /// Like `load_flow`, with a source that can be replaced in tests.
 pub fn load_flow_with<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Flow> {
+    load_flow_with_options(url, source, Options::default())
+}
+
+/// Read a page with the chosen options.
+///
+/// A page that JavaScript builds gives almost no text in the local pass. When
+/// the reader service is on, and the address is public, the page is read
+/// through it instead. A service that fails or is slow leaves the local result
+/// in place, so a read never fails because of it.
+pub fn load_flow_with_options<S: PageSource + ?Sized>(
+    url: &str,
+    source: &S,
+    options: Options,
+) -> Result<Flow> {
+    let allowed = options.reader_service && source.reader_service() && is_public(url);
+    match load_flow_local(url, source) {
+        Ok(mut flow) => {
+            let characters = flow.document.plain_text().chars().count();
+            if allowed && characters < reader_service::MIN_LOCAL_CHARS {
+                if let Some(document) = read_through_service(url, source) {
+                    flow.document = document;
+                }
+            }
+            Ok(flow)
+        }
+        Err(error) => {
+            if allowed {
+                if let Some(document) = read_through_service(url, source) {
+                    return Ok(Flow {
+                        document,
+                        next: None,
+                    });
+                }
+            }
+            Err(error)
+        }
+    }
+}
+
+/// True when the address is a public http or https page.
+fn is_public(url: &str) -> bool {
+    parse_url(url)
+        .map(|url| net::check_target(&url).is_ok())
+        .unwrap_or(false)
+}
+
+/// Read the page through the reader service. None when it does not answer.
+fn read_through_service<S: PageSource + ?Sized>(url: &str, source: &S) -> Option<Document> {
+    let base = parse_url(url).ok()?;
+    let answer = reader_service::read(&base).ok()?;
+    let mut document = reader_service::document(&answer, &base, None);
+    if document
+        .chapters
+        .iter()
+        .all(|chapter| chapter.blocks.is_empty())
+    {
+        return None;
+    }
+    document.metadata.fetched_at = Some(now_seconds());
+    if document.metadata.author.is_none() {
+        document.metadata.author = Some(host_of(&base));
+    }
+    images::attach(&mut document, source);
+    Some(document)
+}
+
+/// The local pass: fetch the page, join the next parts of the article, and say
+/// where the book goes on.
+fn load_flow_local<S: PageSource + ?Sized>(url: &str, source: &S) -> Result<Flow> {
     let start = parse_url(url)?;
     let mut visited: Vec<Url> = Vec::new();
     let mut pages: Vec<(Url, Article)> = Vec::new();

@@ -47,6 +47,14 @@ pub struct FetchedPage {
 pub trait PageSource {
     fn page(&self, url: &Url) -> Result<FetchedPage>;
     fn image(&self, url: &Url) -> Result<Vec<u8>>;
+
+    /// True when this source may hand a page to the reader service.
+    ///
+    /// A test source answers false, so a test never calls the network twice
+    /// and a small fixture is never sent away.
+    fn reader_service(&self) -> bool {
+        false
+    }
 }
 
 /// The real source: plain HTTP over rustls.
@@ -99,6 +107,10 @@ impl Default for HttpSource {
 }
 
 impl PageSource for HttpSource {
+    fn reader_service(&self) -> bool {
+        true
+    }
+
     fn page(&self, url: &Url) -> Result<FetchedPage> {
         net::check_target(url)?;
         let response = self

@@ -1,0 +1,19 @@
+{
+  "url": "https://en.wikipedia.org/wiki/Boilerplate_text",
+  "kind": "encyclopedia article",
+  "title": "Boilerplate text",
+  "min_chars": 1500,
+  "must_contain": [
+    "\"Boiler plate\" originally referred to the rolled steel used to make boilers",
+    "In contract law, the term \"boilerplate language\"",
+    "A related phenomenon, bookkeeping code, is code that is not part of the business logic",
+    "A boilerplate statement or response generally refers to a message used with minimal effort"
+  ],
+  "must_not_contain": [
+    "Main page Contents Current events Random article About Wikipedia",
+    "Donate Create account Log in",
+    "What links here Related changes Upload file",
+    "Toggle the table of contents",
+    "Cookie statement"
+  ]
+}

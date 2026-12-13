@@ -1,0 +1,19 @@
+{
+  "url": "https://www.wikihow.com/Make-Banana-Bread",
+  "kind": "how-to article with steps in nested divs",
+  "title": "How to Make Banana Bread",
+  "min_chars": 2500,
+  "must_contain": [
+    "Homemade banana bread tastes superb",
+    "To make banana bread, first preheat your oven to 350 degrees Fahrenheit",
+    "Easy banana bread recipes with 3 bananas",
+    "This compilation of recipes offers you various ways to make banana bread."
+  ],
+  "must_not_contain": [
+    "Cookies make wikiHow better.",
+    "You Might Also Like How to Eat Red Bananas",
+    "wikiHow Newsletter",
+    "Social login does not work in incognito",
+    "All Quizzes Hot Community Quizzes"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "url": "https://www.dw.com/en/ethel-caterham-worlds-oldest-person-dies-at-117/a-80207786",
+  "kind": "news article",
+  "title": "World's oldest woman dies at 117",
+  "min_chars": 1800,
+  "must_contain": [
+    "She lived through two world wars, traveled across continents and survived COVID-19 at 110.",
+    "Caterham was among the oldest people to survive COVID-19",
+    "Born on September 26, 1910, Whitehead is the first American to hold the title in a decade.",
+    "the care home in Surrey, England"
+  ],
+  "must_not_contain": [
+    "Latest videos Latest audio Regions Africa Asia",
+    "Skip next section Related topics",
+    "Send us your feedback",
+    "Learn German DW Akademie",
+    "DW Global Media Forum"
+  ]
+}

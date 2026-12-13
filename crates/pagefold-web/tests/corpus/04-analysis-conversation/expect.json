@@ -1,0 +1,20 @@
+{
+  "url": "https://theconversation.com/ai-cyberattacks-have-quickly-become-the-norm-how-they-work-and-what-can-be-done-about-them-297585",
+  "kind": "news analysis",
+  "title": "AI cyberattacks have quickly become the norm",
+  "min_chars": 3000,
+  "must_contain": [
+    "The scale and pace of AI-led cyberattacks is rapidly accelerating.",
+    "In early December 2026, malicious groups hit unemployment systems in at least 17 U.S. states",
+    "Automated AI attacks have huge implications for computing security",
+    "When my colleagues and I conducted research on these AI platforms",
+    "Researchers in AI and security and systems engineers can design"
+  ],
+  "must_not_contain": [
+    "Search analysis, research, academics",
+    "Write an article and join a growing community",
+    "Copy link Email Bluesky Facebook",
+    "Privacy policy Consent preferences Terms and conditions Corrections",
+    "The Conversation on Mastodon"
+  ]
+}

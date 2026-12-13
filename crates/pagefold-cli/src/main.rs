@@ -2,6 +2,7 @@
 
 mod read_cmd;
 mod shelf_cmd;
+mod web_cmd;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -25,6 +26,30 @@ struct Cli {
     command: Command,
 }
 
+/// Commands for one web page. A target is a web address or a saved file.
+#[derive(Subcommand)]
+enum WebCommand {
+    /// Read a page as a book and print it
+    Read {
+        /// A web address or a saved HTML file
+        target: String,
+        /// Print the document model as JSON instead of plain text
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the title, the block and character counts, and the text
+    Inspect {
+        /// A web address or a saved HTML file
+        target: String,
+        /// Print every block that was dropped, with the reason
+        #[arg(long)]
+        why: bool,
+        /// The page address to resolve links against, for a saved file
+        #[arg(long, value_name = "URL")]
+        base: Option<String>,
+    },
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Print the parsed document model as JSON
@@ -33,12 +58,10 @@ enum Command {
     Text { file: PathBuf },
     /// List every format Pagefold reads
     Formats,
-    /// Read a web page as a book and print it
+    /// Read a web page, or show what the reader does with one
     Web {
-        url: String,
-        /// Print the document model as JSON instead of plain text
-        #[arg(long)]
-        json: bool,
+        #[command(subcommand)]
+        command: WebCommand,
     },
     /// Open the reading screen, or the shelf picker when no book is named
     Read {
@@ -82,16 +105,10 @@ fn run(cli: Cli) -> Result<(), String> {
             println!("{}", document.plain_text());
         }
         Command::Formats => print_formats(),
-        Command::Web { url, json } => {
-            let document = pagefold_web::load(&url).map_err(|error| error.to_string())?;
-            if json {
-                let model = serde_json::to_string_pretty(&document)
-                    .map_err(|error| format!("cannot write JSON: {error}"))?;
-                println!("{model}");
-            } else {
-                println!("{}", document.plain_text());
-            }
-        }
+        Command::Web { command } => match command {
+            WebCommand::Read { target, json } => web_cmd::read(&target, json)?,
+            WebCommand::Inspect { target, why, base } => web_cmd::inspect(&target, why, base)?,
+        },
         Command::Read { target } => {
             let shelf = open_shelf(shelf_path.as_deref())?;
             read_cmd::run(shelf, target)?;

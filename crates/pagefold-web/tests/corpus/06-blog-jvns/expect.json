@@ -1,0 +1,18 @@
+{
+  "url": "https://jvns.ca/blog/2024/02/16/popular-git-config-options/",
+  "kind": "personal blog post",
+  "title": "Popular git config options",
+  "min_chars": 2500,
+  "must_contain": [
+    "I always wish that command line tools came with data about how popular their various options are",
+    "what are your favourite git config options to set?",
+    "Create a main branch instead of a master branch when creating a new repo.",
+    "I generally set git config options with git config --global NAME VALUE",
+    "I might also ask people about aliases later"
+  ],
+  "must_not_contain": [
+    "Want a weekly digest of this blog?",
+    "Subscribe Dealing with diverged git branches",
+    "Favorites TIL Zines RSS"
+  ]
+}

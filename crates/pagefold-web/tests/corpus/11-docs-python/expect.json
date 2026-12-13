@@ -1,0 +1,18 @@
+{
+  "url": "https://docs.python.org/3/tutorial/classes.html",
+  "kind": "documentation page with a sidebar of links",
+  "title": "9. Classes",
+  "min_chars": 12000,
+  "must_contain": [
+    "Classes provide a means of bundling data and functionality together.",
+    "Compared with other programming languages",
+    "Objects have individuality, and multiple names",
+    "In most cases, generator expressions must be wrapped in parentheses."
+  ],
+  "must_not_contain": [
+    "Theme Auto Light Dark Table of Contents",
+    "The Python Software Foundation is a non-profit corporation.",
+    "Please donate.",
+    "Created using Sphinx"
+  ]
+}

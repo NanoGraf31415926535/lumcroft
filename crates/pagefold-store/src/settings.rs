@@ -55,6 +55,15 @@ pub struct Settings {
     pub animation_ms: u32,
     pub reduced_motion: bool,
     pub page_turn_sound: bool,
+    /// Read a page that JavaScript builds through a reader service. On by
+    /// default, because those pages give almost no text otherwise.
+    #[serde(default = "reader_service_default")]
+    pub reader_service: bool,
+}
+
+/// The reader service is on for a settings file that predates the key.
+fn reader_service_default() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -74,6 +83,7 @@ impl Default for Settings {
             animation_ms: 320,
             reduced_motion: false,
             page_turn_sound: false,
+            reader_service: true,
         }
     }
 }

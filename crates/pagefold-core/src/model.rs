@@ -74,6 +74,10 @@ pub struct Metadata {
     /// Unix time in seconds when the page was downloaded. Only web books set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetched_at: Option<u64>,
+    /// How the text was read, when a reader service did it. The reader shows
+    /// this line, so a user knows the page did not come from the site itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_via: Option<String>,
 }
 
 /// Where the document came from.

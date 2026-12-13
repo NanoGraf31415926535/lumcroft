@@ -1,0 +1,19 @@
+{
+  "url": "https://www.thriftbooks.com/w/house-of-leaves-by-mark-z-danielewski/251528/",
+  "kind": "shop product page with reviews",
+  "title": "House of Leaves",
+  "min_chars": 800,
+  "must_contain": [
+    "A story is a story is a story.",
+    "I haven't even finished this book yet",
+    "I bought a used copy of this book over 10 years ago",
+    "A story is a story is a story",
+    "I love this egg!"
+  ],
+  "must_not_contain": [
+    "Follow Us Get the ThriftBooks mobile app",
+    "View Desktop Site",
+    "Popular Categories Children's Teen and Young Adult",
+    "Cookie Preferences"
+  ]
+}

@@ -1,49 +1,21 @@
 //! Article extraction: find the content, throw away the furniture.
+//!
+//! [`score`] picks the blocks that hold the article, [`clean`] marks the
+//! furniture inside them, and the builder below turns what is left into the
+//! Pagefold blocks. Every removed block is kept in the report, so the terminal
+//! can say why a block did not reach the page.
 
-use pagefold_core::{Block, Chapter, ImageAsset, StyledText};
+use std::collections::HashSet;
+
+use ego_tree::NodeId;
+use pagefold_core::{Block, Chapter, ImageAsset, Style, StyledText};
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
+use crate::clean::{self, Dropped};
+use crate::furniture;
+use crate::score;
 use crate::text::{flat_text, Collector};
-
-/// Elements that never hold article text.
-const BORING_TAGS: &[&str] = &[
-    "script", "style", "noscript", "iframe", "object", "embed", "form", "nav", "header", "footer",
-    "aside", "button", "input", "select", "textarea", "svg", "canvas", "video", "audio",
-    "template", "dialog", "link", "meta",
-];
-
-/// Class and id hints for parts of a page that are not the article.
-const BORING_HINTS: &[&str] = &[
-    "advert",
-    "ad-",
-    "-ad-",
-    "ads-",
-    "-ads",
-    "banner",
-    "promo",
-    "sponsor",
-    "share",
-    "social",
-    "cookie",
-    "consent",
-    "comment",
-    "disqus",
-    "sidebar",
-    "newsletter",
-    "subscribe",
-    "related",
-    "recommend",
-    "breadcrumb",
-    "menu",
-    "nav",
-    "toolbar",
-    "popup",
-    "modal",
-    "paywall",
-    "taboola",
-    "outbrain",
-];
 
 /// Anchor text that clearly asks for the next part.
 const NEXT_TEXTS: &[&str] = &[
@@ -53,6 +25,12 @@ const NEXT_TEXTS: &[&str] = &[
     "next chapter",
     "continue",
     "continue reading",
+];
+
+/// Inline tags that belong to the paragraph around them.
+const INLINE_TAGS: &[&str] = &[
+    "a", "span", "strong", "b", "em", "i", "code", "kbd", "samp", "small", "sub", "sup", "mark",
+    "u", "abbr", "time", "br", "bdi", "bdo", "cite", "q", "s",
 ];
 
 /// What one page holds after extraction.
@@ -65,11 +43,63 @@ pub(crate) struct Article {
 }
 
 impl Article {
+    /// True when the page gave enough words to read as a book.
+    ///
+    /// A page that holds only navigation, or only a cookie wall, is not
+    /// readable, and the reader says so instead of showing a menu.
     pub(crate) fn has_content(&self) -> bool {
+        if self.content_chars() >= 200 {
+            return true;
+        }
+        // A short page is readable when it holds a real paragraph. A page of
+        // navigation alone holds no paragraph, so it is never readable.
+        self.chapters.iter().any(|chapter| {
+            chapter.blocks.iter().any(|block| match block {
+                Block::Paragraph { content } | Block::Quote { content } => {
+                    content.text.chars().count() >= 50
+                }
+                _ => false,
+            })
+        })
+    }
+
+    /// The number of characters in the kept text.
+    pub(crate) fn content_chars(&self) -> usize {
         self.chapters
             .iter()
-            .any(|chapter| !chapter.blocks.is_empty())
+            .flat_map(|chapter| chapter.blocks.iter())
+            .map(block_chars)
+            .sum()
     }
+}
+
+fn block_chars(block: &Block) -> usize {
+    match block {
+        Block::Heading { content, .. }
+        | Block::Paragraph { content }
+        | Block::Quote { content } => content.text.chars().count(),
+        Block::Footnote { content, .. } => content.text.chars().count(),
+        Block::List { items, .. } => items.iter().map(|item| item.text.chars().count()).sum(),
+        Block::Table { header, rows } => {
+            header
+                .iter()
+                .map(|cell| cell.text.chars().count())
+                .sum::<usize>()
+                + rows
+                    .iter()
+                    .flat_map(|row| row.iter())
+                    .map(|cell| cell.text.chars().count())
+                    .sum::<usize>()
+        }
+        Block::Code { text, .. } => text.chars().count(),
+        _ => 0,
+    }
+}
+
+/// One page, with the blocks that were left out.
+pub(crate) struct Extracted {
+    pub(crate) article: Article,
+    pub(crate) dropped: Vec<Dropped>,
 }
 
 fn selector(query: &str) -> Selector {
@@ -78,6 +108,11 @@ fn selector(query: &str) -> Selector {
 
 /// Read one page into an article.
 pub(crate) fn extract(document: &Html, base: &Url) -> Article {
+    extract_with_report(document, base).article
+}
+
+/// Read one page into an article, and keep the reasons for what was removed.
+pub(crate) fn extract_with_report(document: &Html, base: &Url) -> Extracted {
     let title = page_title(document);
     let site_name = site_name(document);
     let language = document
@@ -87,19 +122,27 @@ pub(crate) fn extract(document: &Html, base: &Url) -> Article {
         .map(|value| value.split('-').next().unwrap_or(value).to_string())
         .filter(|value| !value.trim().is_empty());
 
-    let container = best_container(document);
-    let mut builder = Builder::new(base, title.clone());
-    if let Some(container) = &container {
-        builder.walk(container);
+    let mut dropped: Vec<Dropped> = Vec::new();
+    let mut chapters: Vec<Chapter> = Vec::new();
+    if let Some(pick) = score::pick(document) {
+        let (keep, clean_dropped) = clean::clean(&pick.roots, pick.keep_named);
+        dropped.extend(clean_dropped);
+        let mut builder = Builder::new(base, title.clone(), &keep);
+        for root in &pick.roots {
+            builder.block(root);
+        }
+        chapters = builder.finish();
     }
-    let chapters = builder.finish();
 
-    Article {
-        title,
-        site_name,
-        language,
-        chapters,
-        next: next_page(document, base),
+    Extracted {
+        article: Article {
+            title,
+            site_name,
+            language,
+            chapters,
+            next: next_page(document, base),
+        },
+        dropped,
     }
 }
 
@@ -164,145 +207,20 @@ fn meta_content(document: &Html, key: &str, wanted: &str) -> Option<String> {
     None
 }
 
-/// True for elements that are page furniture, not article content.
-fn is_boring(element: &ElementRef<'_>) -> bool {
-    if BORING_TAGS.contains(&element.value().name()) {
-        return true;
-    }
-    if let Some(role) = element.value().attr("role") {
-        if matches!(
-            role,
-            "navigation" | "banner" | "contentinfo" | "complementary" | "dialog" | "search"
-        ) {
-            return true;
-        }
-    }
-    let hints = format!(
-        "{} {}",
-        element.value().id().unwrap_or(""),
-        element.value().classes().collect::<Vec<_>>().join(" ")
-    )
-    .to_ascii_lowercase();
-    if hints.trim().is_empty() {
-        return false;
-    }
-    BORING_HINTS.iter().any(|hint| hints.contains(hint))
-}
-
-fn has_boring_ancestor(stop: &ElementRef<'_>, element: &ElementRef<'_>) -> bool {
-    let mut current = element.parent();
-    while let Some(node) = current {
-        if node.id() == stop.id() {
-            return false;
-        }
-        let grandparent = node.parent();
-        match ElementRef::wrap(node) {
-            Some(parent) => {
-                if is_boring(&parent) {
-                    return true;
-                }
-                current = parent.parent();
-            }
-            None => current = grandparent,
-        }
-    }
-    false
-}
-
-fn text_length(element: &ElementRef<'_>) -> usize {
-    element
-        .text()
-        .flat_map(|text| text.split_whitespace())
-        .map(|word| word.len() + 1)
-        .sum()
-}
-
-/// Text of the paragraphs, minus the links, plus a bonus for structure.
-fn score(element: &ElementRef<'_>) -> (f64, usize) {
-    let mut text = 0usize;
-    let mut links = 0usize;
-    let mut paragraphs = 0usize;
-    for paragraph in element.select(&selector("p, li")) {
-        if has_boring_ancestor(element, &paragraph) {
-            continue;
-        }
-        let length = text_length(&paragraph);
-        if length == 0 {
-            continue;
-        }
-        text += length;
-        paragraphs += 1;
-        for link in paragraph.select(&selector("a")) {
-            links += text_length(&link);
-        }
-    }
-
-    let mut value = text as f64 - links as f64 * 1.3 + paragraphs as f64 * 25.0;
-    let name = element.value().name();
-    if name == "article" || name == "main" {
-        value += 120.0;
-    }
-    if element.value().attr("role") == Some("main") {
-        value += 100.0;
-    }
-    let hints = format!(
-        "{} {}",
-        element.value().id().unwrap_or(""),
-        element.value().classes().collect::<Vec<_>>().join(" ")
-    )
-    .to_ascii_lowercase();
-    if ["article", "post", "content", "entry", "story", "prose"]
-        .iter()
-        .any(|hint| hints.contains(hint))
-    {
-        value += 60.0;
-    }
-    (value, text)
-}
-
-/// The element that most looks like the article.
-fn best_container(document: &Html) -> Option<ElementRef<'_>> {
-    let mut best: Option<(f64, usize, ElementRef<'_>)> = None;
-    for candidate in document.select(&selector(
-        "article, main, [role='main'], section, div, body",
-    )) {
-        if is_boring(&candidate) {
-            continue;
-        }
-        let (value, text) = score(&candidate);
-        if text < 150 {
-            continue;
-        }
-        let replace = match &best {
-            None => true,
-            Some((best_value, best_text, _)) => {
-                value > *best_value || (value == *best_value && text < *best_text)
-            }
-        };
-        if replace {
-            best = Some((value, text, candidate));
-        }
-    }
-    best.map(|(_, _, element)| element).or_else(|| {
-        document
-            .select(&selector("body"))
-            .next()
-            .or_else(|| Some(document.root_element()))
-    })
-}
-
 /// Collects blocks and starts a chapter at each h1 to h3.
 struct Builder<'a> {
     base: &'a Url,
     fallback_title: Option<String>,
+    keep: &'a HashSet<NodeId>,
     chapters: Vec<Chapter>,
 }
 
 impl<'a> Builder<'a> {
-    fn new(base: &'a Url, fallback_title: Option<String>) -> Self {
+    fn new(base: &'a Url, fallback_title: Option<String>, keep: &'a HashSet<NodeId>) -> Self {
         Self {
             base,
             fallback_title,
+            keep,
             chapters: Vec::new(),
         }
     }
@@ -345,97 +263,162 @@ impl<'a> Builder<'a> {
             let Some(element) = ElementRef::wrap(child) else {
                 continue;
             };
-            if is_boring(&element) {
+            if self.keep.contains(&element.id()) {
                 continue;
             }
-            match element.value().name() {
-                "h1" | "h2" | "h3" => {
-                    let text = heading_text(&element);
-                    if !text.is_empty() {
-                        self.start_chapter(text);
-                    }
+            self.block(&element);
+        }
+    }
+
+    fn block(&mut self, element: &ElementRef<'_>) {
+        match element.value().name() {
+            "h1" | "h2" | "h3" => {
+                let text = heading_text(element);
+                if !text.is_empty() {
+                    self.start_chapter(text);
                 }
-                "h4" | "h5" | "h6" => {
-                    let text = heading_text(&element);
-                    if !text.is_empty() {
-                        let level = element.value().name()[1..].parse::<u8>().unwrap_or(4);
-                        self.push(Block::Heading {
-                            level,
-                            content: StyledText::new(text),
-                        });
-                    }
+            }
+            "h4" | "h5" | "h6" => {
+                let text = heading_text(element);
+                if !text.is_empty() {
+                    let level = element.value().name()[1..].parse::<u8>().unwrap_or(4);
+                    self.push(Block::Heading {
+                        level,
+                        content: StyledText::new(text),
+                    });
                 }
-                "p" => {
-                    let content = self.styled(&element, &[]);
-                    if !content.is_empty() {
-                        self.push(Block::Paragraph { content });
-                    }
+            }
+            "p" => {
+                let content = self.styled(element, &[]);
+                if !content.is_empty() {
+                    self.push(Block::Paragraph { content });
                 }
-                "ul" | "ol" => {
-                    let ordered = element.value().name() == "ol";
-                    let items: Vec<StyledText> = element
-                        .children()
-                        .filter_map(ElementRef::wrap)
-                        .filter(|item| item.value().name() == "li")
-                        .map(|item| self.styled(&item, &[]))
-                        .filter(|item| !item.is_empty())
-                        .collect();
-                    if !items.is_empty() {
-                        self.push(Block::List { ordered, items });
-                    }
+            }
+            "ul" | "ol" => {
+                let ordered = element.value().name() == "ol";
+                let items: Vec<StyledText> = element
+                    .children()
+                    .filter_map(ElementRef::wrap)
+                    .filter(|item| item.value().name() == "li")
+                    .filter(|item| !self.keep.contains(&item.id()))
+                    .map(|item| self.styled(&item, &[]))
+                    .filter(|item| !item.is_empty())
+                    .collect();
+                if !items.is_empty() {
+                    self.push(Block::List { ordered, items });
                 }
-                "blockquote" => {
-                    let content = self.styled(&element, &[]);
-                    if !content.is_empty() {
-                        self.push(Block::Quote { content });
-                    }
+            }
+            "blockquote" => {
+                let content = self.styled(element, &[]);
+                if !content.is_empty() {
+                    self.push(Block::Quote { content });
                 }
-                "pre" => {
-                    let text = element
-                        .text()
-                        .collect::<String>()
-                        .trim_end_matches('\n')
-                        .to_string();
-                    if !text.trim().is_empty() {
-                        self.push(Block::Code {
-                            language: code_language(&element),
-                            text,
-                        });
-                    }
+            }
+            "pre" => {
+                let text = element
+                    .text()
+                    .collect::<String>()
+                    .trim_end_matches('\n')
+                    .to_string();
+                if !text.trim().is_empty() {
+                    self.push(Block::Code {
+                        language: code_language(element),
+                        text,
+                    });
                 }
-                "img" => {
-                    if let Some(block) = image_block(&element, self.base, None) {
-                        self.push(block);
-                    }
+            }
+            "img" => {
+                if let Some(block) = image_block(element, self.base, None) {
+                    self.push(block);
                 }
-                "figure" => {
-                    let caption = element
-                        .select(&selector("figcaption"))
-                        .next()
-                        .map(|caption| flat_text(&caption))
-                        .filter(|text| !text.is_empty());
-                    let image = element
-                        .select(&selector("img"))
-                        .next()
-                        .and_then(|image| image_block(&image, self.base, caption.clone()));
-                    match image {
-                        Some(block) => self.push(block),
-                        None => {
-                            if let Some(caption) = caption {
-                                self.push(Block::Paragraph {
-                                    content: StyledText::new(caption),
+            }
+            "figure" => self.figure(element),
+            "table" => {
+                // A table that holds other tables, or blocks of text, is
+                // layout, not a table of data. Walk into it instead, so a
+                // comment tree does not become one wall of cells.
+                if has_nested_block(element) {
+                    self.inline_text(element);
+                    self.walk(element);
+                } else if let Some(block) = table_block(element) {
+                    self.push(block);
+                }
+            }
+            "hr" => self.push(Block::Divider),
+            _ => {
+                self.inline_text(element);
+                self.walk(element);
+            }
+        }
+    }
+
+    /// Text that sits straight inside a container, next to other blocks.
+    ///
+    /// Some pages build their text from nested divs and use no paragraph tags
+    /// at all. Without this, those pages would come out empty.
+    fn inline_text(&mut self, element: &ElementRef<'_>) {
+        let mut collector = Collector::new();
+        let mut found = false;
+        for child in element.children() {
+            match child.value() {
+                Node::Text(text) if !text.text.trim().is_empty() => {
+                    collector.push(&text.text, &[]);
+                    found = true;
+                }
+                Node::Element(_) => {
+                    let Some(child) = ElementRef::wrap(child) else {
+                        continue;
+                    };
+                    if self.keep.contains(&child.id()) {
+                        continue;
+                    }
+                    if !INLINE_TAGS.contains(&child.value().name()) {
+                        continue;
+                    }
+                    found = true;
+                    let mut styles: Vec<Style> = Vec::new();
+                    if child.value().name() == "a" {
+                        if let Some(href) = child.value().attr("href") {
+                            if let Some(url) = resolve(self.base, href) {
+                                styles.push(Style::Link {
+                                    href: url.to_string(),
                                 });
                             }
                         }
                     }
+                    collect(&child, self.base, &styles, &mut collector, self.keep);
                 }
-                "table" => {
-                    if let Some(block) = table_block(&element) {
-                        self.push(block);
-                    }
+                _ => {}
+            }
+        }
+        if !found {
+            return;
+        }
+        let content = collector.finish();
+        if content.text.chars().count() >= 40 {
+            self.push(Block::Paragraph { content });
+        }
+    }
+
+    fn figure(&mut self, element: &ElementRef<'_>) {
+        let caption = element
+            .select(&selector("figcaption"))
+            .next()
+            .map(|caption| flat_text(&caption))
+            .filter(|text| !text.is_empty())
+            .filter(|text| !furniture::is_credit(text));
+        let image = element
+            .select(&selector("img"))
+            .next()
+            .and_then(|image| image_block(&image, self.base, caption.clone()));
+        match image {
+            Some(block) => self.push(block),
+            None => {
+                if let Some(caption) = caption {
+                    self.push(Block::Paragraph {
+                        content: StyledText::new(caption),
+                    });
                 }
-                "hr" => self.push(Block::Divider),
-                _ => self.walk(&element),
             }
         }
     }
@@ -443,14 +426,18 @@ impl<'a> Builder<'a> {
     /// Text of an element with bold, italic, code and links.
     fn styled(&self, element: &ElementRef<'_>, styles: &[Style]) -> StyledText {
         let mut collector = Collector::new();
-        collect(element, self.base, styles, &mut collector);
+        collect(element, self.base, styles, &mut collector, self.keep);
         collector.finish()
     }
 }
 
-use pagefold_core::Style;
-
-fn collect(element: &ElementRef<'_>, base: &Url, styles: &[Style], collector: &mut Collector) {
+fn collect(
+    element: &ElementRef<'_>,
+    base: &Url,
+    styles: &[Style],
+    collector: &mut Collector,
+    keep: &HashSet<NodeId>,
+) {
     for child in element.children() {
         match child.value() {
             Node::Text(text) => collector.push(&text.text, styles),
@@ -458,7 +445,7 @@ fn collect(element: &ElementRef<'_>, base: &Url, styles: &[Style], collector: &m
                 let Some(child) = ElementRef::wrap(child) else {
                     continue;
                 };
-                if is_boring(&child) {
+                if keep.contains(&child.id()) {
                     continue;
                 }
                 let mut next = styles.to_vec();
@@ -481,7 +468,7 @@ fn collect(element: &ElementRef<'_>, base: &Url, styles: &[Style], collector: &m
                     }
                     _ => {}
                 }
-                collect(&child, base, &next, collector);
+                collect(&child, base, &next, collector, keep);
             }
             _ => {}
         }
@@ -540,6 +527,16 @@ fn image_block(element: &ElementRef<'_>, base: &Url, caption: Option<String>) ->
         data_base64: None,
         note: None,
     }))
+}
+
+/// True when a table holds a table or a block of text inside its cells.
+fn has_nested_block(element: &ElementRef<'_>) -> bool {
+    element
+        .select(&selector(
+            "table, p, div, section, article, blockquote, ul, ol, h1, h2, h3",
+        ))
+        .next()
+        .is_some()
 }
 
 fn table_block(element: &ElementRef<'_>) -> Option<Block> {

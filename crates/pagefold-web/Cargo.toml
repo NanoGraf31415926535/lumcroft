@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 base64.workspace = true
+ego-tree.workspace = true
 encoding_rs.workspace = true
 pagefold-core = { path = "../pagefold-core", version = "0.1.0" }
 reqwest.workspace = true

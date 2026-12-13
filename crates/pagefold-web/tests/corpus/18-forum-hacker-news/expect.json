@@ -1,0 +1,18 @@
+{
+  "url": "https://news.ycombinator.com/item?id=50854703",
+  "kind": "forum thread with replies and quotes",
+  "title": "Stop the STOP CSAM Act",
+  "min_chars": 20000,
+  "must_contain": [
+    "Many people now are way more willing to believe an LLM than another human.",
+    "Programs can send web requests to things like piracy websites",
+    "And no, the basic morality of the situation doesn't change",
+    "Legislation targeting encryption often tries to hide"
+  ],
+  "must_not_contain": [
+    "Applications are open till February 15",
+    "Hacker News new | past | comments | ask | show | jobs | submit",
+    "Guidelines | FAQ | Lists | API | Security | Legal",
+    "Consider applying for YC's"
+  ]
+}

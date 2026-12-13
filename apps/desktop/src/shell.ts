@@ -44,6 +44,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
       animation_ms: 320,
       reduced_motion: false,
       page_turn_sound: false,
+      reader_service: true,
     },
     appearance: {
       theme: "paper",

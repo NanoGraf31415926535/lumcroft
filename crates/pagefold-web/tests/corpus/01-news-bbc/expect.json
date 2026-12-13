@@ -1,0 +1,21 @@
+{
+  "url": "https://www.bbc.com/news/articles/c6vg2xje8mz2o",
+  "kind": "news article",
+  "title": "Blast at Serbia explosives factory kills 11 and injures more than 1,700",
+  "min_chars": 2000,
+  "must_contain": [
+    "At least 11 people have been killed and 1,772 injured in a massive overnight blast at a Serbian explosives factory",
+    "Scientists recorded more than 10 detonations in 15 minutes",
+    "Three days of national mourning have been declared starting from 13 December.",
+    "German Chancellor Friedrich Merz called the blast",
+    "Russian Foreign Ministry spokeswoman Maria Zakharova expressed"
+  ],
+  "must_not_contain": [
+    "Add as preferred on Google",
+    "More from the BBC",
+    "Do not share or sell my info",
+    "BBC in other languages",
+    "Follow BBC on:",
+    "Terms of Use Subscription Terms"
+  ]
+}

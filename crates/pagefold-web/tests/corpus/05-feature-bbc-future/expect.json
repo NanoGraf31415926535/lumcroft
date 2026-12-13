@@ -1,0 +1,19 @@
+{
+  "url": "https://www.bbc.com/future/article/20261210-how-lab-made-lightning-is-creating-cleaner-fertiliser-without-fossil-fuels",
+  "kind": "long-form magazine feature",
+  "title": "How lab-made lightning is creating cleaner fertiliser",
+  "min_chars": 6000,
+  "must_contain": [
+    "Energy shocks have laid bare our reliance on fertilisers made with fossil fuels.",
+    "At its pilot plant in Uppsala, Swedish start-up NitroCapt rips apart nitrogen's triple bond",
+    "Nitrogen is an essential element for plant growth",
+    "It very much has the potential to compete on energy intensity in the future"
+  ],
+  "must_not_contain": [
+    "Sign up to the Future Earth newsletter",
+    "follow us on Facebook and Instagram",
+    "BBC in other languages",
+    "Add as preferred on Google",
+    "Subscription Terms"
+  ]
+}

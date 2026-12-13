@@ -59,6 +59,7 @@ export function demoSettings(): Settings {
     animation_ms: 320,
     reduced_motion: false,
     page_turn_sound: false,
+    reader_service: true,
   };
 }
 

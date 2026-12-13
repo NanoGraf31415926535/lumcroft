@@ -129,6 +129,14 @@ export function settingsPanel(
     field("Hyphenation", toggle(current.hyphenation, (hyphenation) => update({ hyphenation }))),
   );
 
+  panel.append(heading("Web pages"));
+  panel.append(
+    field(
+      "Reader service (for pages built by JavaScript)",
+      toggle(current.reader_service, (reader_service) => update({ reader_service })),
+    ),
+  );
+
   panel.append(heading("Page"));
   panel.append(
     field(

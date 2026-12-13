@@ -1,0 +1,20 @@
+{
+  "url": "https://www.recipetineats.com/apple-salad-candied-walnuts-cranberries/",
+  "kind": "recipe page with ads and comments",
+  "title": "Apple Salad with Candied Walnuts and Cranberries",
+  "min_chars": 1200,
+  "must_contain": [
+    "This Apple Salad with Walnuts and Cranberries is one such salad.",
+    "I like to use red apples for this",
+    "Simple dressing made with vinegar, oil, mustard and sugar.",
+    "Scatter over the cranberries, desired amount of walnuts, remaining apple slices and feta."
+  ],
+  "must_not_contain": [
+    "Hungry for more? Subscribe to my newsletter and follow along on Facebook",
+    "Join my free email list to receive THREE free cookbooks!",
+    "Your email address will not be published.",
+    "Notify me via e-mail if anyone answers my comment.",
+    "All Salads & veg Show Off Salads Rice (all)",
+    "Share Copy Link E-mail Facebook WhatsApp"
+  ]
+}

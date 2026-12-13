@@ -1,0 +1,20 @@
+{
+  "url": "https://www.aljazeera.com/opinions/2026/12/11/us-chip-controls-are-alienating-allies-rather-than-containing-china",
+  "kind": "opinion piece",
+  "title": "US chip controls are alienating allies rather than containing China",
+  "min_chars": 900,
+  "must_contain": [
+    "That was Nvidia CEO Jensen Huang, under oath, before the United States Senate Banking Committee",
+    "There is a clear consensus among the US policy elite to contain China in high tech.",
+    "The controls were sold as a united Western front.",
+    "None of this means the strategy has no effect",
+    "The most durable thing US chip controls have produced, then, is not a wall around China."
+  ],
+  "must_not_contain": [
+    "Skip links Skip to Content",
+    "Add Al Jazeera on Google",
+    "share-nodes Share facebook x whatsapp-stroke copylink",
+    "Listen Listen (6 mins)",
+    "The views expressed in this article are the author"
+  ]
+}

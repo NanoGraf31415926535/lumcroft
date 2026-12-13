@@ -1,0 +1,18 @@
+{
+  "url": "https://danluu.com/cocktail-ideas/",
+  "kind": "personal blog essay",
+  "title": "Cocktail party ideas",
+  "min_chars": 25000,
+  "must_contain": [
+    "You don't have to be at a party to see this phenomenon in action",
+    "Asking people why they think their solutions would solve valuable problems",
+    "A fast reader can read the texts one reads for most technical degrees in maybe 40-100 hours.",
+    "I've tried to cultivate noticing"
+  ],
+  "must_not_contain": [
+    "Archive Patreon Mastodon Bluesky Twitter RSS",
+    "A decade of major cache incidents at Twitter",
+    "The container throttling problem",
+    "Mastodon Bluesky Twitter RSS"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "url": "https://www.thelocal.de/20240702/what-can-get-you-evicted-as-a-tenant-in-germany",
+  "kind": "news article behind a consent and member gate",
+  "title": "What can get you evicted as a tenant in Germany?",
+  "min_chars": 200,
+  "must_contain": [
+    "Germany is known for its strong tenants' rights, helping protect renters from rip-off rents and unfair evictions.",
+    "But what are the reasons tenants can legally be evicted from their homes?"
+  ],
+  "must_not_contain": [
+    "Become a member or log in to continue reading",
+    "As a nation of renters, many Germans are well clued-up on their rights.",
+    "Join the conversation in our comments section below",
+    "Advertise with us",
+    "Post a job ad"
+  ]
+}

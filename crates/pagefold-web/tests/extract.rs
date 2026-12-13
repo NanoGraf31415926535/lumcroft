@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 
 use pagefold_core::{Block, Document};
-use pagefold_web::{load_with, to_document, FetchedPage, PageSource, WebError};
+use pagefold_web::{
+    load_flow_with_options, load_with, to_document, FetchedPage, Options, PageSource, WebError,
+};
 use url::Url;
 
 const BLOG: &str = include_str!("fixtures/blog.html");
@@ -277,6 +279,23 @@ fn a_page_without_text_is_not_readable() {
     .unwrap_err();
     assert!(matches!(error, WebError::NotReadable { .. }));
     assert!(error.to_string().contains("not readable"));
+}
+
+#[test]
+fn the_reader_service_is_never_called_for_a_test_source() {
+    // The switch is on, the page is short, and the address is public. The
+    // source is not the network, so no request leaves the machine and the
+    // local text stays.
+    let source = FixtureSource::new(vec![("https://example.com/posts/quiet.html", RELATIVE)]);
+    let flow = load_flow_with_options(
+        "https://example.com/posts/quiet.html",
+        &source,
+        Options::new(true),
+    )
+    .unwrap();
+    assert!(flow.document.plain_text().contains("I keep coming back"));
+    assert!(flow.document.metadata.read_via.is_none());
+    assert_eq!(source.fetched.borrow().len(), 1, "one local fetch, no more");
 }
 
 #[test]

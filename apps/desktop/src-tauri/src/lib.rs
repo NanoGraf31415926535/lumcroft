@@ -193,11 +193,15 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
     if target.is_empty() {
         return Err("the address is empty".to_string());
     }
+    let settings = state.shelf.settings().map_err(|error| error.to_string())?;
+    let options = pagefold_web::Options::new(settings.reader_service);
     let address = target.clone();
-    let flow = tauri::async_runtime::spawn_blocking(move || pagefold_web::load_flow(&address))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())?;
+    let flow = tauri::async_runtime::spawn_blocking(move || {
+        pagefold_web::load_flow_with_choices(&address, options)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
     if has_no_text(&flow.document) {
         // A page that holds no words, such as a sign in page, must not replace
         // the copy on the shelf.
@@ -206,6 +210,16 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
 
     let opened =
         pagefold_app::open_web_page(&state.shelf, &target, &flow.document, flow.next.as_deref())?;
+    // One line tells the reader when a reader service fetched the page, so a
+    // page that the site builds with JavaScript is never passed as the site's
+    // own text.
+    let notice = opened.notice.or_else(|| {
+        flow.document
+            .metadata
+            .read_via
+            .as_ref()
+            .map(|via| format!("read through {via}"))
+    });
     // The chapter that was fetched is the one to show, even when it joined a
     // book that the reader has already read.
     Ok(OpenedBook {
@@ -213,7 +227,7 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         document: opened.document,
         position: ReadingPosition::new(opened.chapter, 0, 0.0),
         next: opened.next,
-        notice: opened.notice,
+        notice,
     })
 }
 

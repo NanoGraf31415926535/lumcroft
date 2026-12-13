@@ -444,7 +444,11 @@ pub fn settings(shelf: &Shelf) -> Result<Settings, String> {
 pub fn save_settings(shelf: &Shelf, settings: Settings) -> Result<Settings, String> {
     let mut wanted = settings;
     wanted.clamp();
-    let stored = want_on_shelf(&wanted)?;
+    let mut stored = want_on_shelf(&wanted)?;
+    // The theme name on the shelf is the name of the app theme, and one name
+    // paints the whole app. A change of type must not put the old reading mode
+    // there, because that would change the look of the app.
+    stored.theme = shelf.settings().map_err(message)?.theme;
     shelf.set_settings(stored).map_err(message)?;
     let mut kept = wanted;
     kept.clamp();

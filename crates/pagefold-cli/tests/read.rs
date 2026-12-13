@@ -202,9 +202,10 @@ fn a_theme_a_font_and_a_size_are_kept_for_the_app_too() {
     let mut reader = open(&shelf, &book);
     assert_eq!(reader.settings.theme, "paper");
 
+    // The second theme in the list is the night version of Paper.
     let frame = feed(&mut reader, &[Key::Char('t'), Key::Char('j'), Key::Enter]);
-    assert!(frame.contains("theme sepia"), "the status line says so");
-    assert_eq!(shelf.settings().expect("settings").theme, "sepia");
+    assert!(frame.contains("theme night"), "the status line says so");
+    assert_eq!(shelf.settings().expect("settings").theme, "night");
 
     feed(&mut reader, &[Key::Char('f'), Key::Char('j'), Key::Enter]);
     assert_eq!(shelf.settings().expect("settings").font, "sans");

@@ -89,7 +89,7 @@
   padding: 13px 15px;
   border: 1px solid var(--edge);
   border-radius: 10px;
-  background: #fffdf9;
+  background: var(--raised);
   color: var(--ink);
   font-size: 14px;
   text-align: left;

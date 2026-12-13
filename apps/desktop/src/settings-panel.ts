@@ -1,6 +1,6 @@
 // The typography panel. Every control changes the settings at once.
 
-import type { Alignment, FontFamily, Settings, Theme } from "./types";
+import type { Alignment, FontFamily, Settings } from "./types";
 
 type Patch = Partial<Settings>;
 
@@ -146,19 +146,9 @@ export function settingsPanel(
 
   panel.append(heading("Page"));
   panel.append(
-    field(
-      "Theme",
-      select<Theme>(
-        current.theme,
-        [
-          ["light", "Light"],
-          ["sepia", "Sepia"],
-          ["dark", "Dark"],
-          ["black", "Black"],
-        ],
-        (theme) => update({ theme }),
-      ),
-    ),
+    // The reader no longer has a theme of its own: the theme of the app paints
+    // the paper too. The Themes page is the one place to choose it.
+    note("The theme you pick on the Themes page paints the paper too."),
     // The window decides between one page and two. A switch would let the
     // reader ask for a spread that does not fit, so the panel says the rule
     // instead of offering a control that can be wrong.

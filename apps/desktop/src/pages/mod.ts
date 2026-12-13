@@ -4,6 +4,11 @@
 
 import type { Appearance, Collection, LibraryEntry, Settings } from "../types";
 
+// The one list of themes lives in `theme.ts` and `themes.json`. The pages read
+// it from here, and the viewer never keeps a second list.
+export { THEMES } from "../theme";
+export type { Theme } from "../theme";
+
 export interface PageHandlers {
   openFile: () => void;
   openEntry: (entry: LibraryEntry) => void;
@@ -25,25 +30,6 @@ export interface PageState {
   appearance: Appearance;
   notice: string | null;
 }
-
-/** The name of the theme, and the reading theme it stands for. */
-export const THEMES: { name: string; label: string; base: Settings["theme"] }[] = [
-  { name: "paper", label: "Paper", base: "light" },
-  { name: "sepia", label: "Sepia", base: "sepia" },
-  { name: "nord", label: "Nord", base: "light" },
-  { name: "forest", label: "Forest", base: "light" },
-  { name: "ink", label: "Ink", base: "dark" },
-  { name: "night", label: "Night", base: "black" },
-];
-
-export const THEME_PREVIEW: Record<string, { bg: string; ink: string; soft: string }> = {
-  paper: { bg: "#fbf9f4", ink: "#3f3a33", soft: "#8a8377" },
-  sepia: { bg: "#f7efdc", ink: "#4e412f", soft: "#8a7c66" },
-  nord: { bg: "#f2f6fa", ink: "#26323c", soft: "#6b7c8c" },
-  forest: { bg: "#f1f6ef", ink: "#22312a", soft: "#63756a" },
-  ink: { bg: "#232830", ink: "#e5e8ee", soft: "#9aa3b1" },
-  night: { bg: "#171a1f", ink: "#e2e5ea", soft: "#8b929e" },
-};
 
 export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,

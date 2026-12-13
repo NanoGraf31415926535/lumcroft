@@ -3,7 +3,7 @@
 
 use pagefold_core::{Block, Document};
 use pagefold_shelf::Settings;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 
 /// One line of the book as it will sit on the screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -14,44 +14,9 @@ pub struct Row {
     pub style: Style,
 }
 
-/// The colours of one theme.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Palette {
-    pub fg: Color,
-    pub bg: Color,
-    pub dim: Color,
-    pub accent: Color,
-}
-
-/// Colours for a theme name. An unknown name reads as paper.
-pub fn palette(theme: &str) -> Palette {
-    match theme {
-        "sepia" => Palette {
-            fg: Color::Rgb(58, 48, 38),
-            bg: Color::Rgb(244, 235, 214),
-            dim: Color::Rgb(130, 116, 96),
-            accent: Color::Rgb(122, 82, 40),
-        },
-        "dark" => Palette {
-            fg: Color::Rgb(214, 214, 214),
-            bg: Color::Rgb(28, 28, 30),
-            dim: Color::Rgb(120, 120, 126),
-            accent: Color::Rgb(150, 190, 240),
-        },
-        "black" => Palette {
-            fg: Color::Rgb(200, 200, 200),
-            bg: Color::Black,
-            dim: Color::Rgb(96, 96, 96),
-            accent: Color::Rgb(180, 180, 120),
-        },
-        _ => Palette {
-            fg: Color::Rgb(40, 40, 40),
-            bg: Color::Rgb(251, 249, 244),
-            dim: Color::Rgb(140, 136, 128),
-            accent: Color::Rgb(60, 60, 70),
-        },
-    }
-}
+// The colours of a theme live in `themes.rs`, which reads the same file as the
+// desktop window. The reading screen and the window use one list.
+pub use super::themes::{palette, Palette};
 
 /// Widest line of text at this size and font. A bigger size holds fewer words.
 pub fn max_line(settings: &Settings) -> usize {

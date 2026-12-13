@@ -1,8 +1,14 @@
-// The themes, each one a live page of text.
+// The themes, each one a live page of text and a set of colours.
+//
+// The list comes from `theme.ts`, which reads `themes.json`. A new theme is one
+// entry in that file, and it appears here with no other change.
 
 import { icon } from "../icons";
-import { element, THEMES, THEME_PREVIEW } from "./mod";
+import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
+
+const SAMPLE =
+  "The rain had stopped by the time the train pulled out, and the platform smelled of wet stone.";
 
 export function themesPage(state: PageState, handlers: PageHandlers): HTMLElement {
   const page = element("div", "page");
@@ -13,7 +19,11 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
   title.append(element("h1", "greeting", "Themes"));
   words.append(
     title,
-    element("p", "subtle", "Pick a paper. It is saved to the shelf."),
+    element(
+      "p",
+      "subtle",
+      "Pick a theme once. It paints the shelf, the reader paper, the store and every panel.",
+    ),
   );
   head.append(words);
   page.append(head);
@@ -22,24 +32,34 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
   for (const theme of THEMES) {
     const card = element("button", "theme-card");
     card.type = "button";
-    card.setAttribute("aria-pressed", String(state.appearance.theme === theme.name));
-    const preview = element("div", "theme-preview");
-    const colours = THEME_PREVIEW[theme.name] ?? THEME_PREVIEW.paper;
-    if (colours) {
-      preview.style.background = colours.bg;
-      preview.style.color = colours.ink;
-      preview.style.borderColor = colours.soft;
+    const active = state.appearance.theme === theme.name;
+    card.setAttribute("aria-pressed", String(active));
+    if (active) {
+      card.classList.add("is-active");
     }
-    const title = element("strong", undefined, "The Quiet Hours");
-    preview.append(title);
-    preview.append(
-      element(
-        "span",
-        undefined,
-        "The rain had stopped by the time the train pulled out, and the platform smelled of wet stone.",
-      ),
-    );
+
+    // The preview is the theme's own paper, with its own words and marks.
+    const preview = element("div", "theme-preview");
+    preview.style.background = theme.colors.readerPaper;
+    preview.style.color = theme.colors.readerText;
+    preview.style.borderColor = theme.colors.border;
+    preview.append(element("strong", undefined, "The Quiet Hours"));
+    preview.append(element("span", undefined, SAMPLE));
+
+    const accent = element("span", "theme-accent");
+    accent.style.background = theme.colors.accent;
+    preview.append(accent);
+
+    const dots = element("span", "theme-dots");
+    for (const colour of theme.highlights) {
+      const dot = element("i", "theme-dot");
+      dot.style.background = colour;
+      dots.append(dot);
+    }
+    preview.append(dots);
+
     card.append(preview, element("p", "theme-name", theme.label));
+    card.append(element("p", "theme-note", theme.note));
     card.addEventListener("click", () => handlers.setTheme(theme.name));
     grid.append(card);
   }

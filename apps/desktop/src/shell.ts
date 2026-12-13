@@ -4,6 +4,7 @@ import { api, errorMessage } from "./api";
 import { icon } from "./icons";
 import type { IconName } from "./icons";
 import { THEMES } from "./pages/mod";
+import { applyTheme as paintTheme } from "./theme";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
 import { settingsPage } from "./pages/settings";
@@ -176,7 +177,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   };
 
   const applyTheme = async (theme: string) => {
-    document.documentElement.dataset.theme = theme;
+    // One theme paints the whole app at once, before the shelf is asked.
+    paintTheme(theme);
     try {
       const settings = await api.saveSettings({
         ...state.settings,
@@ -351,7 +353,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
       const theme = THEMES.some((item) => item.name === appearance.theme)
         ? appearance.theme
         : "paper";
-      document.documentElement.dataset.theme = theme;
+      paintTheme(theme);
       paint();
     } catch (error) {
       state.notice = errorMessage(error);

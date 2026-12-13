@@ -1,16 +1,13 @@
 /* The app shell: one rail, one page, room to breathe. */
 
+/* Every colour below comes from `themes.json` through `theme.ts`. No colour
+   literal lives here, and a test checks that. */
+
 :root {
   --rail: 104px;
   --radius: 14px;
-  --accent: #3b6b5a;
-  --accent-ink: #ffffff;
-  --accent-soft: #e3ede8;
-  --bg: #faf7f2;
-  --surface: #ffffff;
-  --ink: #23211e;
-  --muted: #7d776e;
-  --line: #e7e0d6;
+  /* The reader calls its page edge `--edge`; the app calls it `--line`. */
+  --edge: var(--line);
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   /* One scale for every gap, every padding and every row. */
@@ -24,63 +21,34 @@
   --control-h: 40px;
 }
 
-[data-theme="paper"] {
-  color-scheme: light;
+/* The selection and the focus ring also follow the theme. */
+
+::selection {
+  background: var(--selection);
+  color: var(--selection-ink);
 }
 
-[data-theme="sepia"] {
-  color-scheme: light;
-  --bg: #f4ecd9;
-  --surface: #fbf5e6;
-  --ink: #3b3227;
-  --muted: #8a7c66;
-  --line: #e4d8bf;
-  --accent: #8a5a2b;
-  --accent-soft: #efe1c6;
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-[data-theme="nord"] {
-  color-scheme: light;
-  --bg: #eef2f6;
-  --surface: #ffffff;
-  --ink: #1f2a33;
-  --muted: #6b7c8c;
-  --line: #dde6ee;
-  --accent: #3a6ea5;
-  --accent-soft: #dfe9f4;
+* {
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
-[data-theme="forest"] {
-  color-scheme: light;
-  --bg: #eef3ec;
-  --surface: #ffffff;
-  --ink: #1d2a22;
-  --muted: #63756a;
-  --line: #dbe6dd;
-  --accent: #2f6b4f;
-  --accent-soft: #dcebe2;
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-[data-theme="ink"] {
-  color-scheme: dark;
-  --bg: #1b1e24;
-  --surface: #232830;
-  --ink: #e7e9ee;
-  --muted: #98a0ae;
-  --line: #313843;
-  --accent: #7fb3a0;
-  --accent-soft: #2b3a36;
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 999px;
 }
 
-[data-theme="night"] {
-  color-scheme: dark;
-  --bg: #101215;
-  --surface: #171a1f;
-  --ink: #e2e5ea;
-  --muted: #8b929e;
-  --line: #262b33;
-  --accent: #8aae9c;
-  --accent-soft: #22302c;
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 * {
@@ -143,7 +111,7 @@ h3 {
   gap: var(--space-xs);
   padding: var(--space-lg) var(--space-md);
   border-right: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--rail-bg);
 }
 
 .rail-brand {
@@ -264,8 +232,8 @@ h3 {
   justify-content: center;
   gap: var(--space-sm);
   border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--button);
+  color: var(--button-ink);
   border-radius: 999px;
   padding: 10px 18px;
   cursor: pointer;
@@ -692,7 +660,8 @@ h3 {
   justify-content: space-between;
   gap: var(--space-lg);
   min-height: 48px;
-  padding: var(--space-md) 0;
+  padding: var(--space-md) var(--space-sm);
+  background: var(--row);
   border-bottom: 1px solid var(--line);
 }
 
@@ -788,6 +757,32 @@ input[type="range"] {
   margin-bottom: 4px;
 }
 
+.theme-accent {
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  margin: 10px 0 8px;
+}
+
+.theme-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.theme-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.theme-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .theme-name {
   font-size: 12px;
   color: var(--muted);
@@ -824,7 +819,7 @@ input[type="range"] {
 .palette-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.28);
+  background: var(--overlay);
   display: flex;
   justify-content: center;
   align-items: flex-start;

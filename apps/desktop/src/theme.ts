@@ -1,0 +1,215 @@
+// The one list of themes.
+//
+// The app, the reader and the terminal reader in `crates/pagefold-cli` all read
+// the same file, `themes.json`. To add a theme, add one entry there. No code
+// changes are needed in any of the three places.
+//
+// Every colour of the product comes from a token here. No CSS file and no
+// other module holds a colour literal, and a test checks that.
+
+import data from "./themes.json" with { type: "json" };
+
+export type ThemeBase = "light" | "sepia" | "dark" | "black";
+
+/// Every colour one theme defines. The names follow the job, not the colour.
+export interface ThemeColors {
+  /// The app page behind everything.
+  page: string;
+  /// Panels and bars that sit on the page.
+  surface: string;
+  /// A surface that sits on a surface, such as a card in a panel.
+  raised: string;
+  /// Body text.
+  text: string;
+  /// Secondary text: labels, hints, counts.
+  muted: string;
+  /// Links, the active rail item and the brand mark.
+  accent: string;
+  /// Text that sits on the accent.
+  onAccent: string;
+  /// A quiet accent, such as a chip or a cover.
+  accentSoft: string;
+  /// Lines and edges.
+  border: string;
+  /// The ring of a focused control.
+  focus: string;
+  /// The background of selected text.
+  selection: string;
+  /// The colour of selected text.
+  selectionText: string;
+  /// The rail behind the navigation.
+  rail: string;
+  /// The bar above a page.
+  header: string;
+  /// The paper of a book page in the reader.
+  readerPaper: string;
+  /// The text of a book page.
+  readerText: string;
+  /// The edge of a book page.
+  readerBorder: string;
+  /// A book card on the shelf.
+  card: string;
+  /// One row of the settings page.
+  row: string;
+  /// A panel that opens over the page.
+  dialog: string;
+  /// The face of a button.
+  button: string;
+  /// The words on a button.
+  buttonText: string;
+  /// The thumb of a scrollbar.
+  scrollbar: string;
+  /// A message about a failure.
+  danger: string;
+  /// The faintest fill, such as the head of a table.
+  tintSoft: string;
+  /// A light fill, such as inline code or a hovered row.
+  tint: string;
+  /// A firmer fill, such as a pressed row.
+  tintStrong: string;
+  /// The shadow of the book.
+  shadow: string;
+  /// The shadow of a card.
+  shadowSoft: string;
+  /// The dark layer behind a panel.
+  overlay: string;
+  /// The fold between two pages.
+  gutterShade: string;
+  /// The shade of a page that turns.
+  leafShade: string;
+}
+
+/// One theme: a name, a short note, and every colour it needs.
+export interface Theme {
+  name: string;
+  /// The place of the theme in the list.
+  order: number;
+  label: string;
+  note: string;
+  /// The reading mode of the theme. The shelf keeps it for the terminal.
+  base: ThemeBase;
+  colors: ThemeColors;
+  /// Five marker colours, for highlights and notes.
+  highlights: string[];
+}
+
+/// The CSS variable that carries each token.
+const VARIABLES: Record<keyof ThemeColors, string> = {
+  page: "--bg",
+  surface: "--surface",
+  raised: "--raised",
+  text: "--ink",
+  muted: "--muted",
+  accent: "--accent",
+  onAccent: "--accent-ink",
+  accentSoft: "--accent-soft",
+  border: "--line",
+  focus: "--focus",
+  selection: "--selection",
+  selectionText: "--selection-ink",
+  rail: "--rail-bg",
+  header: "--header-bg",
+  readerPaper: "--reader-paper",
+  readerText: "--reader-ink",
+  readerBorder: "--reader-line",
+  card: "--card",
+  row: "--row",
+  dialog: "--dialog",
+  button: "--button",
+  buttonText: "--button-ink",
+  scrollbar: "--scrollbar",
+  danger: "--danger",
+  tintSoft: "--tint-soft",
+  tint: "--tint",
+  tintStrong: "--tint-strong",
+  shadow: "--shadow",
+  shadowSoft: "--shadow-soft",
+  overlay: "--overlay",
+  gutterShade: "--gutter-shade",
+  leafShade: "--leaf-shade",
+};
+
+const file = data as { version: number; themes: Record<string, Omit<Theme, "name">> };
+
+/// Every theme, in the order of the file.
+export const THEMES: Theme[] = Object.entries(file.themes)
+  .map(([name, theme]) => ({ name, ...theme }))
+  .sort((first, second) => first.order - second.order);
+
+export const DEFAULT_THEME = "paper";
+
+const STORE_KEY = "pagefold.theme";
+
+/// Old names of the reader themes, kept so a saved shelf still finds its look.
+const ALIASES: Record<string, string> = {
+  light: "paper",
+  dark: "ink",
+  black: "night",
+};
+
+/** The theme with this name, or the default theme when the name is unknown. */
+export function themeByName(name: string | null | undefined): Theme {
+  const wanted = name ? (ALIASES[name] ?? name) : null;
+  return THEMES.find((theme) => theme.name === wanted) ?? THEMES[0]!;
+}
+
+/** The name of the theme that was last used, or the default theme. */
+export function storedTheme(): string {
+  try {
+    return themeByName(window.localStorage.getItem(STORE_KEY)).name;
+  } catch {
+    return DEFAULT_THEME;
+  }
+}
+
+/**
+ * Put one theme on the whole document: the shell, the pages, the reader and
+ * every panel. One call changes the look of the app.
+ */
+export function applyTheme(name: string): Theme {
+  const theme = themeByName(name);
+  const root = document.documentElement;
+  for (const [token, value] of Object.entries(theme.colors)) {
+    root.style.setProperty(VARIABLES[token as keyof ThemeColors], value);
+  }
+  theme.highlights.forEach((value, index) => {
+    root.style.setProperty(`--highlight-${index + 1}`, value);
+  });
+  root.dataset.theme = theme.name;
+  root.dataset.mode = theme.base;
+  root.style.colorScheme = theme.base === "light" || theme.base === "sepia" ? "light" : "dark";
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.content = theme.colors.header;
+  }
+  try {
+    window.localStorage.setItem(STORE_KEY, theme.name);
+  } catch {
+    // A window that keeps no storage still shows the theme for this session.
+  }
+  return theme;
+}
+
+/** The contrast of two colours, from 1 to 21. */
+export function contrastRatio(first: string, second: string): number {
+  const lighter = Math.max(relativeLuminance(first), relativeLuminance(second));
+  const darker = Math.min(relativeLuminance(first), relativeLuminance(second));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function relativeLuminance(value: string): number {
+  const [red = 0, green = 0, blue = 0] = channels(value);
+  const parts = [red, green, blue].map((channel) => {
+    const ratio = channel / 255;
+    return ratio <= 0.03928 ? ratio / 12.92 : Math.pow((ratio + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * parts[0]! + 0.7152 * parts[1]! + 0.0722 * parts[2]!;
+}
+
+/** The three channels of a colour such as 1a2b3c. */
+export function channels(value: string): number[] {
+  const clean = value.trim().replace("#", "");
+  const size = clean.length === 3 ? 1 : 2;
+  return [0, 1, 2].map((index) =>
+    Number.parseInt(clean.slice(index * size, index * size + size) || "0", 16),
+  );
+}

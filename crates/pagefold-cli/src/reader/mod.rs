@@ -2,6 +2,7 @@
 //! the marks it keeps. No terminal lives in this file, so a test can drive it.
 
 pub mod text;
+pub mod themes;
 pub mod ui;
 
 use std::path::Path;
@@ -909,7 +910,7 @@ impl Reader {
 
     fn handle_picker(&mut self, picker: Picker, key: Key) {
         let count = match picker {
-            Picker::Theme => 4,
+            Picker::Theme => themes::theme_names().len(),
             Picker::Font => 3,
         };
         match key {
@@ -922,8 +923,11 @@ impl Reader {
                 self.picker = None;
                 match picker {
                     Picker::Theme => {
-                        let theme = ["paper", "sepia", "dark", "black"][index];
-                        self.set_theme(theme);
+                        // The names come from the one theme file, so a new
+                        // theme appears here with no change to this code.
+                        let names = themes::theme_names();
+                        let name = names[index];
+                        self.set_theme(name);
                     }
                     Picker::Font => {
                         let font = ["serif", "sans", "mono"][index];
@@ -940,11 +944,15 @@ impl Reader {
     pub fn picker_rows(&self) -> Vec<(&'static str, bool)> {
         match self.picker {
             None => Vec::new(),
-            Some(Picker::Theme) => ["paper", "sepia", "dark", "black"]
-                .iter()
-                .enumerate()
-                .map(|(index, name)| (*name, index == self.picker_index.min(3)))
-                .collect(),
+            Some(Picker::Theme) => {
+                let names = themes::theme_names();
+                let last = names.len().saturating_sub(1);
+                names
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, name)| (name, index == self.picker_index.min(last)))
+                    .collect()
+            }
             Some(Picker::Font) => ["serif", "sans", "mono"]
                 .iter()
                 .enumerate()

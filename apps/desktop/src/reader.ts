@@ -309,7 +309,7 @@ export class BookView {
     style.setProperty("--hyphenate", this.settings.hyphenation ? "auto" : "manual");
     style.setProperty("--indent", this.settings.paragraph_indent ? "1.6em" : "0");
     style.setProperty("--para-space", this.settings.paragraph_indent ? "0" : "0.85em");
-    this.element.dataset.theme = this.settings.theme;
+    // The paper, ink and edge come from the one app theme, in the CSS.
     this.element.dataset.indent = this.settings.paragraph_indent ? "on" : "off";
   }
 

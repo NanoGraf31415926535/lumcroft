@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { BookView } from "./reader";
 import { mountShell } from "./shell";
+import { applyTheme, storedTheme } from "./theme";
 import type { LibraryEntry, Settings } from "./types";
 
 function extension(path: string): string {
@@ -278,4 +279,6 @@ async function boot(): Promise<void> {
   showShell();
 }
 
+// The last theme paints at once, so a dark theme never opens on white paper.
+applyTheme(storedTheme());
 void boot();

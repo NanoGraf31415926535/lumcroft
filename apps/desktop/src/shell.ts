@@ -4,6 +4,7 @@ import { api, errorMessage } from "./api";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { THEMES } from "./pages/mod";
+import { defaultSettings } from "./settings-defaults";
 import {
   currentSettings,
   loadSettings,
@@ -35,23 +36,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   const state: PageState = {
     books: [],
     collections: [],
-    settings: currentSettings() ?? {
-      version: 1,
-      font_family: "serif",
-      font_size: 19,
-      line_height: 1.7,
-      text_width: 640,
-      page_margin: 48,
-      alignment: "justified",
-      hyphenation: true,
-      paragraph_indent: true,
-      theme: "light",
-      spread: false,
-      animation_ms: 320,
-      reduced_motion: false,
-      page_turn_sound: false,
-      reader_service: true,
-    },
+    settings: currentSettings() ?? defaultSettings(),
     appearance: {
       theme: "paper",
       name: "",

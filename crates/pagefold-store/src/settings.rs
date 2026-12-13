@@ -3,9 +3,17 @@
 use serde::{Deserialize, Serialize};
 
 /// Version of the settings file. Increase it when a change needs a migration.
-pub const SETTINGS_VERSION: u32 = 1;
+///
+/// Version 2 adds `font`, `font_weight`, `indent` and `paragraph_spacing`. An
+/// older file keeps the look it had: the indent and the paragraph space come
+/// from its `paragraph_indent` switch.
+pub const SETTINGS_VERSION: u32 = 2;
 
 /// Font family choice for the book text.
+///
+/// The app chooses one of the faces in `apps/desktop/src/fonts.json`. This
+/// three part choice is still what the shelf keeps for the terminal, so it
+/// follows the chosen face.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FontFamily {
@@ -38,15 +46,25 @@ pub enum Theme {
 pub struct Settings {
     pub version: u32,
     pub font_family: FontFamily,
+    /// The face of the reader, by the id of the list in `fonts.json`. Empty
+    /// means the app picks the face for `font_family`.
+    pub font: String,
     pub font_size: f32,
+    /// The weight of the text, from 300 to 800. A face with one weight keeps it.
+    pub font_weight: u16,
     pub line_height: f32,
-    /// Widest line of text, in pixels.
+    /// Widest line of text, in pixels. The reader keeps the line in a band.
     pub text_width: u32,
-    /// Space between the text and the window edge, in pixels.
+    /// Space between the text and the left and right window edge, in pixels.
     pub page_margin: u32,
     pub alignment: Alignment,
     pub hyphenation: bool,
-    /// True shows a paragraph indent, false shows space between paragraphs.
+    /// Whitespace at the first line of a paragraph, in em. Zero means none.
+    pub indent: f32,
+    /// Space between two paragraphs, in em.
+    pub paragraph_spacing: f32,
+    /// The switch of an older reader. Kept so an old file still means what it
+    /// meant; the app uses `indent` and `paragraph_spacing` instead.
     pub paragraph_indent: bool,
     pub theme: Theme,
     /// Two page spread on wide windows.
@@ -66,17 +84,24 @@ fn reader_service_default() -> bool {
     true
 }
 
+/// The longest face id that the reader keeps.
+const MAX_FONT_ID: usize = 40;
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             version: SETTINGS_VERSION,
             font_family: FontFamily::Serif,
+            font: String::new(),
             font_size: 19.0,
+            font_weight: 400,
             line_height: 1.7,
             text_width: 640,
             page_margin: 48,
             alignment: Alignment::Justified,
             hyphenation: true,
+            indent: 1.6,
+            paragraph_spacing: 0.0,
             paragraph_indent: true,
             theme: Theme::Light,
             spread: false,
@@ -91,13 +116,32 @@ impl Default for Settings {
 impl Settings {
     /// Keep every value inside a range the reader can show.
     pub fn clamp(&mut self) {
+        self.font = clean_font(&self.font);
+        self.font_weight = self.font_weight.clamp(300, 800);
         self.font_size = self.font_size.clamp(12.0, 34.0);
         self.line_height = self.line_height.clamp(1.2, 2.4);
         self.text_width = self.text_width.clamp(320, 1200);
         self.page_margin = self.page_margin.clamp(8, 160);
+        self.indent = self.indent.clamp(0.0, 2.5);
+        self.paragraph_spacing = self.paragraph_spacing.clamp(0.0, 1.5);
         self.animation_ms = self.animation_ms.min(1200);
-        if self.version == 0 {
+        if self.version < 2 {
+            // An older reader chose either an indent or space between
+            // paragraphs. Keep the look that was chosen.
+            self.indent = if self.paragraph_indent { 1.6 } else { 0.0 };
+            self.paragraph_spacing = if self.paragraph_indent { 0.0 } else { 0.85 };
+        }
+        if self.version < SETTINGS_VERSION {
             self.version = SETTINGS_VERSION;
         }
     }
+}
+
+/// A face id with nothing in it that the list cannot hold.
+fn clean_font(font: &str) -> String {
+    font.trim()
+        .chars()
+        .filter(|letter| letter.is_ascii_alphanumeric() || *letter == '-')
+        .take(MAX_FONT_ID)
+        .collect()
 }

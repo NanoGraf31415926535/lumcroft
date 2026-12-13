@@ -1,5 +1,7 @@
 // Types shared with the Rust side. The document model comes from pagefold-core.
 
+/// The old three kinds of face. The shelf keeps one of these for the terminal
+/// reader, which has faces of its own, so it follows the chosen face.
 export type FontFamily = "serif" | "sans" | "mono";
 export type Alignment = "left" | "justified";
 export type Theme = "light" | "sepia" | "dark" | "black";
@@ -7,12 +9,23 @@ export type Theme = "light" | "sepia" | "dark" | "black";
 export interface Settings {
   version: number;
   font_family: FontFamily;
+  /// The id of the face in `fonts.json`, such as "literata".
+  font: string;
   font_size: number;
+  /// 300 to 800. A face with one weight keeps that weight.
+  font_weight: number;
   line_height: number;
+  /// The widest comfortable line, in pixels. The reader keeps it in a band.
   text_width: number;
+  /// The space between the text and the left and right window edge, in pixels.
   page_margin: number;
   alignment: Alignment;
   hyphenation: boolean;
+  /// Whitespace at the first line of a paragraph, in em. Zero means none.
+  indent: number;
+  /// Space between two paragraphs, in em.
+  paragraph_spacing: number;
+  /// Kept for an old settings file. The reader uses `indent`.
   paragraph_indent: boolean;
   theme: Theme;
   spread: boolean;

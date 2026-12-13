@@ -36,6 +36,18 @@ Titles use the serif. Everything else uses the system sans. An eyebrow is meta
 in upper case with 0.12em letter spacing. No other size is allowed: 9px is only
 the small tag on a cover, which is a mark, not text.
 
+## The reading page
+
+The book text has its own type, chosen in the Type panel and kept in the
+settings: a face from `apps/desktop/src/fonts.json` (16 free faces: serif,
+sans, slab, mono and OpenDyslexic), weight, size, line height, paragraph space,
+first line indent, left and right margins, text width and alignment. The face
+list is one file, and the licence of each face is next to its files.
+
+The page holds 52 to 74 characters on a line, so a wide window makes a second
+page before it makes a longer line. Justified text is hyphenated, and a page
+never leaves one line of a paragraph alone at its edge.
+
 ## Radius
 
 | Token | Value | Used for |

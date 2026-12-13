@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "default": "literata",
+  "fonts": [
+    {
+      "id": "literata",
+      "name": "Literata",
+      "kind": "serif",
+      "note": "Made for reading a book on a screen.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "literata.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "source-serif",
+      "name": "Source Serif",
+      "kind": "serif",
+      "note": "A calm serif for long reading.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "source-serif.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "eb-garamond",
+      "name": "EB Garamond",
+      "kind": "serif",
+      "note": "An old book face with a light touch.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "eb-garamond.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "crimson",
+      "name": "Crimson",
+      "kind": "serif",
+      "note": "A small serif that fits many words on a line.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "crimson.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "libre-baskerville",
+      "name": "Libre Baskerville",
+      "kind": "serif",
+      "note": "Wide letterforms, easy at a distance.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "libre-baskerville.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "lora",
+      "name": "Lora",
+      "kind": "serif",
+      "note": "A brushed serif with strong stems.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "lora.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "gentium",
+      "name": "Gentium",
+      "kind": "serif",
+      "note": "A book face made for many languages.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "gentium-400.woff2",
+          "weight": "400"
+        },
+        {
+          "file": "gentium-700.woff2",
+          "weight": "700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "bitter",
+      "name": "Bitter",
+      "kind": "slab",
+      "note": "A slab serif with a steady foot.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "bitter.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "inter",
+      "name": "Inter",
+      "kind": "sans",
+      "note": "A neutral sans for the screen.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "inter.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "plex-sans",
+      "name": "IBM Plex Sans",
+      "kind": "sans",
+      "note": "A humanist sans with a wide stance.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "plex-sans.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "public-sans",
+      "name": "Public Sans",
+      "kind": "sans",
+      "note": "A plain sans with open shapes.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "public-sans.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "work-sans",
+      "name": "Work Sans",
+      "kind": "sans",
+      "note": "A quiet sans that holds a long line.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "work-sans.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "jetbrains-mono",
+      "name": "JetBrains Mono",
+      "kind": "mono",
+      "note": "A mono for code inside a book.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "jetbrains-mono.woff2",
+          "weight": "400 700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "plex-mono",
+      "name": "IBM Plex Mono",
+      "kind": "mono",
+      "note": "A mono with a book manner.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "plex-mono-400.woff2",
+          "weight": "400"
+        },
+        {
+          "file": "plex-mono-700.woff2",
+          "weight": "700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "atkinson",
+      "name": "Atkinson Hyperlegible",
+      "kind": "sans",
+      "note": "For readers who find small text hard.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        700
+      ],
+      "files": [
+        {
+          "file": "atkinson-400.woff2",
+          "weight": "400"
+        },
+        {
+          "file": "atkinson-700.woff2",
+          "weight": "700"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+    },
+    {
+      "id": "opendyslexic",
+      "name": "OpenDyslexic",
+      "kind": "sans",
+      "note": "For readers with dyslexia.",
+      "licence": "OFL-1.1",
+      "weight": [
+        400,
+        400
+      ],
+      "files": [
+        {
+          "file": "opendyslexic.woff2",
+          "weight": "400"
+        }
+      ],
+      "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD"
+    }
+  ]
+}

@@ -283,6 +283,7 @@ button {
   column-gap: var(--gap);
   column-fill: auto;
   font-family: var(--font-body);
+  font-weight: var(--font-weight, 400);
   font-size: var(--font-size);
   line-height: var(--line-height);
   text-align: var(--align);
@@ -549,9 +550,10 @@ button {
 .type-panel {
   left: auto;
   right: 0;
+  font-family: var(--sans);
   border-right: 0;
   border-left: 1px solid var(--edge);
-  width: min(320px, 86vw);
+  width: min(360px, 92vw);
   box-shadow: -12px 0 32px -24px var(--shadow);
 }
 
@@ -681,6 +683,189 @@ button {
 
 .settings h3 + .field {
   margin-top: 0;
+}
+
+/* ---------- the Type panel ---------- */
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.type-group + .type-group {
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--edge);
+}
+
+/* The face list scrolls on its own, so the rest of the panel stays in reach. */
+.font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 268px;
+  margin: 0 calc(-1 * var(--space-sm)) var(--space-md);
+  padding: 0 var(--space-sm);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.font-option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.font-option:hover {
+  background: var(--tint);
+}
+
+.font-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint-strong);
+}
+
+.font-name {
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.font-note {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.type-sample {
+  margin: 0 0 var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--tint);
+  color: var(--ink);
+  text-align: left;
+  hyphens: none;
+}
+
+.type-row {
+  padding: 9px 0;
+  border-top: 1px solid var(--edge);
+}
+
+.type-group .type-row:first-of-type {
+  border-top: 0;
+}
+
+.type-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: 4px;
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+.type-label {
+  color: var(--muted);
+}
+
+.type-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.type-value:empty {
+  display: none;
+}
+
+.type-row input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.type-row input[type="checkbox"] {
+  margin: 2px 0;
+  accent-color: var(--accent);
+}
+
+.type-align {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.type-align button {
+  min-height: 32px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.type-align button[aria-pressed="true"] {
+  background: var(--tint-strong);
+  color: var(--ink);
+}
+
+.type-select {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px var(--space-sm);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.type-note {
+  margin: var(--space-sm) 0 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.type-reset {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.type-reset:hover {
+  background: var(--tint);
 }
 
 .field {

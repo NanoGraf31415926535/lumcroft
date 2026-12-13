@@ -16,15 +16,21 @@ import {
   placeOf,
 } from "./contents";
 import type { ContentsRow, Section } from "./contents";
+import { faceOf, fontStack } from "./fonts";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { GUTTER, layoutPages, spreadOfPage, spreadStarts } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
 import { chapterElement } from "./render";
+import { sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
 import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
 
 const SAVE_DELAY = 350;
+
+/// Letters and digits that every face of the list holds. The browser is asked
+/// for the chosen face with this line before a page is measured.
+const FACE_SAMPLE = "AaBbCc 0123";
 
 type Direction = "forward" | "backward";
 
@@ -44,12 +50,6 @@ function must<T extends Element>(root: ParentNode, selector: string): T {
   }
   return found;
 }
-
-const FONT_STACKS: Record<Settings["font_family"], string> = {
-  serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
-  sans: '"Inter", "Helvetica Neue", Helvetica, Arial, sans-serif',
-  mono: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
-};
 
 /** The words for a part of a book that has this many pages. */
 function pagesWord(count: number): string {
@@ -351,6 +351,11 @@ export class BookView {
 
   /** Apply new typography without losing the place in the book. */
   setSettings(next: Settings): void {
+    // The same page is not measured twice when a view writes back a value the
+    // reader already shows.
+    if (sameSettings(next, this.settings)) {
+      return;
+    }
     this.settings = next;
     this.applySettings();
     // A slider sends a change for every pixel of the drag. The page waits for
@@ -367,17 +372,22 @@ export class BookView {
 
   private applySettings(): void {
     const style = this.element.style;
-    style.setProperty("--font-body", FONT_STACKS[this.settings.font_family]);
+    const face = faceOf(this.settings);
+    style.setProperty("--font-body", fontStack(face));
+    style.setProperty("--font-weight", String(this.settings.font_weight));
     style.setProperty("--font-size", `${this.settings.font_size}px`);
     style.setProperty("--line-height", `${this.settings.line_height}`);
     style.setProperty("--measure", `${this.settings.text_width}px`);
     style.setProperty("--margin", `${this.settings.page_margin}px`);
     style.setProperty("--align", this.settings.alignment === "justified" ? "justify" : "left");
-    style.setProperty("--hyphenate", this.settings.hyphenation ? "auto" : "manual");
-    style.setProperty("--indent", this.settings.paragraph_indent ? "1.6em" : "0");
-    style.setProperty("--para-space", this.settings.paragraph_indent ? "0" : "0.85em");
+    // A justified page is hyphenated, because wide gaps between words are what
+    // make justified text hard to read. Left aligned text keeps whole words.
+    const hyphenate = this.settings.hyphenation && this.settings.alignment === "justified";
+    style.setProperty("--hyphenate", hyphenate ? "auto" : "manual");
+    style.setProperty("--indent", `${this.settings.indent}em`);
+    style.setProperty("--para-space", `${this.settings.paragraph_spacing}em`);
     // The paper, ink and edge come from the one app theme, in the CSS.
-    this.element.dataset.indent = this.settings.paragraph_indent ? "on" : "off";
+    this.element.dataset.font = face.id;
   }
 
   /// The first view of a book: its parts, the place that was saved, and the
@@ -456,14 +466,16 @@ export class BookView {
     const parts = [
       this.stage.clientWidth,
       this.stage.clientHeight,
-      this.settings.font_family,
+      faceOf(this.settings).id,
+      this.settings.font_weight,
       this.settings.font_size,
       this.settings.line_height,
       this.settings.text_width,
       this.settings.page_margin,
       this.settings.alignment,
       this.settings.hyphenation,
-      this.settings.paragraph_indent,
+      this.settings.indent,
+      this.settings.paragraph_spacing,
       this.compact ? "compact" : "wide",
     ];
     return parts.join(":");
@@ -535,7 +547,8 @@ export class BookView {
    * falls back to half the font size, which is close for a serif.
    */
   private characterAdvance(): number {
-    const key = `${this.settings.font_family}:${this.settings.font_size}`;
+    const face = faceOf(this.settings);
+    const key = `${face.id}:${this.settings.font_weight}:${this.settings.font_size}`;
     if (key === this.advanceKey) {
       return this.advanceValue;
     }
@@ -547,7 +560,7 @@ export class BookView {
     try {
       const context = document.createElement("canvas").getContext("2d");
       if (context) {
-        context.font = `${this.settings.font_size}px ${FONT_STACKS[this.settings.font_family]}`;
+        context.font = `${this.settings.font_weight} ${this.settings.font_size}px ${fontStack(face)}`;
         const width = context.measureText(sample).width;
         if (width > 0) {
           advance = width / sample.length;
@@ -582,8 +595,9 @@ export class BookView {
       return;
     }
     // A count taken before the fonts are in is a guess, and the page would
-    // change under the reader. So the book waits for the fonts.
-    if (!this.fontsReady) {
+    // change under the reader. So the book waits for the fonts, and for the
+    // face that the reader chose last.
+    if (!this.fontsReady || !this.faceIsReady()) {
       this.countFinal = false;
       this.flow.style.visibility = "hidden";
       this.watchFonts();
@@ -637,18 +651,28 @@ export class BookView {
     this.showPage(this.page);
   }
 
-  /// Take the fonts promise again, now that the text is in the page.
+  /// The CSS font of the chosen face at the chosen weight and size.
+  private faceSpec(): string {
+    const face = faceOf(this.settings);
+    return `${this.settings.font_weight} ${this.settings.font_size}px "${face.name}"`;
+  }
+
+  /// True when the browser can draw the chosen face now.
+  private faceIsReady(): boolean {
+    return window.document.fonts.check(this.faceSpec(), FACE_SAMPLE);
+  }
+
+  /// Take the fonts promise again, now that the text and the face are in the
+  /// page.
   ///
   /// A promise taken before the text was added resolves at once and says
-  /// nothing about a font that the new text asks for.
+  /// nothing about a font that the new text asks for. A face that the reader
+  /// chose is asked for by name, so a change of face never measures with the
+  /// fallback.
   private watchFonts(): void {
-    if (window.document.fonts.status === "loaded") {
-      this.fontsReady = true;
-      this.measureBook();
-      return;
-    }
     this.fontsReady = false;
-    void window.document.fonts.ready.then(() => {
+    const load = window.document.fonts.load(this.faceSpec(), FACE_SAMPLE);
+    void Promise.all([load, window.document.fonts.ready]).then(() => {
       this.fontsReady = true;
       if (this.book) {
         this.measureBook();

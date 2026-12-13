@@ -5,7 +5,10 @@
 // through the Rust side, stays the one place the settings are kept.
 
 import { api } from "./api";
+import { defaultSettings, sameSettings } from "./settings-defaults";
 import type { Settings } from "./types";
+
+export { defaultSettings, sameSettings };
 
 let current: Settings | null = null;
 let loading: Promise<Settings> | null = null;

@@ -1,5 +1,6 @@
 // Sample data for a browser preview. The window itself talks to Rust.
 
+import { defaultSettings } from "./settings-defaults";
 import type { Catalog, CatalogBook, Collection, LibraryEntry, Settings } from "./types";
 
 function book(
@@ -44,23 +45,7 @@ export function demoCollections(): Collection[] {
 }
 
 export function demoSettings(): Settings {
-  return {
-    version: 1,
-    font_family: "serif",
-    font_size: 19,
-    line_height: 1.7,
-    text_width: 640,
-    page_margin: 48,
-    alignment: "justified",
-    hyphenation: true,
-    paragraph_indent: true,
-    theme: "light",
-    spread: false,
-    animation_ms: 320,
-    reduced_motion: false,
-    page_turn_sound: false,
-    reader_service: true,
-  };
+  return defaultSettings();
 }
 
 function storeBook(

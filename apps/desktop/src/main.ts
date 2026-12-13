@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
+import { installFonts } from "./fonts";
 import { BookView } from "./reader";
 import { loadSettings, onSettings, saveSettings } from "./settings-store";
 import { mountShell } from "./shell";
@@ -48,13 +49,15 @@ async function boot(): Promise<void> {
     return;
   }
 
+  installFonts();
   let settings: Settings = await loadSettings();
-  // The Settings page writes the same copy, so a change there reaches the
-  // reader the next time a book is opened.
+  let view: BookView | null = null;
+  // Every view writes the one copy in the settings store. A change reaches the
+  // page that is open, and a book that opens later starts from it.
   onSettings((next) => {
     settings = next;
+    view?.setSettings(next);
   });
-  let view: BookView | null = null;
   // A number for the reading session. A book that arrives after the reader was
   // left must stay away, or the reader would come back on its own.
   let session = 0;
@@ -65,9 +68,26 @@ async function boot(): Promise<void> {
     document.documentElement.dataset.platform = platform;
   }
 
-  const persistSettings = (next: Settings) => {
+  // A slider sends a value for every step. The page follows at once, and the
+  // shelf is written once the hand stops.
+  let pendingSettings: Settings | null = null;
+  let saveTimer = 0;
+  const flushSettings = () => {
+    if (pendingSettings === null) {
+      return;
+    }
+    const next = pendingSettings;
+    pendingSettings = null;
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
     void saveSettings(next);
   };
+  const persistSettings = (next: Settings) => {
+    pendingSettings = next;
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(flushSettings, 200);
+  };
+  window.addEventListener("beforeunload", flushSettings);
 
   /// The shelf entry of the book that was just opened. The place comes from
   /// the book itself, because a fetched chapter joins a book and asks for the
@@ -91,6 +111,7 @@ async function boot(): Promise<void> {
 
   const showShell = () => {
     session += 1;
+    flushSettings();
     view?.destroy();
     view = null;
     mountShell(app, {

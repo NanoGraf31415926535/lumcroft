@@ -15,6 +15,7 @@ mod local;
 mod marks;
 mod mode;
 mod postgres;
+mod ratings;
 mod store;
 mod types;
 
@@ -29,7 +30,8 @@ pub use mode::{database_url, sync_to_database, StorageMode, StorageStatus, SyncR
 pub use store::data_dir;
 use store::Database;
 pub use types::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, SavedPage, Settings,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage, Settings,
+    StoreSource,
 };
 
 /// Version of the file format that this crate writes.

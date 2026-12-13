@@ -56,6 +56,7 @@ impl Shelf {
             database.highlights.retain(|highlight| highlight.book != id);
             database.notes.retain(|note| note.book != id);
             database.bookmarks.retain(|bookmark| bookmark.book != id);
+            database.ratings.retain(|rating| rating.book != id);
             Ok(true)
         })
     }

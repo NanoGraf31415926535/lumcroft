@@ -1278,3 +1278,148 @@ button {
     animation: none;
   }
 }
+
+/* ---------- stars ---------- */
+
+.stars {
+  --star-size: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.star {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--star-size);
+  height: var(--star-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.stars.is-editable .star {
+  cursor: pointer;
+}
+
+.star .icon {
+  display: block;
+}
+
+.star .star-empty {
+  opacity: 0.4;
+}
+
+.star-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: var(--accent);
+}
+
+.star-fill .icon {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.stars.is-editable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-xs);
+}
+
+/* The stars of a book in the reader header. A tap opens the contents, where
+   the rating and the note can change. */
+.header-rating {
+  gap: 4px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.header-rating[hidden] {
+  display: none;
+}
+
+.header-rating .icon {
+  fill: currentColor;
+}
+
+/* The rating block at the top of the contents panel. */
+.panel-rate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--edge);
+}
+
+.rate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-rate-title {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rate-stars {
+  display: flex;
+}
+
+.rate-note {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.rate-note:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rate-saved {
+  min-height: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.rate-saved:not(:empty) {
+  min-height: 14px;
+}
+
+.chapter-list,
+.mark-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* A reader that is measured out of sight. It has the size of the window, so
+   its page count is the count the reader would show. */
+.measure-host {
+  position: fixed;
+  top: 0;
+  left: -20000px;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+}

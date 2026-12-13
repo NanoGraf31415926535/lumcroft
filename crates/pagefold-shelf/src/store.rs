@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Book, Bookmark, Collection, Highlight, Note, Position, SavedPage};
+use crate::types::{Book, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage};
 use crate::{Result, Settings, ShelfError, SCHEMA_VERSION};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,6 +25,8 @@ pub(crate) struct Database {
     pub(crate) notes: Vec<Note>,
     #[serde(default)]
     pub(crate) bookmarks: Vec<Bookmark>,
+    #[serde(default)]
+    pub(crate) ratings: Vec<Rating>,
     #[serde(default)]
     pub(crate) settings: Settings,
     #[serde(default)]
@@ -45,6 +47,7 @@ impl Default for Database {
             highlights: Vec::new(),
             notes: Vec::new(),
             bookmarks: Vec::new(),
+            ratings: Vec::new(),
             settings: Settings::default(),
             saved_pages: Vec::new(),
         }

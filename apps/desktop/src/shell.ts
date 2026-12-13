@@ -3,6 +3,8 @@
 import { api, errorMessage } from "./api";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
+import { countKey, knownPages, measurePages } from "./measure";
+import { bookDetailsPage } from "./pages/book";
 import { THEMES } from "./pages/mod";
 import { defaultSettings } from "./settings-defaults";
 import {
@@ -17,9 +19,18 @@ import { settingsPage } from "./pages/settings";
 import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
-import type { LibraryEntry, Settings } from "./types";
+import type { BookRating, LibraryEntry, Settings } from "./types";
 
-export type Route = "home" | "library" | "store" | "settings" | "themes";
+export type Route = "home" | "library" | "store" | "settings" | "themes" | "book";
+
+/// Where the shell opens, and which book details to show when it does.
+export interface ShellStart {
+  route?: Route;
+  entry?: LibraryEntry;
+  notice?: string;
+  /// The reader opened the book details, so the way back returns to reading.
+  fromReader?: boolean;
+}
 
 export interface ShellActions {
   openFile: () => void;
@@ -32,7 +43,7 @@ function baseTheme(name: string): Settings["theme"] {
 }
 
 /** Mount the shell into the page. */
-export function mountShell(root: HTMLElement, hooks: ShellActions): void {
+export function mountShell(root: HTMLElement, hooks: ShellActions, start?: ShellStart): void {
   const state: PageState = {
     books: [],
     collections: [],
@@ -44,12 +55,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
       storage: { mode: "local_file", place: "", reason: null },
       storage_sentence: "Local file on this computer",
     },
-    notice: null,
+    notice: start?.notice ?? null,
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
   const known: Route[] = ["home", "library", "store", "settings", "themes"];
-  let route: Route = known.find((item) => item === wanted) ?? "home";
+  let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
+  let selected: LibraryEntry | null = start?.entry ?? null;
 
   const shell = document.createElement("div");
   shell.className = "shell";
@@ -115,12 +127,33 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   const handlers: PageHandlers = {
     openFile: hooks.openFile,
     openEntry: hooks.openEntry,
+    openDetails: (entry) => {
+      selected = entry;
+      route = "book";
+      paint();
+    },
     openUrl: hooks.openUrl,
+    ratingChanged: (path, rating: BookRating | null) => {
+      const stars = rating && rating.stars > 0 ? rating.stars : null;
+      state.books = state.books.map((book) =>
+        book.path === path ? { ...book, rating: stars } : book,
+      );
+      if (selected && selected.path === path) {
+        selected = { ...selected, rating: stars };
+      }
+    },
     removeBook: (path) => {
       void api
         .removeBook(path)
         .then((books) => {
           state.books = books;
+          state.notice = "Removed from your library.";
+          if (selected && selected.path === path) {
+            selected = null;
+          }
+          if (route === "book") {
+            route = "library";
+          }
           paint();
         })
         .catch((error) => {
@@ -199,7 +232,63 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
     paint();
   };
 
+  /// The details screen, with the book opened for its facts and its page
+  /// count. The facts come first, so the screen is calm while the count runs.
+  const detailsPage = (entry: LibraryEntry): HTMLElement => {
+    const host = document.createElement("div");
+    host.className = "page";
+    host.append(document.createTextNode("Opening the book details."));
+    const key = countKey(state.settings, window.innerWidth, window.innerHeight);
+    const pages = knownPages(entry.path, key);
+    void api
+      .bookDetails(entry.path)
+      .then((details) => {
+        if (!host.isConnected) {
+          return;
+        }
+        host.replaceChildren(
+          bookDetailsPage(details, {
+            backLabel: start?.fromReader ? "Back to the book" : "Library",
+            onBack: () => {
+              if (start?.fromReader) {
+                hooks.openEntry(entry);
+              } else {
+                go("library");
+              }
+            },
+            onOpen: () => hooks.openEntry(entry),
+            onRemove: (path) => handlers.removeBook(path),
+            onRating: (path, rating) => handlers.ratingChanged(path, rating),
+            pages,
+            onPages: (path, fill) => {
+              if (pages && pages > 0) {
+                fill(pages);
+                return;
+              }
+              void measurePages(path, key, state.settings, false).then(fill);
+            },
+          }),
+        );
+      })
+      .catch((error) => {
+        if (!host.isConnected) {
+          return;
+        }
+        const line = document.createElement("p");
+        line.className = "page-notice";
+        line.textContent = errorMessage(error);
+        host.replaceChildren(line);
+      });
+    return host;
+  };
+
   const page = (): HTMLElement => {
+    if (route === "book" && selected) {
+      return detailsPage(selected);
+    }
+    if (route === "book") {
+      route = "library";
+    }
     if (route === "library") {
       return libraryPage(state, handlers);
     }

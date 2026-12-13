@@ -10,6 +10,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { demoBooks, demoCatalog, demoCollections, demoSettings } from "./demo";
 import type {
   Appearance,
+  BookDetails,
+  BookRating,
   Catalog,
   CatalogBook,
   Collection,
@@ -33,6 +35,41 @@ interface ShelfMark {
 /// same path can be closed and opened again.
 const demoMarks = new Map<string, PageMark[]>();
 let demoMarkCount = 0;
+
+/// Ratings of a browser preview. They last while the page is open, so a book
+/// that is closed and opened again keeps its stars and its note.
+const demoRatings = new Map<string, BookRating>();
+
+function demoLibrary(): LibraryEntry[] {
+  return demoBooks().map((entry) => {
+    const rating = demoRatings.get(entry.path);
+    return { ...entry, rating: rating && rating.stars > 0 ? rating.stars : null };
+  });
+}
+
+function demoDetails(entry: LibraryEntry): BookDetails {
+  const rating = demoRatings.get(entry.path);
+  return {
+    path: entry.path,
+    title: entry.title,
+    author: entry.author,
+    cover: entry.cover,
+    language: null,
+    description: null,
+    format: entry.path.split(".").pop() ?? "book",
+    chapters: [],
+    chapter: null,
+    position: entry.position,
+    added_at: entry.added_at,
+    last_read: entry.last_opened || null,
+    stars: rating?.stars ?? 0,
+    note: rating?.note ?? "",
+    source_name: "Local file",
+    source_url: null,
+    licence: null,
+    licence_url: null,
+  };
+}
 
 export interface OpenedBook {
   path: string;
@@ -133,11 +170,32 @@ export const api = {
   readClipboard: () => call<string>("read_clipboard", undefined, () => ""),
   platform: () => call<string>("app_platform", undefined, () => "browser"),
   phoneFiles: () => call<PhoneFile[]>("phone_files", undefined, () => []),
-  recentBooks: () => call<LibraryEntry[]>("recent_books", undefined, demoBooks),
+  recentBooks: () => call<LibraryEntry[]>("recent_books", undefined, demoLibrary),
   removeBook: (path: string) =>
-    call<LibraryEntry[]>("remove_book", { path }, () =>
-      demoBooks().filter((entry) => entry.path !== path),
-    ),
+    call<LibraryEntry[]>("remove_book", { path }, () => {
+      demoRatings.delete(path);
+      return demoLibrary().filter((entry) => entry.path !== path);
+    }),
+  bookDetails: (path: string) =>
+    call<BookDetails>("book_details", { path }, () => {
+      const entry = demoLibrary().find((book) => book.path === path);
+      if (!entry) {
+        throw new Error("This book is not on the shelf.");
+      }
+      return demoDetails(entry);
+    }),
+  bookRating: (path: string) =>
+    call<BookRating | null>("book_rating", { path }, () => demoRatings.get(path) ?? null),
+  setBookRating: (path: string, stars: number, note: string) =>
+    call<BookRating | null>("set_book_rating", { path, stars, note }, () => {
+      if (stars <= 0 && !note.trim()) {
+        demoRatings.delete(path);
+        return null;
+      }
+      const rating: BookRating = { stars, note: note.trim() };
+      demoRatings.set(path, rating);
+      return rating;
+    }),
   clearLibrary: () => call<LibraryEntry[]>("clear_library", undefined, () => []),
   loadSettings: () => call<Settings>("load_settings", undefined, demoSettings),
   saveSettings: (settings: Settings) =>

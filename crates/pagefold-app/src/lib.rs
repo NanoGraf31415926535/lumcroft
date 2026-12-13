@@ -11,16 +11,21 @@
 //! document. The old `pagefold-store` files and the old `web-cache` folder are
 //! read once each, and a key in the shelf settings says when that is done.
 
+mod details;
+
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
+pub use details::{file_notes, notes_from_opf, FileNotes};
 use pagefold_core::{Block, Chapter, Document, Metadata, Source};
 pub use pagefold_shelf::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, SavedPage, Shelf, ShelfError,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage, Shelf,
+    ShelfError, StoreSource,
 };
 pub use pagefold_store::{
     Alignment, Cover, FontFamily, LibraryEntry, ReadingPosition, Settings, Theme, Turn,
 };
+use serde::Serialize;
 
 /// Environment variable that points at another shelf file, for a test.
 pub const SHELF_ENV: &str = "PAGEFOLD_SHELF";
@@ -90,6 +95,171 @@ pub fn open_file(shelf: &Shelf, path: &Path, document: &Document) -> Result<Libr
     let book = record(shelf, &location, title, format_of(&location), author)?;
     let book = keep_cover(shelf, &book, document)?;
     Ok(entry_of(shelf, &book))
+}
+
+/// Add a file that came from the store, with the place and licence it came
+/// with, so the details screen can say where the book is from.
+pub fn open_file_from_store(
+    shelf: &Shelf,
+    path: &Path,
+    document: &Document,
+    from_store: StoreSource,
+) -> Result<LibraryEntry, String> {
+    open_file(shelf, path, document)?;
+    let location = path.to_string_lossy().to_string();
+    let mut book = book_at(shelf, &location)?;
+    book.source = BookSource::Store;
+    book.from_store = Some(from_store);
+    shelf.update_book(&book).map_err(message)?;
+    Ok(entry_of(shelf, &book))
+}
+
+/// What the details screen shows about one book, in one answer.
+///
+/// The screen is opened before the book, so this reads the file and the shelf
+/// once. A file that cannot be read still gives the shelf facts, and the rows
+/// that need the file stay hidden.
+#[derive(Debug, Clone, Serialize)]
+pub struct BookDetails {
+    pub path: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub cover: Option<Cover>,
+    pub language: Option<String>,
+    pub description: Option<String>,
+    pub format: String,
+    /// Names of the chapters in reading order. A chapter with no name is
+    /// numbered, so the list is never full of holes.
+    pub chapters: Vec<String>,
+    /// The chapter the reader stopped in, when the book was opened.
+    pub chapter: Option<String>,
+    pub position: ReadingPosition,
+    pub added_at: u64,
+    pub last_read: Option<u64>,
+    pub stars: f32,
+    pub note: String,
+    pub source_name: Option<String>,
+    pub source_url: Option<String>,
+    pub licence: Option<String>,
+    pub licence_url: Option<String>,
+}
+
+/// The facts of one book for the details screen.
+pub fn book_details(shelf: &Shelf, location: &str) -> Result<BookDetails, String> {
+    let book = book_at(shelf, location)?;
+    let notes = if is_web(location) {
+        FileNotes::default()
+    } else {
+        file_notes(Path::new(location))
+    };
+    let document = if is_web(location) {
+        book_document(shelf, location)?
+    } else {
+        pagefold_core::parse_path(Path::new(location)).ok()
+    };
+    let position = position_of(shelf, &book);
+    let chapters: Vec<String> = document
+        .as_ref()
+        .map(|document| {
+            document
+                .chapters
+                .iter()
+                .enumerate()
+                .map(|(index, chapter)| chapter_name(chapter, index))
+                .collect()
+        })
+        .unwrap_or_default();
+    let chapter = chapters.get(position.chapter).cloned();
+    let metadata = document.as_ref().map(|document| &document.metadata);
+    let language = metadata
+        .and_then(|metadata| metadata.language.clone())
+        .map(|language| language.trim().to_string())
+        .filter(|language| !language.is_empty());
+    let rating = shelf.rating(&book.id).map_err(message)?;
+    let (source_name, source_url, licence, licence_url) = match &book.from_store {
+        Some(from) => (
+            Some(from.name.clone()).filter(|name| !name.trim().is_empty()),
+            Some(from.url.clone()).filter(|url| !url.trim().is_empty()),
+            Some(from.licence.clone()).filter(|licence| !licence.trim().is_empty()),
+            Some(from.licence_url.clone()).filter(|url| !url.trim().is_empty()),
+        ),
+        None if is_web(location) => (
+            Some("Saved page".to_string()),
+            Some(location.to_string()),
+            None,
+            None,
+        ),
+        None => (
+            Some("Local file".to_string()),
+            None,
+            notes
+                .rights
+                .clone()
+                .filter(|rights| !rights.trim().is_empty()),
+            None,
+        ),
+    };
+    Ok(BookDetails {
+        path: book.location.clone(),
+        title: book.title.clone(),
+        author: book.author.clone(),
+        cover: cover_of(shelf, &book),
+        language,
+        description: notes.description.filter(|line| !line.trim().is_empty()),
+        format: book.format.clone(),
+        chapters,
+        chapter,
+        position,
+        added_at: book.added_at,
+        last_read: book.last_read,
+        stars: rating.as_ref().map(|rating| rating.stars).unwrap_or(0.0),
+        note: rating.map(|rating| rating.note).unwrap_or_default(),
+        source_name,
+        source_url,
+        licence,
+        licence_url,
+    })
+}
+
+/// The name of one chapter, from its title or its place in the book.
+fn chapter_name(chapter: &Chapter, index: usize) -> String {
+    chapter
+        .title
+        .clone()
+        .map(|title| title.trim().to_string())
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| format!("Chapter {}", index + 1))
+}
+
+/// The rating of one book, by the place the app knows it by.
+pub fn rating(shelf: &Shelf, location: &str) -> Result<Option<Rating>, String> {
+    let book = book_at(shelf, location)?;
+    shelf.rating(&book.id).map_err(message)
+}
+
+/// Give a book half a star to five stars and an optional private note.
+///
+/// A rating with no stars and no note takes the rating away, so a reader can
+/// clear what they wrote.
+pub fn set_rating(
+    shelf: &Shelf,
+    location: &str,
+    stars: f32,
+    note: &str,
+) -> Result<Option<Rating>, String> {
+    let book = book_at(shelf, location)?;
+    if !(0.0..=5.0).contains(&stars) {
+        return Err("a rating goes from zero to five stars".to_string());
+    }
+    let note = note.trim();
+    let snapped = (stars * 2.0).round() / 2.0;
+    if snapped <= 0.0 && note.is_empty() {
+        shelf.remove_rating(&book.id).map_err(message)?;
+        return Ok(None);
+    }
+    let mut rating = Rating::new(book.id, snapped);
+    rating.note = note.to_string();
+    Ok(Some(shelf.set_rating(rating).map_err(message)?))
 }
 
 /// Save a fetched page and add its book to the library.
@@ -924,6 +1094,12 @@ fn entry_of(shelf: &Shelf, book: &Book) -> LibraryEntry {
     entry.position = position_of(shelf, book);
     entry.added_at = book.added_at;
     entry.last_opened = book.last_read.unwrap_or(0);
+    entry.rating = shelf
+        .rating(&book.id)
+        .ok()
+        .flatten()
+        .map(|rating| rating.stars)
+        .filter(|stars| *stars > 0.0);
     entry
 }
 

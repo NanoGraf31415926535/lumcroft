@@ -71,6 +71,36 @@ export interface LibraryEntry {
   position: ReadingPosition;
   added_at: number;
   last_opened: number;
+  /// Stars the reader gave the book, from 0.5 to 5, or nothing.
+  rating: number | null;
+}
+
+/// A star rating and the short private note beside it.
+export interface BookRating {
+  stars: number;
+  note: string;
+}
+
+/// Everything the details screen shows about one book.
+export interface BookDetails {
+  path: string;
+  title: string;
+  author: string | null;
+  cover: Cover | null;
+  language: string | null;
+  description: string | null;
+  format: string;
+  chapters: string[];
+  chapter: string | null;
+  position: ReadingPosition;
+  added_at: number;
+  last_read: number | null;
+  stars: number;
+  note: string;
+  source_name: string | null;
+  source_url: string | null;
+  licence: string | null;
+  licence_url: string | null;
 }
 
 export type Style =

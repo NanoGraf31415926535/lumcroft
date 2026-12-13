@@ -94,6 +94,12 @@
     display: none;
   }
 
+  /* The stars stay in the contents panel on a phone, where the header is
+     already full of controls. */
+  .book-header .header-rating {
+    display: none;
+  }
+
   .book-header .chrome-button {
     justify-content: center;
     width: 34px;

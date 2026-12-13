@@ -6,7 +6,7 @@
 // while the reader turns pages. A new window size or a new type setting measures
 // the book again, because the pages really are different.
 
-import { api } from "./api";
+import { api, errorMessage } from "./api";
 import {
   bookSections,
   chapterPage,
@@ -32,7 +32,15 @@ import { countIsFinal, pageLabelText } from "./page-count";
 import { chapterElement } from "./render";
 import { sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
-import type { Document, LibraryEntry, PageMark, ReadingPosition, Settings } from "./types";
+import { starRow, starsText } from "./stars";
+import type {
+  BookRating,
+  Document,
+  LibraryEntry,
+  PageMark,
+  ReadingPosition,
+  Settings,
+} from "./types";
 
 const SAVE_DELAY = 350;
 
@@ -49,6 +57,8 @@ export interface ReaderHandlers {
   onRefresh: (url: string) => void;
   onNext?: (url: string) => void;
   onPaste: () => Promise<string>;
+  /// Open the details screen of the book that is open.
+  onDetails: (entry: LibraryEntry) => void;
 }
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -98,6 +108,10 @@ export class BookView {
   private readonly endCard: HTMLElement;
   private readonly endTitle: HTMLElement;
   private readonly endLine: HTMLElement;
+  private readonly headerRating: HTMLButtonElement;
+  private readonly rateStars: HTMLElement;
+  private readonly rateNote: HTMLTextAreaElement;
+  private readonly rateSaved: HTMLElement;
   private readonly handlers: ReaderHandlers;
 
   private settings: Settings;
@@ -158,6 +172,13 @@ export class BookView {
   private measureTimer: number | null = null;
   private settingsTimer: number | null = null;
   private measureRun = 0;
+  // The book on the screen, for its details screen, and the stars and the note
+  // that the shelf keeps for it.
+  private entry: LibraryEntry | null = null;
+  private stars = 0;
+  private note = "";
+  private ratingLoaded = false;
+  private ratingTimer: number | null = null;
   // The place a book opens at, before its parts and pages are known. The saved
   // page counts inside a chapter, so it is put on a part after the measure.
   private pendingPlace: { chapter: number; page: number } | null = null;
@@ -187,6 +208,7 @@ export class BookView {
           <span class="book-meta" hidden></span>
         </div>
         <div class="header-actions">
+          <button class="chrome-button header-rating" type="button" data-action="rate" hidden>4.5</button>
           <button class="chrome-button mark-button" type="button" data-action="bookmark" aria-pressed="false">Bookmark</button>
           <button class="chrome-button" type="button" data-action="web">Website</button>
           <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
@@ -226,6 +248,15 @@ export class BookView {
         <div class="panel-head">
           <h2>Contents</h2>
           <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-rate">
+          <div class="rate-head">
+            <p class="panel-rate-title">Your rating</p>
+            <button class="chrome-button" type="button" data-action="details">Book details</button>
+          </div>
+          <div class="rate-stars"></div>
+          <textarea class="rate-note" rows="2" maxlength="500" placeholder="A note for yourself" aria-label="Your note about this book"></textarea>
+          <p class="rate-saved"></p>
         </div>
         <div class="panel-tabs" role="tablist">
           <button class="panel-tab is-active" type="button" role="tab" data-tab="chapters" aria-selected="true">Chapters</button>
@@ -311,6 +342,20 @@ export class BookView {
     this.endCard = must(this.element, ".book-end");
     this.endTitle = must(this.element, ".book-end-title");
     this.endLine = must(this.element, ".book-end-line");
+    this.headerRating = must<HTMLButtonElement>(this.element, '[data-action="rate"]');
+    this.rateStars = must(this.element, ".rate-stars");
+    this.rateNote = must<HTMLTextAreaElement>(this.element, ".rate-note");
+    this.rateSaved = must(this.element, ".rate-saved");
+    const ratingNumber = document.createElement("span");
+    ratingNumber.className = "rating-number";
+    this.headerRating.replaceChildren(icon("star", { size: ICON_SIZE.inline }), ratingNumber);
+    this.headerRating.addEventListener("click", () => this.openRate());
+    this.rateNote.addEventListener("input", () => {
+      this.note = this.rateNote.value;
+      this.scheduleRating();
+    });
+    this.rateNote.addEventListener("blur", () => this.flushRating());
+    this.paintRating();
 
     must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
       settingsPanel(this.settings, (next) => {
@@ -353,9 +398,131 @@ export class BookView {
     this.renderMarkList();
     void this.loadMarks();
 
+    this.entry = entry;
+    this.stars = entry.rating ?? 0;
+    this.note = "";
+    this.ratingLoaded = false;
+    this.rateNote.value = "";
+    this.rateSaved.textContent = "";
+    this.paintRating();
+    this.loadRating();
+
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
     this.startAt(wanted, page);
+  }
+
+  /** The page count of the whole book, and whether the measure is final. */
+  pageCount(): { pages: number; final: boolean } {
+    return { pages: this.totalPages, final: this.countFinal };
+  }
+
+  /// Ask the shelf for the stars and the note of this book.
+  private loadRating(): void {
+    const path = this.bookPath;
+    if (!path) {
+      return;
+    }
+    void api
+      .bookRating(path)
+      .then((rating) => {
+        if (this.bookPath !== path) {
+          return;
+        }
+        this.stars = rating?.stars ?? 0;
+        this.note = rating?.note ?? "";
+        this.rateNote.value = this.note;
+        this.ratingLoaded = true;
+        this.paintRating();
+      })
+      .catch(() => undefined);
+  }
+
+  /// Draw the stars in the panel and the mark in the header.
+  private paintRating(): void {
+    this.rateStars.replaceChildren(
+      starRow({
+        value: this.stars,
+        size: 20,
+        label: "Your rating",
+        onChange: (value) => {
+          this.stars = value;
+          this.rateSaved.textContent = "";
+          this.paintRating();
+          void this.saveRating();
+        },
+      }),
+    );
+    this.headerRating.hidden = this.stars <= 0;
+    const number = this.headerRating.querySelector(".rating-number");
+    if (number) {
+      number.textContent = starsText(this.stars);
+    }
+    this.headerRating.setAttribute(
+      "aria-label",
+      this.stars > 0
+        ? `Your rating: ${starsText(this.stars)} of 5. Open the contents to change it.`
+        : "Rate this book",
+    );
+  }
+
+  /// Keep a note that the reader is still typing once the hand rests.
+  private scheduleRating(): void {
+    if (this.ratingTimer !== null) {
+      window.clearTimeout(this.ratingTimer);
+    }
+    this.ratingTimer = window.setTimeout(() => {
+      this.ratingTimer = null;
+      void this.saveRating();
+    }, 700);
+  }
+
+  /// Save a note that is still waiting. Nothing is written when there is none.
+  private flushRating(): void {
+    if (this.ratingTimer === null) {
+      return;
+    }
+    window.clearTimeout(this.ratingTimer);
+    this.ratingTimer = null;
+    if (this.ratingLoaded) {
+      void this.saveRating();
+    }
+  }
+
+  /// Keep the stars and the note on the shelf, and say so in the panel.
+  private async saveRating(): Promise<void> {
+    const path = this.bookPath;
+    if (!path) {
+      return;
+    }
+    try {
+      const saved: BookRating | null = await api.setBookRating(path, this.stars, this.note);
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.stars = saved?.stars ?? 0;
+      this.note = saved?.note ?? "";
+      if (document.activeElement !== this.rateNote) {
+        this.rateNote.value = this.note;
+      }
+      this.ratingLoaded = true;
+      this.paintRating();
+      this.rateSaved.textContent = saved ? "Saved" : "Rating cleared";
+      window.setTimeout(() => {
+        if (this.rateSaved.textContent === "Saved" || this.rateSaved.textContent === "Rating cleared") {
+          this.rateSaved.textContent = "";
+        }
+      }, 1600);
+    } catch (error) {
+      this.rateSaved.textContent = errorMessage(error);
+    }
+  }
+
+  /// Open the contents at the rating, from the stars in the header.
+  private openRate(): void {
+    this.openPanel(this.chapterPanel);
+    this.selectTab("chapters");
+    this.rateStars.scrollIntoView({ block: "nearest" });
   }
 
   /** Show one line about the book, such as why a chapter is not in the library. */
@@ -414,6 +581,7 @@ export class BookView {
       window.clearTimeout(this.measureTimer);
       this.measureTimer = null;
     }
+    this.flushRating();
     if (this.settingsTimer !== null) {
       window.clearTimeout(this.settingsTimer);
       this.settingsTimer = null;
@@ -1431,7 +1599,17 @@ export class BookView {
   private runAction(action: string | undefined): void {
     switch (action) {
       case "library":
+        this.flushRating();
         this.handlers.onLibrary();
+        break;
+      case "details":
+        this.flushRating();
+        if (this.entry) {
+          this.handlers.onDetails(this.entry);
+        }
+        break;
+      case "rate":
+        this.openRate();
         break;
       case "contents":
         this.openPanel(this.chapterPanel);

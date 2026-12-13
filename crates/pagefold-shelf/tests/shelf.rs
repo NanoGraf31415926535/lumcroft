@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pagefold_shelf::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, SavedPage, Settings, Shelf,
-    SCHEMA_VERSION,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage, Settings,
+    Shelf, SCHEMA_VERSION,
 };
 
 /// A folder that only this test uses.
@@ -248,6 +248,38 @@ fn search_finds_a_title_or_an_author() -> std::result::Result<(), Box<dyn std::e
     assert_eq!(shelf.search("bo writer")?.len(), 1);
     assert_eq!(shelf.search("")?.len(), 2);
     assert_eq!(shelf.search("nothing")?.len(), 0);
+
+    let _ = fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+fn a_rating_snaps_to_half_a_star_and_goes_with_the_book(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let folder = scratch("rating");
+    let shelf = Shelf::open(folder.join("shelf.json"))?;
+    let book = shelf.add_book(Book::new("Rated", "epub", "/b/rated.epub"))?;
+
+    let rating = shelf.set_rating(Rating::new(book.id.clone(), 3.7))?;
+    assert_eq!(rating.stars, 3.5);
+    assert!(rating.updated_at > 0);
+
+    let mut top = Rating::new(book.id.clone(), 9.0);
+    top.note = "A calm book.".to_string();
+    shelf.set_rating(top)?;
+    let known = shelf.rating(&book.id)?.ok_or("no rating")?;
+    assert_eq!(known.stars, 5.0);
+    assert_eq!(known.note, "A calm book.");
+    assert_eq!(shelf.ratings()?.len(), 1);
+
+    let error = match shelf.set_rating(Rating::new("missing", 4.0)) {
+        Ok(_) => return Err("a rating for an unknown book must fail".into()),
+        Err(error) => error,
+    };
+    assert!(error.to_string().contains("no book"), "{error}");
+
+    assert!(shelf.remove_book(&book.id)?);
+    assert!(shelf.rating(&book.id)?.is_none(), "the rating goes too");
 
     let _ = fs::remove_dir_all(&folder);
     Ok(())

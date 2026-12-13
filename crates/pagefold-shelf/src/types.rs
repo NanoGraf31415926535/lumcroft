@@ -44,6 +44,10 @@ pub struct Book {
     pub cover_path: Option<String>,
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Where a store book came from, with the licence that was shown with it.
+    /// A file that was opened from this machine has nothing here.
+    #[serde(default)]
+    pub from_store: Option<StoreSource>,
 }
 
 impl Book {
@@ -64,6 +68,48 @@ impl Book {
             last_read: None,
             cover_path: None,
             collections: Vec::new(),
+            from_store: None,
+        }
+    }
+}
+
+/// The catalog entry a book came from, kept so the details screen can say
+/// where the book is from and under which licence it is offered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreSource {
+    /// Name of the source, such as `Project Gutenberg`.
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub licence: String,
+    #[serde(default)]
+    pub licence_url: String,
+}
+
+/// A star rating and a short private note for one book.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Rating {
+    /// Id of the book on the shelf.
+    pub book: String,
+    /// Zero to five stars, in steps of half a star.
+    #[serde(default)]
+    pub stars: f32,
+    /// A private note. Empty when there is none.
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+impl Rating {
+    /// A rating for one book. The stars snap to half a step.
+    pub fn new(book: impl Into<String>, stars: f32) -> Self {
+        Self {
+            book: book.into(),
+            stars: (stars.clamp(0.0, 5.0) * 2.0).round() / 2.0,
+            note: String::new(),
+            updated_at: 0,
         }
     }
 }

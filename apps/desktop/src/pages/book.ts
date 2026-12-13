@@ -1,0 +1,375 @@
+// The book details screen. A reader opens it from a library card or from the
+// reader, checks what the book is, rates it, and starts or continues reading.
+//
+// Every line comes from the book file or the shelf. A field that the file does
+// not give is a quiet row or is left out, never a made up word.
+
+import { api, errorMessage } from "../api";
+import { readingTime } from "../feel";
+import { icon, ICON_SIZE } from "../icons";
+import { starRow, starsText } from "../stars";
+import type { BookDetails, BookRating, Cover } from "../types";
+import { element } from "./mod";
+
+export interface DetailsHooks {
+  /// Back to the place the reader came from.
+  onBack: () => void;
+  /// The word for the way back. The library is the usual place.
+  backLabel?: string;
+  /// Start the book at the saved place.
+  onOpen: (path: string) => void;
+  /// Take the book off the shelf.
+  onRemove: (path: string) => void;
+  /// Tell the shelf and the library that the stars or the note changed.
+  onRating: (path: string, rating: BookRating | null) => void;
+  /// The pages of the whole book, from the last measure, or `null`.
+  pages: number | null;
+  /// Ask for the page count. The screen fills the row when the answer comes.
+  onPages: (path: string, fill: (pages: number | null) => void) => void;
+}
+
+/// The name of a language code the books use, with the code beside it.
+function languageName(code: string): string {
+  const names: Record<string, string> = {
+    en: "English",
+    fr: "French",
+    de: "German",
+    es: "Spanish",
+    it: "Italian",
+    pt: "Portuguese",
+    nl: "Dutch",
+    ru: "Russian",
+    ja: "Japanese",
+    zh: "Chinese",
+  };
+  const name = names[code.toLowerCase()];
+  return name ? `${name} (${code})` : code;
+}
+
+function dateText(seconds: number | null): string | null {
+  if (!seconds) {
+    return null;
+  }
+  return new Date(seconds * 1000).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function coverOf(details: BookDetails): HTMLElement {
+  const cover = element("div", "cover");
+  const image: Cover | null = details.cover;
+  if (image) {
+    const picture = element("img");
+    picture.src = `data:${image.media_type};base64,${image.data_base64}`;
+    picture.alt = "";
+    cover.append(picture);
+  } else {
+    cover.classList.add("is-letters");
+    cover.textContent = details.title
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word.charAt(0).toUpperCase())
+      .join("");
+  }
+  return cover;
+}
+
+/// One row of the facts list. A missing value gives no row at all.
+function fact(name: string, value: HTMLElement | string | null): HTMLElement[] {
+  if (!value) {
+    return [];
+  }
+  const term = element("dt", undefined, name);
+  const detail = element("dd");
+  if (typeof value === "string") {
+    detail.textContent = value;
+  } else {
+    detail.append(value);
+  }
+  return [term, detail];
+}
+
+function linkOf(text: string, url: string | null): HTMLElement {
+  if (!url) {
+    return element("span", undefined, text);
+  }
+  const link = element("a", undefined, text);
+  link.href = url;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    void api.openExternal(url).catch(() => undefined);
+  });
+  return link;
+}
+
+/** The details screen for one book. */
+export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTMLElement {
+  const page = element("div", "page details-page");
+
+  const head = element("header", "page-head");
+  const back = element("button", "back-link");
+  back.type = "button";
+  back.append(
+    icon("back", { size: ICON_SIZE.inline }),
+    document.createTextNode(hooks.backLabel ?? "Library"),
+  );
+  back.addEventListener("click", hooks.onBack);
+  head.append(back, element("p", "section-title", "Book details"));
+  page.append(head);
+
+  const layout = element("div", "details");
+
+  // The cover, and the name of the book.
+  const coverSide = element("div", "details-cover");
+  coverSide.append(coverOf(details));
+  layout.append(coverSide);
+
+  const body = element("div", "details-body");
+  const kicker = [details.format.toUpperCase(), details.language ? languageName(details.language) : null]
+    .filter(Boolean)
+    .join(" · ");
+  body.append(element("p", "details-kicker", kicker));
+  body.append(element("h1", "details-title", details.title));
+  if (details.author) {
+    body.append(element("p", "details-author", details.author));
+  }
+
+  // The stars and the private note.
+  const rating = element("div", "details-rating");
+  const starsBox = element("div", "details-stars");
+  const ratingText = element("p", "details-rating-text");
+  let stars = details.stars;
+  let note = details.note;
+  // One save runs at a time. A change that comes while it runs waits for the
+  // next one, so a fast pair of star taps both reach the shelf.
+  let saving = false;
+  let pending = false;
+
+  const redrawStars = () => {
+    starsBox.replaceChildren(
+      starRow({
+        value: stars,
+        size: 24,
+        label: "Your rating",
+        onChange: (value) => {
+          stars = value;
+          redrawStars();
+          ratingText.textContent =
+            value > 0 ? `Your rating: ${starsText(value)} of 5` : "Tap a star to rate";
+          void save();
+        },
+      }),
+    );
+    ratingText.textContent =
+      stars > 0 ? `Your rating: ${starsText(stars)} of 5` : "Tap a star to rate";
+  };
+  const saved = element("p", "details-saved");
+  rating.append(starsBox, ratingText, saved);
+  body.append(rating);
+
+  const save = async (): Promise<void> => {
+    if (saving) {
+      pending = true;
+      return;
+    }
+    saving = true;
+    try {
+      const answer = await api.setBookRating(details.path, stars, note);
+      stars = answer?.stars ?? 0;
+      note = answer?.note ?? "";
+      redrawStars();
+      hooks.onRating(details.path, answer);
+      saved.textContent = answer ? "Saved" : "Rating cleared";
+      window.setTimeout(() => {
+        if (saved.textContent === "Saved" || saved.textContent === "Rating cleared") {
+          saved.textContent = "";
+        }
+      }, 1800);
+    } catch (error) {
+      saved.textContent = errorMessage(error);
+    } finally {
+      saving = false;
+      if (pending) {
+        pending = false;
+        void save();
+      }
+    }
+  };
+  redrawStars();
+
+  // What the reader does next.
+  const actions = element("div", "details-actions");
+  const percent = Math.min(1, Math.max(0, details.position.percent));
+  const started = details.last_read !== null && details.last_read > 0;
+  const finished = started && percent >= 0.995;
+  const primary = element(
+    "button",
+    "primary-button details-open",
+    finished ? "Read again" : percent > 0 && started ? "Continue" : "Read",
+  );
+  primary.type = "button";
+  primary.addEventListener("click", () => hooks.onOpen(details.path));
+
+  const remove = element("button", "button details-remove", "Remove");
+  remove.type = "button";
+  let removing = false;
+  const keep = element("button", "button details-keep", "Keep");
+  keep.type = "button";
+  keep.hidden = true;
+  keep.addEventListener("click", () => {
+    removing = false;
+    remove.textContent = "Remove";
+    keep.hidden = true;
+  });
+  remove.addEventListener("click", () => {
+    if (!removing) {
+      removing = true;
+      remove.textContent = "Remove this book";
+      keep.hidden = false;
+      return;
+    }
+    hooks.onRemove(details.path);
+  });
+  actions.append(primary, remove, keep);
+  body.append(actions);
+
+  // The facts of the book, each one from its file or its shelf record.
+  const facts = element("dl", "details-facts");
+  facts.append(...fact("Language", details.language ? languageName(details.language) : null));
+
+  const pagesValue = element("span", "details-pages", "Counting pages");
+  facts.append(...fact("Pages", pagesValue));
+
+  const timeValue = element("span", "details-time", "Counting");
+  facts.append(...fact("Reading time", timeValue));
+
+  facts.append(...fact("Source", details.source_name ? linkOf(details.source_name, details.source_url) : null));
+  facts.append(...fact("Licence", details.licence ? linkOf(details.licence, details.licence_url) : null));
+
+  const added = dateText(details.added_at);
+  facts.append(...fact("Added", added));
+  const lastRead = dateText(details.last_read);
+  facts.append(...fact("Last read", lastRead ?? (started ? null : "Not read yet")));
+  body.append(facts);
+
+  // The place in the book, with the name of the chapter.
+  const progress = element("div", "details-progress");
+  const progressHead = element("div", "details-progress-head");
+  const chapter = details.chapter;
+  const percentText = finished
+    ? "Finished"
+    : percent > 0
+      ? `${Math.round(percent * 100)}% read`
+      : "Not started";
+  progressHead.append(element("p", "details-progress-text", percentText));
+  if (chapter) {
+    progressHead.append(element("p", "details-progress-chapter", chapter));
+  }
+  const bar = element("div", "progress");
+  const fill = element("span");
+  fill.style.width = `${Math.round(percent * 100)}%`;
+  bar.append(fill);
+  progress.append(progressHead, bar);
+  body.append(progress);
+
+  const updateTime = () => {
+    const count = pagesShown;
+    if (!count || count <= 0) {
+      timeValue.textContent = counted ? "Unknown" : "Counting";
+      return;
+    }
+    if (finished) {
+      timeValue.textContent = "Finished";
+      return;
+    }
+    const left = Math.max(1, Math.ceil(count * (1 - percent)));
+    timeValue.textContent =
+      percent <= 0.005
+        ? `About ${readingTime(count)}`
+        : `About ${readingTime(left)} left`;
+  };
+  let pagesShown = hooks.pages;
+  let counted = hooks.pages !== null;
+  const showPages = (pages: number | null) => {
+    counted = true;
+    pagesShown = pages;
+    pagesValue.textContent =
+      pages && pages > 0 ? (pages === 1 ? "1 page" : `${pages} pages`) : "Unknown";
+    updateTime();
+  };
+  showPages(hooks.pages);
+  counted = hooks.pages !== null;
+  if (hooks.pages === null) {
+    pagesValue.textContent = "Counting pages";
+  }
+  updateTime();
+  hooks.onPages(details.path, showPages);
+
+  // The description in the book file, when it has one.
+  if (details.description) {
+    const about = element("section", "details-about");
+    about.append(element("h2", "section-title", "About this book"));
+    about.append(element("p", "details-description", details.description));
+    body.append(about);
+  }
+
+  // The note is private: it stays on this shelf.
+  const noteBlock = element("section", "details-note");
+  noteBlock.append(element("h2", "section-title", "Your note"));
+  const noteField = element("textarea", "note-field");
+  noteField.value = note;
+  noteField.maxLength = 500;
+  noteField.rows = 3;
+  noteField.placeholder = "A note for yourself";
+  noteField.setAttribute("aria-label", "Your note about this book");
+  let noteTimer = 0;
+  const saveNote = () => {
+    window.clearTimeout(noteTimer);
+    void save();
+  };
+  noteField.addEventListener("input", () => {
+    note = noteField.value;
+    window.clearTimeout(noteTimer);
+    noteTimer = window.setTimeout(saveNote, 700);
+  });
+  noteField.addEventListener("blur", saveNote);
+  noteBlock.append(noteField, element("p", "subtle", "Only you can see this note."));
+  body.append(noteBlock);
+
+  layout.append(body);
+  page.append(layout);
+
+  // The chapters, in reading order, with the place the reader stopped marked.
+  if (details.chapters.length > 0) {
+    const section = element("section", "details-chapters");
+    const heading = element("div", "section-head");
+    heading.append(
+      element("h2", "section-title", "Chapters"),
+      element(
+        "p",
+        "toolbar-note",
+        details.chapters.length === 1 ? "One chapter" : `${details.chapters.length} chapters`,
+      ),
+    );
+    section.append(heading);
+    const list = element("ol", "details-chapter-list");
+    details.chapters.forEach((name, index) => {
+      const item = element("li", "details-chapter");
+      if (index === details.position.chapter && started) {
+        item.classList.add("is-current");
+      }
+      item.append(
+        element("span", "details-chapter-number", String(index + 1)),
+        element("span", "details-chapter-name", name),
+      );
+      list.append(item);
+    });
+    section.append(list);
+    page.append(section);
+  }
+
+  return page;
+}

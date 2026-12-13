@@ -105,6 +105,9 @@ pub fn run() {
             bookmarks,
             add_bookmark,
             remove_bookmark,
+            book_details,
+            book_rating,
+            set_book_rating,
             collections,
             add_to_collection,
             store_search,
@@ -491,6 +494,12 @@ async fn store_add(
     let path = folder.join(format!("{name}.epub"));
     let part = folder.join(format!("{name}.part"));
     let address = book.download_url.clone();
+    let from_store = pagefold_app::StoreSource {
+        name: source_name(&book.source).to_string(),
+        url: book.source_url.clone(),
+        licence: book.licence.clone(),
+        licence_url: book.licence_url.clone(),
+    };
     // The card draws a bar from these steps, so a slow source shows work.
     let id = book.id.clone();
     let progress = window.clone();
@@ -527,7 +536,50 @@ async fn store_add(
     };
     std::fs::rename(&part, &path)
         .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
-    pagefold_app::open_file(&state.shelf, &path, &document)
+    pagefold_app::open_file_from_store(&state.shelf, &path, &document, from_store)
+}
+
+/// The name of a store source, as the store page shows it.
+fn source_name(source: &str) -> &'static str {
+    match source {
+        "standard" => "Standard Ebooks",
+        "gutenberg" => "Project Gutenberg",
+        "archive" => "Internet Archive",
+        "ebooksgratuits" => "Ebooks libres et gratuits",
+        _ => "Free books",
+    }
+}
+
+/// Everything the details screen shows about one book.
+#[tauri::command]
+async fn book_details(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<pagefold_app::BookDetails, String> {
+    let shelf = state.shelf.clone();
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::book_details(&shelf, &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// The stars and the private note of one book, when it has them.
+#[tauri::command]
+fn book_rating(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<Option<pagefold_app::Rating>, String> {
+    pagefold_app::rating(&state.shelf, &path)
+}
+
+/// Keep a rating and a note for one book. A clear answer is `None`.
+#[tauri::command]
+fn set_book_rating(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    stars: f32,
+    note: String,
+) -> Result<Option<pagefold_app::Rating>, String> {
+    pagefold_app::set_rating(&state.shelf, &path, stars, &note)
 }
 
 /// The theme name, the reader's name and the shelf path.

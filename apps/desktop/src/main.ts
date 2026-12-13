@@ -5,9 +5,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { installFonts } from "./fonts";
+import { countKey, rememberPages } from "./measure";
 import { BookView } from "./reader";
 import { loadSettings, onSettings, saveSettings } from "./settings-store";
 import { mountShell } from "./shell";
+import type { ShellStart } from "./shell";
 import { applyTheme, storedTheme } from "./theme";
 import type { LibraryEntry, Settings } from "./types";
 
@@ -105,26 +107,31 @@ async function boot(): Promise<void> {
       position: book.position,
       added_at: 0,
       last_opened: 0,
+      rating: null,
     };
     return { ...entry, position: book.position };
   };
 
-  const showShell = () => {
+  const showShell = (start?: ShellStart) => {
     session += 1;
     flushSettings();
     view?.destroy();
     view = null;
-    mountShell(app, {
-      openFile: () => {
-        void openFromDialog();
+    mountShell(
+      app,
+      {
+        openFile: () => {
+          void openFromDialog();
+        },
+        openEntry: (entry) => {
+          void openPath(entry.path);
+        },
+        openUrl: (url) => {
+          void openUrl(url);
+        },
       },
-      openEntry: (entry) => {
-        void openPath(entry.path);
-      },
-      openUrl: (url) => {
-        void openUrl(url);
-      },
-    });
+      start,
+    );
   };
 
   const showBook = (entry: LibraryEntry, book: Awaited<ReturnType<typeof api.openBook>>) => {
@@ -146,6 +153,21 @@ async function boot(): Promise<void> {
           void openNext(url);
         },
         onPaste: () => api.readClipboard().catch(() => ""),
+        onDetails: (entry) => {
+          // The reader has counted the book already, so its details screen
+          // shows the same number at once.
+          if (view) {
+            const count = view.pageCount();
+            if (count.final && count.pages > 0) {
+              rememberPages(
+                entry.path,
+                countKey(settings, window.innerWidth, window.innerHeight),
+                count.pages,
+              );
+            }
+          }
+          showShell({ route: "book", entry, fromReader: true });
+        },
       },
       { compact: isPhone },
     );

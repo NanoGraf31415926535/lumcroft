@@ -61,6 +61,9 @@ pub struct LibraryEntry {
     pub added_at: u64,
     #[serde(default)]
     pub last_opened: u64,
+    /// Stars the reader gave the book, from 0.5 to 5, or nothing.
+    #[serde(default)]
+    pub rating: Option<f32>,
 }
 
 impl LibraryEntry {
@@ -73,6 +76,7 @@ impl LibraryEntry {
             position: ReadingPosition::default(),
             added_at: 0,
             last_opened: 0,
+            rating: None,
         }
     }
 }

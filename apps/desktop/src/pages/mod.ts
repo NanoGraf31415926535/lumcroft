@@ -2,7 +2,8 @@
 //
 // Each page lives in its own file next to this one.
 
-import type { Appearance, Collection, LibraryEntry, Settings } from "../types";
+import { starRow } from "../stars";
+import type { Appearance, BookRating, Collection, LibraryEntry, Settings } from "../types";
 
 // The one list of themes lives in `theme.ts` and `themes.json`. The pages read
 // it from here, and the viewer never keeps a second list.
@@ -12,7 +13,11 @@ export type { Theme } from "../theme";
 export interface PageHandlers {
   openFile: () => void;
   openEntry: (entry: LibraryEntry) => void;
+  /// Open the details screen of a book, before it is read or while it is read.
+  openDetails: (entry: LibraryEntry) => void;
   openUrl: (url: string) => void;
+  /// The stars or the note of a book changed. The cards follow at once.
+  ratingChanged: (path: string, rating: BookRating | null) => void;
   removeBook: (path: string) => void;
   addToCollection: (path: string, collection: string) => void;
   saveSettings: (settings: Settings) => void;
@@ -100,6 +105,11 @@ export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLEle
   const text = element("span", "book-text");
   text.append(element("span", "card-title", entry.title));
   text.append(element("span", "card-author", entry.author ?? "Unknown author"));
+  if (entry.rating && entry.rating > 0) {
+    const rating = element("span", "card-rating");
+    rating.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));
+    text.append(rating);
+  }
   const percent = percentOf(entry);
   const meta = element("span", "card-meta");
   const bar = element("span", "progress");
@@ -109,6 +119,6 @@ export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLEle
   meta.append(bar, element("span", "meta-percent", `${percent}%`));
   text.append(meta);
   button.append(coverOf(entry), text);
-  button.addEventListener("click", () => handlers.openEntry(entry));
+  button.addEventListener("click", () => handlers.openDetails(entry));
   return button;
 }

@@ -19,6 +19,7 @@ function book(
     position: { chapter: Math.round(percent * 9), page: 4, percent },
     added_at: added,
     last_opened: read,
+    rating: null,
   };
 }
 

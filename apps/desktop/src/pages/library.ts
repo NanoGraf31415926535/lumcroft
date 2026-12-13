@@ -2,27 +2,11 @@
 
 import { icon, ICON_SIZE } from "../icons";
 import type { Collection, LibraryEntry } from "../types";
+import { sortBooks } from "../shelf-order";
+import { starRow } from "../stars";
 import { element, bookButton, coverOf, percentOf } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
-
-type Sort = "title" | "author" | "last" | "added";
-
-function sorted(books: LibraryEntry[], sort: Sort): LibraryEntry[] {
-  const copy = [...books];
-  copy.sort((left, right) => {
-    if (sort === "author") {
-      return (left.author ?? "").localeCompare(right.author ?? "");
-    }
-    if (sort === "last") {
-      return right.last_opened - left.last_opened;
-    }
-    if (sort === "added") {
-      return right.added_at - left.added_at;
-    }
-    return left.title.localeCompare(right.title);
-  });
-  return copy;
-}
+import type { Sort } from "../shelf-order";
 
 /** One menu at the pointer, closed by the next click. */
 function openMenu(
@@ -38,7 +22,15 @@ function openMenu(
   menu.style.left = `${Math.min(x, Math.max(12, window.innerWidth - 220))}px`;
   menu.style.top = `${Math.min(y, Math.max(12, window.innerHeight - 220))}px`;
 
-  const open = element("button", undefined, "Open");
+  const details = element("button", undefined, "Details");
+  details.type = "button";
+  details.addEventListener("click", () => {
+    menu.remove();
+    handlers.openDetails(entry);
+  });
+  menu.append(details);
+
+  const open = element("button", undefined, "Read");
   open.type = "button";
   open.addEventListener("click", () => {
     menu.remove();
@@ -116,6 +108,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   sorter.setAttribute("aria-label", "Sort");
   for (const [value, label] of [
     ["last", "Last read"],
+    ["rating", "Rating"],
     ["added", "Recently added"],
     ["title", "Title"],
     ["author", "Author"],
@@ -150,7 +143,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     gridButton.setAttribute("aria-pressed", String(view === "grid"));
     listButton.setAttribute("aria-pressed", String(view === "list"));
     const needle = query.trim().toLowerCase();
-    const books = sorted(
+    const books = sortBooks(
       state.books.filter((entry) => {
         const matches =
           !needle ||
@@ -206,8 +199,12 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         row.type = "button";
         row.append(coverOf(entry), element("span", "card-title", entry.title));
         row.append(element("span", "card-author", entry.author ?? "Unknown author"));
-        row.append(element("span", "progress-label", `${percentOf(entry)}%`));
-        row.addEventListener("click", () => handlers.openEntry(entry));
+        const rated = element("span", "list-rating");
+        if (entry.rating && entry.rating > 0) {
+          rated.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));
+        }
+        row.append(rated, element("span", "progress-label", `${percentOf(entry)}%`));
+        row.addEventListener("click", () => handlers.openDetails(entry));
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
           openMenu(event.clientX, event.clientY, entry, state.collections, handlers, paint);

@@ -193,8 +193,12 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
     if target.is_empty() {
         return Err("the address is empty".to_string());
     }
-    let settings = state.shelf.settings().map_err(|error| error.to_string())?;
-    let options = pagefold_web::Options::new(settings.reader_service);
+    // The type panel keeps the reader service switch, and the shelf keeps the
+    // type panel. A shelf that cannot be read leaves the switch at its default.
+    let reader_service = pagefold_app::settings(&state.shelf)
+        .map(|settings| settings.reader_service)
+        .unwrap_or(true);
+    let options = pagefold_web::Options::new(reader_service);
     let address = target.clone();
     let flow = tauri::async_runtime::spawn_blocking(move || {
         pagefold_web::load_flow_with_choices(&address, options)

@@ -1,8 +1,9 @@
 // What the reader says about the page count, and when it may say it.
 //
-// A count is true only for the text that is on the screen. Before the fonts are
-// ready, or while the page area has no size, the measure reads a layout that is
-// not the one the reader sees, so the footer shows the page and no count.
+// The count is the page count of the whole book, not of the chapter on the
+// screen. It is true only after the book was measured with the fonts in and a
+// page area with a size. Before that, the measure reads a layout that is not
+// the one the reader sees, so the footer shows no count at all.
 
 /// The smallest page area the reader lays out. A page area below it is the
 /// window before its first layout, not a page.
@@ -17,9 +18,9 @@ export function countIsFinal(fontsReady: boolean, width: number, height: number)
 
 /// One page of the reader, as the footer sees it.
 export interface PageLabel {
-  /// The page that is open, from 0.
+  /// The page that is open, counted from 0 in the whole book.
   page: number;
-  /// How many pages the chapter has.
+  /// How many pages the whole book has.
   count: number;
   /// True when the count was measured against settled text.
   final: boolean;

@@ -101,6 +101,14 @@ their own hairline, the paper sits on the desk with one shadow, and the controls
 fold away on a phone while reading. The reader keeps the page margin from the
 settings, but never more than 24 on a phone.
 
+The page count and the percent in the footer belong to the whole book, and the
+chapter name with its own page count sits beside them. The reader measures the
+whole book once, before the first page is drawn, so the count does not change
+while it is read. The contents panel is a list of every chapter with its page
+count; the chapter that is open is marked, and a click on a chapter opens its
+first page. A book with no chapter names is listed by the headings in its text,
+or by page range when it has none.
+
 ## Screens
 
 `docs/screens` holds every screen at 1280 and at 390: home, library, store,

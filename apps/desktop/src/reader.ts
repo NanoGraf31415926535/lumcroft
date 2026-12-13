@@ -1,6 +1,21 @@
 // The book view: pages, page turns, chapter list, settings and header.
+//
+// A book is measured once when it opens: every part of it is set in the page,
+// one part after another, and the pages of each part are counted. The count of
+// the whole book and the percent come from that measure, so they do not change
+// while the reader turns pages. A new window size or a new type setting measures
+// the book again, because the pages really are different.
 
 import { api } from "./api";
+import {
+  bookSections,
+  chapterPage,
+  contentsRows,
+  pagesInBook,
+  percentOfPage,
+  placeOf,
+} from "./contents";
+import type { ContentsRow, Section } from "./contents";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { GUTTER, layoutPages, spreadOfPage, spreadStarts } from "./layout";
@@ -36,6 +51,11 @@ const FONT_STACKS: Record<Settings["font_family"], string> = {
   mono: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
 };
 
+/** The words for a part of a book that has this many pages. */
+function pagesWord(count: number): string {
+  return count === 1 ? "1 page" : `${count} pages`;
+}
+
 export class BookView {
   readonly element: HTMLElement;
 
@@ -46,6 +66,7 @@ export class BookView {
   private readonly chapterTitle: HTMLElement;
   private readonly bookMeta: HTMLElement;
   private readonly pageLabel: HTMLElement;
+  private readonly chapterNote: HTMLElement;
   private readonly percentLabel: HTMLElement;
   private readonly nextButton: HTMLButtonElement;
   private readonly chapterPanel: HTMLElement;
@@ -61,17 +82,27 @@ export class BookView {
   private bookPath = "";
   private webUrl: string | null = null;
   private nextUrl: string | null = null;
-  private chapter = 0;
+  // The parts of the book, in reading order, and the page count of each one.
+  // Both come from the one measure that runs when the book opens.
+  private sections: Section[] = [];
+  private sectionPages: number[] = [];
+  private sectionColumns: number[][] = [];
+  private rows: ContentsRow[] = [];
+  private sectionIndex = 0;
   private page = 0;
-  private pageCount = 1;
-  // Which column of the flow each page shows. A column that holds no text is
-  // skipped, so a chapter never shows a blank sheet.
+  private totalPages = 1;
+  // Which column of the flow each page of the part on the screen shows. A
+  // column that holds no text is skipped, so a chapter never shows a blank
+  // sheet.
   private pageColumns: number[] = [0];
-  // The left page of every spread. With two pages, the last spread moves back
-  // when the chapter ends on an odd page, so no page is blank.
+  // The left page of every spread of the part on the screen. With two pages,
+  // the last spread moves back when the part ends on an odd page, so no page
+  // is blank.
   private pageStarts: number[] = [0];
   private pageWidth = 0;
   private pageGap = GUTTER;
+  private pageWindow = 0;
+  private pageHeight = 0;
   // The page that is on the left of the screen, from 0. The page label and
   // the turn use it, so a spread names both of its pages.
   private firstPage = 0;
@@ -88,11 +119,19 @@ export class BookView {
   private chromeTimer: number | null = null;
   private author: string | null = null;
   private notice = "";
-  // A page count is true only for the text that is on the screen. Until the
-  // fonts are ready and the window has a size, no count is shown.
+  // The page count of the whole book is true only after the book was measured
+  // with the fonts in and a page area with a size. Until then no count shows.
   private fontsReady = false;
   private countFinal = false;
   private measureTimer: number | null = null;
+  private settingsTimer: number | null = null;
+  private measureRun = 0;
+  // The place a book opens at, before its parts and pages are known. The saved
+  // page counts inside a chapter, so it is put on a part after the measure.
+  private pendingPlace: { chapter: number; page: number } | null = null;
+  // The window size and the type settings that the last measure used. A change
+  // of either one is a real change of the pages, so the book is measured again.
+  private measuredKey = "";
 
   constructor(
     settings: Settings,
@@ -129,6 +168,7 @@ export class BookView {
       <footer class="book-footer">
         <span class="page-label"></span>
         <div class="footer-actions">
+          <span class="chapter-note"></span>
           <span class="percent-label"></span>
           <button class="chrome-button footer-next" type="button" data-action="next" hidden>Next chapter</button>
         </div>
@@ -197,6 +237,7 @@ export class BookView {
     this.chapterTitle = must(this.element, ".chapter-title");
     this.bookMeta = must(this.element, ".book-meta");
     this.pageLabel = must(this.element, ".page-label");
+    this.chapterNote = must(this.element, ".chapter-note");
     this.percentLabel = must(this.element, ".percent-label");
     this.nextButton = must<HTMLButtonElement>(this.element, ".footer-next");
     this.nextButton.prepend(icon("forward", { size: ICON_SIZE.inline }));
@@ -205,7 +246,7 @@ export class BookView {
     this.settingsPanelEl = must(this.element, ".type-panel");
     this.urlPanel = must(this.element, ".url-panel");
     this.urlInput = must<HTMLInputElement>(this.element, ".url-input");
-    this.refreshButton = must<HTMLButtonElement>(this.element, "[data-action='refresh']");
+    this.refreshButton = must<HTMLButtonElement>(this.element, '[data-action="refresh"]');
 
     must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
       settingsPanel(this.settings, (next) => {
@@ -218,10 +259,10 @@ export class BookView {
     this.bindEvents();
 
     this.observer = new ResizeObserver(() => this.observeResize());
+    // A change of the page area changes the pages. The flow itself is not
+    // watched: it grows and shrinks while the book is measured, and watching it
+    // would measure the book again for no reason.
     this.observer.observe(this.stage);
-    // A page area that changes size makes the count again, with the same
-    // measure. The fonts are watched after the text is in, in `measureText`.
-    this.observer.observe(this.flow);
   }
 
   /** Open a book at the position the reader stopped last time. */
@@ -235,14 +276,9 @@ export class BookView {
     this.refreshButton.hidden = this.webUrl === null;
     this.showMeta();
 
-    const chapters = book.chapters.length;
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
-    this.chapter = Math.min(Math.max(wanted, 0), Math.max(chapters - 1, 0));
-    this.renderChapterList();
-    this.renderChapter();
-    this.measureText();
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
-    this.showPage(Math.min(page, this.pageCount - 1));
+    this.startAt(wanted, page);
   }
 
   /** Show one line about the book, such as why a chapter is not in the library. */
@@ -274,12 +310,23 @@ export class BookView {
     if (!this.book) {
       return;
     }
+    // Keep the part and how far into it the reader is, before the new pages
+    // are counted. The new text is not drawn with a count until it is measured.
+    const place = this.placeFraction();
     this.book = book;
-    this.chapter = Math.min(this.chapter, Math.max(book.chapters.length - 1, 0));
+    this.sections = bookSections(book);
+    this.sectionPages = this.sections.map(() => 1);
+    this.sectionColumns = this.sections.map(() => [0]);
+    this.rows = contentsRows(book, this.sections, this.sectionPages);
+    this.totalPages = pagesInBook(this.sectionPages);
+    this.countFinal = false;
+    this.measuredKey = "";
+    this.pendingPlace = null;
+    this.flow.style.visibility = "hidden";
+    const section = Math.min(place.section, this.sections.length - 1);
+    this.showSection(section, 0, false);
     this.renderChapterList();
-    this.renderChapter();
-    this.measureText();
-    this.showPage(Math.min(this.page, this.pageCount - 1));
+    this.measureBook(place);
   }
 
   destroy(): void {
@@ -289,6 +336,10 @@ export class BookView {
     if (this.measureTimer !== null) {
       window.clearTimeout(this.measureTimer);
       this.measureTimer = null;
+    }
+    if (this.settingsTimer !== null) {
+      window.clearTimeout(this.settingsTimer);
+      this.settingsTimer = null;
     }
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
@@ -302,9 +353,16 @@ export class BookView {
   setSettings(next: Settings): void {
     this.settings = next;
     this.applySettings();
-    this.renderChapter();
-    this.measureText();
-    this.showPage(Math.min(this.page, this.pageCount - 1));
+    // A slider sends a change for every pixel of the drag. The page waits for
+    // the hand to stop, so the paper is not counted again on every step.
+    this.flow.style.visibility = "hidden";
+    if (this.settingsTimer !== null) {
+      window.clearTimeout(this.settingsTimer);
+    }
+    this.settingsTimer = window.setTimeout(() => {
+      this.settingsTimer = null;
+      this.measureBook();
+    }, 160);
   }
 
   private applySettings(): void {
@@ -322,43 +380,116 @@ export class BookView {
     this.element.dataset.indent = this.settings.paragraph_indent ? "on" : "off";
   }
 
-  private renderChapter(): void {
+  /// The first view of a book: its parts, the place that was saved, and the
+  /// one measure that names the page count of the whole book.
+  private startAt(chapter: number, page: number): void {
     if (!this.book) {
       return;
     }
-    const chapter = this.book.chapters[this.chapter];
-    const empty = !chapter || chapter.blocks.length === 0;
-    if (empty) {
-      // Never show a blank sheet: a book with no words says so.
-      const note = document.createElement("p");
-      note.className = "flow-note";
-      note.textContent = "This book has no text to show.";
-      this.flow.replaceChildren(note);
-    } else {
-      this.flow.replaceChildren(chapterElement(chapter, false));
-    }
-    this.chapterTitle.textContent =
-      chapter?.title ?? this.book.metadata.title ?? `Chapter ${this.chapter + 1}`;
-    this.flow.scrollLeft = 0;
-    this.flow.style.transform = "translateX(0px)";
-    for (const image of this.flow.querySelectorAll("img")) {
-      image.addEventListener("load", () => this.observeResize(), { once: true });
-    }
+    this.sections = bookSections(this.book);
+    this.sectionPages = this.sections.map(() => 1);
+    this.sectionColumns = this.sections.map(() => [0]);
+    this.rows = contentsRows(this.book, this.sections, this.sectionPages);
+    this.totalPages = pagesInBook(this.sectionPages);
+    this.countFinal = false;
+    this.pendingPlace = { chapter, page };
+    const place = placeOf(this.rows, chapter, page);
+    this.sectionIndex = place.section;
+    // The text goes into the page before the count is taken, so the font that
+    // the text asks for is loaded. The page stays hidden until the count is
+    // known, so no page is drawn with a count that may change.
+    this.flow.style.visibility = "hidden";
+    this.showSection(place.section, place.page, false);
+    this.renderChapterList();
+    this.measureBook();
   }
 
-  private layout(): void {
-    // A stage without a size cannot hold a page. Measure again when it has
-    // one, and keep the count quiet until then.
-    if (this.stage.clientWidth < 1 || this.stage.clientHeight < 1) {
-      this.countFinal = false;
-      this.pageColumns = [0];
-      this.pageStarts = [0];
-      this.pageCount = 1;
-      this.showPage(0, false);
-      this.measureLater();
+  /** The part of the chapter that a section shows, as a chapter of its own. */
+  private partOf(index: number) {
+    const section = this.sections[index] ?? { chapter: 0, start: 0, title: null };
+    const chapter = this.book?.chapters[section.chapter];
+    if (!chapter) {
+      return null;
+    }
+    const next = this.sections[index + 1];
+    const end =
+      next && next.chapter === section.chapter ? next.start : chapter.blocks.length;
+    return { title: chapter.title, blocks: chapter.blocks.slice(section.start, end) };
+  }
+
+  /// Set one part of the book into the page, without choosing a page.
+  private paintSection(index: number): void {
+    const part = this.partOf(index);
+    if (!part || part.blocks.length === 0) {
+      // Never show a blank sheet: a part with no words says so.
+      const note = document.createElement("p");
+      note.className = "flow-note";
+      note.textContent = "This part of the book has no text to show.";
+      this.flow.replaceChildren(note);
+    } else {
+      this.flow.replaceChildren(chapterElement(part, false));
+    }
+    this.markTallBlocks(this.pageHeight);
+  }
+
+  /// Show one part of the book at one of its pages.
+  private showSection(index: number, page: number, save = true): void {
+    if (!this.book || this.sections.length === 0) {
       return;
     }
+    const wanted = Math.min(Math.max(index, 0), this.sections.length - 1);
+    this.sectionIndex = wanted;
+    this.paintSection(wanted);
+    const row = this.rows[wanted];
+    this.chapterTitle.textContent =
+      row?.title ?? this.book.metadata.title ?? `Chapter ${wanted + 1}`;
+    this.flow.scrollLeft = 0;
+    this.flow.style.transform = "translateX(0px)";
+    this.pageColumns = this.sectionColumns[wanted] ?? [0];
+    const count = this.sectionPages[wanted] ?? 1;
+    this.pageStarts = spreadStarts(count, this.spread ? 2 : 1);
+    this.showPage(Math.min(Math.max(page, 0), count - 1), save);
+  }
 
+  /// The window size and the type settings that decide the pages.
+  private geometryKey(): string {
+    const parts = [
+      this.stage.clientWidth,
+      this.stage.clientHeight,
+      this.settings.font_family,
+      this.settings.font_size,
+      this.settings.line_height,
+      this.settings.text_width,
+      this.settings.page_margin,
+      this.settings.alignment,
+      this.settings.hyphenation,
+      this.settings.paragraph_indent,
+      this.compact ? "compact" : "wide",
+    ];
+    return parts.join(":");
+  }
+
+  /// The place on the screen, as the part and how far into it the reader is.
+  private placeFraction(): { section: number; ratio: number } {
+    const count = this.sectionPages[this.sectionIndex] ?? 1;
+    return {
+      section: this.sectionIndex,
+      ratio: count > 0 ? this.page / count : 0,
+    };
+  }
+
+  private placeFromFraction(place: { section: number; ratio: number }): {
+    section: number;
+    page: number;
+  } {
+    const section = Math.min(Math.max(place.section, 0), Math.max(this.sections.length - 1, 0));
+    const count = this.sectionPages[section] ?? 1;
+    const page = Math.min(Math.max(Math.round(place.ratio * count), 0), count - 1);
+    return { section, page };
+  }
+
+  /// Set the page size from the window, once, before the parts are measured.
+  private applyLayout(): void {
     // The stage padding holds the page margin and the safe area of a phone,
     // so the real page size comes from the computed padding.
     const stageStyle = window.getComputedStyle(this.stage);
@@ -380,63 +511,20 @@ export class BookView {
       preferred: this.settings.text_width,
       compact: this.compact,
     });
-    const pageWidth = layout.column;
-    const pageGap = layout.gap;
-    const windowWidth = layout.window;
-    const before = { count: this.pageCount, page: this.page };
 
     this.spread = layout.pages === 2;
-    this.pageWidth = pageWidth;
-    this.pageGap = pageGap;
+    this.pageWidth = layout.column;
+    this.pageGap = layout.gap;
+    this.pageWindow = layout.window;
+    this.pageHeight = availableHeight;
     this.bookEl.dataset.spread = this.spread ? "true" : "false";
 
     const style = this.element.style;
-    style.setProperty("--page-width", `${pageWidth}px`);
+    style.setProperty("--page-width", `${layout.column}px`);
     style.setProperty("--page-height", `${availableHeight}px`);
-    style.setProperty("--window-width", `${windowWidth}px`);
+    style.setProperty("--window-width", `${layout.window}px`);
     style.setProperty("--window-height", `${availableHeight}px`);
-    style.setProperty("--gap", `${pageGap}px`);
-
-    // Let a block that is taller than a page split, so it leaves no gap.
-    this.markTallBlocks(availableHeight);
-
-    // WebKit clips a multi-column flow to its own border box, so the columns
-    // past the first are never painted while the flow is only one page wide:
-    // turning the page moves the box away and shows blank paper. Let the flow
-    // be as wide as all of its columns, so every column sits inside the box and
-    // is painted. The page window still clips the view to one page or spread.
-    this.flow.style.width = "";
-    const flowWidth = this.flow.scrollWidth;
-    this.flow.style.width = `${Math.max(windowWidth, flowWidth)}px`;
-
-    const measured = Math.round((flowWidth + pageGap) / (pageWidth + pageGap));
-    const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
-    this.pageColumns = this.measurePages(columns, pageWidth);
-    this.pageCount = this.pageColumns.length;
-    this.pageStarts = spreadStarts(this.pageCount, layout.pages);
-    // A count taken before the fonts settle is a guess, and the next measure
-    // replaces it. Two measures of one chapter can disagree; the later wins.
-    this.countFinal = countIsFinal(
-      this.fontsReady,
-      this.stage.clientWidth,
-      this.stage.clientHeight,
-    );
-    this.showPage(this.settledPage(before), false);
-  }
-
-  /**
-   * The page to show after a layout that may have moved the text.
-   *
-   * A page index alone is not a place: when the window changes from one page
-   * to two, the same text sits in a page with a lower number. The part of the
-   * chapter that was read picks the page, so a resize does not jump away.
-   */
-  private settledPage(before: { count: number; page: number }): number {
-    if (before.count < 2 || before.count === this.pageCount || before.page < 1) {
-      return Math.min(this.page, this.pageCount - 1);
-    }
-    const ratio = (before.page + 1) / before.count;
-    return Math.round(ratio * this.pageCount) - 1;
+    style.setProperty("--gap", `${layout.gap}px`);
   }
 
   /**
@@ -473,14 +561,80 @@ export class BookView {
     return advance;
   }
 
-  /// Measure the text that is on the screen, and wait for a font that is still
-  /// on its way. The count of a chapter that is not measured yet is no count.
-  private measureText(): void {
-    this.layout();
-    this.watchFonts();
-    if (this.fontsReady) {
-      this.layout();
+  /**
+   * Measure the book: the pages of every part, then the page count of the book.
+   *
+   * This runs once when a book opens, and again only when the window size or
+   * the type settings change the pages. Nothing else may change the count, so
+   * the number on the screen stays true while the reader reads.
+   */
+  private async measureBook(keep?: { section: number; ratio: number }): Promise<void> {
+    if (!this.book) {
+      return;
     }
+    const run = ++this.measureRun;
+    // A stage without a size cannot hold a page. Measure again when it has
+    // one, and keep the count quiet until then.
+    if (this.stage.clientWidth < 1 || this.stage.clientHeight < 1) {
+      this.countFinal = false;
+      this.flow.style.visibility = "hidden";
+      this.measureLater();
+      return;
+    }
+    // A count taken before the fonts are in is a guess, and the page would
+    // change under the reader. So the book waits for the fonts.
+    if (!this.fontsReady) {
+      this.countFinal = false;
+      this.flow.style.visibility = "hidden";
+      this.watchFonts();
+      return;
+    }
+    const key = this.geometryKey();
+    if (this.countFinal && key === this.measuredKey) {
+      // The pages are the same as the ones on the screen, so only the paper
+      // that a setting hid is shown again.
+      this.flow.style.visibility = "";
+      this.showPage(this.page, false);
+      return;
+    }
+
+    const place = keep ?? this.placeFraction();
+    // The book is set part by part while it is measured. The paper is hidden
+    // for that, so the reader never sees the pages of another part.
+    this.flow.style.visibility = "hidden";
+    this.applyLayout();
+    const columns: number[][] = [];
+    const counts: number[] = [];
+    for (let index = 0; index < this.sections.length; index += 1) {
+      this.paintSection(index);
+      await this.settleImages();
+      if (run !== this.measureRun || !this.book) {
+        return;
+      }
+      const found = this.measureFlow();
+      columns.push(found);
+      counts.push(found.length);
+    }
+
+    this.sectionColumns = columns;
+    this.sectionPages = counts;
+    this.totalPages = pagesInBook(counts);
+    this.rows = contentsRows(this.book, this.sections, counts);
+    this.countFinal = countIsFinal(
+      this.fontsReady,
+      this.stage.clientWidth,
+      this.stage.clientHeight,
+    );
+    this.measuredKey = key;
+    this.renderChapterList();
+    const wanted = this.pendingPlace;
+    this.pendingPlace = null;
+    const back = wanted
+      ? placeOf(this.rows, wanted.chapter, wanted.page)
+      : this.placeFromFraction(place);
+    this.flow.style.visibility = "";
+    this.showSection(back.section, back.page, false);
+    this.showPage(this.page);
   }
 
   /// Take the fonts promise again, now that the text is in the page.
@@ -490,15 +644,32 @@ export class BookView {
   private watchFonts(): void {
     if (window.document.fonts.status === "loaded") {
       this.fontsReady = true;
+      this.measureBook();
       return;
     }
     this.fontsReady = false;
     void window.document.fonts.ready.then(() => {
       this.fontsReady = true;
       if (this.book) {
-        this.observeResize();
+        this.measureBook();
       }
     });
+  }
+
+  /// Wait for the pictures of one part, so the text does not move after the
+  /// measure. A picture that cannot be read is skipped; the text still counts.
+  private async settleImages(): Promise<void> {
+    const images = [...this.flow.querySelectorAll("img")];
+    if (images.length === 0) {
+      return;
+    }
+    await Promise.all(
+      images.map((image) =>
+        typeof image.decode === "function"
+          ? image.decode().catch(() => undefined)
+          : Promise.resolve(undefined),
+      ),
+    );
   }
 
   /** Try the measure again when the page area has a size. */
@@ -509,9 +680,28 @@ export class BookView {
     this.measureTimer = window.setTimeout(() => {
       this.measureTimer = null;
       if (this.book) {
-        this.layout();
+        this.measureBook();
       }
     }, 60);
+  }
+
+  /// Count the pages of the part that is in the page now.
+  private measureFlow(): number[] {
+    // Let a block that is taller than a page split, so it leaves no gap.
+    this.markTallBlocks(this.pageHeight);
+
+    // WebKit clips a multi-column flow to its own border box, so the columns
+    // past the first are never painted while the flow is only one page wide:
+    // turning the page moves the box away and shows blank paper. Let the flow
+    // be as wide as all of its columns, so every column sits inside the box and
+    // is painted. The page window still clips the view to one page or spread.
+    this.flow.style.width = "";
+    const flowWidth = this.flow.scrollWidth;
+    this.flow.style.width = `${Math.max(this.pageWindow, flowWidth)}px`;
+
+    const measured = Math.round((flowWidth + this.pageGap) / (this.pageWidth + this.pageGap));
+    const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
+    return this.measurePages(columns, this.pageWidth);
   }
 
   /**
@@ -573,6 +763,9 @@ export class BookView {
 
   /** Mark a block that is taller than one page, so it may split there. */
   private markTallBlocks(pageHeight: number): void {
+    if (pageHeight < 1) {
+      return;
+    }
     for (const element of this.flow.querySelectorAll<HTMLElement>(".chapter > *")) {
       const rects = element.getClientRects();
       const first = rects[0];
@@ -585,8 +778,13 @@ export class BookView {
     }
   }
 
+  /** How many pages the part on the screen has. */
+  private get partPages(): number {
+    return this.sectionPages[this.sectionIndex] ?? 1;
+  }
+
   private showPage(index: number, save = true): void {
-    const clamped = Math.max(0, Math.min(index, this.pageCount - 1));
+    const clamped = Math.max(0, Math.min(index, this.partPages - 1));
     this.page = clamped;
     this.firstPage = spreadOfPage(this.pageStarts, clamped);
     const column = this.pageColumns[this.firstPage] ?? 0;
@@ -600,40 +798,51 @@ export class BookView {
   }
 
   private updateChrome(): void {
-    // A count that was not measured against the settled text says nothing.
-    // The label names the pair when both pages of the spread carry text.
-    const twoShown = this.spread && this.firstPage + 1 < this.pageCount;
-    this.pageLabel.textContent = pageLabelText({
-      page: this.firstPage,
-      count: this.pageCount,
-      final: this.countFinal,
-      spread: twoShown,
-    });
+    // The page label and the percent name the whole book. The chapter name
+    // and the length of its own part sit beside them, so a reader knows both
+    // where the book is and how long the part is.
+    const row = this.rows[this.sectionIndex];
+    const bookPage = (row?.firstPage ?? 0) + this.firstPage;
+    const twoShown = this.spread && this.firstPage + 1 < this.partPages;
+    this.pageLabel.textContent = this.countFinal
+      ? pageLabelText({
+          page: bookPage,
+          count: this.totalPages,
+          final: true,
+          spread: twoShown,
+        })
+      : "";
     if (this.countFinal) {
-      const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
-      const percent = Math.min(
-        1,
-        Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters),
-      );
+      const percent = percentOfPage(bookPage, this.totalPages);
       this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
     } else {
       this.percentLabel.textContent = "";
     }
+    this.chapterNote.textContent = row
+      ? `${row.title}, ${pagesWord(this.sectionPages[this.sectionIndex] ?? 1)}`
+      : "";
     this.markActiveChapter();
   }
 
   private renderChapterList(): void {
     this.chapterList.replaceChildren();
-    if (!this.book) {
-      return;
-    }
-    this.book.chapters.forEach((chapter, index) => {
+    this.rows.forEach((row, index) => {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "chapter-button";
-      button.dataset.chapter = String(index);
-      button.textContent = chapter.title ?? `Chapter ${index + 1}`;
+      button.dataset.section = String(index);
+      const number = document.createElement("span");
+      number.className = "chapter-number";
+      number.textContent = String(index + 1);
+      const name = document.createElement("span");
+      name.className = "chapter-name";
+      name.textContent = row.title;
+      const pages = document.createElement("span");
+      pages.className = "chapter-pages";
+      pages.textContent = pagesWord(row.pages);
+      button.append(number, name, pages);
+      button.setAttribute("aria-label", `${row.title}, ${pagesWord(row.pages)}`);
       item.append(button);
       this.chapterList.append(item);
     });
@@ -641,14 +850,19 @@ export class BookView {
   }
 
   private markActiveChapter(): void {
-    for (const button of this.chapterList.querySelectorAll<HTMLButtonElement>(".chapter-button")) {
-      const active = Number(button.dataset.chapter) === this.chapter;
+    const buttons = this.chapterList.querySelectorAll<HTMLButtonElement>(".chapter-button");
+    for (const button of buttons) {
+      const active = Number(button.dataset.section) === this.sectionIndex;
       button.classList.toggle("is-active", active);
       if (active) {
         button.setAttribute("aria-current", "true");
       } else {
         button.removeAttribute("aria-current");
       }
+    }
+    const current = this.chapterList.querySelector<HTMLElement>(".chapter-button.is-active");
+    if (current && !this.chapterPanel.hidden) {
+      current.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -657,15 +871,15 @@ export class BookView {
       return;
     }
     // A turn moves one spread, so two pages move together. The spread is not
-    // always two pages: the last one of an odd chapter moves back by one.
+    // always two pages: the last one of an odd part moves back by one.
     const here = this.pageStarts.indexOf(this.firstPage);
     const next = here + (direction === "forward" ? 1 : -1);
     if (next < 0) {
-      this.goToChapter(this.chapter - 1, "last");
+      this.goToSection(this.sectionIndex - 1, "last");
       return;
     }
     if (next >= this.pageStarts.length) {
-      this.goToChapter(this.chapter + 1, 0);
+      this.goToSection(this.sectionIndex + 1, 0);
       return;
     }
     const target = this.pageStarts[next] ?? 0;
@@ -684,8 +898,8 @@ export class BookView {
     // spread is turned over the left one. Backward, the right page of the
     // spread that leaves turns back.
     const from = this.firstPage;
-    const leafIndex = Math.min(Math.max(from, target) + 1, this.pageCount - 1);
-    const leaf = this.createLeaf(Math.min(leafIndex, this.pageCount - 1));
+    const leafIndex = Math.min(Math.max(from, target) + 1, this.partPages - 1);
+    const leaf = this.createLeaf(leafIndex);
     this.bookEl.append(leaf);
     // Read the first frame, so the browser has a start value to animate from.
     void leaf.offsetWidth;
@@ -745,21 +959,13 @@ export class BookView {
     return leaf;
   }
 
-  private goToChapter(index: number, page: number | "last"): void {
-    if (!this.book) {
+  /// Go to the first page of a part of the book, or to its last page.
+  private goToSection(index: number, page: number | "last"): void {
+    if (!this.book || index < 0 || index >= this.sections.length) {
       return;
     }
-    if (index < 0 || index >= this.book.chapters.length) {
-      return;
-    }
-    this.chapter = index;
-    this.renderChapter();
-    this.page = 0;
-    this.firstPage = 0;
-    this.pageColumns = [0];
-    this.pageStarts = [0];
-    this.measureText();
-    const target = page === "last" ? this.pageCount - 1 : Math.min(page, this.pageCount - 1);
+    this.showSection(index, 0, false);
+    const target = page === "last" ? this.partPages - 1 : Math.min(page, this.partPages - 1);
     this.showPage(target);
   }
 
@@ -819,9 +1025,11 @@ export class BookView {
     if (!this.bookPath) {
       return;
     }
-    const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
-    const percent = Math.min(1, Math.max(0, (this.chapter + (this.page + 1) / this.pageCount) / chapters));
-    const position: ReadingPosition = { chapter: this.chapter, page: this.page, percent };
+    const row = this.rows[this.sectionIndex];
+    const bookPage = (row?.firstPage ?? 0) + this.page;
+    const place = chapterPage(this.rows, this.sectionIndex, this.page);
+    const percent = percentOfPage(bookPage, this.totalPages);
+    const position: ReadingPosition = { chapter: place.chapter, page: place.page, percent };
     void api.savePosition(this.bookPath, position).catch(() => undefined);
   }
 
@@ -832,7 +1040,7 @@ export class BookView {
     this.resizeFrame = window.requestAnimationFrame(() => {
       this.resizeFrame = null;
       if (this.book) {
-        this.layout();
+        this.measureBook();
       }
     });
   }
@@ -842,6 +1050,7 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
+    this.markActiveChapter();
     this.showChrome();
   }
 
@@ -974,10 +1183,11 @@ export class BookView {
       if (!button) {
         return;
       }
-      const index = Number(button.dataset.chapter);
+      const index = Number(button.dataset.section);
       if (Number.isFinite(index)) {
         this.closePanels();
-        this.goToChapter(index, 0);
+        // A click on a chapter lands on its first page, not near it.
+        this.goToSection(index, 0);
       }
     });
 

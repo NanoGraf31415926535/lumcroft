@@ -4,6 +4,11 @@ import { api, errorMessage } from "./api";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { THEMES } from "./pages/mod";
+import {
+  currentSettings,
+  loadSettings,
+  saveSettings as saveReaderSettings,
+} from "./settings-store";
 import { applyTheme as paintTheme } from "./theme";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
@@ -30,7 +35,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   const state: PageState = {
     books: [],
     collections: [],
-    settings: {
+    settings: currentSettings() ?? {
       version: 1,
       font_family: "serif",
       font_size: 19,
@@ -152,7 +157,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
     },
     saveSettings: (settings) => {
       state.settings = settings;
-      void api.saveSettings(settings).then((saved) => {
+      void saveReaderSettings(settings).then((saved) => {
         state.settings = saved;
         paint();
       });
@@ -185,7 +190,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
     // One theme paints the whole app at once, before the shelf is asked.
     paintTheme(theme);
     try {
-      const settings = await api.saveSettings({
+      const settings = await saveReaderSettings({
         ...state.settings,
         theme: baseTheme(theme),
       });
@@ -348,7 +353,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
       const [books, collections, settings, appearance] = await Promise.all([
         api.recentBooks(),
         api.collections(),
-        api.loadSettings(),
+        loadSettings(),
         api.appearance(),
       ]);
       state.books = books;

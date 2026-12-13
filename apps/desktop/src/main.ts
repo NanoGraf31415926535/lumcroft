@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { BookView } from "./reader";
+import { loadSettings, onSettings, saveSettings } from "./settings-store";
 import { mountShell } from "./shell";
 import { applyTheme, storedTheme } from "./theme";
 import type { LibraryEntry, Settings } from "./types";
@@ -47,7 +48,12 @@ async function boot(): Promise<void> {
     return;
   }
 
-  let settings: Settings = await api.loadSettings();
+  let settings: Settings = await loadSettings();
+  // The Settings page writes the same copy, so a change there reaches the
+  // reader the next time a book is opened.
+  onSettings((next) => {
+    settings = next;
+  });
   let view: BookView | null = null;
   // A number for the reading session. A book that arrives after the reader was
   // left must stay away, or the reader would come back on its own.
@@ -60,10 +66,7 @@ async function boot(): Promise<void> {
   }
 
   const persistSettings = (next: Settings) => {
-    settings = next;
-    void api.saveSettings(next).then((saved) => {
-      settings = saved;
-    });
+    void saveSettings(next);
   };
 
   /// The shelf entry of the book that was just opened. The place comes from

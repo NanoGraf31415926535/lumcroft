@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use pagefold_app::{open_file, open_page_with_next, saved_page, saved_page_next, shelf_at, Shelf};
+use pagefold_app::{
+    library, open_file, open_page_with_next, saved_page, saved_page_next, shelf_at, Shelf,
+};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -41,6 +43,34 @@ fn every_kind_of_book_opens_with_its_first_page_of_text() {
         assert_eq!(entry.position.page, 0, "{name} must start at page 1");
         assert_eq!(entry.position.percent, 0.0, "{name} must start at 0%");
     }
+}
+
+#[test]
+fn a_book_keeps_the_author_its_file_names() {
+    let shelf = shelf("author-file");
+    let path = fixture("sample.epub");
+    let document = pagefold_core::parse_path(&path).unwrap();
+    let entry = open_file(&shelf, &path, &document).unwrap();
+
+    assert_eq!(entry.author.as_deref(), Some("Ada Example"));
+    assert_eq!(
+        library(&shelf).unwrap()[0].author.as_deref(),
+        Some("Ada Example")
+    );
+}
+
+#[test]
+fn a_web_book_keeps_the_author_its_page_names() {
+    let shelf = shelf("author-web");
+    let url = "https://example.com/book/chapter-1";
+    let document = pagefold_core::parse_path(&fixture("sample.html")).unwrap();
+    let entry = open_page_with_next(&shelf, url, &document, None).unwrap();
+
+    assert_eq!(entry.author.as_deref(), Some("Ada Example"));
+    assert_eq!(
+        library(&shelf).unwrap()[0].author.as_deref(),
+        Some("Ada Example")
+    );
 }
 
 #[test]

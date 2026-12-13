@@ -40,6 +40,9 @@ const STORE_IMPORT_KEY: &str = "imported_store";
 /// Shelf settings key that says the old page folder was imported.
 const PAGE_IMPORT_KEY: &str = "imported_web_cache";
 
+/// Shelf settings key that says the missing authors were read from the files.
+const AUTHOR_FILL_KEY: &str = "filled_authors";
+
 /// One pixel of page margin is this much of the shelf margin.
 const MARGIN_SCALE: f32 = 40.0;
 
@@ -64,6 +67,7 @@ pub fn shelf_at(path: impl Into<std::path::PathBuf>) -> Result<Shelf, String> {
 pub fn prepare(shelf: &Shelf, folder: &Path) -> Result<(usize, usize), String> {
     let books = import_store(shelf, folder)?;
     let pages = import_web_cache(shelf, folder)?;
+    fill_authors(shelf)?;
     Ok((books, pages))
 }
 
@@ -82,7 +86,8 @@ pub fn library(shelf: &Shelf) -> Result<Vec<LibraryEntry>, String> {
 pub fn open_file(shelf: &Shelf, path: &Path, document: &Document) -> Result<LibraryEntry, String> {
     let location = path.to_string_lossy().to_string();
     let title = title_of(document, Some(path), &location);
-    let book = record(shelf, &location, title, format_of(&location))?;
+    let author = author_of(document);
+    let book = record(shelf, &location, title, format_of(&location), author)?;
     let book = keep_cover(shelf, &book, document)?;
     Ok(entry_of(shelf, &book))
 }
@@ -275,6 +280,9 @@ fn join_book(
             if book.title.trim().is_empty() {
                 book.title = title.to_string();
             }
+            if let Some(author) = author_of(document) {
+                book.author = Some(author);
+            }
             book.source = BookSource::SavedPage;
             book.format = "web".to_string();
             shelf.update_book(&book).map_err(message)?;
@@ -287,6 +295,7 @@ fn join_book(
             }
             let mut fresh = Book::new(title, "web".to_string(), url);
             fresh.added_at = now();
+            fresh.author = author_of(document);
             fresh.source = BookSource::SavedPage;
             let book = shelf.add_book(fresh).map_err(message)?;
             let book = keep_cover(shelf, &book, document)?;
@@ -634,6 +643,42 @@ pub fn import_web_cache(shelf: &Shelf, folder: &Path) -> Result<usize, String> {
     Ok(count)
 }
 
+/// Read the author of every book that has none from the book file itself.
+///
+/// Books that came in before the author was kept show "Unknown author" even
+/// when the file names one. This runs one time; a book without a file, or a
+/// web book, is left as it is.
+fn fill_authors(shelf: &Shelf) -> Result<(), String> {
+    let stored = shelf.settings().map_err(message)?;
+    if stored.extra.contains_key(AUTHOR_FILL_KEY) {
+        return Ok(());
+    }
+    for book in shelf.books().map_err(message)? {
+        if book.author.is_some() || is_web(&book.location) {
+            continue;
+        }
+        let path = Path::new(&book.location);
+        if !path.is_file() {
+            continue;
+        }
+        let Ok(document) = pagefold_core::parse_path(path) else {
+            continue;
+        };
+        let Some(author) = author_of(&document) else {
+            continue;
+        };
+        let mut saved = book;
+        saved.author = Some(author);
+        shelf.update_book(&saved).map_err(message)?;
+    }
+    let mut merged = stored;
+    merged
+        .extra
+        .insert(AUTHOR_FILL_KEY.to_string(), "1".to_string());
+    shelf.set_settings(merged).map_err(message)?;
+    Ok(())
+}
+
 /// Keep a fetched page in the shelf. A page with the same address is replaced.
 fn save_page(
     shelf: &Shelf,
@@ -714,7 +759,13 @@ fn chapters_of(blocks: Vec<Block>) -> Vec<Chapter> {
 }
 
 /// Add a book or refresh the one at the same place, and mark it read now.
-fn record(shelf: &Shelf, location: &str, title: String, format: String) -> Result<Book, String> {
+fn record(
+    shelf: &Shelf,
+    location: &str,
+    title: String,
+    format: String,
+    author: Option<String>,
+) -> Result<Book, String> {
     let mut book = match find_book(shelf, location)? {
         Some(known) => known,
         None => {
@@ -724,6 +775,9 @@ fn record(shelf: &Shelf, location: &str, title: String, format: String) -> Resul
         }
     };
     book.title = title;
+    if author.is_some() {
+        book.author = author;
+    }
     if book.added_at == 0 {
         book.added_at = now();
     }
@@ -922,6 +976,15 @@ fn title_of(document: &Document, file: Option<&Path>, fallback: &str) -> String 
                 .map(str::to_string)
         })
         .unwrap_or_else(|| fallback.to_string())
+}
+
+fn author_of(document: &Document) -> Option<String> {
+    document
+        .metadata
+        .author
+        .clone()
+        .map(|author| author.trim().to_string())
+        .filter(|author| !author.is_empty())
 }
 
 fn format_of(location: &str) -> String {

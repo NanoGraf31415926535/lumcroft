@@ -96,19 +96,9 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       handlers.saveSettings({ ...state.settings, page_margin: v }),
     ),
   );
-  const layout = element("div", "chips");
-  for (const [value, label] of [
-    [false, "Single page"],
-    [true, "Two pages"],
-  ] as [boolean, string][]) {
-    const chip = element("button", "chip", label);
-    chip.type = "button";
-    chip.setAttribute("aria-pressed", String(state.settings.spread === value));
-    chip.addEventListener("click", () => {
-      handlers.saveSettings({ ...state.settings, spread: value });
-    });
-    layout.append(chip);
-  }
+  const layout = element("p", "subtle");
+  layout.textContent =
+    "Two pages appear when the window fits two columns of a comfortable width.";
   look.append(layout);
 
   // Reading behaviour.

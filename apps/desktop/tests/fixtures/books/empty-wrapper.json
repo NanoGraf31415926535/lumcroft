@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "title": "Empty Wrapper",
+    "author": "Pagefold test",
+    "language": "en",
+    "source": {
+      "kind": "path",
+      "path": "apps/desktop/tests/fixtures/books/empty-wrapper.epub"
+    },
+    "cover": null
+  },
+  "chapters": [
+    {
+      "title": "2080",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 2,
+          "content": {
+            "text": "2080",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The night bus stopped at the edge of the city and the driver said nothing for a long while. The night bus stopped at the edge of the city and the driver said nothing for a long while. The night bus stopped at the edge of the city and the driver said nothing for a long while. The night bus stopped at the edge of the city and the driver said nothing for a long while. The night bus stopped at the edge of the city and the driver said nothing for a long while. The night bus stopped at the edge of the city and the driver said nothing for a long while.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road. She looked at the map and then at the dark road.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Somewhere behind them a door closed and the street was quiet again.Somewhere behind them a door closed and the street was quiet again.Somewhere behind them a door closed and the street was quiet again.Somewhere behind them a door closed and the street was quiet again.Somewhere behind them a door closed and the street was quiet again.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": null,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "A short chapter with only one line of text, and then a turn to the next part.A short chapter with only one line of text, and then a turn to the next part.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2084",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 2,
+          "content": {
+            "text": "2084",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2085",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 2,
+          "content": {
+            "text": "2085",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet. The next morning was cold and the road was wet.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view. They walked on until the lights of the town came into view.",
+            "spans": []
+          }
+        }
+      ]
+    }
+  ]
+}

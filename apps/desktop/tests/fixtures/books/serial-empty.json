@@ -1,0 +1,79 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "title": "Serial with empty parts",
+    "author": "Pagefold test",
+    "language": "en",
+    "source": {
+      "kind": "path",
+      "path": "serial-empty.json"
+    },
+    "cover": null
+  },
+  "chapters": [
+    {
+      "title": "2079",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The road went on and the night was long. This part has enough words for two pages at the default type, so the chapter after it starts on a page of its own. The road went on and the night was long. This part has enough words for two pages at the default type. The road went on and the night was long. This part has enough words for two pages at the default type. The road went on and the night was long. This part has enough words for two pages at the default type.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2080",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The next part is short, so a spread would have shown a blank page beside it. The next part is short. The next part is short.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2081",
+      "blocks": []
+    },
+    {
+      "title": "2082",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "   ",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2083",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "A short part with one line of its own.",
+            "spans": []
+          }
+        }
+      ]
+    },
+    {
+      "title": "2084",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on. The book goes on.",
+            "spans": []
+          }
+        }
+      ]
+    }
+  ]
+}

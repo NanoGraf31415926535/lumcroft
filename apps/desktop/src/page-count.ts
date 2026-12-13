@@ -10,10 +10,24 @@
 export const MIN_PAGE_WIDTH = 200;
 export const MIN_PAGE_HEIGHT = 160;
 
-/// True when a count was taken against settled text: the fonts are in and the
-/// page area has a real size.
-export function countIsFinal(fontsReady: boolean, width: number, height: number): boolean {
-  return fontsReady && width >= MIN_PAGE_WIDTH && height >= MIN_PAGE_HEIGHT;
+/// True when a count was taken against settled text: every font of the pages is
+/// in and the page area has a real size.
+///
+/// A face that the book asks for can load after the chosen face. A measure in
+/// that moment lays out a fallback, and its count is not the count of the page
+/// that the reader will see. So the fonts of the whole document must be done.
+export function countIsFinal(
+  fontsReady: boolean,
+  width: number,
+  height: number,
+  fontsSettled = true,
+): boolean {
+  return (
+    fontsReady &&
+    fontsSettled &&
+    width >= MIN_PAGE_WIDTH &&
+    height >= MIN_PAGE_HEIGHT
+  );
 }
 
 /// One page of the reader, as the footer sees it.
@@ -28,11 +42,15 @@ export interface PageLabel {
   spread: boolean;
 }
 
-/// The footer text. A count that is not final is left out.
+/// The footer text. A count that is not final is left out, and the footer says
+/// that it is counting pages instead of showing a number that is not a page.
 export function pageLabelText(label: PageLabel): string {
+  if (!label.final) {
+    return "Counting pages";
+  }
   const step = label.spread ? 2 : 1;
   const last = Math.min(label.page + step, label.count);
   const range =
     step > 1 && last > label.page + 1 ? `${label.page + 1}-${last}` : `${label.page + 1}`;
-  return label.final ? `Page ${range} of ${label.count}` : `Page ${label.page + 1}`;
+  return `Page ${range} of ${label.count}`;
 }

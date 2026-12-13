@@ -89,6 +89,36 @@ export function pageRangeTitle(firstPage: number, pages: number): string {
   return `Pages ${firstPage + 1}-${firstPage + pages}`;
 }
 
+/// True when a part holds words, a picture or a table that a page can show.
+///
+/// An empty wrapper, a space and a rule of its own are not text: a page that
+/// holds only those would look blank. The reader says a part with none of this
+/// has no text instead of drawing an empty sheet.
+export function blocksHaveContent(blocks: Block[]): boolean {
+  return blocks.some((block) => {
+    switch (block.type) {
+      case "heading":
+      case "paragraph":
+      case "quote":
+        return block.content.text.trim().length > 0;
+      case "list":
+        return block.items.some((item) => item.text.trim().length > 0);
+      case "code":
+        return block.text.trim().length > 0;
+      case "footnote":
+        return block.label.trim().length > 0 || block.content.text.trim().length > 0;
+      case "table":
+        return [...block.header, ...block.rows.flat()].some(
+          (cell) => cell.text.trim().length > 0,
+        );
+      case "image":
+        return true;
+      case "divider":
+        return false;
+    }
+  });
+}
+
 /// How many pages a part has, from a measure that may not have run yet.
 function partPages(pages: number[] | undefined, index: number): number {
   const found = pages?.[index];
@@ -125,6 +155,29 @@ export function percentOfPage(page: number, total: number): number {
   const pages = Math.max(1, Math.floor(total));
   const shown = Math.min(Math.max(page + 1, 1), pages);
   return shown / pages;
+}
+
+/// What the next chapter command does.
+export type ChapterStep = { kind: "section"; section: number } | { kind: "url" };
+
+/// The next chapter, from the list of parts.
+///
+/// A web novel can start three chapters on one page, or give a chapter no page
+/// of its own. The step is still one row down the list. Only the last row of a
+/// web book goes on to the address after the book.
+export function nextChapterStep(
+  rows: ContentsRow[],
+  current: number,
+  hasUrl: boolean,
+): ChapterStep | null {
+  if (rows.length === 0) {
+    return hasUrl ? { kind: "url" } : null;
+  }
+  const here = Math.min(Math.max(Math.floor(current), 0), rows.length - 1);
+  if (here + 1 < rows.length) {
+    return { kind: "section", section: here + 1 };
+  }
+  return hasUrl ? { kind: "url" } : null;
 }
 
 /// Where a saved place in a chapter sits among the parts of the book.

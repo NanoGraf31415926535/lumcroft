@@ -12,24 +12,39 @@ import { countIsFinal, pageLabelText } from "../src/page-count.ts";
 test("the count waits for the fonts", () => {
   // A font that becomes ready later moves the text, so a measure taken before
   // it is a guess, not a count.
-  assert.equal(countIsFinal(false, 1180, 820), false);
-  assert.equal(countIsFinal(true, 1180, 820), true);
+  assert.equal(countIsFinal(false, 1180, 820, false), false);
+  assert.equal(countIsFinal(true, 1180, 820, true), true);
+});
+
+test("the count waits for every font that the pages ask for", () => {
+  // The chosen face is in, but another face of the book is still loading.
+  // That measure is the measure of a fallback, not of the page.
+  assert.equal(countIsFinal(true, 1180, 820, false), false);
 });
 
 test("the count waits for a page area with a size", () => {
   // The window is drawn before its first layout has a width or a height. A
   // page area under the smallest page is that first layout, so its count is
   // the count of a page that the reader never shows.
-  assert.equal(countIsFinal(true, 0, 820), false);
-  assert.equal(countIsFinal(true, 1180, 0), false);
-  assert.equal(countIsFinal(true, 48, 820), false, "a squeezed stage is not a page");
-  assert.equal(countIsFinal(true, 390, 700), true, "a phone still has pages");
+  assert.equal(countIsFinal(true, 0, 820, true), false);
+  assert.equal(countIsFinal(true, 1180, 0, true), false);
+  assert.equal(countIsFinal(true, 48, 820, true), false, "a squeezed stage is not a page");
+  assert.equal(countIsFinal(true, 390, 700, true), true, "a phone still has pages");
 });
 
-test("the footer shows no count while the text is not settled", () => {
+test("the footer says Counting pages while the text is not settled", () => {
   assert.equal(
     pageLabelText({ page: 0, count: 18, final: false, spread: false }),
-    "Page 1",
+    "Counting pages",
+  );
+});
+
+test("the chapter count never looks like a page count", () => {
+  // Shadow Slave opened with one placeholder page for each of its 18 parts.
+  // The footer must not say 18 pages before the book is measured.
+  assert.equal(
+    pageLabelText({ page: 0, count: 18, final: false, spread: false }),
+    "Counting pages",
   );
 });
 
@@ -38,10 +53,10 @@ test("a delayed font gives the same count before and after document.fonts.ready"
   // after the font arrives says 4. The reader shows no count on the first one,
   // and the count that it does show is the settled one, before and after.
   const before = pageLabelText({ page: 0, count: 18, final: false, spread: false });
-  assert.equal(before, "Page 1");
+  assert.equal(before, "Counting pages");
 
   const measured = pageLabelText({ page: 0, count: 4, final: false, spread: false });
-  assert.equal(measured, "Page 1", "the same text, so no count");
+  assert.equal(measured, "Counting pages", "the same text, so no count");
 
   const settled = pageLabelText({ page: 0, count: 4, final: true, spread: false });
   assert.equal(settled, "Page 1 of 4");

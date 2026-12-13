@@ -79,6 +79,32 @@ export function layoutPages(metrics: PageMetrics): PageLayout {
 }
 
 /**
+ * The columns that hold a page, in order.
+ *
+ * The flow is as wide as the whole page window, so its width is not the page
+ * count: a short part fills the first column and leaves the second empty. Only
+ * a column with words or a picture is a page. When nothing was measured at all,
+ * the part still needs one page for the note that says so.
+ */
+export function pageColumns(found: number[], columns: number): number[] {
+  const limit = Math.max(1, Math.floor(columns));
+  const pages = [...new Set(found)]
+    .filter((column) => Number.isFinite(column) && column >= 0 && column < limit)
+    .sort((first, second) => first - second);
+  return pages.length > 0 ? pages : [0];
+}
+
+/**
+ * How many pages the window shows for a part.
+ *
+ * A part with one page takes the whole window: two pages side by side would
+ * show a blank page beside the text.
+ */
+export function pagesInSpread(count: number, spread: boolean): 1 | 2 {
+  return spread && count > 1 ? 2 : 1;
+}
+
+/**
  * The left page of every spread, in order.
  *
  * A page is never shown on its own at the right of a spread: when a chapter

@@ -269,6 +269,17 @@ button {
   z-index: 2;
 }
 
+/* A part with one page fills the window alone, so no blank page sits beside
+   a cover or a short part. The flow stays as wide as two columns; the window
+   clips it to the one page that the part has. */
+.book[data-pages="1"] {
+  width: var(--page-width);
+}
+
+.book[data-pages="1"]::after {
+  display: none;
+}
+
 .page-window {
   position: absolute;
   inset: 0;

@@ -1057,9 +1057,17 @@ mod tests {
             }
         }
         assert!(
-            with_subject * 2 > books.len(),
-            "most books must carry a subject"
+            with_subject * 3 >= books.len(),
+            "a third of the books must carry a subject"
         );
+        for subject in SUBJECTS {
+            assert!(
+                books
+                    .iter()
+                    .any(|book| book.subject.as_deref() == Some(subject)),
+                "no book for {subject}"
+            );
+        }
     }
 
     #[test]

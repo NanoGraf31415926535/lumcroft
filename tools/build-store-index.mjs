@@ -646,12 +646,12 @@ async function main() {
   console.log("Internet Archive...");
   const archive = await archiveBooks();
   console.log(` ${archive.length} books`);
-  console.log("Ebooks libres et gratuits...");
-  const ebooksgratuits = await ebooksgratuitsBooks();
-  console.log(` ${ebooksgratuits.length} books`);
+  // Ebooks libres et gratuits is not in the index. Its download page answers
+  // with a page, not a file, for most items, and a dead file is worse than no
+  // book. The app still searches the site live, one book at a time.
 
   // One book per title: Standard Ebooks wins, then Gutenberg, then the rest.
-  const all = [...standard, ...gutenberg, ...archive, ...ebooksgratuits];
+  const all = [...standard, ...gutenberg, ...archive];
   const unique = new Map();
   const titles = new Set();
   for (const entry of all) {

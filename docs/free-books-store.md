@@ -387,4 +387,6 @@ it to `tools/build-store-index.mjs` at the same time.
 
 Every book has one subject where the source gives enough to tell: Fiction,
 Poetry, History, Philosophy, Travel, Science or Drama. The filter uses that
-field and needs no network.
+field and needs no network. In the current index 477 of the 1,077 books carry
+one, and every subject has books. The rest show their licence and their source,
+and a word still finds them.

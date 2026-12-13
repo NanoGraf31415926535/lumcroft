@@ -3,12 +3,12 @@
 import { api } from "./api";
 import { icon } from "./icons";
 import type { IconName } from "./icons";
+import { GUTTER, layoutPages, spreadOfPage, spreadStarts } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
 import { chapterElement } from "./render";
 import { settingsPanel } from "./settings-panel";
 import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
 
-const COLUMN_GAP = 56;
 const SAVE_DELAY = 350;
 
 type Direction = "forward" | "backward";
@@ -67,7 +67,16 @@ export class BookView {
   // Which column of the flow each page shows. A column that holds no text is
   // skipped, so a chapter never shows a blank sheet.
   private pageColumns: number[] = [0];
+  // The left page of every spread. With two pages, the last spread moves back
+  // when the chapter ends on an odd page, so no page is blank.
+  private pageStarts: number[] = [0];
   private pageWidth = 0;
+  private pageGap = GUTTER;
+  // The page that is on the left of the screen, from 0. The page label and
+  // the turn use it, so a spread names both of its pages.
+  private firstPage = 0;
+  private advanceKey = "";
+  private advanceValue = 0;
   private spread = false;
   private animating = false;
   private saveTimer: number | null = null;
@@ -334,6 +343,7 @@ export class BookView {
     if (this.stage.clientWidth < 1 || this.stage.clientHeight < 1) {
       this.countFinal = false;
       this.pageColumns = [0];
+      this.pageStarts = [0];
       this.pageCount = 1;
       this.showPage(0, false);
       this.measureLater();
@@ -350,25 +360,33 @@ export class BookView {
     const availableWidth = Math.max(200, this.stage.clientWidth - paddingX);
     const availableHeight = Math.max(160, this.stage.clientHeight - paddingY);
 
-    const canSpread =
-      !this.compact &&
-      this.settings.spread &&
-      availableWidth >= this.settings.text_width * 2 + COLUMN_GAP;
-    const pageWidth = canSpread
-      ? Math.min(this.settings.text_width, (availableWidth - COLUMN_GAP) / 2)
-      : Math.min(this.settings.text_width, availableWidth);
-    const windowWidth = canSpread ? pageWidth * 2 + COLUMN_GAP : pageWidth;
+    // The column that holds a comfortable line comes from the measured width
+    // of a character in the font on the screen, not from a pixel breakpoint.
+    const layout = layoutPages({
+      width: availableWidth,
+      height: availableHeight,
+      font_size: this.settings.font_size,
+      line_height: this.settings.line_height,
+      advance: this.characterAdvance(),
+      preferred: this.settings.text_width,
+      compact: this.compact,
+    });
+    const pageWidth = layout.column;
+    const pageGap = layout.gap;
+    const windowWidth = layout.window;
+    const before = { count: this.pageCount, page: this.page };
 
-    this.spread = canSpread;
+    this.spread = layout.pages === 2;
     this.pageWidth = pageWidth;
-    this.bookEl.dataset.spread = canSpread ? "true" : "false";
+    this.pageGap = pageGap;
+    this.bookEl.dataset.spread = this.spread ? "true" : "false";
 
     const style = this.element.style;
     style.setProperty("--page-width", `${pageWidth}px`);
     style.setProperty("--page-height", `${availableHeight}px`);
     style.setProperty("--window-width", `${windowWidth}px`);
     style.setProperty("--window-height", `${availableHeight}px`);
-    style.setProperty("--gap", `${COLUMN_GAP}px`);
+    style.setProperty("--gap", `${pageGap}px`);
 
     // Let a block that is taller than a page split, so it leaves no gap.
     this.markTallBlocks(availableHeight);
@@ -382,10 +400,11 @@ export class BookView {
     const flowWidth = this.flow.scrollWidth;
     this.flow.style.width = `${Math.max(windowWidth, flowWidth)}px`;
 
-    const measured = Math.round((flowWidth + COLUMN_GAP) / (pageWidth + COLUMN_GAP));
+    const measured = Math.round((flowWidth + pageGap) / (pageWidth + pageGap));
     const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
     this.pageColumns = this.measurePages(columns, pageWidth);
     this.pageCount = this.pageColumns.length;
+    this.pageStarts = spreadStarts(this.pageCount, layout.pages);
     // A count taken before the fonts settle is a guess, and the next measure
     // replaces it. Two measures of one chapter can disagree; the later wins.
     this.countFinal = countIsFinal(
@@ -393,7 +412,56 @@ export class BookView {
       this.stage.clientWidth,
       this.stage.clientHeight,
     );
-    this.showPage(Math.min(this.page, this.pageCount - 1), false);
+    this.showPage(this.settledPage(before), false);
+  }
+
+  /**
+   * The page to show after a layout that may have moved the text.
+   *
+   * A page index alone is not a place: when the window changes from one page
+   * to two, the same text sits in a page with a lower number. The part of the
+   * chapter that was read picks the page, so a resize does not jump away.
+   */
+  private settledPage(before: { count: number; page: number }): number {
+    if (before.count < 2 || before.count === this.pageCount || before.page < 1) {
+      return Math.min(this.page, this.pageCount - 1);
+    }
+    const ratio = (before.page + 1) / before.count;
+    return Math.round(ratio * this.pageCount) - 1;
+  }
+
+  /**
+   * The average width of a character in the font on the screen, in pixels.
+   *
+   * The text is not set when the layout is decided, so a canvas with the same
+   * font measures a sample of common English words. A browser without a canvas
+   * falls back to half the font size, which is close for a serif.
+   */
+  private characterAdvance(): number {
+    const key = `${this.settings.font_family}:${this.settings.font_size}`;
+    if (key === this.advanceKey) {
+      return this.advanceValue;
+    }
+    const sample =
+      "the of and to in is that for it as with be on this by at from or an are but not you " +
+      "all any can had her was one our out day get has him his how man new now old see two way " +
+      "who did its let put say she too use";
+    let advance = this.settings.font_size * 0.5;
+    try {
+      const context = document.createElement("canvas").getContext("2d");
+      if (context) {
+        context.font = `${this.settings.font_size}px ${FONT_STACKS[this.settings.font_family]}`;
+        const width = context.measureText(sample).width;
+        if (width > 0) {
+          advance = width / sample.length;
+        }
+      }
+    } catch {
+      // A canvas that is not there keeps the fallback.
+    }
+    this.advanceKey = key;
+    this.advanceValue = advance;
+    return advance;
   }
 
   /// Measure the text that is on the screen, and wait for a font that is still
@@ -450,7 +518,7 @@ export class BookView {
    */
   private measurePages(columns: number, pageWidth: number): number[] {
     const flowLeft = this.flow.getBoundingClientRect().left;
-    const band = pageWidth + COLUMN_GAP;
+    const band = pageWidth + this.pageGap;
     const columnOf = (rect: DOMRect): number => Math.floor((rect.left - flowLeft) / band);
     const text = new Set<number>();
     const blocks = new Set<number>();
@@ -511,8 +579,9 @@ export class BookView {
   private showPage(index: number, save = true): void {
     const clamped = Math.max(0, Math.min(index, this.pageCount - 1));
     this.page = clamped;
-    const column = this.pageColumns[clamped] ?? 0;
-    const offset = column * (this.pageWidth + COLUMN_GAP);
+    this.firstPage = spreadOfPage(this.pageStarts, clamped);
+    const column = this.pageColumns[this.firstPage] ?? 0;
+    const offset = column * (this.pageWidth + this.pageGap);
     this.flow.style.transform = `translateX(${-offset}px)`;
     this.updateChrome();
     if (save) {
@@ -523,11 +592,13 @@ export class BookView {
 
   private updateChrome(): void {
     // A count that was not measured against the settled text says nothing.
+    // The label names the pair when both pages of the spread carry text.
+    const twoShown = this.spread && this.firstPage + 1 < this.pageCount;
     this.pageLabel.textContent = pageLabelText({
-      page: this.page,
+      page: this.firstPage,
       count: this.pageCount,
       final: this.countFinal,
-      spread: this.spread,
+      spread: twoShown,
     });
     if (this.countFinal) {
       const chapters = Math.max(this.book?.chapters.length ?? 1, 1);
@@ -576,16 +647,19 @@ export class BookView {
     if (!this.book || this.animating) {
       return;
     }
-    const step = this.spread ? 2 : 1;
-    const target = this.page + (direction === "forward" ? step : -step);
-    if (target < 0) {
+    // A turn moves one spread, so two pages move together. The spread is not
+    // always two pages: the last one of an odd chapter moves back by one.
+    const here = this.pageStarts.indexOf(this.firstPage);
+    const next = here + (direction === "forward" ? 1 : -1);
+    if (next < 0) {
       this.goToChapter(this.chapter - 1, "last");
       return;
     }
-    if (target >= this.pageCount) {
+    if (next >= this.pageStarts.length) {
       this.goToChapter(this.chapter + 1, 0);
       return;
     }
+    const target = this.pageStarts[next] ?? 0;
 
     const duration = this.effectiveDuration();
     if (duration === 0) {
@@ -597,10 +671,11 @@ export class BookView {
     this.animating = true;
     this.playSound();
 
-    const from = this.page;
-    const leafIndex = this.spread
-      ? (direction === "forward" ? from + 1 : target + 1)
-      : (direction === "forward" ? from : target);
+    // The leaf is the page that moves. Forward, the right page of the new
+    // spread is turned over the left one. Backward, the right page of the
+    // spread that leaves turns back.
+    const from = this.firstPage;
+    const leafIndex = Math.min(Math.max(from, target) + 1, this.pageCount - 1);
     const leaf = this.createLeaf(Math.min(leafIndex, this.pageCount - 1));
     this.bookEl.append(leaf);
     // Read the first frame, so the browser has a start value to animate from.
@@ -651,7 +726,7 @@ export class BookView {
     clip.className = "leaf-page";
     const copy = this.flow.cloneNode(true) as HTMLElement;
     const column = this.pageColumns[pageIndex] ?? pageIndex;
-    const offset = column * (this.pageWidth + COLUMN_GAP);
+    const offset = column * (this.pageWidth + this.pageGap);
     copy.style.transform = `translateX(${-offset}px)`;
     clip.append(copy);
     const shade = document.createElement("div");
@@ -671,7 +746,9 @@ export class BookView {
     this.chapter = index;
     this.renderChapter();
     this.page = 0;
+    this.firstPage = 0;
     this.pageColumns = [0];
+    this.pageStarts = [0];
     this.measureText();
     const target = page === "last" ? this.pageCount - 1 : Math.min(page, this.pageCount - 1);
     this.showPage(target);

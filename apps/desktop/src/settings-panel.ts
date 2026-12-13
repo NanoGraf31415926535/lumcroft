@@ -62,6 +62,13 @@ function range(
   return wrapper;
 }
 
+function note(text: string): HTMLElement {
+  const element = document.createElement("p");
+  element.className = "field-note";
+  element.textContent = text;
+  return element;
+}
+
 function toggle(value: boolean, onPick: (value: boolean) => void): HTMLElement {
   const input = document.createElement("input");
   input.type = "checkbox";
@@ -152,7 +159,10 @@ export function settingsPanel(
         (theme) => update({ theme }),
       ),
     ),
-    field("Two page spread", toggle(current.spread, (spread) => update({ spread }))),
+    // The window decides between one page and two. A switch would let the
+    // reader ask for a spread that does not fit, so the panel says the rule
+    // instead of offering a control that can be wrong.
+    note("Two pages appear when the window fits two columns of a comfortable width."),
     field(
       "Page turn",
       select(

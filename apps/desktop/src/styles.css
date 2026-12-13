@@ -370,7 +370,7 @@ button {
   --page-height: 640px;
   --window-width: 620px;
   --window-height: 640px;
-  --gap: 56px;
+  --gap: 40px;
 
   height: 100%;
   display: grid;
@@ -558,6 +558,10 @@ button {
   text-align: var(--align);
   hyphens: var(--hyphenate);
   -webkit-hyphens: var(--hyphenate);
+  /* A long word or address must not push the column wider than the page. */
+  overflow-wrap: break-word;
+  /* A word of two letters or a piece of three letters is not a break. */
+  hyphenate-limit-chars: 7 3 3;
   overflow: hidden;
   will-change: transform;
 }
@@ -616,6 +620,9 @@ button {
   text-indent: var(--indent);
   orphans: 2;
   widows: 2;
+  /* Keep the last line of a paragraph with a line before it where the engine
+     can. Browsers that do not know this ignore it. */
+  text-wrap: pretty;
 }
 
 .flow .chapter-heading {
@@ -898,6 +905,13 @@ button {
 }
 
 .field-label {
+  color: var(--muted);
+}
+
+.field-note {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
 }
 

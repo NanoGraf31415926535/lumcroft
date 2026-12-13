@@ -21,25 +21,18 @@
   padding-right: calc(min(var(--margin), 24px) + env(safe-area-inset-right));
 }
 
-/* The header and footer fold away while reading, and a tap brings them back. */
+/* The header and footer fade away while reading, and a tap brings them back.
+   The rows keep their size, so the page never moves when the chrome goes. */
 .book-header,
 .book-footer {
   min-height: 0;
-  overflow: hidden;
-  transition: opacity 160ms ease;
-}
-
-.reader {
-  transition: grid-template-rows 200ms ease;
-}
-
-.reader.is-immersive {
-  grid-template-rows: 0fr 1fr 0fr;
+  transition: opacity 180ms ease;
 }
 
 .reader.is-immersive .book-header,
 .reader.is-immersive .book-footer {
   opacity: 0;
+  pointer-events: none;
 }
 
 .reader[data-compact="true"] .stage {
@@ -74,6 +67,27 @@
     gap: var(--space-sm);
     padding-left: var(--space-sm);
     padding-right: var(--space-sm);
+  }
+
+  /* The chrome must fit a phone, so long titles get a row of dots and the
+     footer keeps only the page, the percent and the next chapter. */
+  .book-header,
+  .book-footer,
+  .titles,
+  .footer-row,
+  .footer-actions {
+    min-width: 0;
+  }
+
+  .titles > * {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chapter-note {
+    display: none;
   }
 
   .book-header .chrome-label {

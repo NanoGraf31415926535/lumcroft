@@ -933,3 +933,348 @@ button {
     padding: 6px;
   }
 }
+
+/* ---------- the reading feel ---------- */
+
+/* The chrome fades over the page. It never changes the size of the page. */
+.book-header,
+.book-footer {
+  transition: opacity 180ms ease;
+}
+
+.reader.is-immersive .book-header,
+.reader.is-immersive .book-footer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The footer keeps the height it had. The scrubber lies on its top edge, so a
+   new control never changes the page count. */
+.book-footer {
+  position: relative;
+  display: block;
+  padding: 10px clamp(12px, 2.4vw, 28px);
+}
+
+.footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.scrubber {
+  position: absolute;
+  top: -9px;
+  left: clamp(12px, 2.4vw, 28px);
+  right: clamp(12px, 2.4vw, 28px);
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+
+.scrubber-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.scrubber-input:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.scrubber-input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--scrub, 0%),
+    var(--edge) var(--scrub, 0%)
+  );
+}
+
+.scrubber-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 3px var(--shadow-soft);
+}
+
+.scrubber-input::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--edge);
+}
+
+.scrubber-input::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.scrubber-input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.scrubber-bubble {
+  position: absolute;
+  bottom: 21px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px var(--shadow-soft);
+  pointer-events: none;
+}
+
+.scrubber-bubble[hidden] {
+  display: none;
+}
+
+.header-cover {
+  flex: none;
+  width: 22px;
+  height: 32px;
+  border-radius: 2px;
+  object-fit: cover;
+  box-shadow: 0 1px 2px var(--shadow-soft);
+}
+
+.header-cover[hidden] {
+  display: none;
+}
+
+.mark-button.is-marked {
+  color: var(--accent);
+}
+
+.mark-button.is-marked .icon path {
+  fill: currentColor;
+}
+
+/* The contents panel has two lists: the chapters and the marks. */
+.panel-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px var(--space-lg) 0;
+  border-bottom: 1px solid var(--edge);
+}
+
+.panel-tab {
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.panel-tab.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.mark-count {
+  margin-left: 5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mark-count:empty {
+  display: none;
+}
+
+.chapter-list[hidden],
+.mark-list[hidden] {
+  display: none;
+}
+
+.mark-list {
+  margin: 0;
+  padding: var(--space-sm);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mark-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--edge);
+}
+
+.mark-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px var(--space-sm);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mark-jump.is-active {
+  color: var(--accent);
+}
+
+.mark-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark-page {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mark-remove {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mark-remove:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.mark-empty {
+  padding: 16px var(--space-sm);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The end of the book: calm paper, the length of the book and the way out. */
+.book-end {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: var(--space-2xl);
+  background: var(--paper);
+  text-align: center;
+  animation: end-in 240ms ease-out;
+}
+
+.book-end[hidden] {
+  display: none;
+}
+
+@keyframes end-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.book-end-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.book-end-title {
+  max-width: 26ch;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.book-end-line {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.book-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* The old page, over the new one, while a fade or a change of part settles. */
+.page-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  background: var(--paper);
+  pointer-events: none;
+}
+
+.page-veil .flow {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.book.is-dragging {
+  will-change: transform;
+}
+
+/* A quiet rule above a chapter that does not open the book. It is drawn in the
+   space the heading already has, so the page count does not move. */
+.flow .chapter-heading.has-break {
+  background-image: linear-gradient(to right, var(--edge), var(--edge));
+  background-repeat: no-repeat;
+  background-size: 36px 1px;
+  background-position: 0 0.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-end {
+    animation: none;
+  }
+}

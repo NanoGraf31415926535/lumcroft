@@ -102,6 +102,9 @@ pub fn run() {
             add_highlight,
             notes,
             add_note,
+            bookmarks,
+            add_bookmark,
+            remove_bookmark,
             collections,
             add_to_collection,
             store_search,
@@ -382,6 +385,33 @@ fn add_note(
     text: String,
 ) -> Result<Note, String> {
     pagefold_app::add_note(&state.shelf, &path, chapter, block, &text)
+}
+
+/// Bookmarks of one book.
+#[tauri::command]
+fn bookmarks(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<Vec<pagefold_app::Bookmark>, String> {
+    pagefold_app::bookmarks(&state.shelf, &path)
+}
+
+/// Add a bookmark to one page and return it.
+#[tauri::command]
+fn add_bookmark(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    chapter: usize,
+    block: usize,
+    label: String,
+) -> Result<pagefold_app::Bookmark, String> {
+    pagefold_app::add_bookmark(&state.shelf, &path, chapter, block, &label)
+}
+
+/// Remove one bookmark.
+#[tauri::command]
+fn remove_bookmark(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
+    pagefold_app::remove_bookmark(&state.shelf, &id)
 }
 
 /// Collections of the shelf, in their chosen order.

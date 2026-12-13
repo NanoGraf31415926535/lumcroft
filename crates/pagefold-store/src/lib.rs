@@ -10,7 +10,7 @@ mod library;
 mod settings;
 
 pub use library::{Cover, LibraryEntry, ReadingPosition, MAX_LIBRARY_COVER_BYTES};
-pub use settings::{Alignment, FontFamily, Settings, Theme, SETTINGS_VERSION};
+pub use settings::{Alignment, FontFamily, Settings, Theme, Turn, SETTINGS_VERSION};
 
 use std::path::{Path, PathBuf};
 

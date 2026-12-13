@@ -16,6 +16,14 @@ import {
   placeOf,
 } from "./contents";
 import type { ContentsRow, Section } from "./contents";
+import {
+  isTap,
+  pageAt,
+  readingTime,
+  swipeTurn,
+  tapZone,
+  turnDuration,
+} from "./feel";
 import { faceOf, fontStack } from "./fonts";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
@@ -24,7 +32,7 @@ import { countIsFinal, pageLabelText } from "./page-count";
 import { chapterElement } from "./render";
 import { sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
-import type { Document, LibraryEntry, ReadingPosition, Settings } from "./types";
+import type { Document, LibraryEntry, PageMark, ReadingPosition, Settings } from "./types";
 
 const SAVE_DELAY = 350;
 
@@ -56,6 +64,12 @@ function pagesWord(count: number): string {
   return count === 1 ? "1 page" : `${count} pages`;
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
 export class BookView {
   readonly element: HTMLElement;
 
@@ -75,6 +89,15 @@ export class BookView {
   private readonly urlPanel: HTMLElement;
   private readonly urlInput: HTMLInputElement;
   private readonly refreshButton: HTMLButtonElement;
+  private readonly markButton: HTMLButtonElement;
+  private readonly headerCover: HTMLImageElement;
+  private readonly scrubber: HTMLInputElement;
+  private readonly scrubBubble: HTMLElement;
+  private readonly markList: HTMLElement;
+  private readonly markCount: HTMLElement;
+  private readonly endCard: HTMLElement;
+  private readonly endTitle: HTMLElement;
+  private readonly endLine: HTMLElement;
   private readonly handlers: ReaderHandlers;
 
   private settings: Settings;
@@ -114,6 +137,15 @@ export class BookView {
   private audio: AudioContext | null = null;
   private resizeFrame: number | null = null;
   private pointerStart: { x: number; y: number; onLink: boolean } | null = null;
+  // The bookmarks of this book, and the page the hand is on while the scrubber
+  // is held.
+  private marks: PageMark[] = [];
+  private scrubbing = false;
+  // The scrubber was held with a pointer, so the reading keys come back after
+  // it is let go. With a keyboard it keeps the focus for the next arrow.
+  private scrubPointer = false;
+  private coverUrl: string | null = null;
+  private dragAxis: "none" | "x" = "none";
   private readonly observer: ResizeObserver;
   private readonly compact: boolean;
   private chromeTimer: number | null = null;
@@ -148,12 +180,14 @@ export class BookView {
     this.element.innerHTML = `
       <header class="book-header">
         <button class="chrome-button" type="button" data-action="library">Library</button>
+        <img class="header-cover" alt="" hidden>
         <div class="titles">
           <span class="book-title"></span>
           <span class="chapter-title"></span>
           <span class="book-meta" hidden></span>
         </div>
         <div class="header-actions">
+          <button class="chrome-button mark-button" type="button" data-action="bookmark" aria-pressed="false">Bookmark</button>
           <button class="chrome-button" type="button" data-action="web">Website</button>
           <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
@@ -164,13 +198,28 @@ export class BookView {
         <div class="book">
           <div class="page-window"><div class="flow"></div></div>
         </div>
+        <div class="book-end" hidden>
+          <p class="book-end-kicker">The end</p>
+          <h2 class="book-end-title"></h2>
+          <p class="book-end-line"></p>
+          <div class="book-end-actions">
+            <button class="primary-button" type="button" data-action="again">Read again</button>
+            <button class="chrome-button" type="button" data-action="library">Back to the library</button>
+          </div>
+        </div>
       </main>
       <footer class="book-footer">
-        <span class="page-label"></span>
-        <div class="footer-actions">
-          <span class="chapter-note"></span>
-          <span class="percent-label"></span>
-          <button class="chrome-button footer-next" type="button" data-action="next" hidden>Next chapter</button>
+        <div class="scrubber">
+          <input class="scrubber-input" type="range" min="0" max="0" step="1" value="0" aria-label="Page in the book">
+          <span class="scrubber-bubble" hidden></span>
+        </div>
+        <div class="footer-row">
+          <span class="page-label"></span>
+          <div class="footer-actions">
+            <span class="chapter-note"></span>
+            <span class="percent-label"></span>
+            <button class="chrome-button footer-next" type="button" data-action="next" hidden>Next chapter</button>
+          </div>
         </div>
       </footer>
       <aside class="panel chapter-panel" hidden>
@@ -178,7 +227,12 @@ export class BookView {
           <h2>Contents</h2>
           <button class="chrome-button" type="button" data-action="close-panel">Close</button>
         </div>
+        <div class="panel-tabs" role="tablist">
+          <button class="panel-tab is-active" type="button" role="tab" data-tab="chapters" aria-selected="true">Chapters</button>
+          <button class="panel-tab" type="button" role="tab" data-tab="marks" aria-selected="false">Marks<span class="mark-count"></span></button>
+        </div>
         <ol class="chapter-list"></ol>
+        <ul class="mark-list" hidden></ul>
       </aside>
       <aside class="panel type-panel" hidden>
         <div class="panel-head">
@@ -207,9 +261,10 @@ export class BookView {
 
     const toolbar: [string, IconName][] = [
       ["library", "back"],
+      ["bookmark", "bookmark"],
       ["web", "globe"],
       ["refresh", "refresh"],
-      ["contents", "bookmark"],
+      ["contents", "read"],
       ["settings", "settings"],
     ];
     for (const [action, name] of toolbar) {
@@ -247,6 +302,15 @@ export class BookView {
     this.urlPanel = must(this.element, ".url-panel");
     this.urlInput = must<HTMLInputElement>(this.element, ".url-input");
     this.refreshButton = must<HTMLButtonElement>(this.element, '[data-action="refresh"]');
+    this.markButton = must<HTMLButtonElement>(this.element, '[data-action="bookmark"]');
+    this.headerCover = must<HTMLImageElement>(this.element, ".header-cover");
+    this.scrubber = must<HTMLInputElement>(this.element, ".scrubber-input");
+    this.scrubBubble = must(this.element, ".scrubber-bubble");
+    this.markList = must(this.element, ".mark-list");
+    this.markCount = must(this.element, ".mark-count");
+    this.endCard = must(this.element, ".book-end");
+    this.endTitle = must(this.element, ".book-end-title");
+    this.endLine = must(this.element, ".book-end-line");
 
     must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
       settingsPanel(this.settings, (next) => {
@@ -275,6 +339,19 @@ export class BookView {
     this.author = entry.author ?? null;
     this.refreshButton.hidden = this.webUrl === null;
     this.showMeta();
+    this.coverUrl = entry.cover
+      ? `data:${entry.cover.media_type};base64,${entry.cover.data_base64}`
+      : null;
+    if (this.coverUrl) {
+      this.headerCover.src = this.coverUrl;
+    } else {
+      this.headerCover.removeAttribute("src");
+    }
+    this.closeEnd();
+    this.selectTab("chapters");
+    this.marks = [];
+    this.renderMarkList();
+    void this.loadMarks();
 
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
@@ -438,6 +515,11 @@ export class BookView {
       this.flow.replaceChildren(note);
     } else {
       this.flow.replaceChildren(chapterElement(part, false));
+    }
+    // A chapter that does not start the book gets a quiet rule above its name.
+    const section = this.sections[index];
+    if (section && section.start === 0 && index > 0) {
+      this.flow.querySelector(".chapter-heading")?.classList.add("has-break");
     }
     this.markTallBlocks(this.pageHeight);
   }
@@ -641,6 +723,7 @@ export class BookView {
     );
     this.measuredKey = key;
     this.renderChapterList();
+    this.renderMarkList();
     const wanted = this.pendingPlace;
     this.pendingPlace = null;
     const back = wanted
@@ -814,6 +897,7 @@ export class BookView {
     const column = this.pageColumns[this.firstPage] ?? 0;
     const offset = column * (this.pageWidth + this.pageGap);
     this.flow.style.transform = `translateX(${-offset}px)`;
+    this.closeEnd();
     this.updateChrome();
     if (save) {
       this.scheduleSave();
@@ -828,7 +912,7 @@ export class BookView {
     const row = this.rows[this.sectionIndex];
     const bookPage = (row?.firstPage ?? 0) + this.firstPage;
     const twoShown = this.spread && this.firstPage + 1 < this.partPages;
-    this.pageLabel.textContent = this.countFinal
+    const label = this.countFinal
       ? pageLabelText({
           page: bookPage,
           count: this.totalPages,
@@ -836,6 +920,7 @@ export class BookView {
           spread: twoShown,
         })
       : "";
+    this.pageLabel.textContent = label;
     if (this.countFinal) {
       const percent = percentOfPage(bookPage, this.totalPages);
       this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
@@ -846,6 +931,153 @@ export class BookView {
       ? `${row.title}, ${pagesWord(this.sectionPages[this.sectionIndex] ?? 1)}`
       : "";
     this.markActiveChapter();
+
+    // The scrubber holds the whole book. It follows the page unless a hand is
+    // on it, so a drag is never pulled away.
+    const max = Math.max(1, this.totalPages - 1);
+    this.scrubber.max = String(max);
+    this.scrubber.disabled = !this.countFinal;
+    if (!this.scrubbing) {
+      this.scrubber.value = String(Math.max(0, Math.min(bookPage, max)));
+    }
+    const filled = this.totalPages > 1 ? (bookPage / (this.totalPages - 1)) * 100 : 100;
+    this.scrubber.style.setProperty("--scrub", `${Math.max(0, Math.min(100, filled))}%`);
+    this.scrubber.setAttribute("aria-valuetext", label);
+
+    // The mark of this page, and the cover at the start of the book.
+    const here = this.markHere();
+    this.markButton.setAttribute("aria-pressed", String(Boolean(here)));
+    this.markButton.classList.toggle("is-marked", Boolean(here));
+    this.headerCover.hidden = this.coverUrl === null || bookPage > 0;
+    for (const button of this.markList.querySelectorAll<HTMLElement>(".mark-jump")) {
+      const active =
+        Number(button.dataset.section) === this.sectionIndex &&
+        Number(button.dataset.page) === this.page;
+      button.classList.toggle("is-active", active);
+    }
+  }
+
+  /// The bookmark on the page that is open, when there is one.
+  private markHere(): PageMark | undefined {
+    return this.marks.find(
+      (mark) => mark.section === this.sectionIndex && mark.page === this.page,
+    );
+  }
+
+  /// The page of the whole book that a bookmark names.
+  private bookPageOf(mark: PageMark): number {
+    return (this.rows[mark.section]?.firstPage ?? 0) + mark.page + 1;
+  }
+
+  private async loadMarks(): Promise<void> {
+    if (!this.bookPath) {
+      return;
+    }
+    try {
+      this.marks = await api.bookmarks(this.bookPath);
+    } catch {
+      this.marks = [];
+    }
+    this.renderMarkList();
+    this.updateChrome();
+  }
+
+  /// Add the mark of this page, or take it away. One press, one mark.
+  private async toggleMark(): Promise<void> {
+    if (!this.bookPath) {
+      return;
+    }
+    const here = this.markHere();
+    try {
+      if (here) {
+        await api.removeBookmark(here.id);
+        this.marks = this.marks.filter((mark) => mark.id !== here.id);
+      } else {
+        const title = this.rows[this.sectionIndex]?.title ?? this.bookTitle.textContent ?? "";
+        const mark = await api.addBookmark(
+          this.bookPath,
+          this.sectionIndex,
+          this.page,
+          title,
+        );
+        this.marks = [...this.marks.filter((known) => known.id !== mark.id), mark];
+      }
+    } catch {
+      // A mark that cannot be kept never stops the reader from reading.
+    }
+    this.renderMarkList();
+    this.updateChrome();
+  }
+
+  private renderMarkList(): void {
+    this.markList.replaceChildren();
+    const sorted = [...this.marks].sort(
+      (first, second) => first.section - second.section || first.page - second.page,
+    );
+    this.markCount.textContent = sorted.length > 0 ? String(sorted.length) : "";
+    if (sorted.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "mark-empty";
+      empty.textContent = "No marks yet. Press B on a page to keep it.";
+      this.markList.append(empty);
+      return;
+    }
+    for (const mark of sorted) {
+      const item = document.createElement("li");
+      item.className = "mark-row";
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "mark-jump";
+      jump.dataset.section = String(mark.section);
+      jump.dataset.page = String(mark.page);
+      const name = document.createElement("span");
+      name.className = "mark-name";
+      name.textContent =
+        mark.label || this.rows[mark.section]?.title || `Chapter ${mark.section + 1}`;
+      const page = document.createElement("span");
+      page.className = "mark-page";
+      page.textContent = `Page ${this.bookPageOf(mark)}`;
+      jump.append(name, page);
+      jump.setAttribute("aria-label", `${name.textContent}, ${page.textContent}`);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "mark-remove";
+      remove.dataset.id = mark.id;
+      remove.setAttribute("aria-label", `Remove the bookmark at ${page.textContent}`);
+      remove.append(icon("close", { size: ICON_SIZE.inline }));
+      item.append(jump, remove);
+      this.markList.append(item);
+    }
+  }
+
+  private selectTab(tab: "chapters" | "marks"): void {
+    const showMarks = tab === "marks";
+    for (const button of this.element.querySelectorAll<HTMLButtonElement>(".panel-tab")) {
+      const on = button.dataset.tab === tab;
+      button.classList.toggle("is-active", on);
+      button.setAttribute("aria-selected", String(on));
+    }
+    this.chapterList.hidden = showMarks;
+    this.markList.hidden = !showMarks;
+  }
+
+  /// The gentle last page: what the book was, and the way out.
+  private openEnd(): void {
+    if (!this.book) {
+      return;
+    }
+    const title = this.book.metadata.title ?? this.bookTitle.textContent ?? "";
+    const chapters = this.rows.length;
+    this.endTitle.textContent = title;
+    this.endLine.textContent = `${pagesWord(this.totalPages)}, ${chapters} ${
+      chapters === 1 ? "chapter" : "chapters"
+    }. About ${readingTime(this.totalPages)} of reading.`;
+    this.endCard.hidden = false;
+    this.showChrome();
+  }
+
+  private closeEnd(): void {
+    this.endCard.hidden = true;
   }
 
   private renderChapterList(): void {
@@ -894,24 +1126,37 @@ export class BookView {
     if (!this.book || this.animating) {
       return;
     }
+    this.closeEnd();
     // A turn moves one spread, so two pages move together. The spread is not
     // always two pages: the last one of an odd part moves back by one.
     const here = this.pageStarts.indexOf(this.firstPage);
     const next = here + (direction === "forward" ? 1 : -1);
     if (next < 0) {
-      this.goToSection(this.sectionIndex - 1, "last");
+      if (this.sectionIndex === 0) {
+        this.showPage(0);
+        return;
+      }
+      await this.sectionTurn(this.sectionIndex - 1, "last");
       return;
     }
     if (next >= this.pageStarts.length) {
-      this.goToSection(this.sectionIndex + 1, 0);
+      if (this.sectionIndex >= this.sections.length - 1) {
+        this.openEnd();
+        return;
+      }
+      await this.sectionTurn(this.sectionIndex + 1, 0);
       return;
     }
     const target = this.pageStarts[next] ?? 0;
 
-    const duration = this.effectiveDuration();
+    const duration = this.turnTime();
     if (duration === 0) {
       this.showPage(target);
       this.playSound();
+      return;
+    }
+    if (this.settings.turn === "fade") {
+      await this.fadePage(target, duration);
       return;
     }
 
@@ -988,19 +1233,63 @@ export class BookView {
     if (!this.book || index < 0 || index >= this.sections.length) {
       return;
     }
+    this.closeEnd();
     this.showSection(index, 0, false);
     const target = page === "last" ? this.partPages - 1 : Math.min(page, this.partPages - 1);
     this.showPage(target);
   }
 
-  private effectiveDuration(): number {
-    if (this.settings.reduced_motion || this.settings.animation_ms === 0) {
-      return 0;
+  /// The length of one page turn, in milliseconds. Zero shows the page at once.
+  private turnTime(): number {
+    return turnDuration(
+      this.settings,
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+  }
+
+  /// A copy of the page on the screen, laid over the book, so a change of the
+  /// page can happen under it. It fades away when the new page is in place.
+  private createVeil(): HTMLElement {
+    const veil = document.createElement("div");
+    veil.className = "page-veil";
+    veil.append(this.flow.cloneNode(true));
+    return veil;
+  }
+
+  private async fadePage(target: number, duration: number): Promise<void> {
+    this.animating = true;
+    const veil = this.createVeil();
+    this.bookEl.append(veil);
+    // Read the first frame, so the veil starts at full paper.
+    void veil.offsetWidth;
+    this.showPage(target);
+    this.playSound();
+    veil.style.transition = `opacity ${duration}ms ease`;
+    veil.style.opacity = "0";
+    await wait(duration + 60);
+    veil.remove();
+    this.animating = false;
+  }
+
+  /// A change of part: the old page fades under the new one, or changes at once.
+  private async sectionTurn(index: number, page: number | "last"): Promise<void> {
+    const duration = this.turnTime();
+    if (duration === 0) {
+      this.goToSection(index, page);
+      this.playSound();
+      return;
     }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return 0;
-    }
-    return this.settings.animation_ms;
+    this.animating = true;
+    const veil = this.createVeil();
+    this.bookEl.append(veil);
+    void veil.offsetWidth;
+    this.goToSection(index, page);
+    this.playSound();
+    veil.style.transition = `opacity ${Math.min(duration, 200)}ms ease`;
+    veil.style.opacity = "0";
+    await wait(Math.min(duration, 200) + 60);
+    veil.remove();
+    this.animating = false;
   }
 
   private playSound(): void {
@@ -1162,6 +1451,12 @@ export class BookView {
       case "close-panel":
         this.closePanels();
         break;
+      case "bookmark":
+        void this.toggleMark();
+        break;
+      case "again":
+        this.goToSection(0, 0);
+        break;
     }
   }
 
@@ -1228,36 +1523,157 @@ export class BookView {
     });
 
     this.stage.addEventListener("pointerdown", (event) => {
-      this.pointerStart = {
-        x: event.clientX,
-        y: event.clientY,
-        onLink: Boolean((event.target as HTMLElement).closest("a[href]")),
-      };
+      const onLink = Boolean((event.target as HTMLElement).closest("a[href]"));
+      this.pointerStart = { x: event.clientX, y: event.clientY, onLink };
+      this.dragAxis = "none";
+      if (onLink || !this.compact) {
+        return;
+      }
+      this.bookEl.style.transition = "none";
+      try {
+        this.stage.setPointerCapture(event.pointerId);
+      } catch {
+        // A window that cannot capture the pointer still gets the tap.
+      }
     });
 
-    this.stage.addEventListener("pointerup", (event) => {
+    // On a phone the page follows the hand, a little, before it is let go.
+    this.stage.addEventListener("pointermove", (event) => {
       const start = this.pointerStart;
-      this.pointerStart = null;
-      if (!start || start.onLink) {
+      if (!start || start.onLink || !this.compact) {
         return;
       }
       const dx = event.clientX - start.x;
       const dy = event.clientY - start.y;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        void this.turn(dx < 0 ? "forward" : "backward");
+      if (this.dragAxis === "none") {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) {
+          return;
+        }
+        this.dragAxis = "x";
+      }
+      const limit = this.pageWidth * 0.45;
+      const shift = Math.max(-limit, Math.min(limit, dx * 0.35));
+      this.bookEl.style.transform = `translateX(${shift}px)`;
+      this.bookEl.classList.add("is-dragging");
+    });
+
+    const release = (event: PointerEvent, cancelled: boolean) => {
+      const start = this.pointerStart;
+      this.pointerStart = null;
+      if (!start) {
         return;
       }
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
-        const rect = this.stage.getBoundingClientRect();
-        const relative = (event.clientX - rect.left) / Math.max(rect.width, 1);
-        const edge = this.compact ? 0.22 : 0.18;
-        if (relative < edge) {
-          void this.turn("backward");
-        } else if (relative > 1 - edge) {
-          void this.turn("forward");
-        } else if (this.compact) {
-          this.toggleChrome();
+      const dragged = this.dragAxis === "x";
+      this.dragAxis = "none";
+      if (dragged) {
+        this.bookEl.style.transition = "transform 160ms ease";
+        this.bookEl.style.transform = "";
+        this.bookEl.classList.remove("is-dragging");
+        window.setTimeout(() => {
+          this.bookEl.style.transition = "";
+        }, 180);
+      }
+      if (cancelled || start.onLink) {
+        return;
+      }
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (dragged) {
+        const direction = swipeTurn(dx, dy);
+        if (direction) {
+          void this.turn(direction);
         }
+        return;
+      }
+      if (!isTap(dx, dy)) {
+        return;
+      }
+      const rect = this.stage.getBoundingClientRect();
+      const zone = tapZone(event.clientX, rect.left, rect.width);
+      if (zone === "back") {
+        void this.turn("backward");
+      } else if (zone === "forward") {
+        void this.turn("forward");
+      } else {
+        this.toggleChrome();
+      }
+    };
+
+    this.stage.addEventListener("pointerup", (event) => release(event, false));
+    this.stage.addEventListener("pointercancel", (event) => release(event, true));
+
+    // The scrubber shows the page under the thumb and goes there when let go.
+    this.scrubber.addEventListener("pointerdown", () => {
+      this.scrubbing = true;
+      this.scrubPointer = true;
+    });
+    this.scrubber.addEventListener("input", () => {
+      this.scrubbing = true;
+      const target = pageAt(this.rows, Number(this.scrubber.value));
+      if (!target) {
+        return;
+      }
+      const page = (this.rows[target.section]?.firstPage ?? 0) + target.page + 1;
+      this.scrubBubble.textContent = `Page ${page} of ${this.totalPages}`;
+      this.scrubBubble.hidden = false;
+      const max = Math.max(1, this.totalPages - 1);
+      const percent = (Number(this.scrubber.value) / max) * 100;
+      this.scrubBubble.style.left = `${Math.max(6, Math.min(94, percent))}%`;
+      this.scrubber.style.setProperty("--scrub", `${percent}%`);
+    });
+    this.scrubber.addEventListener("change", () => {
+      const target = pageAt(this.rows, Number(this.scrubber.value));
+      this.scrubbing = false;
+      this.scrubBubble.hidden = true;
+      if (target) {
+        this.closePanels();
+        this.goToSection(target.section, target.page);
+      }
+      if (this.scrubPointer) {
+        this.scrubPointer = false;
+        this.scrubber.blur();
+      }
+    });
+    this.scrubber.addEventListener("blur", () => {
+      this.scrubbing = false;
+      this.scrubBubble.hidden = true;
+      this.updateChrome();
+    });
+
+    this.chapterPanel.addEventListener("click", (event) => {
+      const tab = (event.target as HTMLElement).closest<HTMLButtonElement>(".panel-tab");
+      if (tab) {
+        const name = tab.dataset.tab;
+        this.selectTab(name === "marks" ? "marks" : "chapters");
+      }
+    });
+
+    this.markList.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const remove = target.closest<HTMLButtonElement>(".mark-remove");
+      if (remove?.dataset.id) {
+        const id = remove.dataset.id;
+        void api
+          .removeBookmark(id)
+          .then(() => {
+            this.marks = this.marks.filter((mark) => mark.id !== id);
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            this.renderMarkList();
+            this.updateChrome();
+          });
+        return;
+      }
+      const jump = target.closest<HTMLButtonElement>(".mark-jump");
+      if (!jump) {
+        return;
+      }
+      const section = Number(jump.dataset.section);
+      const page = Number(jump.dataset.page);
+      if (Number.isFinite(section) && Number.isFinite(page)) {
+        this.closePanels();
+        this.goToSection(section, page);
       }
     });
 
@@ -1295,6 +1711,24 @@ export class BookView {
       case "PageUp":
         event.preventDefault();
         void this.turn("backward");
+        break;
+      case "b":
+      case "B":
+        event.preventDefault();
+        void this.toggleMark();
+        break;
+      case "c":
+      case "C":
+        event.preventDefault();
+        this.openPanel(this.chapterPanel);
+        break;
+      case "[":
+        event.preventDefault();
+        this.goToSection(this.sectionIndex - 1, 0);
+        break;
+      case "]":
+        event.preventDefault();
+        this.goToSection(this.sectionIndex + 1, 0);
         break;
     }
   };

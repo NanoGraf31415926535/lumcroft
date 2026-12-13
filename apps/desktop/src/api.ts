@@ -15,10 +15,24 @@ import type {
   Collection,
   Document,
   LibraryEntry,
+  PageMark,
   PhoneFile,
   ReadingPosition,
   Settings,
 } from "./types";
+
+/// A bookmark as the shelf writes it: a part of the book and a page in it.
+interface ShelfMark {
+  id: string;
+  chapter: number;
+  block: number;
+  label: string;
+}
+
+/// Bookmarks of a browser preview. They last while the page is open, so the
+/// same path can be closed and opened again.
+const demoMarks = new Map<string, PageMark[]>();
+let demoMarkCount = 0;
 
 export interface OpenedBook {
   path: string;
@@ -98,6 +112,11 @@ function call<T>(
   return invoke<T>(command, args);
 }
 
+/// The shelf keeps the part and the page in its own names.
+function markOf(mark: ShelfMark): PageMark {
+  return { id: mark.id, section: mark.chapter, page: mark.block, label: mark.label };
+}
+
 export const api = {
   openBook: (path: string) =>
     call<OpenedBook>("open_book", { path }, () => {
@@ -125,6 +144,42 @@ export const api = {
     call<Settings>("save_settings", { settings }, () => settings),
   savePosition: (path: string, position: ReadingPosition) =>
     call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
+  bookmarks: (path: string) =>
+    call<ShelfMark[]>("bookmarks", { path }, () =>
+      (demoMarks.get(path) ?? []).map((mark) => ({
+        id: mark.id,
+        chapter: mark.section,
+        block: mark.page,
+        label: mark.label,
+      })),
+    ).then((marks) => marks.map(markOf)),
+  addBookmark: (path: string, section: number, page: number, label: string) =>
+    call<ShelfMark>(
+      "add_bookmark",
+      { path, chapter: section, block: page, label },
+      () => {
+        const marks = demoMarks.get(path) ?? [];
+        const known = marks.find((mark) => mark.section === section && mark.page === page);
+        if (known) {
+          return { id: known.id, chapter: known.section, block: known.page, label: known.label };
+        }
+        demoMarkCount += 1;
+        const mark: PageMark = { id: `demo-mark-${demoMarkCount}`, section, page, label };
+        demoMarks.set(path, [...marks, mark]);
+        return { id: mark.id, chapter: mark.section, block: mark.page, label: mark.label };
+      },
+    ).then(markOf),
+  removeBookmark: (id: string) =>
+    call<boolean>("remove_bookmark", { id }, () => {
+      for (const [path, marks] of demoMarks) {
+        const next = marks.filter((mark) => mark.id !== id);
+        if (next.length !== marks.length) {
+          demoMarks.set(path, next);
+          return true;
+        }
+      }
+      return false;
+    }),
   collections: () => call<Collection[]>("collections", undefined, demoCollections),
   addToCollection: (path: string, collection: string) =>
     call<void>("add_to_collection", { path, collection }, () => undefined),

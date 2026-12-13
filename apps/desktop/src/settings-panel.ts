@@ -16,7 +16,7 @@ import {
 } from "./fonts";
 import type { FontFace } from "./fonts";
 import { defaultSettings } from "./settings-defaults";
-import type { Alignment, Settings } from "./types";
+import type { Settings } from "./types";
 
 type Patch = Partial<Settings>;
 
@@ -122,26 +122,30 @@ function switchRow(
 
 interface ChoiceRow {
   element: HTMLElement;
-  set: (value: Alignment) => void;
+  set: (value: string) => void;
 }
 
-function alignmentRow(value: Alignment, onPick: (value: Alignment) => void): ChoiceRow {
+/// A row of two or three choices, where the chosen one is filled in.
+function choiceRow(
+  label: string,
+  options: Array<[string, string]>,
+  value: string,
+  onPick: (value: string) => void,
+): ChoiceRow {
   const groupEl = document.createElement("span");
   groupEl.className = "type-align";
+  groupEl.dataset.count = String(options.length);
   const buttons: HTMLButtonElement[] = [];
-  const set = (next: Alignment) => {
+  const set = (next: string) => {
     for (const button of buttons) {
       button.setAttribute("aria-pressed", String(button.dataset.value === next));
     }
   };
-  for (const [id, label] of [
-    ["left", "Left"],
-    ["justified", "Justified"],
-  ] as [Alignment, string][]) {
+  for (const [id, text] of options) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.value = id;
-    button.textContent = label;
+    button.textContent = text;
     button.addEventListener("click", () => {
       set(id);
       onPick(id);
@@ -150,7 +154,7 @@ function alignmentRow(value: Alignment, onPick: (value: Alignment) => void): Cho
     groupEl.append(button);
   }
   set(value);
-  return { element: row("Alignment", groupEl, ""), set };
+  return { element: row(label, groupEl, ""), set };
 }
 
 /// One face in the list, drawn in the face itself.
@@ -305,7 +309,15 @@ export function settingsPanel(
 
   // The page.
   const page = group("Page");
-  const align = alignmentRow(current.alignment, (alignment) => update({ alignment }));
+  const align = choiceRow(
+    "Alignment",
+    [
+      ["left", "Left"],
+      ["justified", "Justified"],
+    ],
+    current.alignment,
+    (alignment) => update({ alignment: alignment === "left" ? "left" : "justified" }),
+  );
   const margins = sliderRow(
     "Margins",
     current.page_margin,
@@ -329,6 +341,7 @@ export function settingsPanel(
   );
   refreshers.push(
     () => align.set(current.alignment),
+
     () => margins.set(current.page_margin),
     () => width.set(current.text_width),
     () => hyphenation.set(current.hyphenation),
@@ -349,6 +362,18 @@ export function settingsPanel(
 
   // The page turn.
   const turn = group("Page turn");
+  const mode = choiceRow(
+    "Turn",
+    [
+      ["slide", "Slide"],
+      ["fade", "Fade"],
+      ["off", "Off"],
+    ],
+    current.turn,
+    (value) => update({ turn: value === "fade" ? "fade" : value === "off" ? "off" : "slide" }),
+  );
+  refreshers.push(() => mode.set(current.turn));
+  turn.append(mode.element);
   const turnRow = document.createElement("div");
   turnRow.className = "type-row";
   const turnLabel = document.createElement("span");
@@ -357,10 +382,10 @@ export function settingsPanel(
   const turnSelect = document.createElement("select");
   turnSelect.className = "type-select";
   for (const [value, label] of [
-    ["0", "No animation"],
-    ["200", "Fast"],
-    ["320", "Normal"],
-    ["550", "Slow"],
+    ["0", "At once"],
+    ["140", "Fast"],
+    ["200", "Normal"],
+    ["320", "Slow"],
   ]) {
     const option = document.createElement("option");
     option.value = value;

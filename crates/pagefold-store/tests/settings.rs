@@ -14,6 +14,8 @@ fn a_new_reader_starts_with_a_comfortable_page() {
     assert_eq!(settings.font_weight, 400);
     assert_eq!(settings.indent, 1.6);
     assert_eq!(settings.paragraph_spacing, 0.0);
+    assert_eq!(settings.turn, pagefold_store::Turn::Slide);
+    assert_eq!(settings.animation_ms, 200);
     assert!(settings.hyphenation);
 }
 
@@ -55,6 +57,24 @@ fn a_new_file_keeps_its_own_type() {
     assert_eq!(settings.indent, 0.5);
     assert_eq!(settings.paragraph_spacing, 0.35);
     assert_eq!(settings.line_height, 1.9);
+    assert_eq!(
+        settings.turn,
+        pagefold_store::Turn::Slide,
+        "an old file slides"
+    );
+}
+
+#[test]
+fn the_turn_is_fade_or_off_or_a_quick_slide() {
+    let mut settings = read(r#"{"version":2,"turn":"fade","animation_ms":9000}"#);
+    settings.clamp();
+    assert_eq!(settings.turn, pagefold_store::Turn::Fade);
+    assert_eq!(settings.animation_ms, 400, "a long turn is cut short");
+
+    let mut instant = read(r#"{"version":2,"turn":"off","animation_ms":0}"#);
+    instant.clamp();
+    assert_eq!(instant.turn, pagefold_store::Turn::Off);
+    assert_eq!(instant.animation_ms, 0);
 }
 
 #[test]

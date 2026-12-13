@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use pagefold_core::{Block, Chapter, Document, Metadata, Source};
 pub use pagefold_shelf::{
-    Book, BookSource, Collection, Highlight, Note, Position, SavedPage, Shelf, ShelfError,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, SavedPage, Shelf, ShelfError,
 };
 pub use pagefold_store::{
-    Alignment, Cover, FontFamily, LibraryEntry, ReadingPosition, Settings, Theme,
+    Alignment, Cover, FontFamily, LibraryEntry, ReadingPosition, Settings, Theme, Turn,
 };
 
 /// Environment variable that points at another shelf file, for a test.
@@ -533,6 +533,41 @@ pub fn add_note(
     shelf
         .add_note(Note::new(book.id, chapter, block, text.trim()))
         .map_err(message)
+}
+
+/// Bookmarks of one book, by the place the app knows it by.
+///
+/// The desktop reader keeps its page in `block`, because it counts pages, not
+/// blocks. The terminal reads the same mark as a place in the text.
+pub fn bookmarks(shelf: &Shelf, location: &str) -> Result<Vec<Bookmark>, String> {
+    let book = book_at(shelf, location)?;
+    shelf.bookmarks(Some(&book.id)).map_err(message)
+}
+
+/// Add a bookmark on one page and answer it.
+pub fn add_bookmark(
+    shelf: &Shelf,
+    location: &str,
+    chapter: usize,
+    block: usize,
+    label: &str,
+) -> Result<Bookmark, String> {
+    let book = book_at(shelf, location)?;
+    let known = shelf.bookmarks(Some(&book.id)).map_err(message)?;
+    if let Some(mark) = known
+        .into_iter()
+        .find(|mark| mark.chapter == chapter && mark.block == block)
+    {
+        return Ok(mark);
+    }
+    let mut mark = Bookmark::new(book.id, chapter, block);
+    mark.label = label.trim().chars().take(120).collect();
+    shelf.add_bookmark(mark).map_err(message)
+}
+
+/// Remove one bookmark and say whether the shelf had it.
+pub fn remove_bookmark(shelf: &Shelf, id: &str) -> Result<bool, String> {
+    shelf.remove_bookmark(id).map_err(message)
 }
 
 /// Collections in their chosen order.

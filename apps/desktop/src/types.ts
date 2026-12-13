@@ -5,6 +5,8 @@
 export type FontFamily = "serif" | "sans" | "mono";
 export type Alignment = "left" | "justified";
 export type Theme = "light" | "sepia" | "dark" | "black";
+/// How a page leaves the screen: slide, fade, or no animation at all.
+export type Turn = "slide" | "fade" | "off";
 
 export interface Settings {
   version: number;
@@ -29,6 +31,9 @@ export interface Settings {
   paragraph_indent: boolean;
   theme: Theme;
   spread: boolean;
+  /// The choice of page turn. Slide is the default.
+  turn: Turn;
+  /// Length of the turn in milliseconds. 0 turns pages at once.
   animation_ms: number;
   reduced_motion: boolean;
   page_turn_sound: boolean;
@@ -45,6 +50,17 @@ export interface ReadingPosition {
 export interface Cover {
   media_type: string;
   data_base64: string;
+}
+
+/// A bookmark on one page of a book. The shelf keeps it.
+export interface PageMark {
+  id: string;
+  /// The part of the book, in reading order.
+  section: number;
+  /// The page inside that part, from 0.
+  page: number;
+  /// The chapter name at the time the mark was made.
+  label: string;
 }
 
 export interface LibraryEntry {

@@ -30,6 +30,15 @@ pub enum Alignment {
     Justified,
 }
 
+/// How a page leaves the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Turn {
+    Slide,
+    Fade,
+    Off,
+}
+
 /// Paper and ink colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -69,6 +78,8 @@ pub struct Settings {
     pub theme: Theme,
     /// Two page spread on wide windows.
     pub spread: bool,
+    /// The choice of page turn.
+    pub turn: Turn,
     /// Length of the page turn in milliseconds. Zero turns pages with no animation.
     pub animation_ms: u32,
     pub reduced_motion: bool,
@@ -105,7 +116,8 @@ impl Default for Settings {
             paragraph_indent: true,
             theme: Theme::Light,
             spread: false,
-            animation_ms: 320,
+            turn: Turn::Slide,
+            animation_ms: 200,
             reduced_motion: false,
             page_turn_sound: false,
             reader_service: true,
@@ -124,7 +136,8 @@ impl Settings {
         self.page_margin = self.page_margin.clamp(8, 160);
         self.indent = self.indent.clamp(0.0, 2.5);
         self.paragraph_spacing = self.paragraph_spacing.clamp(0.0, 1.5);
-        self.animation_ms = self.animation_ms.min(1200);
+        // A page turn is short. A long one reads as a wait, not as a turn.
+        self.animation_ms = self.animation_ms.min(400);
         if self.version < 2 {
             // An older reader chose either an indent or space between
             // paragraphs. Keep the look that was chosen.

@@ -149,6 +149,28 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   );
   alignRow.append(alignSelect);
   look.append(alignRow);
+  const turnRow = element("div", "field-row");
+  turnRow.append(element("label", undefined, "Page turn"));
+  const turnSelect = element("select", "select");
+  for (const [name, label] of [
+    ["slide", "Slide"],
+    ["fade", "Fade"],
+    ["off", "Off"],
+  ]) {
+    const item = element("option", undefined, label);
+    item.value = name;
+    turnSelect.append(item);
+  }
+  turnSelect.value = state.settings.turn;
+  turnSelect.setAttribute("aria-label", "Page turn");
+  turnSelect.addEventListener("change", () =>
+    handlers.saveSettings({
+      ...state.settings,
+      turn: turnSelect.value === "fade" ? "fade" : turnSelect.value === "off" ? "off" : "slide",
+    }),
+  );
+  turnRow.append(turnSelect);
+  look.append(turnRow);
   const layout = element("p", "subtle");
   layout.textContent =
     "Margins are on the left and the right. Two pages appear when the window fits two columns of a comfortable width.";

@@ -15,15 +15,20 @@
   height: var(--control-h);
   padding: 0 var(--space-lg);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
+  font-size: var(--text-label);
   outline: none;
 }
 
+.link-input::placeholder {
+  color: var(--muted);
+}
+
 .link-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .link-bar .button {
@@ -54,8 +59,16 @@
 }
 
 @media (max-width: 760px) {
+  .link-bar {
+    flex-wrap: nowrap;
+  }
+
   .link-bar .link-input {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+  }
+
+  .link-bar .button {
+    flex: 0 0 auto;
   }
 
   .footer-next {

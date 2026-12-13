@@ -1,6 +1,6 @@
 // The first page: the book in hand, what came in lately, and the count.
 
-import { icon } from "../icons";
+import { icon, ICON_SIZE } from "../icons";
 import { element, greeting, percentOf, coverOf, bookButton } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
@@ -9,13 +9,13 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
-  title.append(icon("home", { size: 22, className: "page-icon" }));
+  title.append(icon("home", { size: ICON_SIZE.header, className: "page-icon" }));
   title.append(element("h1", "greeting", greeting(state.appearance.name)));
   words.append(title, element("p", "subtle", "A quiet place for the book you are reading."));
   const actions = element("div", "pill-row");
-  const open = element("button", "button primary", "Open a file");
+  const open = element("button", "button", "Open a file");
   open.type = "button";
-  open.prepend(icon("plus", { size: 16 }));
+  open.prepend(icon("plus", { size: ICON_SIZE.inline }));
   open.addEventListener("click", handlers.openFile);
   actions.append(open);
   head.append(words, actions);
@@ -31,7 +31,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   field.spellcheck = false;
   const readLink = element("button", "button", "Read link");
   readLink.type = "submit";
-  readLink.prepend(icon("globe", { size: 16 }));
+  readLink.prepend(icon("globe", { size: ICON_SIZE.inline }));
   link.append(field, readLink);
   link.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -52,7 +52,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   if (state.books.length === 0) {
     const empty = element("div", "empty-state");
     const mark = element("div", "empty-icon");
-    mark.append(icon("library", { size: 28 }));
+    mark.append(icon("library", { size: ICON_SIZE.feature }));
     empty.append(mark);
     empty.append(
       element("h2", undefined, "Your shelf is empty"),
@@ -66,11 +66,11 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     row.style.justifyContent = "center";
     const file = element("button", "button primary", "Open a file");
     file.type = "button";
-    file.prepend(icon("plus", { size: 16 }));
+    file.prepend(icon("plus", { size: ICON_SIZE.inline }));
     file.addEventListener("click", handlers.openFile);
     const store = element("button", "button", "Browse the store");
     store.type = "button";
-    store.prepend(icon("store", { size: 16 }));
+    store.prepend(icon("store", { size: ICON_SIZE.inline }));
     store.addEventListener("click", handlers.goStore);
     row.append(file, store);
     empty.append(row);
@@ -94,25 +94,31 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
       element("p", "byline", current.author ?? "Unknown author"),
     );
     const side = element("div", "continue-side");
+    const go = element("span", "button primary continue-go");
+    go.append(icon("read", { size: ICON_SIZE.inline }), document.createTextNode("Continue"));
+    side.append(element("p", "progress-label", `${percent}% read`), go);
     const progress = element("div", "progress");
     const bar = element("span");
     bar.style.width = `${percent}%`;
     progress.append(bar);
-    const go = element("span", "button primary continue-go");
-    go.append(icon("read", { size: 16 }), document.createTextNode("Continue"));
-    const meter = element("div", "continue-meter");
-    meter.append(element("p", "progress-label", `${percent}% read`), go);
-    side.append(progress, meter);
-    card.append(body, side);
+    card.append(body, side, progress);
     card.addEventListener("click", () => handlers.openEntry(current));
     page.append(card);
   }
 
   const recent = [...state.books]
     .sort((left, right) => right.added_at - left.added_at)
-    .slice(0, 8);
+    .slice(0, 6);
   const section = element("section", "page-section");
-  section.append(element("p", "section-title", "Recently added"));
+  const sectionHead = element("div", "section-head");
+  sectionHead.append(element("p", "section-title", "Recently added"));
+  const viewAll = element("button", "text-link");
+  viewAll.type = "button";
+  viewAll.append(document.createTextNode("View all"));
+  viewAll.append(icon("forward", { size: ICON_SIZE.inline }));
+  viewAll.addEventListener("click", handlers.goLibrary);
+  sectionHead.append(viewAll);
+  section.append(sectionHead);
   const row = element("div", "row-of-books");
   for (const entry of recent) {
     row.append(bookButton(entry, handlers));

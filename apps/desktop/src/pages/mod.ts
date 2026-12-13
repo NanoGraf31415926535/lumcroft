@@ -19,6 +19,7 @@ export interface PageHandlers {
   setTheme: (theme: string) => void;
   setName: (name: string) => void;
   goStore: () => void;
+  goLibrary: () => void;
   /// A book that came from the store is now on the shelf.
   storeAdded: (entry: LibraryEntry) => void;
 }
@@ -72,6 +73,7 @@ export function coverOf(entry: LibraryEntry, tag = true): HTMLElement {
     image.alt = "";
     cover.append(image);
   } else {
+    cover.classList.add("is-letters");
     cover.textContent = initials(entry.title);
   }
   if (tag && !entry.cover) {
@@ -95,8 +97,18 @@ export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLEle
   const button = element("button", "book-card");
   button.type = "button";
   button.title = `${entry.title} by ${entry.author ?? "an unknown author"}`;
-  button.append(coverOf(entry), element("span", "card-title", entry.title));
-  button.append(element("span", "card-author", entry.author ?? "Unknown author"));
+  const text = element("span", "book-text");
+  text.append(element("span", "card-title", entry.title));
+  text.append(element("span", "card-author", entry.author ?? "Unknown author"));
+  const percent = percentOf(entry);
+  const meta = element("span", "card-meta");
+  const bar = element("span", "progress");
+  const fill = element("span");
+  fill.style.width = `${percent}%`;
+  bar.append(fill);
+  meta.append(bar, element("span", "meta-percent", `${percent}%`));
+  text.append(meta);
+  button.append(coverOf(entry), text);
   button.addEventListener("click", () => handlers.openEntry(entry));
   return button;
 }

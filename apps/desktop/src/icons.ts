@@ -47,8 +47,18 @@ export const ICON_PATHS: Record<IconName, string> = {
   check: "M5 12.5 9.5 17 19 7",
 };
 
+/// The four sizes in the app. An icon is drawn at 16 in a button or a field,
+/// 20 in the rail, 24 in a page header and 32 in an empty state. A test keeps
+/// every call to one of these.
+export const ICON_SIZE = {
+  inline: 16,
+  rail: 20,
+  header: 24,
+  feature: 32,
+} as const;
+
 export interface IconOptions {
-  /** The box the icon is drawn in, in pixels. Default 18. */
+  /** The box the icon is drawn in, in pixels. Default 16. */
   size?: number;
   className?: string;
 }
@@ -57,7 +67,7 @@ export interface IconOptions {
 export function icon(name: IconName, options: IconOptions = {}): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  const size = options.size ?? 18;
+  const size = options.size ?? ICON_SIZE.inline;
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));

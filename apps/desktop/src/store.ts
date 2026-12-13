@@ -1,7 +1,7 @@
 // The Store page: free books from Standard Ebooks and Project Gutenberg.
 
 import { api, errorMessage } from "./api";
-import { icon } from "./icons";
+import { icon, ICON_SIZE } from "./icons";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
@@ -104,7 +104,7 @@ function cardOf(
   add.type = "button";
   const inLibrary = added.has(book.id);
   add.replaceChildren(
-    icon(inLibrary ? "check" : adding.has(book.id) ? "refresh" : "plus", { size: 14 }),
+    icon(inLibrary ? "check" : adding.has(book.id) ? "refresh" : "plus", { size: ICON_SIZE.inline }),
     document.createTextNode(
       inLibrary ? "In your library" : adding.has(book.id) ? "Adding" : "Add",
     ),
@@ -153,7 +153,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
-  title.append(icon("store", { size: 22, className: "page-icon" }));
+  title.append(icon("store", { size: ICON_SIZE.header, className: "page-icon" }));
   title.append(element("h1", "greeting", "Store"));
   words.append(
     title,
@@ -168,8 +168,9 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   input.type = "search";
   input.placeholder = "Search the free books";
   input.setAttribute("aria-label", "Search the store");
-  search.append(icon("search", { size: 16 }), input);
-  toolbar.append(search);
+  search.append(icon("search", { size: ICON_SIZE.inline }), input);
+  const status = element("p", "toolbar-note");
+  toolbar.append(search, status);
   page.append(toolbar);
 
   const subjects = element("div", "subject-row");
@@ -187,9 +188,8 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   }
   page.append(subjects);
 
-  const status = element("p", "store-status");
   const grid = element("div", "store-grid");
-  page.append(status, grid);
+  page.append(grid);
 
   const foot = element("p", "store-rights-note");
   const mail = element("a", undefined, RIGHTS_CONTACT);
@@ -219,13 +219,15 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       return;
     }
     if (catalog.books.length === 0 && !loading) {
-      grid.append(
-        element(
-          "p",
-          "subtle",
-          "No book for this word. Try an author name, or one of the subjects above.",
-        ),
+      const empty = element("div", "empty-state is-inline");
+      const mark = element("div", "empty-icon");
+      mark.append(icon("store", { size: ICON_SIZE.feature }));
+      empty.append(mark);
+      empty.append(
+        element("h2", undefined, "No book for this word"),
+        element("p", undefined, "Try an author name, or one of the subjects above."),
       );
+      grid.append(empty);
       return;
     }
     for (const book of catalog.books) {

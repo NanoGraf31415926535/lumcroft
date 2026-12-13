@@ -1,6 +1,6 @@
 // Settings: the look, the reading, where it is kept, and what this is.
 
-import { icon } from "../icons";
+import { icon, ICON_SIZE } from "../icons";
 import type { Settings } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
@@ -56,7 +56,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
-  title.append(icon("settings", { size: 22, className: "page-icon" }));
+  title.append(icon("settings", { size: ICON_SIZE.header, className: "page-icon" }));
   title.append(element("h1", "greeting", "Settings"));
   words.append(
     title,
@@ -138,13 +138,18 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   nameRow.append(nameInput);
   reading.append(nameRow);
 
-  // Storage.
-  const storage = element("section", "card-panel");
+  // Storage: the place, the way to the database, and the account note.
+  const storage = element("section", "card-panel is-wide");
   storage.append(element("h2", undefined, "Storage"));
-  storage.append(element("p", "storage-sentence", state.appearance.storage_sentence));
-  storage.append(element("p", "mono", state.appearance.storage.place));
+  const storageCols = element("div", "storage-cols");
+  const place = element("div");
+  place.append(
+    element("p", "storage-sentence", state.appearance.storage_sentence),
+    element("p", "mono", state.appearance.storage.place),
+  );
+  const note = element("div");
   if (state.appearance.storage.reason) {
-    storage.append(
+    note.append(
       element(
         "p",
         "subtle",
@@ -152,31 +157,28 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       ),
     );
   } else {
-    storage.append(
+    note.append(
       element(
         "p",
         "subtle",
-        "The terminal reads the same shelf. The app keeps no library of its own.",
+        "The terminal reads the same shelf. The app keeps no library of its own. Sync between machines is not ready yet.",
       ),
     );
   }
+  storageCols.append(place, note);
+  storage.append(storageCols);
 
-  // Account and about.
-  const account = element("section", "card-panel");
-  account.append(
-    element("h2", undefined, "Account"),
-    element("p", "subtle", "Sync between machines is not ready yet. This shelf stays on this device."),
-  );
-
-  const about = element("section", "card-panel");
+  const about = element("section", "card-panel is-wide");
   about.append(element("h2", undefined, "About"));
-  about.append(
+  const aboutLines = element("div", "about-lines");
+  aboutLines.append(
     element("p", "about-line", "Pagefold 0.1.0"),
     element("p", "about-line", "Rust core, Tauri 2 window"),
-    element("p", "subtle", "Books are not uploaded anywhere."),
+    element("p", "about-line", "Books are not uploaded anywhere"),
   );
+  about.append(aboutLines);
 
-  grid.append(look, reading, storage, account, about);
+  grid.append(look, reading, storage, about);
   page.append(grid);
   return page;
 }

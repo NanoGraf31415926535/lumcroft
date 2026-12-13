@@ -1,7 +1,7 @@
 // The book view: pages, page turns, chapter list, settings and header.
 
 import { api } from "./api";
-import { icon } from "./icons";
+import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { GUTTER, layoutPages, spreadOfPage, spreadStarts } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
@@ -173,12 +173,21 @@ export class BookView {
       ["settings", "settings"],
     ];
     for (const [action, name] of toolbar) {
-      this.element
-        .querySelector(`[data-action="${action}"]`)
-        ?.prepend(icon(name, { size: 16 }));
+      const button = this.element.querySelector<HTMLButtonElement>(
+        `[data-action="${action}"]`,
+      );
+      if (!button) {
+        continue;
+      }
+      // The label goes in its own span, so a phone can keep the icon only.
+      const label = document.createElement("span");
+      label.className = "chrome-label";
+      label.textContent = button.textContent ?? "";
+      button.setAttribute("aria-label", label.textContent);
+      button.replaceChildren(icon(name, { size: ICON_SIZE.inline }), label);
     }
     for (const button of this.element.querySelectorAll('[data-action="close-panel"]')) {
-      button.prepend(icon("close", { size: 16 }));
+      button.prepend(icon("close", { size: ICON_SIZE.inline }));
     }
 
     this.stage = must(this.element, ".stage");
@@ -190,7 +199,7 @@ export class BookView {
     this.pageLabel = must(this.element, ".page-label");
     this.percentLabel = must(this.element, ".percent-label");
     this.nextButton = must<HTMLButtonElement>(this.element, ".footer-next");
-    this.nextButton.prepend(icon("forward", { size: 16 }));
+    this.nextButton.prepend(icon("forward", { size: ICON_SIZE.inline }));
     this.chapterPanel = must(this.element, ".chapter-panel");
     this.chapterList = must(this.element, ".chapter-list");
     this.settingsPanelEl = must(this.element, ".type-panel");

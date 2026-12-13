@@ -1,8 +1,8 @@
 // The library: search, sort, two views, and a menu on a book.
 
-import { icon } from "../icons";
+import { icon, ICON_SIZE } from "../icons";
 import type { Collection, LibraryEntry } from "../types";
-import { element, bookButton, coverOf } from "./mod";
+import { element, bookButton, coverOf, percentOf } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
 type Sort = "title" | "author" | "last" | "added";
@@ -91,7 +91,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
-  title.append(icon("library", { size: 22, className: "page-icon" }));
+  title.append(icon("library", { size: ICON_SIZE.header, className: "page-icon" }));
   title.append(element("h1", "greeting", "Library"));
   words.append(
     title,
@@ -110,7 +110,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   searchInput.type = "search";
   searchInput.placeholder = "Search title or author";
   searchInput.setAttribute("aria-label", "Search the library");
-  search.append(icon("search", { size: 16 }), searchInput);
+  search.append(icon("search", { size: ICON_SIZE.inline }), searchInput);
 
   const sorter = element("select", "select");
   sorter.setAttribute("aria-label", "Sort");
@@ -132,11 +132,15 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   listButton.type = "button";
   segmented.append(gridButton, listButton);
 
-  const add = element("button", "button", "Open a file");
+  const add = element("button", "button");
   add.type = "button";
+  add.setAttribute("aria-label", "Open a file");
+  add.append(icon("plus", { size: ICON_SIZE.inline }));
+  add.append(element("span", "button-label", "Open a file"));
   add.addEventListener("click", handlers.openFile);
 
-  toolbar.append(search, sorter, segmented, add);
+  const count = element("p", "toolbar-note");
+  toolbar.append(search, sorter, segmented, count, add);
   page.append(toolbar);
 
   const results = element("div", "grid");
@@ -158,8 +162,22 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     );
     results.className = view === "grid" ? "grid" : "list";
     results.replaceChildren();
+    count.textContent = books.length === 1 ? "One book" : `${books.length} books`;
     if (books.length === 0) {
-      const empty = element("p", "subtle", "No book matches this search.");
+      const empty = element("div", "empty-state is-inline");
+      const mark = element("div", "empty-icon");
+      mark.append(icon("search", { size: ICON_SIZE.feature }));
+      empty.append(mark);
+      empty.append(
+        element("h2", undefined, needle ? "No book matches this search" : "This shelf is empty"),
+        element(
+          "p",
+          undefined,
+          needle
+            ? "Try a shorter word, or clear the search to see every book."
+            : "Open a file, or look through the free books in the store.",
+        ),
+      );
       results.append(empty);
       return;
     }
@@ -188,6 +206,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         row.type = "button";
         row.append(coverOf(entry), element("span", "card-title", entry.title));
         row.append(element("span", "card-author", entry.author ?? "Unknown author"));
+        row.append(element("span", "progress-label", `${percentOf(entry)}%`));
         row.addEventListener("click", () => handlers.openEntry(entry));
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();

@@ -1,7 +1,7 @@
 // The app shell: one rail, one page at a time, and a palette on Cmd-K.
 
 import { api, errorMessage } from "./api";
-import { icon } from "./icons";
+import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { THEMES } from "./pages/mod";
 import { applyTheme as paintTheme } from "./theme";
@@ -77,7 +77,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
     const button = document.createElement("button");
     button.className = "rail-item";
     button.type = "button";
-    button.append(icon(iconName, { size: 22 }), document.createTextNode(label));
+    button.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
     button.addEventListener("click", () => go(name));
     rail.append(button);
     railButtons.push({ route: name, button });
@@ -93,10 +93,14 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
   spacer.className = "rail-spacer";
   rail.append(spacer);
 
+  const divider = document.createElement("div");
+  divider.className = "rail-divider";
+  rail.append(divider);
+
   const readButton = document.createElement("button");
-  readButton.className = "rail-item";
+  readButton.className = "rail-item rail-read";
   readButton.type = "button";
-  readButton.append(icon("read", { size: 22 }), document.createTextNode("Read"));
+  readButton.append(icon("read", { size: ICON_SIZE.rail }), document.createTextNode("Read"));
   readButton.title = "Open the book you read last";
   readButton.addEventListener("click", () => {
     const last = [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0];
@@ -169,6 +173,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
         });
     },
     goStore: () => go("store"),
+    goLibrary: () => go("library"),
     storeAdded: (entry) => {
       // Keep the list in step at once. The Store page stays as it is, and the
       // Library shows the new book when the reader goes there.
@@ -282,7 +287,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions): void {
         item.setAttribute("aria-selected", String(index === chosen));
         const label = document.createElement("span");
         label.className = "palette-label";
-        label.append(icon(action.icon, { size: 16 }), document.createTextNode(action.label));
+        label.append(icon(action.icon, { size: ICON_SIZE.inline }), document.createTextNode(action.label));
         const hint = document.createElement("small");
         hint.textContent = action.hint;
         item.append(label, hint);

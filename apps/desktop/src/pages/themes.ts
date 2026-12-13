@@ -3,7 +3,7 @@
 // The list comes from `theme.ts`, which reads `themes.json`. A new theme is one
 // entry in that file, and it appears here with no other change.
 
-import { icon } from "../icons";
+import { icon, ICON_SIZE } from "../icons";
 import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
@@ -15,7 +15,7 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
-  title.append(icon("themes", { size: 22, className: "page-icon" }));
+  title.append(icon("themes", { size: ICON_SIZE.header, className: "page-icon" }));
   title.append(element("h1", "greeting", "Themes"));
   words.append(
     title,

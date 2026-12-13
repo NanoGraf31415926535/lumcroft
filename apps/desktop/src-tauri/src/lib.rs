@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
 use pagefold_core::Document;
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -426,17 +426,20 @@ fn store_folder(state: &AppState) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// The free books for one word, from the two sources or from the kept list.
+/// The free books for one word and one subject, from the bundled index and the
+/// live sources, or from the kept list.
 #[tauri::command]
 async fn store_search(
     state: tauri::State<'_, AppState>,
     query: String,
+    subject: Option<String>,
 ) -> Result<pagefold_catalog::Catalog, String> {
     let path = store_folder(&state).join("store-cache.json");
-    let catalog =
-        tauri::async_runtime::spawn_blocking(move || pagefold_catalog::search(&path, &query))
-            .await
-            .map_err(|error| error.to_string())?;
+    let catalog = tauri::async_runtime::spawn_blocking(move || {
+        pagefold_catalog::search(&path, &query, subject.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     Ok(catalog)
 }
 
@@ -447,6 +450,7 @@ async fn store_search(
 /// says that the shelf did not change.
 #[tauri::command]
 async fn store_add(
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     book: pagefold_catalog::CatalogBook,
 ) -> Result<LibraryEntry, String> {
@@ -457,10 +461,20 @@ async fn store_add(
     let path = folder.join(format!("{name}.epub"));
     let part = folder.join(format!("{name}.part"));
     let address = book.download_url.clone();
-    let bytes = tauri::async_runtime::spawn_blocking(move || pagefold_catalog::download(&address))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| format!("the download failed, so the shelf is unchanged ({error})"))?;
+    // The card draws a bar from these steps, so a slow source shows work.
+    let id = book.id.clone();
+    let progress = window.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        pagefold_catalog::download_with(&address, move |received, total| {
+            let _ = progress.emit(
+                "store-progress",
+                serde_json::json!({ "id": id, "received": received, "total": total }),
+            );
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| format!("the download failed, so the shelf is unchanged ({error})"))?;
     std::fs::write(&part, &bytes)
         .map_err(|error| format!("cannot keep the book {}: {error}", part.display()))?;
     let opened = part.clone();

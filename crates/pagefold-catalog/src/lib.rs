@@ -1,23 +1,86 @@
-//! The free book store: Standard Ebooks first, Project Gutenberg second.
+//! The free book store: four public domain sources and one bundled index.
 //!
-//! The store shows a small list that ships with the app, adds the results of two
-//! list pages when there is a network, and keeps those results in one file on
-//! disk so a second visit costs nothing. Every book carries its source link and
-//! its rights note, as `docs/free-books-store.md` asks.
+//! Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et
+//! gratuits publish public domain books. The store ships an index of their books, built
+//! by `tools/build-store-index.mjs` and checked there, so search, the subject
+//! filter and reading the list work with no network. A word also asks the two
+//! live list pages and the French OPDS feed, and keeps the answer on disk.
+//!
+//! Every book carries its source name, its licence and its rights note, as
+//! `docs/free-books-store.md` asks.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 
+/// One book source, as the code and the page name it.
+#[derive(Debug, Clone, Copy)]
+pub struct SourceInfo {
+    /// The key in `source`, such as `standard`.
+    pub key: &'static str,
+    /// The name a reader sees.
+    pub name: &'static str,
+    /// The licence of the file.
+    pub licence: &'static str,
+    pub licence_url: &'static str,
+    /// What the app may say about the cover image.
+    pub cover_licence: &'static str,
+    /// The rights note that sits under the book.
+    pub rights: &'static str,
+}
+
+/// Every source the store knows. Adding a source is one entry here, the same
+/// entry in the index builder, and its parser.
+pub const SOURCES: [SourceInfo; 4] = [
+    SourceInfo {
+        key: "standard",
+        name: "Standard Ebooks",
+        licence: "CC0 1.0",
+        licence_url: "https://creativecommons.org/publicdomain/zero/1.0/",
+        cover_licence: "CC0",
+        rights: "Public domain (CC0 1.0). May still be in copyright outside the United States.",
+    },
+    SourceInfo {
+        key: "gutenberg",
+        name: "Project Gutenberg",
+        licence: "Public domain in the US",
+        licence_url: "https://www.gutenberg.org/policy/license.html",
+        cover_licence: "not confirmed",
+        rights: "Public domain in the United States. Check the law of your own country.",
+    },
+    SourceInfo {
+        key: "archive",
+        name: "Internet Archive",
+        licence: "Public domain, marked on the item",
+        licence_url: "https://archive.org/about/terms.php",
+        cover_licence: "not confirmed",
+        rights: "The uploader marked this item public domain. Check the law of your own country.",
+    },
+    SourceInfo {
+        key: "ebooksgratuits",
+        name: "Ebooks libres et gratuits",
+        licence: "Public domain in France",
+        licence_url: "https://www.ebooksgratuits.com/ebooks.php",
+        cover_licence: "not confirmed",
+        rights: "Public domain in France. Check the law of your own country.",
+    },
+];
+
+/// The facts about one source, or nothing for a name the app does not know.
+pub fn source_info(key: &str) -> Option<&'static SourceInfo> {
+    SOURCES.iter().find(|source| source.key == key)
+}
+
 /// One book in the store. The fields follow `docs/free-books-store.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogBook {
     /// One key across sources, such as `gutenberg:84`.
     pub id: String,
-    /// `standard` or `gutenberg`.
+    /// `standard`, `gutenberg`, `archive` or `ebooksgratuits`.
     pub source: String,
     pub source_id: String,
     pub title: String,
@@ -29,26 +92,60 @@ pub struct CatalogBook {
     pub download_url: String,
     pub cover_url: Option<String>,
     pub cover_licence: String,
+    /// One of Fiction, Poetry, History, Philosophy, Travel, Science, Drama, or
+    /// nothing when the source does not say.
+    #[serde(default)]
+    pub subject: Option<String>,
 }
 
 impl CatalogBook {
     /// The name of the source as a reader sees it.
     pub fn source_name(&self) -> &'static str {
-        if self.source == "standard" {
-            "Standard Ebooks"
-        } else {
-            "Project Gutenberg"
-        }
+        source_info(&self.source).map_or("Free books", |source| source.name)
     }
 
     /// The rights note that sits under the book.
     pub fn rights_note(&self) -> &'static str {
-        if self.source == "standard" {
-            "Public domain (CC0 1.0). May still be in copyright outside the United States."
-        } else {
-            "Public domain in the United States. Check the law of your own country."
-        }
+        source_info(&self.source).map_or(
+            "Public domain or freely licensed. Check the law of your own country.",
+            |source| source.rights,
+        )
     }
+}
+
+/// The subjects a reader can filter by.
+pub const SUBJECTS: [&str; 7] = [
+    "Fiction",
+    "Poetry",
+    "History",
+    "Philosophy",
+    "Travel",
+    "Science",
+    "Drama",
+];
+
+/// The subject for a label from a feed, or nothing when the label says no one of
+/// the seven. French labels come from Ebooks libres et gratuits.
+fn subject_of(label: &str) -> Option<String> {
+    let text = label.to_lowercase();
+    let found = if text.contains("poes") || text.contains("poés") || text.contains("poem") {
+        "Poetry"
+    } else if text.contains("histoir") || text.contains("histor") {
+        "History"
+    } else if text.contains("philosoph") || text.contains("essai") {
+        "Philosophy"
+    } else if text.contains("voyage") || text.contains("travel") || text.contains("geograph") {
+        "Travel"
+    } else if text.contains("science") || text.contains("nature") {
+        "Science"
+    } else if text.contains("theatre") || text.contains("théâtre") || text.contains("drama") {
+        "Drama"
+    } else if text.contains("roman") || text.contains("fiction") || text.contains("nouvelle") {
+        "Fiction"
+    } else {
+        return None;
+    };
+    Some(found.to_string())
 }
 
 /// What the store knows after one search.
@@ -105,6 +202,40 @@ fn encode(text: &str) -> String {
 /// Read the list that ships with the app.
 pub fn seed() -> Vec<CatalogBook> {
     serde_json::from_str(SEED).unwrap_or_default()
+}
+
+/// The bundled list, filtered by a word and a subject.
+///
+/// This is the offline store: it reads the file that ships with the app, and
+/// makes no request. A word searches the title, the authors and the subject.
+pub fn bundled(query: &str, subject: Option<&str>) -> Vec<CatalogBook> {
+    let needle = query.trim().to_lowercase();
+    let wanted = subject.map(|name| name.trim().to_lowercase());
+    seed()
+        .into_iter()
+        .filter(|book| {
+            let by_subject = wanted.as_deref().is_none_or(|name| {
+                book.subject
+                    .as_deref()
+                    .is_some_and(|own| own.to_lowercase() == name)
+            });
+            if !by_subject {
+                return false;
+            }
+            if needle.is_empty() {
+                return true;
+            }
+            book.title.to_lowercase().contains(&needle)
+                || book
+                    .authors
+                    .iter()
+                    .any(|author| author.to_lowercase().contains(&needle))
+                || book
+                    .subject
+                    .as_deref()
+                    .is_some_and(|own| own.to_lowercase().contains(&needle))
+        })
+        .collect()
 }
 
 /// The seed list, filtered by a word in the title or the author.
@@ -173,6 +304,7 @@ pub fn parse_standard_list(html: &str) -> Vec<CatalogBook> {
                 parts[0]
             )),
             cover_licence: "CC0".to_string(),
+            subject: None,
         };
         seen.insert(slug.to_string(), book);
     }
@@ -278,9 +410,148 @@ pub fn parse_gutenberg_list(html: &str) -> Vec<CatalogBook> {
                 "https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.medium.jpg"
             )),
             cover_licence: "not confirmed".to_string(),
+            subject: None,
         });
     }
     books
+}
+
+/// The address of the search feed of Ebooks libres et gratuits, an OPDS feed.
+fn ebooksgratuits_url(query: &str) -> String {
+    format!(
+        "https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={}",
+        encode(query.trim())
+    )
+}
+
+/// Parse one OPDS feed: the French catalogue and any other Atom feed.
+///
+/// Every entry keeps the link to its page, the EPUB link, the language and the
+/// subject label. An entry without an EPUB link is skipped, because Add needs a
+/// file to fetch.
+pub fn parse_opds(xml: &str, source: &str) -> Vec<CatalogBook> {
+    let Some(info) = source_info(source) else {
+        return Vec::new();
+    };
+    let Ok(document) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
+    let mut books = Vec::new();
+    for entry in document
+        .descendants()
+        .filter(|node| node.has_tag_name("entry"))
+    {
+        let title = entry
+            .children()
+            .find(|node| node.has_tag_name("title"))
+            .and_then(|node| node.text())
+            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let entry_id = entry
+            .children()
+            .find(|node| node.has_tag_name("id"))
+            .and_then(|node| node.text())
+            .unwrap_or_default();
+        let author = entry
+            .descendants()
+            .find(|node| node.has_tag_name("name"))
+            .and_then(|node| node.text())
+            .map(|name| name.trim().to_string())
+            .unwrap_or_default();
+        let language = entry
+            .descendants()
+            .find(|node| node.tag_name().name() == "language")
+            .and_then(|node| node.text())
+            .map(|text| text.trim().to_lowercase())
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| "fr".to_string());
+        let label = entry
+            .descendants()
+            .filter(|node| node.has_tag_name("category"))
+            .filter_map(|node| node.attribute("label").or_else(|| node.attribute("term")))
+            .next()
+            .unwrap_or("");
+        let mut page = String::new();
+        let mut epub = String::new();
+        for link in entry.descendants().filter(|node| node.has_tag_name("link")) {
+            let kind = link.attribute("type").unwrap_or("");
+            let href = link.attribute("href").unwrap_or("");
+            let rel = link.attribute("rel").unwrap_or("");
+            if href.is_empty() {
+                continue;
+            }
+            if kind == "application/epub+zip" && epub.is_empty() {
+                epub = href.to_string();
+            } else if kind == "text/html" && rel == "alternate" && page.is_empty() {
+                page = href.to_string();
+            }
+        }
+        if epub.is_empty() {
+            continue;
+        }
+        let source_id = stable_id(entry_id)
+            .or_else(|| stable_id(&epub))
+            .unwrap_or_default();
+        if source_id.is_empty() {
+            continue;
+        }
+        let page_url = if page.is_empty() {
+            entry_id.to_string()
+        } else {
+            page
+        };
+        books.push(CatalogBook {
+            id: format!("{source}:{source_id}"),
+            source: source.to_string(),
+            source_id,
+            title,
+            authors: if author.is_empty() {
+                Vec::new()
+            } else {
+                vec![author]
+            },
+            language,
+            licence: info.licence.to_string(),
+            licence_url: info.licence_url.to_string(),
+            source_url: page_url,
+            download_url: epub,
+            cover_url: None,
+            cover_licence: info.cover_licence.to_string(),
+            subject: subject_of(label),
+        });
+    }
+    books
+}
+
+/// A short, stable key from an address: the `book` number of a details page, or
+/// the last part of a path.
+fn stable_id(address: &str) -> Option<String> {
+    let text = address.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(rest) = text.split("book=").nth(1) {
+        let number: String = rest
+            .chars()
+            .take_while(|letter| letter.is_ascii_digit())
+            .collect();
+        if !number.is_empty() {
+            return Some(number);
+        }
+    }
+    let last = text.trim_end_matches('/').rsplit('/').next()?;
+    let clean: String = last
+        .chars()
+        .map(|letter| match letter {
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | '.' => letter,
+            _ => '-',
+        })
+        .collect();
+    let clean = clean.trim_matches('-').to_string();
+    (!clean.is_empty()).then_some(clean)
 }
 
 /// One gathered answer, kept in the file on disk.
@@ -380,11 +651,23 @@ fn fetch(url: &str) -> Result<String, String> {
 /// holds the address of the real file. A page is followed one time, so the Add
 /// button gets the book and not the page.
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
+    download_with(url, |_, _| {})
+}
+
+/// Fetch one book file and say how it is going.
+///
+/// The callback gets the bytes received so far and the whole size when the
+/// source states it. The page draws a small bar from those numbers, so a slow
+/// source still shows that work is happening.
+pub fn download_with<F>(url: &str, mut progress: F) -> Result<Vec<u8>, String>
+where
+    F: FnMut(u64, Option<u64>),
+{
     let client = client(120)?;
     let mut address = url.to_string();
     let mut followed = 0;
     loop {
-        let response = client
+        let mut response = client
             .get(&address)
             .send()
             .map_err(|_| "no network; the book was not added".to_string())?;
@@ -395,11 +678,22 @@ pub fn download(url: &str) -> Result<Vec<u8>, String> {
             ));
         }
         let here = response.url().to_string();
-        let bytes = response
-            .bytes()
-            .map(|bytes| bytes.to_vec())
-            .map_err(|_| "the book file cannot be read".to_string())?;
+        let total = response.content_length();
+        let mut bytes: Vec<u8> = Vec::with_capacity(total.unwrap_or(0) as usize);
+        let mut buffer = [0u8; 32 * 1024];
+        progress(0, total);
+        loop {
+            let count = response
+                .read(&mut buffer)
+                .map_err(|_| "the book file cannot be read".to_string())?;
+            if count == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buffer[..count]);
+            progress(bytes.len() as u64, total);
+        }
         if !is_page(&bytes) {
+            progress(bytes.len() as u64, Some(bytes.len() as u64));
             return Ok(bytes);
         }
         if followed == 1 {
@@ -475,15 +769,21 @@ fn absolute(base: &str, address: &str) -> String {
     format!("{folder}/{address}")
 }
 
-/// Search both sources, then fall back to the file on disk and the seed list.
+/// Search the store.
 ///
-/// The answer is never an error for a missing network: the page shows the kept
-/// list with a clear line instead.
-pub fn search(cache_path: &Path, query: &str) -> Catalog {
-    if query.trim().is_empty() {
-        let books = seed();
+/// A subject, or no word at all, is answered from the bundled index alone, so
+/// the filter works with no network. A word asks the three live feeds and adds
+/// their books to the index, then keeps the answer on disk. The answer is never
+/// an error for a missing network: the page shows the kept list with a line.
+///
+/// One live source: an address and the parser that turns its page into books.
+type Feed<'a> = (&'a str, fn(&str) -> Vec<CatalogBook>);
+
+pub fn search(cache_path: &Path, query: &str, subject: Option<&str>) -> Catalog {
+    let wanted = query.trim();
+    if wanted.is_empty() || subject.is_some() {
         return Catalog {
-            books,
+            books: bundled(wanted, subject),
             offline: false,
             cached: false,
             fetched_at: now(),
@@ -491,10 +791,10 @@ pub fn search(cache_path: &Path, query: &str) -> Catalog {
         };
     }
 
-    if let Some((fetched_at, books)) = read_from_cache(cache_path, query, true) {
+    if let Some((fetched_at, books)) = read_from_cache(cache_path, wanted, true) {
         if !books.is_empty() {
             return Catalog {
-                books: with_seed(books, query),
+                books: with_bundled(books, wanted, subject),
                 offline: false,
                 cached: true,
                 fetched_at,
@@ -503,19 +803,18 @@ pub fn search(cache_path: &Path, query: &str) -> Catalog {
         }
     }
 
+    let standard = standard_url(wanted);
+    let gutenberg = gutenberg_url(wanted);
+    let ebooksgratuits = ebooksgratuits_url(wanted);
+    let feeds: [Feed; 3] = [
+        (&standard, parse_standard_list),
+        (&gutenberg, parse_gutenberg_list),
+        (&ebooksgratuits, |page| parse_opds(page, "ebooksgratuits")),
+    ];
     let mut found: Vec<CatalogBook> = Vec::new();
     let mut trouble: Option<String> = None;
-    for (url, parser) in [
-        (
-            standard_url(query),
-            parse_standard_list as fn(&str) -> Vec<CatalogBook>,
-        ),
-        (
-            gutenberg_url(query),
-            parse_gutenberg_list as fn(&str) -> Vec<CatalogBook>,
-        ),
-    ] {
-        match fetch(&url) {
+    for (url, parser) in feeds {
+        match fetch(url) {
             Ok(page) => found.extend(parser(&page)),
             Err(message) => {
                 if trouble.is_none() {
@@ -526,10 +825,10 @@ pub fn search(cache_path: &Path, query: &str) -> Catalog {
     }
 
     if found.is_empty() {
-        if let Some((fetched_at, books)) = read_from_cache(cache_path, query, false) {
+        if let Some((fetched_at, books)) = read_from_cache(cache_path, wanted, false) {
             if !books.is_empty() {
                 return Catalog {
-                    books: with_seed(books, query),
+                    books: with_bundled(books, wanted, subject),
                     offline: trouble.is_some(),
                     cached: true,
                     fetched_at,
@@ -537,17 +836,23 @@ pub fn search(cache_path: &Path, query: &str) -> Catalog {
                 };
             }
         }
+        let books = bundled(wanted, subject);
+        let notice = trouble.or_else(|| {
+            books
+                .is_empty()
+                .then(|| "no book for this word".to_string())
+        });
         return Catalog {
-            books: search_seed(query),
-            offline: trouble.is_some(),
+            books,
+            offline: notice.is_some(),
             cached: false,
             fetched_at: now(),
-            notice: trouble.or_else(|| Some("the sources have no book for this word".to_string())),
+            notice,
         };
     }
 
-    let books = dedupe(found);
-    if let Err(message) = keep_in_cache(cache_path, query, &books) {
+    let books = with_bundled(dedupe(found), wanted, subject);
+    if let Err(message) = keep_in_cache(cache_path, wanted, &dedupe(books.clone())) {
         return Catalog {
             books,
             offline: false,
@@ -565,11 +870,11 @@ pub fn search(cache_path: &Path, query: &str) -> Catalog {
     }
 }
 
-/// The gathered books, with the seed books that the sources did not list.
-fn with_seed(books: Vec<CatalogBook>, query: &str) -> Vec<CatalogBook> {
+/// The gathered books, with the bundled books the feeds did not list.
+fn with_bundled(books: Vec<CatalogBook>, query: &str, subject: Option<&str>) -> Vec<CatalogBook> {
     let mut all = books;
     let known: Vec<String> = all.iter().map(|book| book.id.clone()).collect();
-    for book in search_seed(query) {
+    for book in bundled(query, subject) {
         if !known.contains(&book.id) {
             all.push(book);
         }
@@ -698,18 +1003,99 @@ mod tests {
     }
 
     #[test]
-    fn the_seed_list_is_standard_first_and_whole() {
+    fn the_bundled_index_is_large_and_every_book_is_complete() {
         let books = seed();
-        assert!(books.len() >= 12);
-        let first = books.first().expect("a first seed book");
-        assert_eq!(first.source, "standard");
-        assert!(books.iter().any(|book| book.source == "gutenberg"));
-        for book in &books {
-            assert!(book.source_url.starts_with("https://"));
-            assert!(book.download_url.starts_with("https://"));
-            assert!(!book.licence.is_empty());
-            assert!(!book.language.is_empty());
+        assert!(books.len() >= 1000, "the index is small: {}", books.len());
+        // Three sources fill the index. Ebooks libres et gratuits is a live
+        // source only: it throttles a burst of file requests, so its files
+        // cannot be checked at build time and the index leaves it out.
+        for key in ["standard", "gutenberg", "archive"] {
+            assert!(
+                books.iter().any(|book| book.source == key),
+                "no book from {key}"
+            );
         }
+        for book in &books {
+            assert!(source_info(&book.source).is_some(), "{} source", book.id);
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        let mut with_subject = 0;
+        for book in &books {
+            assert!(ids.insert(book.id.clone()), "repeated id {}", book.id);
+            assert_eq!(book.id, format!("{}:{}", book.source, book.source_id));
+            assert!(!book.title.trim().is_empty(), "{} has no title", book.id);
+            assert!(!book.licence.is_empty(), "{} has no licence", book.id);
+            assert!(
+                book.licence_url.starts_with("https://"),
+                "{} licence",
+                book.id
+            );
+            assert!(
+                book.source_url.starts_with("https://"),
+                "{} source",
+                book.id
+            );
+            assert!(
+                book.download_url.starts_with("https://"),
+                "{} file",
+                book.id
+            );
+            assert!(!book.language.is_empty(), "{} has no language", book.id);
+            assert!(
+                book.rights_note().to_lowercase().contains("public domain"),
+                "{} has no rights note",
+                book.id
+            );
+            assert_ne!(book.source_name(), "Free books", "{} source", book.id);
+            if let Some(subject) = &book.subject {
+                with_subject += 1;
+                assert!(
+                    SUBJECTS.contains(&subject.as_str()),
+                    "{} has an unknown subject {subject}",
+                    book.id
+                );
+            }
+        }
+        assert!(
+            with_subject * 2 > books.len(),
+            "most books must carry a subject"
+        );
+    }
+
+    #[test]
+    fn every_source_is_named_once_and_says_what_it_is() {
+        assert_eq!(SOURCES.len(), 4);
+        for source in SOURCES {
+            assert!(!source.name.is_empty());
+            assert!(!source.licence.is_empty());
+            assert!(source.licence_url.starts_with("https://"));
+            assert!(source.rights.to_lowercase().contains("public domain"));
+            assert_eq!(
+                source_info(source.key).map(|found| found.name),
+                Some(source.name)
+            );
+        }
+        assert!(source_info("unknown").is_none());
+    }
+
+    #[test]
+    fn the_index_answers_a_word_and_a_subject_with_no_network() {
+        assert!(!bundled("austen", None).is_empty());
+        assert!(bundled("zzzzz", None).is_empty());
+        let poetry = bundled("", Some("Poetry"));
+        assert!(!poetry.is_empty(), "the index has poetry");
+        assert!(poetry
+            .iter()
+            .all(|book| book.subject.as_deref() == Some("Poetry")));
+        let history = bundled("", Some("History"));
+        assert!(!history.is_empty());
+        assert!(bundled("", Some("Nonsense")).is_empty());
+        assert!(
+            bundled("poetry", None)
+                .iter()
+                .any(|book| book.subject.as_deref() == Some("Poetry")),
+            "a subject word finds its books"
+        );
     }
 
     #[test]
@@ -733,5 +1119,93 @@ mod tests {
         assert!(!search_seed("persuasion").is_empty());
         assert!(!search_seed("austen").is_empty());
         assert!(search_seed("zzzzz").is_empty());
+    }
+
+    const EGT_FEED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dcterms="http://purl.org/dc/terms/">
+  <title>Ebooks libres et gratuits</title>
+  <entry>
+    <title>La Femme fidèle</title>
+    <id>https://www.ebooksgratuits.com/details.php?book=3543</id>
+    <author><name>Undset, Sigrid</name></author>
+    <dcterms:language>fr</dcterms:language>
+    <link type="text/html" href="https://www.ebooksgratuits.com/details.php?book=3543" rel="alternate"/>
+    <link type="application/epub+zip" href="https://www.ebooksgratuits.com/epub/3543.epub" rel="http://opds-spec.org/acquisition"/>
+    <category term="Romans" label="Romans"/>
+  </entry>
+  <entry>
+    <title>Un livre sans fichier</title>
+    <id>https://www.ebooksgratuits.com/details.php?book=9</id>
+    <link type="text/html" href="https://www.ebooksgratuits.com/details.php?book=9" rel="alternate"/>
+  </entry>
+</feed>"#;
+
+    #[test]
+    fn an_opds_feed_gives_books_and_skips_an_entry_without_a_file() {
+        let books = parse_opds(EGT_FEED, "ebooksgratuits");
+        assert_eq!(books.len(), 1);
+        let book = books.first().expect("a first book");
+        assert_eq!(book.id, "ebooksgratuits:3543");
+        assert_eq!(book.source_id, "3543");
+        assert_eq!(book.title, "La Femme fidèle");
+        assert_eq!(book.authors, vec!["Undset, Sigrid".to_string()]);
+        assert_eq!(book.language, "fr");
+        assert_eq!(book.subject.as_deref(), Some("Fiction"));
+        assert_eq!(book.source_name(), "Ebooks libres et gratuits");
+        assert!(book.rights_note().contains("France"));
+        assert_eq!(
+            book.download_url,
+            "https://www.ebooksgratuits.com/epub/3543.epub"
+        );
+        assert_eq!(
+            book.source_url,
+            "https://www.ebooksgratuits.com/details.php?book=3543"
+        );
+    }
+
+    #[test]
+    fn an_unknown_feed_gives_nothing() {
+        assert!(parse_opds(EGT_FEED, "unknown").is_empty());
+        assert!(parse_opds("<feed>", "ebooksgratuits").is_empty());
+    }
+
+    #[test]
+    fn the_download_says_how_many_bytes_arrived() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let body = vec![b'P', b'K', 3, 4];
+        let mut full = body.clone();
+        full.resize(64 * 1024, b'x');
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let total = full.len();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/epub+zip\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&full);
+                let _ = stream.flush();
+            }
+        });
+
+        let mut steps: Vec<(u64, Option<u64>)> = Vec::new();
+        let bytes = download_with(&format!("{address}/book.epub"), |received, size| {
+            steps.push((received, size));
+        })
+        .unwrap();
+
+        assert_eq!(bytes.len(), total);
+        assert!(steps.len() > 1, "the bar gets more than one step");
+        assert_eq!(steps.first().map(|step| step.0), Some(0));
+        assert_eq!(steps.last().map(|step| step.0), Some(total as u64));
+        assert_eq!(steps.last().and_then(|step| step.1), Some(total as u64));
+        for pair in steps.windows(2) {
+            assert!(pair[1].0 >= pair[0].0, "the count only goes up");
+        }
     }
 }

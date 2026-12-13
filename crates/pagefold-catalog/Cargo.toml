@@ -5,10 +5,11 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The free book store: Standard Ebooks and Project Gutenberg, with a cache on disk."
+description = "The free book store: four public domain sources, a bundled index and a cache on disk."
 
 [dependencies]
 reqwest.workspace = true
+roxmltree.workspace = true
 scraper.workspace = true
 serde.workspace = true
 serde_json.workspace = true

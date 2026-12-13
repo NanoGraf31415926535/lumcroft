@@ -1,13 +1,41 @@
-// The Store page: free books from Standard Ebooks and Project Gutenberg.
+// The Store page: free books from four public domain sources.
+//
+// The list comes from the bundled index, so search and the subject filter work
+// with no network. A word also asks the live sources. Add downloads the book
+// once, shows how far it has come, and offers a clear retry when a source is
+// down.
 
 import { api, errorMessage } from "./api";
 import { icon, ICON_SIZE } from "./icons";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
-const SUBJECTS = ["Fiction", "Poetry", "History", "Philosophy", "Travel", "Science"];
+const SUBJECTS = ["Fiction", "Poetry", "History", "Philosophy", "Travel", "Science", "Drama"];
+
+/// How many cards one page of the store shows.
+const PAGE = 60;
 
 const RIGHTS_CONTACT = "rights@pagefold.app";
+
+/// The name and the rights note of each source, as `pagefold-catalog` has them.
+const SOURCES: Record<string, { name: string; rights: string }> = {
+  standard: {
+    name: "Standard Ebooks",
+    rights: "Public domain (CC0 1.0). May still be in copyright outside the United States.",
+  },
+  gutenberg: {
+    name: "Project Gutenberg",
+    rights: "Public domain in the United States. Check the law of your own country.",
+  },
+  archive: {
+    name: "Internet Archive",
+    rights: "The uploader marked this item public domain. Check the law of your own country.",
+  },
+  ebooksgratuits: {
+    name: "Ebooks libres et gratuits",
+    rights: "Public domain in France. Check the law of your own country.",
+  },
+};
 
 /// Books added in this visit. It lives outside the page, so "In your library"
 /// is still there when the reader looks at another page and comes back.
@@ -64,12 +92,23 @@ function coverOf(book: CatalogBook): HTMLElement {
   return cover;
 }
 
-/** One card: cover, title, author, language, licence, source, rights, Add. */
+function sourceOf(book: CatalogBook): { name: string; rights: string } {
+  return (
+    SOURCES[book.source] ?? {
+      name: "Free books",
+      rights: "Public domain or freely licensed. Check the law of your own country.",
+    }
+  );
+}
+
+/** One card: cover, title, author, subject, licence, source, rights, Add. */
 function cardOf(
   book: CatalogBook,
   adding: Set<string>,
   failed: Map<string, string>,
+  progress: Map<string, { received: number; total: number | null }>,
   paint: () => void,
+  retry: (book: CatalogBook) => void,
   saved: (entry: LibraryEntry) => void,
 ): HTMLElement {
   const card = element("article", "store-card");
@@ -77,12 +116,17 @@ function cardOf(
   const body = element("div", "store-body");
   body.append(element("h3", undefined, book.title));
   body.append(
-    element("p", "store-author", book.authors.length > 0 ? book.authors.join(", ") : "Unknown author"),
-    element("p", "store-meta", `${book.language.toUpperCase()} · ${book.licence}`),
+    element(
+      "p",
+      "store-author",
+      book.authors.length > 0 ? book.authors.join(", ") : "Unknown author",
+    ),
   );
+  const meta = [book.subject, book.language.toUpperCase(), book.licence].filter(Boolean).join(" · ");
+  body.append(element("p", "store-meta", meta));
 
   const source = element("p", "store-source");
-  const link = element("a", undefined, book.source === "standard" ? "Standard Ebooks" : "Project Gutenberg");
+  const link = element("a", undefined, sourceOf(book).name);
   link.href = book.source_url;
   link.addEventListener("click", (event) => {
     event.preventDefault();
@@ -90,47 +134,68 @@ function cardOf(
   });
   source.append(link);
   body.append(source);
-  body.append(
-    element(
-      "p",
-      "store-rights",
-      book.source === "standard"
-        ? "Public domain (CC0 1.0). May still be in copyright outside the United States."
-        : "Public domain in the United States. Check the law of your own country.",
-    ),
-  );
+  body.append(element("p", "store-rights", sourceOf(book).rights));
+
+  const inLibrary = added.has(book.id);
+  const isAdding = adding.has(book.id);
+  const problem = failed.get(book.id);
+  const step = progress.get(book.id);
+  const percent =
+    step && step.total ? Math.min(100, Math.round((step.received / step.total) * 100)) : null;
+
+  if (isAdding) {
+    const bar = element("div", "store-progress");
+    const track = element("div", "progress");
+    const fill = element("span");
+    fill.style.width = `${percent ?? 8}%`;
+    track.append(fill);
+    bar.append(track, element("p", "progress-label", percent === null ? "Starting" : `${percent}%`));
+    body.append(bar);
+  }
 
   const add = element("button", "button store-add");
   add.type = "button";
-  const inLibrary = added.has(book.id);
+  const label = inLibrary
+    ? "In your library"
+    : isAdding
+      ? "Adding"
+      : problem
+        ? "Retry"
+        : "Add";
   add.replaceChildren(
-    icon(inLibrary ? "check" : adding.has(book.id) ? "refresh" : "plus", { size: ICON_SIZE.inline }),
-    document.createTextNode(
-      inLibrary ? "In your library" : adding.has(book.id) ? "Adding" : "Add",
-    ),
+    icon(inLibrary ? "check" : isAdding ? "refresh" : problem ? "refresh" : "plus", {
+      size: ICON_SIZE.inline,
+    }),
+    document.createTextNode(label),
   );
-  add.disabled = inLibrary || adding.has(book.id);
+  add.disabled = inLibrary || isAdding;
   add.addEventListener("click", () => {
-    adding.add(book.id);
-    failed.delete(book.id);
-    paint();
-    void api
-      .storeAdd(book)
-      .then((entry) => {
-        adding.delete(book.id);
-        added.add(book.id);
-        saved(entry);
-        paint();
-      })
-      .catch((error) => {
-        adding.delete(book.id);
-        failed.set(book.id, errorMessage(error));
-        paint();
-      });
+    if (problem) {
+      retry(book);
+    } else {
+      adding.add(book.id);
+      failed.delete(book.id);
+      progress.delete(book.id);
+      paint();
+      void api
+        .storeAdd(book)
+        .then((entry) => {
+          adding.delete(book.id);
+          progress.delete(book.id);
+          added.add(book.id);
+          saved(entry);
+          paint();
+        })
+        .catch((error) => {
+          adding.delete(book.id);
+          progress.delete(book.id);
+          failed.set(book.id, errorMessage(error));
+          paint();
+        });
+    }
   });
   body.append(add);
 
-  const problem = failed.get(book.id);
   if (problem) {
     body.append(element("p", "store-failed", `Could not add this book: ${plain(problem)}`));
   }
@@ -144,11 +209,14 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   void state;
   const page = element("div", "page");
   let query = "";
+  let subject: string | null = null;
   let catalog: Catalog | null = null;
   let loading = false;
   let line = "";
+  let shown = PAGE;
   const adding = new Set<string>();
   const failed = new Map<string, string>();
+  const progress = new Map<string, { received: number; total: number | null }>();
 
   const head = element("header", "page-head");
   const words = element("div", "page-title");
@@ -157,7 +225,11 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   title.append(element("h1", "greeting", "Store"));
   words.append(
     title,
-    element("p", "subtle", "Free books from Standard Ebooks and Project Gutenberg."),
+    element(
+      "p",
+      "subtle",
+      "Public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits.",
+    ),
   );
   head.append(words);
   page.append(head);
@@ -166,7 +238,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const search = element("div", "search-field");
   const input = element("input");
   input.type = "search";
-  input.placeholder = "Search the free books";
+  input.placeholder = "Search a title or an author";
   input.setAttribute("aria-label", "Search the store");
   search.append(icon("search", { size: ICON_SIZE.inline }), input);
   const status = element("p", "toolbar-note");
@@ -175,12 +247,19 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
 
   const subjects = element("div", "subject-row");
   const chips: HTMLButtonElement[] = [];
-  for (const subject of SUBJECTS) {
-    const chip = element("button", "chip", subject);
+  const all = element("button", "chip", "All");
+  all.type = "button";
+  all.addEventListener("click", () => {
+    subject = null;
+    void load();
+  });
+  chips.push(all);
+  subjects.append(all);
+  for (const name of SUBJECTS) {
+    const chip = element("button", "chip", name);
     chip.type = "button";
     chip.addEventListener("click", () => {
-      query = subject;
-      input.value = subject;
+      subject = subject === name ? null : name;
       void load();
     });
     chips.push(chip);
@@ -191,6 +270,9 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const grid = element("div", "store-grid");
   page.append(grid);
 
+  const more = element("div", "store-more");
+  page.append(more);
+
   const foot = element("p", "store-rights-note");
   const mail = element("a", undefined, RIGHTS_CONTACT);
   mail.href = `mailto:${RIGHTS_CONTACT}`;
@@ -199,52 +281,97 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   page.append(foot);
 
   const paint = () => {
-    for (let index = 0; index < chips.length; index += 1) {
-      const subject = SUBJECTS[index];
-      chips[index]?.setAttribute("aria-pressed", String(subject?.toLowerCase() === query.trim().toLowerCase()));
+    for (const chip of chips) {
+      const name = chip.textContent ?? "";
+      const pressed = name === "All" ? subject === null : subject === name;
+      chip.setAttribute("aria-pressed", String(pressed));
     }
+    const total = catalog?.books.length ?? 0;
     if (loading) {
-      status.textContent = "Looking in the two sources.";
+      status.textContent = "Looking in the four sources.";
     } else if (line) {
       status.textContent = line;
     } else if (catalog && catalog.offline) {
-      status.textContent = catalog.notice ?? "No network. The kept list is shown.";
+      status.textContent = catalog.notice ?? "No network. The bundled list is shown.";
     } else if (catalog && catalog.cached) {
       status.textContent = `From the kept list, gathered ${new Date(catalog.fetched_at * 1000).toLocaleDateString()}.`;
+    } else if (total > shown) {
+      status.textContent = `${shown} of ${total} books`;
     } else {
-      status.textContent = catalog && catalog.books.length > 0 ? `${catalog.books.length} books` : "";
+      status.textContent = total === 1 ? "One book" : `${total} books`;
     }
     grid.replaceChildren();
+    more.replaceChildren();
     if (!catalog) {
       return;
     }
-    if (catalog.books.length === 0 && !loading) {
+    if (total === 0 && !loading) {
       const empty = element("div", "empty-state is-inline");
       const mark = element("div", "empty-icon");
       mark.append(icon("store", { size: ICON_SIZE.feature }));
       empty.append(mark);
       empty.append(
-        element("h2", undefined, "No book for this word"),
-        element("p", undefined, "Try an author name, or one of the subjects above."),
+        element("h2", undefined, subject ? `No book for ${subject}` : "No book for this word"),
+        element(
+          "p",
+          undefined,
+          subject
+            ? "Pick another subject, or search a title or an author."
+            : "Try an author name, or one of the subjects above.",
+        ),
       );
       grid.append(empty);
       return;
     }
-    for (const book of catalog.books) {
+    for (const book of catalog.books.slice(0, shown)) {
       grid.append(
-        cardOf(book, adding, failed, paint, (entry) => {
+        cardOf(book, adding, failed, progress, paint, retry, (entry) => {
           handlers.storeAdded(entry);
         }),
       );
     }
+    if (total > shown) {
+      const button = element("button", "button", `Show ${Math.min(PAGE, total - shown)} more`);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        shown += PAGE;
+        paint();
+      });
+      more.append(button);
+    }
   };
+
+  /// Ask again for a book that failed. The card says what went wrong.
+  function retry(book: CatalogBook): void {
+    failed.delete(book.id);
+    progress.delete(book.id);
+    paint();
+    adding.add(book.id);
+    paint();
+    void api
+      .storeAdd(book)
+      .then((entry) => {
+        adding.delete(book.id);
+        progress.delete(book.id);
+        added.add(book.id);
+        handlers.storeAdded(entry);
+        paint();
+      })
+      .catch((error) => {
+        adding.delete(book.id);
+        progress.delete(book.id);
+        failed.set(book.id, errorMessage(error));
+        paint();
+      });
+  }
 
   const load = async () => {
     loading = true;
     line = "";
+    shown = PAGE;
     paint();
     try {
-      catalog = await api.storeSearch(query);
+      catalog = await api.storeSearch(query, subject);
     } catch (error) {
       line = errorMessage(error);
     } finally {
@@ -261,6 +388,24 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       void load();
     }, 400);
   });
+
+  // The window says how far a download has come. A browser has no download.
+  let stop: (() => void) | null = null;
+  void api
+    .onStoreProgress((id, received, total) => {
+      if (!page.isConnected) {
+        stop?.();
+        return;
+      }
+      if (!adding.has(id)) {
+        return;
+      }
+      progress.set(id, { received, total });
+      paint();
+    })
+    .then((off) => {
+      stop = off;
+    });
 
   void load();
   return page;

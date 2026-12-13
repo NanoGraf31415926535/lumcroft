@@ -64,10 +64,11 @@ export function demoSettings(): Settings {
 }
 
 function storeBook(
-  source: "standard" | "gutenberg",
+  source: "standard" | "gutenberg" | "archive" | "ebooksgratuits",
   slug: string,
   title: string,
   author: string,
+  subject: string | null,
 ): CatalogBook {
   if (source === "standard") {
     return {
@@ -83,6 +84,41 @@ function storeBook(
       download_url: `https://standardebooks.org/ebooks/${slug}/downloads/${slug}.epub`,
       cover_url: null,
       cover_licence: "CC0",
+      subject,
+    };
+  }
+  if (source === "archive") {
+    return {
+      id: `archive:${slug}`,
+      source,
+      source_id: slug,
+      title,
+      authors: [author],
+      language: "en",
+      licence: "Public domain, marked on the item",
+      licence_url: "https://archive.org/about/terms.php",
+      source_url: `https://archive.org/details/${slug}`,
+      download_url: `https://archive.org/download/${slug}/${slug}.epub`,
+      cover_url: null,
+      cover_licence: "not confirmed",
+      subject,
+    };
+  }
+  if (source === "ebooksgratuits") {
+    return {
+      id: `ebooksgratuits:${slug}`,
+      source,
+      source_id: slug,
+      title,
+      authors: [author],
+      language: "fr",
+      licence: "Public domain in France",
+      licence_url: "https://www.ebooksgratuits.com/ebooks.php",
+      source_url: `https://www.ebooksgratuits.com/details.php?book=${slug}`,
+      download_url: `https://www.ebooksgratuits.com/epub/${slug}.epub`,
+      cover_url: null,
+      cover_licence: "not confirmed",
+      subject,
     };
   }
   return {
@@ -98,32 +134,72 @@ function storeBook(
     download_url: `https://www.gutenberg.org/ebooks/${slug}.epub3.images`,
     cover_url: null,
     cover_licence: "not confirmed",
+    subject,
   };
 }
 
 const DEMO_CATALOGUE: CatalogBook[] = [
-  storeBook("standard", "persuasion", "Persuasion", "Jane Austen"),
-  storeBook("standard", "frankenstein", "Frankenstein", "Mary Shelley"),
-  storeBook("standard", "the-time-machine", "The Time Machine", "H. G. Wells"),
-  storeBook("standard", "meditations", "Meditations", "Marcus Aurelius"),
-  storeBook("standard", "walden", "Walden", "Henry David Thoreau"),
-  storeBook("gutenberg", "1342", "Pride and Prejudice", "Jane Austen"),
-  storeBook("gutenberg", "11", "Alice's Adventures in Wonderland", "Lewis Carroll"),
-  storeBook("gutenberg", "1661", "The Adventures of Sherlock Holmes", "Arthur Conan Doyle"),
-  storeBook("gutenberg", "2701", "Moby-Dick; Or, The Whale", "Herman Melville"),
-  storeBook("gutenberg", "345", "Dracula", "Bram Stoker"),
+  storeBook("standard", "persuasion", "Persuasion", "Jane Austen", "Fiction"),
+  storeBook("standard", "frankenstein", "Frankenstein", "Mary Shelley", "Fiction"),
+  storeBook("standard", "the-time-machine", "The Time Machine", "H. G. Wells", "Fiction"),
+  storeBook("standard", "meditations", "Meditations", "Marcus Aurelius", "Philosophy"),
+  storeBook("standard", "walden", "Walden", "Henry David Thoreau", "Philosophy"),
+  storeBook("standard", "the-odyssey", "The Odyssey", "Homer", "Poetry"),
+  storeBook("gutenberg", "1342", "Pride and Prejudice", "Jane Austen", "Fiction"),
+  storeBook("gutenberg", "11", "Alice's Adventures in Wonderland", "Lewis Carroll", "Fiction"),
+  storeBook(
+    "gutenberg",
+    "1661",
+    "The Adventures of Sherlock Holmes",
+    "Arthur Conan Doyle",
+    "Fiction",
+  ),
+  storeBook("gutenberg", "2701", "Moby-Dick; Or, The Whale", "Herman Melville", "Fiction"),
+  storeBook("gutenberg", "345", "Dracula", "Bram Stoker", "Fiction"),
+  storeBook("gutenberg", "98", "A Tale of Two Cities", "Charles Dickens", "History"),
+  storeBook("gutenberg", "28885", "The Wealth of Nations", "Adam Smith", "Science"),
+  storeBook("gutenberg", "2009", "On the Origin of Species", "Charles Darwin", "Science"),
+  storeBook("archive", "leavesofgrass00whit", "Leaves of Grass", "Walt Whitman", "Poetry"),
+  storeBook(
+    "archive",
+    "soulsofblackfolk00dubo",
+    "The Souls of Black Folk",
+    "W. E. B. Du Bois",
+    "History",
+  ),
+  storeBook(
+    "ebooksgratuits",
+    "3543",
+    "La Femme fidèle",
+    "Sigrid Undset",
+    "Fiction",
+  ),
+  storeBook(
+    "ebooksgratuits",
+    "1544",
+    "Le Tour du monde en quatre-vingts jours",
+    "Jules Verne",
+    "Travel",
+  ),
+  storeBook("ebooksgratuits", "784", "Les Fleurs du mal", "Charles Baudelaire", "Poetry"),
 ];
 
 /// What the store page shows in a plain browser.
-export function demoCatalog(query: string): Catalog {
+export function demoCatalog(query: string, subject: string | null = null): Catalog {
   const needle = query.trim().toLowerCase();
-  const books = needle
-    ? DEMO_CATALOGUE.filter(
-        (book) =>
-          book.title.toLowerCase().includes(needle) ||
-          book.authors.some((author) => author.toLowerCase().includes(needle)),
-      )
-    : DEMO_CATALOGUE;
+  const books = DEMO_CATALOGUE.filter((book) => {
+    if (subject && book.subject !== subject) {
+      return false;
+    }
+    if (!needle) {
+      return true;
+    }
+    return (
+      book.title.toLowerCase().includes(needle) ||
+      book.authors.some((author) => author.toLowerCase().includes(needle)) ||
+      (book.subject ?? "").toLowerCase().includes(needle)
+    );
+  });
   return {
     books,
     offline: false,

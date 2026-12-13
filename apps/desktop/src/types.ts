@@ -153,6 +153,8 @@ export interface CatalogBook {
   download_url: string;
   cover_url: string | null;
   cover_licence: string;
+  /// One of Fiction, Poetry, History, Philosophy, Travel, Science, Drama, or null.
+  subject: string | null;
 }
 
 /// What the store knows after one search.

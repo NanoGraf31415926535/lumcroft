@@ -4,6 +4,7 @@
 // so the pages can be looked at. The window always takes the real path.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import { demoBooks, demoCatalog, demoCollections, demoSettings } from "./demo";
@@ -151,8 +152,23 @@ export const api = {
       },
       storage_sentence: "Local file on this computer",
     })),
-  storeSearch: (query: string) =>
-    call<Catalog>("store_search", { query }, () => demoCatalog(query)),
+  storeSearch: (query: string, subject: string | null) =>
+    call<Catalog>("store_search", { query, subject }, () => demoCatalog(query, subject)),
+  /// How far a download has come. It answers a function that stops listening.
+  onStoreProgress: async (
+    handler: (id: string, received: number, total: number | null) => void,
+  ): Promise<() => void> => {
+    if (!live) {
+      return () => undefined;
+    }
+    const stop = await listen<{ id: string; received: number; total: number | null }>(
+      "store-progress",
+      (event) => handler(event.payload.id, event.payload.received, event.payload.total),
+    );
+    return () => {
+      void stop();
+    };
+  },
   storeAdd: (book: CatalogBook) =>
     call<LibraryEntry>("store_add", { book }, () => {
       throw new Error("Downloading a book needs the window.");

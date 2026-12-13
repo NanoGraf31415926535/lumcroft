@@ -3198,6 +3198,7 @@ name = "pagefold-catalog"
 version = "0.1.0"
 dependencies = [
  "reqwest 0.12.28",
+ "roxmltree",
  "scraper",
  "serde",
  "serde_json",

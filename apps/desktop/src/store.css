@@ -139,6 +139,24 @@
   color: var(--muted);
 }
 
+/* How far the download has come, in the card that is adding. */
+.store-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.store-progress .progress {
+  min-width: 0;
+}
+
+.store-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-2xl);
+}
+
 /* Why a book did not come in, in the place the reader looks. */
 .store-failed {
   margin: var(--space-xs) 0 0;

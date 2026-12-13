@@ -296,3 +296,95 @@ Add Internet Archive only after the first release, and only for items with an ex
 ### The one legal risk that would stop the store
 
 A book that is public domain in the United States but still in copyright in the user's country. The store distributes files worldwide, so the app becomes the distributor. Project Gutenberg says plainly that non US users must check their own law, and Standard Ebooks says its books may still be under copyright outside the United States. One valid claim from a rights holder in such a country can stop downloads in that store region and force a recall. Mitigate with a per country check, a visible rights note, a fast takedown path and a per source switch. If that check is not built, the store should not ship.
+
+## 7. What the store does today
+
+Checked on 13 December 2026. This section describes the code, not a plan.
+
+### Sources in the app
+
+Four public domain sources, each with a key in `pagefold-catalog`, a name that
+the page shows, a licence, a licence address and a rights note.
+
+| Source | Key | Catalogue | File | Licence | Rights note |
+| --- | --- | --- | --- | --- | --- |
+| Standard Ebooks | `standard` | 480 in the index, about 1,200 on the site | EPUB | CC0 1.0 | Public domain (CC0 1.0). May still be in copyright outside the United States. |
+| Project Gutenberg | `gutenberg` | 478 in the index, about 80,000 on the site | EPUB | Public domain in the US | Public domain in the United States. Check the law of your own country. |
+| Internet Archive | `archive` | 119 items in the index, marked public domain by the uploader | EPUB | Public domain, marked on the item | The uploader marked this item public domain. Check the law of your own country. |
+| Ebooks libres et gratuits | `ebooksgratuits` | search only, the site has about 3,000 French books | EPUB, OPDS feed | Public domain in France | Public domain in France. Check the law of your own country. |
+
+The rule from section 4 still holds: only public domain or openly licensed
+text, a rights note per book, a working source link and one download per Add.
+
+The rights address is `rights@pagefold.app`. It is in the Store footer, and the
+app opens a mail draft. On a complaint, remove the book from the index, add its
+id to the next build, and reply to the person who wrote.
+
+### The bundled index
+
+`crates/pagefold-catalog/data/seed.json` is the index that ships with the app.
+The current one has 1,077 books: 480 from Standard Ebooks, 478 from Project
+Gutenberg and 119 from Internet Archive. The file is 539 KiB, because it holds
+no covers and no text.
+It keeps no covers and no text: id, source, source id, title, authors,
+language, licence, licence address, source address, download address, cover
+address, cover licence and subject.
+
+Build it with:
+
+```
+node tools/build-store-index.mjs
+```
+
+The script reads the Standard Ebooks list pages, the Project Gutenberg catalog
+CSV, the Internet Archive search API with the item metadata, and the Ebooks
+libres et gratuits OPDS feed. It checks
+every download address once and drops an entry whose address does not answer,
+so the index has no dead links at the time it is built. The counts of gathered,
+answered and dropped entries are printed.
+
+Check the current index without writing it:
+
+```
+node tools/build-store-index.mjs --check
+```
+
+That check needs a network and may be skipped. It exits with a non zero code
+when an address no longer answers.
+
+### What works with no network
+
+Search, the subject filter and reading the list come from the bundled index, so
+they work with no network. Add needs the file itself: with no network the card
+says what failed and offers Retry. Nothing in the library changes on a failed
+Add.
+
+A word also asks the live sources: the Standard Ebooks list page, the Project
+Gutenberg search page and the Ebooks libres et gratuits OPDS search. Internet
+Archive items come from the bundled index only, so the file address that the
+build checked is the one the app uses. The answer
+is kept for seven days in `store-cache.json`, next to the shelf.
+
+### One tap add
+
+Add downloads the file once, into `store/` next to the shelf, under a temporary
+name. It shows a bar with the bytes that arrived and the share of the whole
+file. When the file reads as a book, it is renamed and added to the shelf. When
+the source is down, answers with an error, or sends a page instead of a book,
+the card says why and the shelf is unchanged. The same card then offers Retry.
+
+### Wikisource was checked and left out
+
+Wikisource works are public domain and the transcription is CC BY-SA 4.0, so
+the licence is clean. Its EPUB export service at `ws-export.wmcloud.org`
+generates a file per work and rate limited the build: after about two hundred
+requests it stopped answering this machine, so no Wikisource address could be
+checked. The brief says no dead links, so Wikisource is not a source in the app
+yet. Add it when the export request answers during a build, and add a check for
+it to `tools/build-store-index.mjs` at the same time.
+
+### The subjects
+
+Every book has one subject where the source gives enough to tell: Fiction,
+Poetry, History, Philosophy, Travel, Science or Drama. The filter uses that
+field and needs no network.

@@ -123,10 +123,5 @@ or by page range when it has none.
 
 ## Screens
 
-`docs/screens` holds every screen at 1280 and at 390: home, library, store,
-settings, themes, the reader, the type panel and the contents panel. It also
-holds the two search empty states at 1280 and the loading screen at both widths.
-
-The reader shots come from a local page with a made up book, because the browser
-build has no book to open. The colours, the type and the paper are the real
-ones.
+Screenshots stay out of git. Check a screen in a browser or in the real window
+instead.

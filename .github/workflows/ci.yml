@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The macOS jobs cost ten times the minutes of a Linux job. On a private
+# repository they come out of the free monthly allowance, so they only run when
+# the workflow is started by hand. Every push checks Linux.
 jobs:
   check:
     name: check (${{ matrix.os }})
@@ -14,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -93,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Tauri system packages

@@ -16,6 +16,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..");
 const repo = join(app, "..", "..");
 const themeFile = join(app, "src", "themes.json");
+// The Google mark keeps its own brand colours, which are not theme colours.
+const brandMarks = join(app, "src", "account", "marks.ts");
 
 const TOKENS = [
   "page",
@@ -178,7 +180,7 @@ test("no colour lives outside the theme file", () => {
   const offenders: string[] = [];
 
   for (const file of appFiles) {
-    if (file === themeFile) {
+    if (file === themeFile || file === brandMarks) {
       continue;
     }
     readFileSync(file, "utf8")

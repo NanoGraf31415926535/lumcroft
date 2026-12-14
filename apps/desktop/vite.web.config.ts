@@ -42,7 +42,10 @@ export default defineConfig({
     outDir: "dist-web",
     emptyOutDir: true,
     rollupOptions: {
-      input: resolve(root, "web.html"),
+      input: {
+        main: resolve(root, "web.html"),
+        help: resolve(root, "help.html"),
+      },
     },
   },
   plugins: [indexHtml()],

@@ -24,6 +24,7 @@ import {
   socialProviders,
   verifySignUpCode,
 } from "./clerk";
+import { providerMark } from "./marks";
 import type { AccountView, DeleteReport } from "./types";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -118,15 +119,38 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     gate.style.setProperty(name, value);
   }
 
+  // The door has its own frame: one slim row with the brand and Help, the card
+  // in the middle, and a quiet footer. The site header of the browser build
+  // shows the same mark and name, so it steps aside while the door is open.
+  document.body.classList.add("account-open");
+  const top = el("header", "account-top");
+  const brand = el("a", "account-brand");
+  brand.href = "/";
+  const brandMark = el("img", "account-brand-mark");
+  brandMark.src = "/icons/logo-mark.png";
+  brandMark.alt = "";
+  brandMark.width = 24;
+  brandMark.height = 24;
+  brand.append(brandMark, el("span", "account-brand-name", "Pagefold"));
+  const help = el("a", "account-help", "Help");
+  help.href = "/help.html";
+  top.append(brand, help);
+
+  const main = el("main", "account-main");
+  const foot = el("footer", "account-foot");
+  const footRow = el("div", "account-foot-row");
+  const start = el("a", "account-foot-link", "Getting started");
+  start.href = "/help.html#getting-started";
+  const keys = el("a", "account-foot-link", "Keys");
+  keys.href = "/help.html#keys";
+  footRow.append(start, keys);
+  foot.append(footRow);
+  gate.append(top, main, foot);
+
   const card = el("div", "account-card");
   const head = el("div", "account-head");
-  const logo = el("img", "account-logo");
-  logo.src = "/icons/logo-mark.png";
-  logo.alt = "";
-  logo.width = 44;
-  logo.height = 44;
-  const mark = el("p", "account-mark", "Pagefold");
-  head.append(logo, mark);
+  const title = el("h1", "account-title", "Sign in to your shelf");
+  head.append(title);
   const line = el("p", "account-line", "Your books live in your account.");
   const error = el("p", "account-error");
   error.setAttribute("role", "status");
@@ -162,7 +186,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       "Pagefold opens Clerk's sign-in page in your browser, then comes back to this window.",
     );
     card.append(error, open, note);
-    gate.append(card);
+    main.append(card);
     root.replaceChildren(gate);
     return;
   }
@@ -178,7 +202,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
             "This build has no Clerk key, so nobody can sign in. Set VITE_CLERK_PUBLISHABLE_KEY and build again.",
           ),
         );
-        gate.append(card);
+        main.append(card);
         root.replaceChildren(gate);
         return;
       }
@@ -221,6 +245,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       let verifying = false;
 
       const reset = () => {
+        title.textContent = creating ? "Create your account" : "Sign in to your shelf";
         submit.disabled = false;
         submit.textContent = verifying ? "Finish" : creating ? "Create account" : "Sign in";
         other.textContent = creating ? "I already have an account" : "New here? Create an account";
@@ -298,19 +323,25 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       const socials = socialProviders(clerk);
       for (const provider of socials) {
         const name = providerLabel(provider);
-        const social = button(name, "quiet");
+        const social = button("", "quiet");
         social.classList.add("account-provider");
         social.setAttribute("aria-label", `Continue with ${name}`);
+        const mark = providerMark(provider);
+        const label = el("span", "account-provider-name", name);
+        if (mark) {
+          social.append(mark);
+        }
+        social.append(label);
         social.addEventListener("click", () => {
           say(null);
           social.disabled = true;
-          social.textContent = `Opening ${name}...`;
+          label.textContent = `Opening ${name}...`;
           void signInWithProvider(provider)
             .then(() => options.onSignedIn())
             .catch((failure: unknown) => {
               social.disabled = false;
-              social.textContent = name;
-              say(failureText(failure, "That sign in did not start."));
+              label.textContent = name;
+              say(failureText(failure, "That sign did not start."));
             });
         });
         providers.append(social);
@@ -319,13 +350,13 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
 
       card.append(form, divider, providers, other);
       reset();
-      gate.append(card);
+      main.append(card);
       root.replaceChildren(gate);
       email.input.focus();
     })
     .catch((failure: unknown) => {
       card.append(el("p", "account-error", failureText(failure, "Clerk did not load.")));
-      gate.append(card);
+      main.append(card);
       root.replaceChildren(gate);
     });
 }

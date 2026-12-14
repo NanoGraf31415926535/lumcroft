@@ -13,4 +13,15 @@ if ("serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
 
-void bootApp();
+// The door brings its own header, so the site header steps aside while the
+// account is read. A signed-in visitor gets it back with the shell.
+document.body.classList.add("account-open");
+void bootApp()
+  .then(() => {
+    if (!document.querySelector(".account-gate")) {
+      document.body.classList.remove("account-open");
+    }
+  })
+  .catch(() => {
+    document.body.classList.remove("account-open");
+  });

@@ -6,19 +6,116 @@
    `screen.ts` sets that palette on the root of the screen, so the rest of the
    app keeps the theme the reader picked.
 
-   The card is one column at every width. A phone gives it the full width; a
-   wide window keeps it at 400 and adds air around it. No control here looks
-   like one of the computer's own. */
+   The door has its own frame: one slim row with the brand and Help, the card
+   in the middle, and a quiet footer at the bottom of a tall screen. The card
+   is one column at every width. A phone gives it the full width; a wide window
+   keeps it at 400 and adds air around it. No control here looks like one of
+   the computer's own. */
+
+/* ---------- the frame of the door ---------- */
 
 .account-gate {
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2xl) var(--space-lg) var(--space-3xl);
+  flex-direction: column;
   background: var(--bg);
   color: var(--ink);
 }
+
+/* The browser build has a site header of its own, with the same mark and name.
+   The door brings its own frame, so the site header steps aside and the brand
+   appears once. */
+body.account-open .site-header {
+  display: none;
+}
+
+/* The door is taller than a short window, so the page may scroll. */
+body.account-open {
+  overflow-y: auto;
+}
+
+.account-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  height: 56px;
+  padding: 0 var(--space-lg);
+  border-bottom: 1px solid var(--line);
+}
+
+.account-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.account-brand-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+}
+
+.account-brand-name {
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  letter-spacing: -0.01em;
+}
+
+.account-help {
+  margin-left: auto;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  text-decoration: none;
+}
+
+.account-help:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.account-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2xl) var(--space-lg);
+}
+
+.account-foot {
+  flex: 0 0 auto;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--line);
+}
+
+.account-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-lg);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.account-foot-link {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.account-foot-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* ---------- the card ---------- */
 
 .account-card {
   width: 100%;
@@ -35,37 +132,24 @@
   box-shadow: var(--shadow-2);
 }
 
-/* ---------- the mark and the name ---------- */
-
 .account-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.account-logo {
   display: block;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-1);
 }
 
-.account-mark {
+.account-title {
   margin: 0;
   font-family: var(--serif);
-  font-size: var(--text-section);
-  line-height: var(--text-section-lh);
+  font-size: var(--text-title);
+  line-height: var(--text-title-lh);
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 .account-line {
-  margin: 0 0 var(--space-sm);
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-body);
   line-height: var(--text-body-lh);
-  text-align: center;
 }
 
 /* ---------- the form ---------- */
@@ -119,14 +203,17 @@
   outline: none;
 }
 
-/* The room for a message is always there, so the card does not move when a
-   message appears. Two lines are enough for the longest one. */
+/* The line takes no room until a sentence arrives, so the gap between the
+   last field and the button stays the normal one. */
 .account-error {
-  min-height: 2.7em;
   margin: 0;
   color: var(--danger);
   font-size: var(--text-label);
   line-height: var(--text-label-lh);
+}
+
+.account-error:empty {
+  display: none;
 }
 
 .account-button {
@@ -193,6 +280,86 @@
   color: var(--ink);
 }
 
+/* The mark of a provider sits before its name, in the ink of the button. */
+.account-provider-mark {
+  flex: 0 0 auto;
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- the Help page of the web build ---------- */
+
+.help-doc {
+  overflow-y: auto;
+}
+
+.help-doc .account-main {
+  align-items: flex-start;
+}
+
+.help-body {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.help-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.help-topic h2 {
+  margin: 0 0 var(--space-sm);
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  letter-spacing: -0.01em;
+}
+
+.help-topic p {
+  margin: 0 0 var(--space-md);
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+}
+
+.help-topic ol {
+  margin: 0;
+  padding-left: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+}
+
+.help-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.help-keys th,
+.help-keys td {
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-keys th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.help-keys td:first-child {
+  white-space: nowrap;
+}
+
 /* ---------- the account page ---------- */
 
 .account-note {
@@ -225,9 +392,9 @@
 /* ---------- a phone ---------- */
 
 @media (max-width: 480px) {
-  .account-gate {
+  .account-main {
     align-items: flex-start;
-    padding: var(--space-xl) var(--space-lg) var(--space-3xl);
+    padding: var(--space-lg);
   }
 
   .account-card {
@@ -247,22 +414,12 @@
 /* ---------- a wide window ---------- */
 
 @media (min-width: 720px) {
-  .account-gate {
+  .account-main {
     padding: var(--space-3xl);
   }
 
   .account-card {
     max-width: 400px;
     padding: var(--space-3xl) var(--space-2xl);
-  }
-
-  .account-logo {
-    width: 56px;
-    height: 56px;
-  }
-
-  .account-mark {
-    font-size: var(--text-title);
-    line-height: var(--text-title-lh);
   }
 }

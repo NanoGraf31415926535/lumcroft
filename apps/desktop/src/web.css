@@ -1,6 +1,59 @@
 /* Reading a web page as a book: the link field on Home, and the way on to the
    next chapter in the reader footer. This file loads after shell.css. */
 
+/* The header of the browser build: the logo mark and the name, above the app.
+   The desktop window has no header of its own, so this rule is in the file the
+   browser build loads. */
+
+body.has-site-header {
+  display: flex;
+  flex-direction: column;
+}
+
+body.has-site-header #app {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.site-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--space-lg);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.site-mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+}
+
+.site-name {
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 760px) {
+  .site-header {
+    height: 48px;
+  }
+}
+
 .link-bar {
   display: flex;
   align-items: center;

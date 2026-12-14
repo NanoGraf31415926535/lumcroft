@@ -553,6 +553,15 @@ fn series_key(url: &str) -> Option<String> {
         Some((parent, last)) => (parent, last),
         None => ("", path),
     };
+    // A chapter address can be only a number, such as `/novel/story/2081`.
+    // The number is the chapter, so the key is the folder above it. Without a
+    // folder the address is a book of its own, never a chapter of the site.
+    if last.chars().all(|letter: char| letter.is_ascii_digit()) {
+        if parent.is_empty() {
+            return Some(format!("{host}{path}"));
+        }
+        return Some(format!("{host}{parent}"));
+    }
     let stem = last.trim_end_matches(|letter: char| letter.is_ascii_digit());
     let stem = stem.trim_end_matches(['-', '_', '.']);
     if stem.is_empty() || stem.len() == last.len() {

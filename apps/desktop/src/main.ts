@@ -12,6 +12,7 @@ import { mountShell } from "./shell";
 import type { ShellStart } from "./shell";
 import { applyTheme, storedTheme } from "./theme";
 import type { LibraryEntry, Settings } from "./types";
+import { messageDialog } from "./controls";
 
 function extension(path: string): string {
   const dot = path.lastIndexOf(".");
@@ -123,8 +124,8 @@ async function boot(): Promise<void> {
         openFile: () => {
           void openFromDialog();
         },
-        openEntry: (entry) => {
-          void openPath(entry.path);
+        openEntry: (entry, fromStart) => {
+          void openPath(entry.path, fromStart === true);
         },
         openUrl: (url) => {
           void openUrl(url);
@@ -197,7 +198,9 @@ async function boot(): Promise<void> {
         return;
       }
       showShell();
-      window.setTimeout(() => window.alert(errorMessage(error)), 0);
+      window.setTimeout(() => {
+        void messageDialog("Cannot open the page", errorMessage(error));
+      }, 0);
     }
   };
 
@@ -222,7 +225,9 @@ async function boot(): Promise<void> {
         return;
       }
       showShell();
-      window.setTimeout(() => window.alert(errorMessage(error)), 0);
+      window.setTimeout(() => {
+        void messageDialog("Cannot refresh the page", errorMessage(error));
+      }, 0);
     }
   };
 
@@ -246,7 +251,9 @@ async function boot(): Promise<void> {
       if (mine !== session) {
         return;
       }
-      window.setTimeout(() => window.alert(errorMessage(error)), 0);
+      window.setTimeout(() => {
+        void messageDialog("Cannot open the next chapter", errorMessage(error));
+      }, 0);
     }
   };
 
@@ -254,12 +261,15 @@ async function boot(): Promise<void> {
   ///
   /// A saved web chapter is on the shelf, so it opens from the shelf and needs
   /// no network. Only a link that was never saved is fetched from its site.
-  const openPath = async (path: string) => {
+  const openPath = async (path: string, fromStart = false) => {
     const web = path.startsWith("http://") || path.startsWith("https://");
     if (!web) {
       const suffix = extension(path);
       if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
-        window.alert(`Cannot open .${suffix} files.`);
+        void messageDialog(
+          "Cannot open this file",
+          `Pagefold cannot open .${suffix} files. Open an EPUB or a PDF.`,
+        );
         return;
       }
     }
@@ -271,7 +281,7 @@ async function boot(): Promise<void> {
       if (mine !== session) {
         return;
       }
-      showBook(entry, book);
+      showBook(fromStart ? { ...entry, position: { chapter: 0, page: 0, percent: 0 } } : entry, book);
     } catch (error) {
       if (mine !== session) {
         return;
@@ -281,7 +291,9 @@ async function boot(): Promise<void> {
         return;
       }
       showShell();
-      window.setTimeout(() => window.alert(errorMessage(error)), 0);
+      window.setTimeout(() => {
+        void messageDialog("Cannot open the book", errorMessage(error));
+      }, 0);
     }
   };
 
@@ -292,7 +304,7 @@ async function boot(): Promise<void> {
         await openPath(picked);
       }
     } catch (error) {
-      window.alert(errorMessage(error));
+      void messageDialog("Cannot open the file", errorMessage(error));
     }
   };
 

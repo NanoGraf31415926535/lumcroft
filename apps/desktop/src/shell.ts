@@ -20,6 +20,7 @@ import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
+import { askText } from "./controls";
 
 export type Route = "home" | "library" | "store" | "settings" | "themes" | "book";
 
@@ -34,7 +35,7 @@ export interface ShellStart {
 
 export interface ShellActions {
   openFile: () => void;
-  openEntry: (entry: LibraryEntry) => void;
+  openEntry: (entry: LibraryEntry, fromStart?: boolean) => void;
   openUrl: (url: string) => void;
 }
 
@@ -221,10 +222,17 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const askForUrl = () => {
-    const url = window.prompt("Open a web address", "https://");
-    if (url && url.trim().length > 8) {
-      hooks.openUrl(url.trim());
-    }
+    void askText({
+      title: "Open a web address",
+      label: "Web address",
+      value: "https://",
+      placeholder: "https://example.com/book",
+      confirm: "Open",
+    }).then((url) => {
+      if (url && url.trim().length > 8) {
+        hooks.openUrl(url.trim());
+      }
+    });
   };
 
   const go = (next: Route) => {

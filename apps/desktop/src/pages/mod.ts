@@ -12,7 +12,8 @@ export type { Theme } from "../theme";
 
 export interface PageHandlers {
   openFile: () => void;
-  openEntry: (entry: LibraryEntry) => void;
+  /// Open a book. `fromStart` begins at the first page, not the saved page.
+  openEntry: (entry: LibraryEntry, fromStart?: boolean) => void;
   /// Open the details screen of a book, before it is read or while it is read.
   openDetails: (entry: LibraryEntry) => void;
   openUrl: (url: string) => void;

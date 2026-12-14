@@ -17,6 +17,7 @@ import {
 import type { FontFace } from "./fonts";
 import { defaultSettings } from "./settings-defaults";
 import type { Settings } from "./types";
+import { listBox, slider as kitSlider, toggle } from "./controls";
 
 type Patch = Partial<Settings>;
 
@@ -64,28 +65,29 @@ function sliderRow(
   format: (value: number) => string,
   onPick: (value: number) => void,
 ): SliderRow {
-  const input = document.createElement("input");
-  input.type = "range";
-  input.min = String(min);
-  input.max = String(max);
-  input.step = String(step);
-  input.value = String(value);
-  input.setAttribute("aria-label", label);
-  const element = row(label, input, format(value));
-  const output = element.querySelector<HTMLElement>(".type-value");
+  let output: HTMLElement | null = null;
+  const control = kitSlider({
+    label,
+    value,
+    min,
+    max,
+    step,
+    format,
+    onInput: (next) => {
+      if (output) {
+        output.textContent = format(next);
+      }
+      onPick(next);
+    },
+  });
+  const element = row(label, control.element, format(value));
+  output = element.querySelector<HTMLElement>(".type-value");
   const set = (next: number) => {
-    input.value = String(next);
+    control.set(next);
     if (output) {
       output.textContent = format(next);
     }
   };
-  input.addEventListener("input", () => {
-    const next = Number(input.value);
-    if (output) {
-      output.textContent = format(next);
-    }
-    onPick(next);
-  });
   return { element, set };
 }
 
@@ -99,24 +101,25 @@ function switchRow(
   value: boolean,
   onPick: (value: boolean) => void,
 ): ToggleRow {
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.checked = value;
-  input.setAttribute("aria-label", label);
-  const element = row(label, input, "On");
-  const output = element.querySelector<HTMLElement>(".type-value");
+  let output: HTMLElement | null = null;
+  const control = toggle({
+    label,
+    checked: value,
+    onChange: (next) => {
+      if (output) {
+        output.textContent = next ? "On" : "Off";
+      }
+      onPick(next);
+    },
+  });
+  const element = row(label, control, value ? "On" : "Off");
+  output = element.querySelector<HTMLElement>(".type-value");
   const set = (next: boolean) => {
-    input.checked = next;
+    control.setAttribute("aria-checked", String(next));
     if (output) {
       output.textContent = next ? "On" : "Off";
     }
   };
-  input.addEventListener("change", () => {
-    if (output) {
-      output.textContent = input.checked ? "On" : "Off";
-    }
-    onPick(input.checked);
-  });
   return { element, set };
 }
 
@@ -379,27 +382,21 @@ export function settingsPanel(
   const turnLabel = document.createElement("span");
   turnLabel.className = "type-label";
   turnLabel.textContent = "Speed";
-  const turnSelect = document.createElement("select");
-  turnSelect.className = "type-select";
-  for (const [value, label] of [
-    ["0", "At once"],
-    ["140", "Fast"],
-    ["200", "Normal"],
-    ["320", "Slow"],
-  ]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    turnSelect.append(option);
-  }
-  turnSelect.value = String(current.animation_ms);
-  turnSelect.addEventListener("change", () =>
-    update({ animation_ms: Number(turnSelect.value) }),
-  );
-  refreshers.push(() => {
-    turnSelect.value = String(current.animation_ms);
+  const turnSelect = listBox({
+    label: "Speed",
+    value: String(current.animation_ms),
+    options: [
+      { value: "0", label: "At once" },
+      { value: "140", label: "Fast" },
+      { value: "200", label: "Normal" },
+      { value: "320", label: "Slow" },
+    ],
+    onChange: (value) => update({ animation_ms: Number(value) }),
   });
-  turnRow.append(turnLabel, turnSelect);
+  refreshers.push(() => {
+    turnSelect.set(String(current.animation_ms));
+  });
+  turnRow.append(turnLabel, turnSelect.element);
   turn.append(turnRow);
 
   const motion = switchRow("Reduce motion", current.reduced_motion, (value) =>

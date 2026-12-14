@@ -12,6 +12,8 @@ use std::time::UNIX_EPOCH;
 use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
 use pagefold_core::Document;
 use serde::Serialize;
+#[cfg(target_os = "macos")]
+use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -73,6 +75,28 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            // macOS draws its own bar for the app. Keep only the items that a
+            // keyboard needs: Hide and Quit for the app, Copy, Paste and
+            // Select All for a text field. The app has no long list of its own
+            // items in the system bar.
+            #[cfg(target_os = "macos")]
+            {
+                let app_menu = SubmenuBuilder::new(app, "Pagefold")
+                    .hide()
+                    .separator()
+                    .quit()
+                    .build()?;
+                let edit_menu = SubmenuBuilder::new(app, "Edit")
+                    .copy()
+                    .paste()
+                    .select_all()
+                    .build()?;
+                let menu = MenuBuilder::new(app)
+                    .items(&[&app_menu, &edit_menu])
+                    .build()?;
+                app.set_menu(menu)?;
+            }
+
             // On every platform this is the app data folder of the app, which
             // iOS, Android, macOS, Windows and Linux each report themselves.
             // It is also where the files of the old store still lie, so the

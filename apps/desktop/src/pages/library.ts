@@ -1,76 +1,80 @@
-// The library: search, sort, two views, and a menu on a book.
+// The library: search, sort, two views, and one menu on a book.
 
 import { icon, ICON_SIZE } from "../icons";
-import type { Collection, LibraryEntry } from "../types";
+import type { LibraryEntry } from "../types";
 import { sortBooks } from "../shelf-order";
 import { starRow } from "../stars";
 import { element, bookButton, coverOf, percentOf } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
+import { listBox, openContextMenu } from "../controls";
+import type { MenuItem } from "../controls";
+import { bookMenuRows } from "../book-menu";
+import type { BookAction } from "../book-menu";
 
-/** One menu at the pointer, closed by the next click. */
-function openMenu(
-  x: number,
-  y: number,
-  entry: LibraryEntry,
-  collections: Collection[],
-  handlers: PageHandlers,
-  redraw: () => void,
-): void {
-  document.querySelector(".menu")?.remove();
-  const menu = element("div", "menu");
-  menu.style.left = `${Math.min(x, Math.max(12, window.innerWidth - 220))}px`;
-  menu.style.top = `${Math.min(y, Math.max(12, window.innerHeight - 220))}px`;
+/** The one menu that a book opens, from a card or from a row. */
+function bookMenu(x: number, y: number, entry: LibraryEntry, handlers: PageHandlers): void {
+  const actions: Record<BookAction, () => void> = {
+    // Open starts at the first page; Read goes back to the saved page.
+    open: () => handlers.openEntry(entry, true),
+    read: () => handlers.openEntry(entry),
+    details: () => handlers.openDetails(entry),
+    bookmark: () => undefined,
+    rate: () => handlers.openDetails(entry),
+    remove: () => handlers.removeBook(entry.path),
+  };
+  const items: MenuItem[] = bookMenuRows({ bookmark: false }).map((row) => ({
+    label: row.label,
+    key: row.key,
+    disabled: row.disabled,
+    danger: row.danger,
+    action: actions[row.action],
+  }));
+  openContextMenu({ x, y, label: "Book actions", items });
+}
 
-  const details = element("button", undefined, "Details");
-  details.type = "button";
-  details.addEventListener("click", () => {
-    menu.remove();
-    handlers.openDetails(entry);
-  });
-  menu.append(details);
-
-  const open = element("button", undefined, "Read");
-  open.type = "button";
-  open.addEventListener("click", () => {
-    menu.remove();
-    handlers.openEntry(entry);
-  });
-  menu.append(open);
-
-  if (collections.length > 0) {
-    const title = element("p", "section-title", "Add to collection");
-    title.style.padding = "8px 12px 2px";
-    menu.append(title);
-    for (const collection of collections) {
-      const item = element("button", undefined, collection.name);
-      item.type = "button";
-      item.addEventListener("click", () => {
-        menu.remove();
-        handlers.addToCollection(entry.path, collection.name);
-      });
-      menu.append(item);
+/** A long press on a touch screen opens the same menu as a right click. */
+function longPress(node: HTMLElement, entry: LibraryEntry, handlers: PageHandlers): void {
+  let timer = 0;
+  let opened = false;
+  let fromX = 0;
+  let fromY = 0;
+  const start = (event: PointerEvent) => {
+    if (event.pointerType === "mouse") {
+      return;
     }
-  }
-
-  menu.append(element("hr"));
-  const remove = element("button", undefined, "Remove from shelf");
-  remove.type = "button";
-  remove.addEventListener("click", () => {
-    menu.remove();
-    handlers.removeBook(entry.path);
-  });
-  menu.append(remove);
-
-  document.body.append(menu);
-  const close = (event: Event) => {
-    if (!menu.contains(event.target as Node)) {
-      menu.remove();
-      document.removeEventListener("pointerdown", close);
-      redraw();
+    window.clearTimeout(timer);
+    opened = false;
+    fromX = event.clientX;
+    fromY = event.clientY;
+    timer = window.setTimeout(() => {
+      opened = true;
+      const rect = node.getBoundingClientRect();
+      bookMenu(rect.left + 20, rect.top + 20, entry, handlers);
+    }, 550);
+  };
+  const cancel = () => window.clearTimeout(timer);
+  const moved = (event: PointerEvent) => {
+    if (Math.hypot(event.clientX - fromX, event.clientY - fromY) > 10) {
+      cancel();
     }
   };
-  setTimeout(() => document.addEventListener("pointerdown", close), 0);
+  node.addEventListener("pointerdown", start);
+  node.addEventListener("pointerup", cancel);
+  node.addEventListener("pointercancel", cancel);
+  node.addEventListener("pointerleave", cancel);
+  node.addEventListener("pointermove", moved);
+  node.addEventListener(
+    "click",
+    (event) => {
+      if (opened) {
+        event.preventDefault();
+        event.stopPropagation();
+        opened = false;
+      }
+    },
+    true,
+  );
 }
 
 /** The library: search, sort, two views, and a menu on a book. */
@@ -104,19 +108,22 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   searchInput.setAttribute("aria-label", "Search the library");
   search.append(icon("search", { size: ICON_SIZE.inline }), searchInput);
 
-  const sorter = element("select", "select");
-  sorter.setAttribute("aria-label", "Sort");
-  for (const [value, label] of [
-    ["last", "Last read"],
-    ["rating", "Rating"],
-    ["added", "Recently added"],
-    ["title", "Title"],
-    ["author", "Author"],
-  ] as [Sort, string][]) {
-    const option = element("option", undefined, label);
-    option.value = value;
-    sorter.append(option);
-  }
+  const sorter = listBox({
+    label: "Sort",
+    value: sort,
+    className: "library-sort",
+    options: [
+      { value: "last", label: "Last read" },
+      { value: "rating", label: "Rating" },
+      { value: "added", label: "Recently added" },
+      { value: "title", label: "Title" },
+      { value: "author", label: "Author" },
+    ],
+    onChange: (value) => {
+      sort = value as Sort;
+      paint();
+    },
+  });
 
   const segmented = element("div", "segmented");
   const gridButton = element("button", undefined, "Grid");
@@ -133,7 +140,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   add.addEventListener("click", handlers.openFile);
 
   const count = element("p", "toolbar-note");
-  toolbar.append(search, sorter, segmented, count, add);
+  toolbar.append(search, sorter.element, segmented, count, add);
   page.append(toolbar);
 
   const results = element("div", "grid");
@@ -180,19 +187,9 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         wrapper.append(bookButton(entry, handlers));
         wrapper.addEventListener("contextmenu", (event) => {
           event.preventDefault();
-          openMenu(event.clientX, event.clientY, entry, state.collections, handlers, paint);
+          bookMenu(event.clientX, event.clientY, entry, handlers);
         });
-        let timer = 0;
-        wrapper.addEventListener("pointerdown", () => {
-          window.clearTimeout(timer);
-          timer = window.setTimeout(() => {
-            const rect = wrapper.getBoundingClientRect();
-            openMenu(rect.left + 20, rect.top + 20, entry, state.collections, handlers, paint);
-          }, 550);
-        });
-        const cancel = () => window.clearTimeout(timer);
-        wrapper.addEventListener("pointerup", cancel);
-        wrapper.addEventListener("pointerleave", cancel);
+        longPress(wrapper, entry, handlers);
         results.append(wrapper);
       } else {
         const row = element("button", "list-item");
@@ -207,8 +204,9 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         row.addEventListener("click", () => handlers.openDetails(entry));
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
-          openMenu(event.clientX, event.clientY, entry, state.collections, handlers, paint);
+          bookMenu(event.clientX, event.clientY, entry, handlers);
         });
+        longPress(row, entry, handlers);
         results.append(row);
       }
     }
@@ -216,10 +214,6 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
 
   searchInput.addEventListener("input", () => {
     query = searchInput.value;
-    paint();
-  });
-  sorter.addEventListener("change", () => {
-    sort = sorter.value as Sort;
     paint();
   });
   gridButton.addEventListener("click", () => {

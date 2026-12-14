@@ -5,6 +5,9 @@ import { icon, ICON_SIZE } from "../icons";
 import type { Alignment } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
+import { listBox, slider as kitSlider, textField, toggle } from "../controls";
+
+let fieldNumber = 0;
 
 function slider(
   label: string,
@@ -15,39 +18,42 @@ function slider(
   format: (value: number) => string,
   change: (value: number) => void,
 ): HTMLElement {
-  const row = element("div", "field-row");
+  const row = element("div", "field-row is-slider");
   const name = element("label", undefined, label);
-  const input = element("input");
-  input.type = "range";
-  input.min = String(min);
-  input.max = String(max);
-  input.step = String(step);
-  input.value = String(value);
   const output = element("output", undefined, format(value));
-  input.addEventListener("input", () => {
-    const next = Number(input.value);
-    output.textContent = format(next);
-    change(next);
+  const control = kitSlider({
+    label,
+    value,
+    min,
+    max,
+    step,
+    format,
+    onInput: (next) => {
+      output.textContent = format(next);
+    },
+    // The page is drawn again after a save, so a slider saves when the hand
+    // lets go and its drag is never cut short.
+    onCommit: (next) => change(next),
   });
-  row.append(name, input, output);
+  fieldNumber += 1;
+  control.element.id = `setting-slider-${fieldNumber}`;
+  name.htmlFor = control.element.id;
+  row.append(name, control.element, output);
   return row;
 }
 
-function toggle(
+function toggleRow(
   label: string,
   value: boolean,
   change: (value: boolean) => void,
 ): HTMLElement {
   const row = element("div", "field-row");
   const name = element("label", undefined, label);
-  const input = element("input");
-  input.type = "checkbox";
-  input.checked = value;
-  input.style.accentColor = "var(--accent)";
-  input.style.width = "18px";
-  input.style.height = "18px";
-  input.addEventListener("change", () => change(input.checked));
-  row.append(name, input);
+  const control = toggle({ label, checked: value, onChange: change });
+  fieldNumber += 1;
+  control.id = `setting-switch-${fieldNumber}`;
+  name.htmlFor = control.id;
+  row.append(name, control);
   return row;
 }
 
@@ -75,18 +81,13 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const face = faceOf(state.settings);
   const fontRow = element("div", "field-row");
   fontRow.append(element("label", undefined, "Font"));
-  const fontSelect = element("select", "select");
-  for (const option of FONTS) {
-    const item = element("option", undefined, option.name);
-    item.value = option.id;
-    fontSelect.append(item);
-  }
-  fontSelect.value = face.id;
-  fontSelect.setAttribute("aria-label", "Font");
-  fontSelect.addEventListener("change", () =>
-    handlers.saveSettings(withFont(state.settings, fontSelect.value)),
-  );
-  fontRow.append(fontSelect);
+  const fontSelect = listBox({
+    label: "Font",
+    value: face.id,
+    options: FONTS.map((option) => ({ value: option.id, label: option.name })),
+    onChange: (value) => handlers.saveSettings(withFont(state.settings, value)),
+  });
+  fontRow.append(fontSelect.element);
   look.append(fontRow);
   if (hasWeights(face)) {
     look.append(
@@ -130,46 +131,35 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   );
   const alignRow = element("div", "field-row");
   alignRow.append(element("label", undefined, "Alignment"));
-  const alignSelect = element("select", "select");
-  for (const [name, label] of [
-    ["justified", "Justified"],
-    ["left", "Left"],
-  ] as [Alignment, string][]) {
-    const item = element("option", undefined, label);
-    item.value = name;
-    alignSelect.append(item);
-  }
-  alignSelect.value = state.settings.alignment;
-  alignSelect.setAttribute("aria-label", "Alignment");
-  alignSelect.addEventListener("change", () =>
-    handlers.saveSettings({
-      ...state.settings,
-      alignment: alignSelect.value as Alignment,
-    }),
-  );
-  alignRow.append(alignSelect);
+  const alignSelect = listBox({
+    label: "Alignment",
+    value: state.settings.alignment,
+    options: [
+      { value: "justified", label: "Justified" },
+      { value: "left", label: "Left" },
+    ],
+    onChange: (value) =>
+      handlers.saveSettings({ ...state.settings, alignment: value as Alignment }),
+  });
+  alignRow.append(alignSelect.element);
   look.append(alignRow);
   const turnRow = element("div", "field-row");
   turnRow.append(element("label", undefined, "Page turn"));
-  const turnSelect = element("select", "select");
-  for (const [name, label] of [
-    ["slide", "Slide"],
-    ["fade", "Fade"],
-    ["off", "Off"],
-  ]) {
-    const item = element("option", undefined, label);
-    item.value = name;
-    turnSelect.append(item);
-  }
-  turnSelect.value = state.settings.turn;
-  turnSelect.setAttribute("aria-label", "Page turn");
-  turnSelect.addEventListener("change", () =>
-    handlers.saveSettings({
-      ...state.settings,
-      turn: turnSelect.value === "fade" ? "fade" : turnSelect.value === "off" ? "off" : "slide",
-    }),
-  );
-  turnRow.append(turnSelect);
+  const turnSelect = listBox({
+    label: "Page turn",
+    value: state.settings.turn,
+    options: [
+      { value: "slide", label: "Slide" },
+      { value: "fade", label: "Fade" },
+      { value: "off", label: "Off" },
+    ],
+    onChange: (value) =>
+      handlers.saveSettings({
+        ...state.settings,
+        turn: value === "fade" ? "fade" : value === "off" ? "off" : "slide",
+      }),
+  });
+  turnRow.append(turnSelect.element);
   look.append(turnRow);
   const layout = element("p", "subtle");
   layout.textContent =
@@ -180,25 +170,23 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const reading = element("section", "card-panel");
   reading.append(element("h2", undefined, "Reading"));
   reading.append(
-    toggle("Hyphenation", state.settings.hyphenation, (value) =>
+    toggleRow("Hyphenation", state.settings.hyphenation, (value) =>
       handlers.saveSettings({ ...state.settings, hyphenation: value }),
     ),
-    toggle("Reduce motion", state.settings.reduced_motion, (value) =>
+    toggleRow("Reduce motion", state.settings.reduced_motion, (value) =>
       handlers.saveSettings({ ...state.settings, reduced_motion: value }),
     ),
-    toggle("Page turn sound", state.settings.page_turn_sound, (value) =>
+    toggleRow("Page turn sound", state.settings.page_turn_sound, (value) =>
       handlers.saveSettings({ ...state.settings, page_turn_sound: value }),
     ),
   );
-  const nameRow = element("div", "field-row");
-  nameRow.append(element("label", undefined, "Your name"));
-  const nameInput = element("input", "select");
-  nameInput.type = "text";
-  nameInput.value = state.appearance.name;
-  nameInput.placeholder = "Optional";
-  nameInput.addEventListener("change", () => handlers.setName(nameInput.value));
-  nameRow.append(nameInput);
-  reading.append(nameRow);
+  const nameField = textField({
+    label: "Your name",
+    value: state.appearance.name,
+    placeholder: "Optional",
+    onChange: (value) => handlers.setName(value),
+  });
+  reading.append(nameField.element);
 
   // Storage: the place, the way to the database, and the account note.
   const storage = element("section", "card-panel is-wide");

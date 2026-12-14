@@ -38,6 +38,8 @@ import {
   spreadStarts,
 } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
+import { slider, textField } from "./controls";
+import type { SliderControl, TextFieldControl } from "./controls";
 import { chapterElement } from "./render";
 import { sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
@@ -106,11 +108,11 @@ export class BookView {
   private readonly chapterList: HTMLElement;
   private readonly settingsPanelEl: HTMLElement;
   private readonly urlPanel: HTMLElement;
-  private readonly urlInput: HTMLInputElement;
+  private readonly urlField: TextFieldControl;
   private readonly refreshButton: HTMLButtonElement;
   private readonly markButton: HTMLButtonElement;
   private readonly headerCover: HTMLImageElement;
-  private readonly scrubber: HTMLInputElement;
+  private readonly scrubber: SliderControl;
   private readonly scrubBubble: HTMLElement;
   private readonly markList: HTMLElement;
   private readonly markCount: HTMLElement;
@@ -164,9 +166,6 @@ export class BookView {
   // is held.
   private marks: PageMark[] = [];
   private scrubbing = false;
-  // The scrubber was held with a pointer, so the reading keys come back after
-  // it is let go. With a keyboard it keeps the focus for the next arrow.
-  private scrubPointer = false;
   private coverUrl: string | null = null;
   private dragAxis: "none" | "x" = "none";
   private readonly observer: ResizeObserver;
@@ -241,7 +240,6 @@ export class BookView {
       </main>
       <footer class="book-footer">
         <div class="scrubber">
-          <input class="scrubber-input" type="range" min="0" max="0" step="1" value="0" aria-label="Page in the book">
           <span class="scrubber-bubble" hidden></span>
         </div>
         <div class="footer-row">
@@ -288,7 +286,6 @@ export class BookView {
         </div>
         <div class="panel-body">
           <form class="url-form">
-            <input class="url-input" type="text" placeholder="https://example.com/article" aria-label="Web address" autocomplete="off" spellcheck="false">
             <div class="url-actions">
               <button class="primary-button" type="submit">Open website</button>
               <button class="chrome-button" type="button" data-action="paste">Paste</button>
@@ -340,11 +337,27 @@ export class BookView {
     this.chapterList = must(this.element, ".chapter-list");
     this.settingsPanelEl = must(this.element, ".type-panel");
     this.urlPanel = must(this.element, ".url-panel");
-    this.urlInput = must<HTMLInputElement>(this.element, ".url-input");
+    this.urlField = textField({
+      label: "Web address",
+      type: "url",
+      placeholder: "https://example.com/article",
+    });
+    must(this.element, ".url-form").prepend(this.urlField.element);
     this.refreshButton = must<HTMLButtonElement>(this.element, '[data-action="refresh"]');
     this.markButton = must<HTMLButtonElement>(this.element, '[data-action="bookmark"]');
     this.headerCover = must<HTMLImageElement>(this.element, ".header-cover");
-    this.scrubber = must<HTMLInputElement>(this.element, ".scrubber-input");
+    this.scrubber = slider({
+      label: "Page in the book",
+      value: 0,
+      min: 0,
+      max: 1,
+      step: 1,
+      className: "is-line",
+      onInput: (value) => this.scrubPreview(value),
+      onCommit: (value, pointer) => this.scrubCommit(value, pointer),
+      onBlur: () => this.scrubBlur(),
+    });
+    must(this.element, ".scrubber").prepend(this.scrubber.element);
     this.scrubBubble = must(this.element, ".scrubber-bubble");
     this.markList = must(this.element, ".mark-list");
     this.markCount = must(this.element, ".mark-count");
@@ -1148,14 +1161,12 @@ export class BookView {
     // The scrubber holds the whole book. It follows the page unless a hand is
     // on it, so a drag is never pulled away.
     const max = Math.max(1, this.totalPages - 1);
-    this.scrubber.max = String(max);
-    this.scrubber.disabled = !this.countFinal;
+    this.scrubber.setMax(max);
+    this.scrubber.setDisabled(!this.countFinal);
     if (!this.scrubbing) {
-      this.scrubber.value = String(Math.max(0, Math.min(bookPage, max)));
+      this.scrubber.set(Math.max(0, Math.min(bookPage, max)));
     }
-    const filled = this.totalPages > 1 ? (bookPage / (this.totalPages - 1)) * 100 : 100;
-    this.scrubber.style.setProperty("--scrub", `${Math.max(0, Math.min(100, filled))}%`);
-    this.scrubber.setAttribute("aria-valuetext", label);
+    this.scrubber.setValueText(this.countFinal ? label : "The page count is not ready");
 
     // A web book shows the way on when there is a next part in this book, or a
     // saved address after its last chapter. A chapter that is in the list must
@@ -1661,14 +1672,48 @@ export class BookView {
   }
 
   private openUrlFromPanel(): void {
-    const value = this.urlInput.value.trim();
+    const value = this.urlField.input.value.trim();
     if (!value) {
-      this.urlInput.focus();
+      this.urlField.input.focus();
       return;
     }
-    this.urlInput.value = "";
+    this.urlField.input.value = "";
     this.closePanels();
     this.handlers.onOpenUrl(value);
+  }
+
+  /// The page under the thumb, in the bubble, before the hand lets go.
+  private scrubPreview(value: number): void {
+    this.scrubbing = true;
+    const target = pageAt(this.rows, value);
+    if (!target) {
+      return;
+    }
+    const page = (this.rows[target.section]?.firstPage ?? 0) + target.page + 1;
+    this.scrubBubble.textContent = `Page ${page} of ${this.totalPages}`;
+    this.scrubBubble.hidden = false;
+    const percent = this.scrubber.percent() * 100;
+    this.scrubBubble.style.left = `${Math.max(6, Math.min(94, percent))}%`;
+  }
+
+  /// Let go of the scrubber: go to the page the hand chose.
+  private scrubCommit(value: number, pointer: boolean): void {
+    const target = pageAt(this.rows, value);
+    this.scrubbing = false;
+    this.scrubBubble.hidden = true;
+    if (target) {
+      this.closePanels();
+      this.goToSection(target.section, target.page);
+    }
+    if (pointer) {
+      this.scrubber.element.blur();
+    }
+  }
+
+  private scrubBlur(): void {
+    this.scrubbing = false;
+    this.scrubBubble.hidden = true;
+    this.updateChrome();
   }
 
   /** What one control of the reading session does, wherever it sits. */
@@ -1695,7 +1740,7 @@ export class BookView {
         break;
       case "web":
         this.openPanel(this.urlPanel);
-        this.urlInput.focus();
+        this.urlField.input.focus();
         break;
       case "refresh":
         if (this.webUrl) {
@@ -1743,8 +1788,8 @@ export class BookView {
       }
       void this.handlers.onPaste().then((text) => {
         if (text.trim()) {
-          this.urlInput.value = text.trim();
-          this.urlInput.focus();
+          this.urlField.input.value = text.trim();
+          this.urlField.input.focus();
         }
       });
     });
@@ -1853,44 +1898,6 @@ export class BookView {
 
     this.stage.addEventListener("pointerup", (event) => release(event, false));
     this.stage.addEventListener("pointercancel", (event) => release(event, true));
-
-    // The scrubber shows the page under the thumb and goes there when let go.
-    this.scrubber.addEventListener("pointerdown", () => {
-      this.scrubbing = true;
-      this.scrubPointer = true;
-    });
-    this.scrubber.addEventListener("input", () => {
-      this.scrubbing = true;
-      const target = pageAt(this.rows, Number(this.scrubber.value));
-      if (!target) {
-        return;
-      }
-      const page = (this.rows[target.section]?.firstPage ?? 0) + target.page + 1;
-      this.scrubBubble.textContent = `Page ${page} of ${this.totalPages}`;
-      this.scrubBubble.hidden = false;
-      const max = Math.max(1, this.totalPages - 1);
-      const percent = (Number(this.scrubber.value) / max) * 100;
-      this.scrubBubble.style.left = `${Math.max(6, Math.min(94, percent))}%`;
-      this.scrubber.style.setProperty("--scrub", `${percent}%`);
-    });
-    this.scrubber.addEventListener("change", () => {
-      const target = pageAt(this.rows, Number(this.scrubber.value));
-      this.scrubbing = false;
-      this.scrubBubble.hidden = true;
-      if (target) {
-        this.closePanels();
-        this.goToSection(target.section, target.page);
-      }
-      if (this.scrubPointer) {
-        this.scrubPointer = false;
-        this.scrubber.blur();
-      }
-    });
-    this.scrubber.addEventListener("blur", () => {
-      this.scrubbing = false;
-      this.scrubBubble.hidden = true;
-      this.updateChrome();
-    });
 
     this.chapterPanel.addEventListener("click", (event) => {
       const tab = (event.target as HTMLElement).closest<HTMLButtonElement>(".panel-tab");

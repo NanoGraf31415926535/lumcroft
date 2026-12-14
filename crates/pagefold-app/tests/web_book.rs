@@ -78,6 +78,28 @@ fn the_next_chapter_joins_the_book_instead_of_making_a_second_entry() {
 }
 
 #[test]
+fn a_numeric_chapter_address_joins_the_book() {
+    let shelf = shelf_at(scratch("numeric")).expect("open the shelf");
+    let chapter = page(include_str!("fixtures/shadow-2080.json"));
+    let first = "https://example.com/novel/story/2081";
+    let second = "https://example.com/novel/story/2082/?page=2";
+
+    // The first chapter is saved without a link to the next one, so only the
+    // address can tell the app that the second chapter is the same story.
+    open_web_page(&shelf, first, &chapter, None).expect("save chapter 2081");
+    open_web_page(&shelf, second, &chapter, None).expect("save chapter 2082");
+
+    let entries = library(&shelf).expect("read the library");
+    assert_eq!(entries.len(), 1, "one story, not two");
+    assert_eq!(entries[0].path, first, "the entry keeps the first chapter");
+
+    let whole = book_document(&shelf, first)
+        .expect("read the book")
+        .expect("the book is there");
+    assert_eq!(whole.chapters.len(), 4, "both chapters are in the one book");
+}
+
+#[test]
 fn a_saved_chapter_keeps_the_title_that_was_read() {
     let shelf = shelf_at(scratch("titles")).expect("open the shelf");
     let chapter: Document = serde_json::from_value(serde_json::json!({

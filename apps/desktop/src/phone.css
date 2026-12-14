@@ -46,13 +46,18 @@
 @media (max-width: 720px) {
   /* The panels are full screen sheets, not side panels. */
   .panel,
-  .type-panel {
+  .type-panel,
+  .listen-panel {
     left: 0;
     right: 0;
     width: 100%;
     border: 0;
     box-shadow: none;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .listen-panel .panel-body {
+    padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom));
   }
 
   .panel-head {

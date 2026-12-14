@@ -27,7 +27,15 @@ export type IconName =
   | "globe"
   | "refresh"
   | "star"
-  | "check";
+  | "check"
+  | "listen"
+  | "play"
+  | "pause"
+  | "rewind"
+  | "forwardTen"
+  | "previous"
+  | "next"
+  | "replay";
 
 export const ICON_PATHS: Record<IconName, string> = {
   home: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
@@ -55,6 +63,14 @@ export const ICON_PATHS: Record<IconName, string> = {
   refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5",
   star: "M12 3.8 14.55 9 20.3 9.84 16.14 13.89 17.12 19.61 12 17 6.88 19.61 7.86 13.89 3.7 9.84 9.45 9z",
   check: "M5 12.5 9.5 17 19 7",
+  listen: "M4 9.5h3.5L12 5.5v13L7.5 14.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11",
+  play: "M8 5.5 18.5 12 8 18.5z",
+  pause: "M8.5 5.5v13M15.5 5.5v13",
+  rewind: "M11 6 4.5 12 11 18zM20 6l-6.5 6 6.5 6z",
+  forwardTen: "M20 5v14M4 6l8 6-8 6z",
+  previous: "M6 5v14M18 6l-8 6 8 6z",
+  next: "M18 5v14M6 6l8 6-8 6z",
+  replay: "M4 12a8 8 0 1 1 2.6 5.9M4 20.5V16h4.5",
 };
 
 /// The four sizes in the app. An icon is drawn at 16 in a button or a field,

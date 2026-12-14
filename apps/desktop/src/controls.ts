@@ -297,6 +297,8 @@ export interface ListOption {
 export interface ListBoxControl {
   element: HTMLElement;
   set(value: string): void;
+  setOptions(options: ListOption[]): void;
+  setDisabled(disabled: boolean): void;
   options: ListOption[];
 }
 
@@ -506,6 +508,23 @@ export function listBox(options: {
     set: (next) => {
       value = next;
       paint();
+    },
+    setOptions: (next) => {
+      // Keep the array that the caller holds, so a later `set` sees the new
+      // rows as well.
+      options.options.splice(0, options.options.length, ...next);
+      if (!next.some((option) => option.value === value)) {
+        value = next[0]?.value ?? "";
+      }
+      active = Math.max(
+        0,
+        next.findIndex((option) => option.value === value),
+      );
+      paint();
+    },
+    setDisabled: (disabled) => {
+      control.disabled = disabled;
+      wrapper.classList.toggle("is-disabled", disabled);
     },
   };
 }

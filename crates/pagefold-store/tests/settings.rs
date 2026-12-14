@@ -78,6 +78,21 @@ fn the_turn_is_fade_or_off_or_a_quick_slide() {
 }
 
 #[test]
+fn a_voice_and_its_speed_are_kept_and_clamped() {
+    let mut settings =
+        read(r#"{"version":2,"voice":"  Daniel  ","voice_speed":9.0,"voice_pitch":0.1}"#);
+    settings.clamp();
+    assert_eq!(settings.voice, "Daniel");
+    assert_eq!(settings.voice_speed, 3.0);
+    assert_eq!(settings.voice_pitch, 0.5);
+
+    let old = read(r#"{"version":2}"#);
+    assert_eq!(old.voice, "");
+    assert_eq!(old.voice_speed, 1.0);
+    assert_eq!(old.voice_pitch, 1.0);
+}
+
+#[test]
 fn every_type_value_stays_in_a_range_the_reader_can_show() {
     let mut settings = read(
         r#"{"version":2,"font":"  Literata!  ","font_weight":9000,"indent":9.0,

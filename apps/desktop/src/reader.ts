@@ -39,10 +39,15 @@ import {
 import { countIsFinal, pageLabelText } from "./page-count";
 import { slider, textField, toast } from "./controls";
 import type { SliderControl, TextFieldControl } from "./controls";
+import { listenPanel } from "./listen-panel";
+import type { ListenPanelControl } from "./listen-panel";
+import { splitSentences } from "./listen";
+import { Speaker } from "./speech";
+import type { SpeechState } from "./speech";
 import { liftCover, settleCover } from "./motion";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { chapterElement } from "./render";
-import { sameSettings } from "./settings-defaults";
+import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
 import { starRow, starsText } from "./stars";
 import type {
@@ -59,6 +64,26 @@ const SAVE_DELAY = 350;
 /// A session ends after this long without a page turn. The idle stretch is not
 /// counted as reading.
 const IDLE_LIMIT = 180_000;
+
+/// One part of a sentence in the page, so the mark can be drawn without
+/// wrapping the words in new elements.
+interface SpokenSegment {
+  node: Text;
+  start: number;
+  end: number;
+}
+
+/// A sentence of the part on the screen, with the page it starts on.
+interface SpokenSentence {
+  text: string;
+  page: number;
+  segments: SpokenSegment[];
+}
+
+/// The small part of the wake lock API that the reader uses.
+interface WakeLockLike {
+  release(): Promise<void>;
+}
 
 /// One stretch of reading that is still open.
 interface LiveSession {
@@ -120,6 +145,11 @@ export class BookView {
   private readonly chapterPanel: HTMLElement;
   private readonly chapterList: HTMLElement;
   private readonly settingsPanelEl: HTMLElement;
+  private readonly listenPanelEl: HTMLElement;
+  private readonly listenLayer: HTMLElement;
+  private readonly listenButton: HTMLButtonElement;
+  private readonly listenPanelControl!: ListenPanelControl;
+  private readonly speaker!: Speaker;
   private readonly urlPanel: HTMLElement;
   private readonly urlField: TextFieldControl;
   private readonly refreshButton: HTMLButtonElement;
@@ -215,6 +245,11 @@ export class BookView {
   private idleTimer: number | null = null;
   private timeTimer: number | null = null;
   private bookWords = 0;
+  // The sentences of the part on the screen, and the one the voice is on.
+  private spoken: SpokenSentence[] = [];
+  private listenIndex = 0;
+  private listenState: SpeechState = "idle";
+  private wakeLock: WakeLockLike | null = null;
 
   constructor(
     settings: Settings,
@@ -243,12 +278,13 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="web">Website</button>
           <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
+          <button class="chrome-button listen-button" type="button" data-action="listen">Listen</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
         </div>
       </header>
       <main class="stage">
         <div class="book">
-          <div class="page-window"><div class="flow"></div></div>
+          <div class="page-window"><div class="listen-layer" aria-hidden="true"></div><div class="flow"></div></div>
         </div>
         <div class="book-end" hidden>
           <p class="book-end-kicker">The end</p>
@@ -304,6 +340,13 @@ export class BookView {
         </div>
         <div class="panel-body"></div>
       </aside>
+      <aside class="panel listen-panel" hidden>
+        <div class="panel-head">
+          <h2>Listen</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body"></div>
+      </aside>
       <aside class="panel url-panel" hidden>
         <div class="panel-head">
           <h2>Website</h2>
@@ -327,6 +370,7 @@ export class BookView {
       ["web", "globe"],
       ["refresh", "refresh"],
       ["contents", "read"],
+      ["listen", "listen"],
       ["settings", "settings"],
     ];
     for (const [action, name] of toolbar) {
@@ -346,6 +390,7 @@ export class BookView {
     for (const button of this.element.querySelectorAll('[data-action="close-panel"]')) {
       button.prepend(icon("close", { size: ICON_SIZE.inline }));
     }
+    this.listenButton = must<HTMLButtonElement>(this.element, '[data-action="listen"]');
 
     this.stage = must(this.element, ".stage");
     this.bookEl = must(this.element, ".book");
@@ -363,6 +408,8 @@ export class BookView {
     this.chapterPanel = must(this.element, ".chapter-panel");
     this.chapterList = must(this.element, ".chapter-list");
     this.settingsPanelEl = must(this.element, ".type-panel");
+    this.listenPanelEl = must(this.element, ".listen-panel");
+    this.listenLayer = must(this.element, ".listen-layer");
     this.urlPanel = must(this.element, ".url-panel");
     this.urlField = textField({
       label: "Web address",
@@ -413,8 +460,69 @@ export class BookView {
       }),
     );
 
+    this.speaker = new Speaker(
+      {
+        voice: this.settings.voice,
+        rate: this.settings.voice_speed,
+        pitch: this.settings.voice_pitch,
+      },
+      {
+        onVoices: (voices, _engine, notice) => {
+          this.listenPanelControl.setVoices(voices, this.speaker.voiceId);
+          this.listenPanelControl.setNotice(notice);
+        },
+        onState: (state) => this.onSpeechState(state),
+        onSentence: (index) => this.onSpeechSentence(index),
+        onSeek: (index) => this.onSpeechSeek(index),
+        onEnd: () => this.listenPanelControl.setNotice("End of chapter."),
+        onNotice: (text) => this.listenPanelControl.setNotice(text),
+      },
+    );
+    this.listenPanelControl = listenPanel({
+      settings: this.settings,
+      onPlay: () => {
+        if (this.speaker.engine === "none") {
+          this.speaker.play();
+          return;
+        }
+        if (this.spoken.length === 0) {
+          this.listenPanelControl.setNotice("No words to read here.");
+          return;
+        }
+        this.speaker.play();
+      },
+      onPause: () => this.speaker.pause(),
+      onVoice: (id) => {
+        this.saveListenSettings({ voice: id });
+        this.speaker.setVoice(id);
+      },
+      onRate: (rate) => {
+        this.saveListenSettings({ voice_speed: rate });
+        this.speaker.setRate(rate);
+      },
+      onPitch: (pitch) => {
+        this.saveListenSettings({ voice_pitch: pitch });
+        this.speaker.setPitch(pitch);
+      },
+      onBack: () => this.speaker.rewind(10),
+      onForward: () => this.speaker.forward(10),
+      onReplay: () => this.speaker.replayPage(this.firstPage),
+      onPrevious: () => this.listenChapter(-1),
+      onNext: () => this.listenChapter(1),
+      onSeek: (index) => this.speaker.seek(index, this.listenState !== "paused"),
+    });
+    must<HTMLElement>(this.listenPanelEl, ".panel-body").append(
+      this.listenPanelControl.element,
+    );
+    this.listenPanelControl.setRate(this.settings.voice_speed);
+    this.listenPanelControl.setPitch(this.settings.voice_pitch);
+    this.listenPanelControl.setProgress(0, 0);
+    this.paintListenButton();
+    void this.speaker.loadVoices();
+
     this.applySettings();
     this.bindEvents();
+    document.addEventListener("visibilitychange", this.onVisibility);
 
     this.observer = new ResizeObserver(() => this.observeResize());
     // A change of the page area changes the pages. The flow itself is not
@@ -430,6 +538,8 @@ export class BookView {
   open(entry: LibraryEntry, book: Document): void {
     // A web book can replace the book in this view. Close the old session
     // before the new book starts its own record.
+    this.stopListening();
+    this.listenPanelControl.setNotice(null);
     this.finishSession();
     this.priorSessions = [];
     this.bookWords = wordsInDocument(book);
@@ -649,6 +759,10 @@ export class BookView {
   }
 
   destroy(): void {
+    this.speaker.destroy();
+    this.releaseWakeLock();
+    this.clearListenMark();
+    document.removeEventListener("visibilitychange", this.onVisibility);
     window.removeEventListener("keydown", this.onKeyDown);
     window.document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
     this.observer.disconnect();
@@ -678,7 +792,19 @@ export class BookView {
     if (sameSettings(next, this.settings)) {
       return;
     }
+    const pageChanged = !samePageSettings(next, this.settings);
     this.settings = next;
+    if (!pageChanged) {
+      // A voice, speed or pitch change does not move a word, so the book is
+      // not measured again.
+      this.listenPanelControl.setRate(next.voice_speed);
+      this.listenPanelControl.setPitch(next.voice_pitch);
+      this.listenPanelControl.setVoice(next.voice);
+      this.speaker.setVoice(next.voice);
+      this.speaker.setRate(next.voice_speed);
+      this.speaker.setPitch(next.voice_pitch);
+      return;
+    }
     this.applySettings();
     // A slider sends a change for every pixel of the drag. The page waits for
     // the hand to stop, so the paper is not counted again on every step.
@@ -793,6 +919,8 @@ export class BookView {
     this.bookEl.dataset.pages = String(shown);
     this.pageStarts = spreadStarts(count, shown);
     this.showPage(Math.min(Math.max(page, 0), count - 1), save);
+    this.collectSentences();
+    this.paintListenMark();
   }
 
   /// The window size and the type settings that decide the pages.
@@ -918,6 +1046,9 @@ export class BookView {
   private async measureBook(keep?: { section: number; ratio: number }): Promise<void> {
     if (!this.book) {
       return;
+    }
+    if (this.listenState !== "idle") {
+      this.stopListening();
     }
     const run = ++this.measureRun;
     // A stage without a size cannot hold a page. Measure again when it has
@@ -1169,6 +1300,7 @@ export class BookView {
     this.flow.style.transform = `translateX(${-offset}px)`;
     this.closeEnd();
     this.updateChrome();
+    this.paintListenMark();
     if (save) {
       this.scheduleSave();
       this.scheduleChromeHide();
@@ -1238,6 +1370,7 @@ export class BookView {
         Number(button.dataset.page) === this.page;
       button.classList.toggle("is-active", active);
     }
+    this.paintListenButton();
   }
 
   /// The bookmark on the page that is open, when there is one.
@@ -1351,6 +1484,7 @@ export class BookView {
     if (!this.book) {
       return;
     }
+    this.stopListening();
     const title = this.book.metadata.title ?? this.bookTitle.textContent ?? "";
     const chapters = this.rows.length;
     this.endTitle.textContent = title;
@@ -1522,6 +1656,7 @@ export class BookView {
 
   /// The next chapter of the list, or the way on after a web book.
   private nextChapter(): void {
+    this.stopListening();
     const step = nextChapterStep(this.rows, this.sectionIndex, this.nextUrl !== null);
     if (!step) {
       return;
@@ -1846,12 +1981,16 @@ export class BookView {
       if (this.book) {
         this.measureBook();
       }
+      if (!this.listenPanelEl.hidden) {
+        this.placeListenPanel();
+      }
     });
   }
 
   private openPanel(panel: HTMLElement): void {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
+    this.listenPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
     this.markActiveChapter();
@@ -1861,9 +2000,292 @@ export class BookView {
   private closePanels(): void {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
+    this.listenPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     this.scheduleChromeHide();
   }
+
+  /// Open the Listen panel, and keep the reading line at the bottom clear.
+  private openListen(): void {
+    this.openPanel(this.listenPanelEl);
+    this.placeListenPanel();
+    this.listenPanelControl.setProgress(this.speaker.index, this.spoken.length);
+  }
+
+  /// The panel stops above the footer, so the page line is never covered.
+  private placeListenPanel(): void {
+    const footer = this.element.querySelector<HTMLElement>(".book-footer");
+    if (!footer) {
+      return;
+    }
+    this.listenPanelEl.style.bottom = `${Math.round(footer.getBoundingClientRect().height)}px`;
+  }
+
+  /// The sentences of the part on the screen, with the page of each one.
+  private collectSentences(): void {
+    this.spoken = [];
+    this.listenLayer.replaceChildren();
+    const pieces: { node: Text; text: string; start: number; end: number }[] = [];
+    const walker = document.createTreeWalker(this.flow, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? "";
+      if (!text.trim()) {
+        continue;
+      }
+      const start = pieces.length > 0 ? (pieces[pieces.length - 1]?.end ?? 0) + 1 : 0;
+      pieces.push({ node: node as Text, text, start, end: start + text.length });
+    }
+    if (pieces.length === 0) {
+      this.speaker.setSentences([], []);
+      this.listenPanelControl.setProgress(0, 0);
+      return;
+    }
+    const full = pieces.map((piece) => piece.text).join(" ");
+    const flowRect = this.flow.getBoundingClientRect();
+    const band = this.pageWidth + this.pageGap;
+    for (const sentence of splitSentences(full)) {
+      const segments: SpokenSegment[] = [];
+      for (const piece of pieces) {
+        const start = Math.max(sentence.start, piece.start);
+        const end = Math.min(sentence.end, piece.end);
+        if (end > start) {
+          segments.push({
+            node: piece.node,
+            start: start - piece.start,
+            end: end - piece.start,
+          });
+        }
+      }
+      if (segments.length === 0) {
+        continue;
+      }
+      this.spoken.push({
+        text: sentence.text,
+        page: this.pageOfSegment(segments[0], flowRect, band),
+        segments,
+      });
+    }
+    this.speaker.setSentences(
+      this.spoken.map((sentence) => sentence.text),
+      this.spoken.map((sentence) => sentence.page),
+    );
+    this.listenPanelControl.setProgress(this.speaker.index, this.spoken.length);
+  }
+
+  /// The page of the part that holds the start of a segment.
+  private pageOfSegment(
+    segment: SpokenSegment | undefined,
+    flowRect: DOMRect,
+    band: number,
+  ): number {
+    if (!segment) {
+      return this.firstPage;
+    }
+    const range = document.createRange();
+    range.setStart(segment.node, segment.start);
+    range.setEnd(segment.node, segment.end);
+    let rect: DOMRect | undefined;
+    for (const candidate of range.getClientRects()) {
+      if (candidate.width >= 1) {
+        rect = candidate;
+        break;
+      }
+    }
+    if (!rect) {
+      return this.firstPage;
+    }
+    const column = Math.floor((rect.left - flowRect.left) / band);
+    const found = this.pageColumns.indexOf(column);
+    if (found >= 0) {
+      return found;
+    }
+    let best = 0;
+    let distance = Number.POSITIVE_INFINITY;
+    this.pageColumns.forEach((value, page) => {
+      const gap = Math.abs(value - column);
+      if (gap < distance) {
+        distance = gap;
+        best = page;
+      }
+    });
+    return best;
+  }
+
+  /// Draw the soft mark behind the sentence that is speaking.
+  private paintListenMark(index = this.listenIndex): void {
+    this.listenLayer.replaceChildren();
+    if (this.listenState !== "playing") {
+      return;
+    }
+    const sentence = this.spoken[index];
+    if (!sentence) {
+      return;
+    }
+    const windowRect = this.listenLayer.getBoundingClientRect();
+    for (const segment of sentence.segments) {
+      const range = document.createRange();
+      range.setStart(segment.node, segment.start);
+      range.setEnd(segment.node, segment.end);
+      for (const rect of range.getClientRects()) {
+        if (rect.width < 1) {
+          continue;
+        }
+        // WebKit can give a text run in a column a rect with no height. The
+        // line box still has the height of the type, so the mark uses it.
+        const height =
+          rect.height >= 1
+            ? rect.height
+            : this.settings.font_size * this.settings.line_height;
+        const mark = document.createElement("span");
+        mark.style.left = `${rect.left - windowRect.left}px`;
+        mark.style.top = `${rect.top - windowRect.top}px`;
+        mark.style.width = `${rect.width}px`;
+        mark.style.height = `${height}px`;
+        this.listenLayer.append(mark);
+      }
+    }
+  }
+
+  private clearListenMark(): void {
+    this.listenLayer.replaceChildren();
+  }
+
+  /// Turn the page until the sentence that is speaking is on the screen.
+  private async followSentence(index: number, allowPaused = false): Promise<void> {
+    const target = this.spoken[index]?.page ?? this.firstPage;
+    // A drag of the chapter line is a jump, not a run of page turns.
+    if (Math.abs(target - this.firstPage) > 2) {
+      this.showPage(target);
+      return;
+    }
+    for (let step = 0; step < 200; step += 1) {
+      if (this.listenState !== "playing" && !(allowPaused && this.listenState === "paused")) {
+        return;
+      }
+      const visible =
+        target >= this.firstPage && target < this.firstPage + this.pagesOnScreen();
+      if (visible) {
+        return;
+      }
+      if (this.animating) {
+        await wait(40);
+        continue;
+      }
+      const before = this.firstPage;
+      await this.turn(target > this.firstPage ? "forward" : "backward");
+      if (this.firstPage === before && !this.animating) {
+        return;
+      }
+    }
+  }
+
+  private onSpeechState(state: SpeechState): void {
+    this.listenState = state;
+    this.paintListenButton();
+    this.listenPanelControl.setState(state);
+    if (state === "playing") {
+      void this.requestWakeLock();
+    } else {
+      this.releaseWakeLock();
+      this.clearListenMark();
+    }
+  }
+
+  private async onSpeechSentence(index: number): Promise<void> {
+    this.listenIndex = index;
+    this.listenPanelControl.setProgress(index, this.spoken.length);
+    await this.followSentence(index);
+    if (this.listenState === "playing") {
+      this.paintListenMark(index);
+    }
+  }
+
+  private async onSpeechSeek(index: number): Promise<void> {
+    this.listenIndex = index;
+    this.listenPanelControl.setProgress(index, this.spoken.length);
+    await this.followSentence(index, true);
+    if (this.listenState === "playing") {
+      this.paintListenMark(index);
+    }
+  }
+
+  private stopListening(): void {
+    this.speaker.stop();
+    this.clearListenMark();
+  }
+
+  /// The next or previous part, read from its first sentence.
+  private listenChapter(step: -1 | 1): void {
+    const target = Math.min(
+      Math.max(this.sectionIndex + step, 0),
+      Math.max(this.sections.length - 1, 0),
+    );
+    if (target === this.sectionIndex) {
+      if (step < 0) {
+        this.speaker.seek(0, true);
+      }
+      return;
+    }
+    this.stopListening();
+    this.goToSection(target, 0);
+    this.speaker.play(0);
+  }
+
+  private saveListenSettings(
+    patch: Partial<Pick<Settings, "voice" | "voice_speed" | "voice_pitch">>,
+  ): void {
+    this.settings = { ...this.settings, ...patch };
+    this.handlers.onSettings(this.settings);
+  }
+
+  private paintListenButton(): void {
+    const state = this.listenState;
+    const label = state === "playing" ? "Playing" : state === "paused" ? "Paused" : "Listen";
+    const name = state === "playing" ? "pause" : state === "paused" ? "play" : "listen";
+    const text = this.listenButton.querySelector(".chrome-label");
+    if (text) {
+      text.textContent = label;
+    }
+    const old = this.listenButton.querySelector("svg");
+    if (old) {
+      old.replaceWith(icon(name, { size: ICON_SIZE.inline }));
+    }
+    this.listenButton.setAttribute(
+      "aria-label",
+      state === "playing" ? "Listen, playing" : state === "paused" ? "Listen, paused" : "Listen",
+    );
+    this.listenButton.setAttribute("aria-pressed", String(state === "playing"));
+    this.listenButton.classList.toggle("is-playing", state === "playing");
+    this.listenButton.classList.toggle("is-paused", state === "paused");
+  }
+
+  private async requestWakeLock(): Promise<void> {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request(type: "screen"): Promise<WakeLockLike> };
+    };
+    if (!nav.wakeLock || this.wakeLock) {
+      return;
+    }
+    try {
+      this.wakeLock = await nav.wakeLock.request("screen");
+    } catch {
+      this.wakeLock = null;
+    }
+  }
+
+  private releaseWakeLock(): void {
+    const lock = this.wakeLock;
+    this.wakeLock = null;
+    if (lock) {
+      void lock.release().catch(() => undefined);
+    }
+  }
+
+  private readonly onVisibility = (): void => {
+    if (document.visibilityState === "visible" && this.listenState === "playing") {
+      void this.requestWakeLock();
+    }
+  };
 
   /** Show the header and footer, and hide them again after a short pause. */
   private showChrome(): void {
@@ -1876,7 +2298,10 @@ export class BookView {
       return;
     }
     const panelOpen =
-      !this.chapterPanel.hidden || !this.settingsPanelEl.hidden || !this.urlPanel.hidden;
+      !this.chapterPanel.hidden ||
+      !this.settingsPanelEl.hidden ||
+      !this.listenPanelEl.hidden ||
+      !this.urlPanel.hidden;
     if (panelOpen || !this.book) {
       return;
     }
@@ -1956,11 +2381,13 @@ export class BookView {
   private runAction(action: string | undefined): void {
     switch (action) {
       case "library":
+        this.stopListening();
         this.flushRating();
         this.finishSession();
         this.handlers.onLibrary();
         break;
       case "details":
+        this.stopListening();
         this.flushRating();
         this.finishSession();
         if (this.entry) {
@@ -1977,11 +2404,15 @@ export class BookView {
       case "settings":
         this.openPanel(this.settingsPanelEl);
         break;
+      case "listen":
+        this.openListen();
+        break;
       case "web":
         this.openPanel(this.urlPanel);
         this.urlField.input.focus();
         break;
       case "refresh":
+        this.stopListening();
         if (this.webUrl) {
           this.handlers.onRefresh(this.webUrl);
         }
@@ -1993,6 +2424,7 @@ export class BookView {
         void this.toggleMark();
         break;
       case "again":
+        this.stopListening();
         this.goToSection(0, 0);
         break;
     }
@@ -2191,9 +2623,13 @@ export class BookView {
     if (event.defaultPrevented) {
       return;
     }
-    // Escape leaves the reading session, the same as the way back.
+    // Escape closes the Listen panel first, then leaves the reading session.
     if (event.key === "Escape") {
       event.preventDefault();
+      if (!this.listenPanelEl.hidden) {
+        this.closePanels();
+        return;
+      }
       this.handlers.onLibrary();
       return;
     }
@@ -2228,6 +2664,11 @@ export class BookView {
       case "C":
         event.preventDefault();
         this.openPanel(this.chapterPanel);
+        break;
+      case "l":
+      case "L":
+        event.preventDefault();
+        this.openListen();
         break;
       case "[":
         event.preventDefault();

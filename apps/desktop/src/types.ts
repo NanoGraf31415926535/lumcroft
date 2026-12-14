@@ -39,6 +39,19 @@ export interface Settings {
   page_turn_sound: boolean;
   /// Read pages that JavaScript builds through a reader service.
   reader_service: boolean;
+  /// The chosen system voice, by its URI or its name. Empty means the system
+  /// default voice.
+  voice: string;
+  /// Speed of the voice, from 0.5 to 3.0. Normal is 1.0.
+  voice_speed: number;
+  /// Pitch of the voice, from 0.5 to 2.0. Normal is 1.0.
+  voice_pitch: number;
+}
+
+/// One voice that the system gives the reader.
+export interface SystemVoice {
+  name: string;
+  lang: string;
 }
 
 export interface ReadingPosition {

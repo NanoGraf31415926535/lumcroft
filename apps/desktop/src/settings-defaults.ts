@@ -30,6 +30,9 @@ export function defaultSettings(): Settings {
     reduced_motion: false,
     page_turn_sound: false,
     reader_service: true,
+    voice: "",
+    voice_speed: 1,
+    voice_pitch: 1,
   };
 }
 
@@ -37,4 +40,15 @@ export function defaultSettings(): Settings {
 /// measure of a book that already has these settings.
 export function sameSettings(first: Settings | null, second: Settings | null): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
+}
+
+/// True when two settings show the same page. The voice settings do not move
+/// a word, so a change of voice, speed or pitch never measures the book again.
+export function samePageSettings(first: Settings | null, second: Settings | null): boolean {
+  if (!first || !second) {
+    return first === second;
+  }
+  const pageShape = (settings: Settings) =>
+    JSON.stringify({ ...settings, voice: "", voice_speed: 0, voice_pitch: 0 });
+  return pageShape(first) === pageShape(second);
 }

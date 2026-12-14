@@ -88,6 +88,13 @@ pub struct Settings {
     /// default, because those pages give almost no text otherwise.
     #[serde(default = "reader_service_default")]
     pub reader_service: bool,
+    /// The chosen system voice, by its URI or its name. Empty means the system
+    /// default voice.
+    pub voice: String,
+    /// Speed of the voice, from 0.5 to 3.0. Normal is 1.0.
+    pub voice_speed: f32,
+    /// Pitch of the voice, from 0.5 to 2.0. Normal is 1.0.
+    pub voice_pitch: f32,
 }
 
 /// The reader service is on for a settings file that predates the key.
@@ -121,6 +128,9 @@ impl Default for Settings {
             reduced_motion: false,
             page_turn_sound: false,
             reader_service: true,
+            voice: String::new(),
+            voice_speed: 1.0,
+            voice_pitch: 1.0,
         }
     }
 }
@@ -138,6 +148,9 @@ impl Settings {
         self.paragraph_spacing = self.paragraph_spacing.clamp(0.0, 1.5);
         // A page turn is short. A long one reads as a wait, not as a turn.
         self.animation_ms = self.animation_ms.min(400);
+        self.voice = self.voice.trim().chars().take(200).collect();
+        self.voice_speed = self.voice_speed.clamp(0.5, 3.0);
+        self.voice_pitch = self.voice_pitch.clamp(0.5, 2.0);
         if self.version < 2 {
             // An older reader chose either an indent or space between
             // paragraphs. Keep the look that was chosen.

@@ -288,6 +288,8 @@ button {
 }
 
 .flow {
+  position: relative;
+  z-index: 1;
   width: var(--window-width);
   height: var(--window-height);
   column-width: var(--page-width);
@@ -566,6 +568,161 @@ button {
   border-left: 1px solid var(--edge);
   width: min(360px, 92vw);
   box-shadow: -12px 0 32px -24px var(--shadow);
+}
+
+/* The Listen panel sits over the page like Type, but stops above the footer so
+   the page line at the bottom stays clear. */
+.listen-panel {
+  left: auto;
+  right: 0;
+  font-family: var(--sans);
+  border-right: 0;
+  border-left: 1px solid var(--edge);
+  width: min(380px, 94vw);
+  box-shadow: -12px 0 32px -24px var(--shadow);
+}
+
+.listen-panel .panel-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom));
+}
+
+.listen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-height: 100%;
+}
+
+.listen-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.02em;
+}
+
+.listen-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.listen-field-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.listen-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.listen-label {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.02em;
+}
+
+.listen-value {
+  color: var(--ink);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.listen-speed-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.listen-step {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.listen-controls {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.listen-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+  padding: 6px 2px;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.listen-control-label {
+  white-space: nowrap;
+}
+
+.listen-play {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.listen-play.is-playing {
+  color: var(--accent);
+}
+
+.listen-replay {
+  flex-direction: row;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 40px;
+  font-size: var(--text-meta);
+}
+
+.listen-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: auto;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--edge);
+}
+
+.listen-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+}
+
+.listen-button.is-playing {
+  color: var(--accent);
+}
+
+.listen-button.is-paused {
+  color: var(--ink);
+}
+
+/* The mark sits under the words, so the ink stays the ink. */
+.listen-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.listen-layer span {
+  position: absolute;
+  background: var(--accent-soft);
+  border-radius: 2px;
+  opacity: 0.8;
 }
 
 .panel[hidden] {

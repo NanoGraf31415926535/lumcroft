@@ -7,6 +7,12 @@
 //! words of the window out.
 
 use std::path::PathBuf;
+use std::process::Child;
+#[cfg(target_os = "macos")]
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
 use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
@@ -33,6 +39,22 @@ const OPENABLE: &[&str] = &[
 /// State that lives as long as the window.
 struct AppState {
     shelf: Shelf,
+    /// The one system voice that is speaking, and the number that tells an old
+    /// sentence to stop when a new one starts.
+    speech: Arc<Mutex<SpeechJob>>,
+}
+
+#[derive(Default)]
+struct SpeechJob {
+    id: u64,
+    child: Option<Child>,
+}
+
+/// One voice that the system gives the reader.
+#[derive(Serialize)]
+struct SystemVoice {
+    name: String,
+    lang: String,
 }
 
 /// One parsed book, ready to be drawn.
@@ -106,7 +128,10 @@ pub fn run() {
             // A failed import leaves its mark unset, so the next start tries
             // again. It must not stop the window.
             let _ = pagefold_app::prepare(&shelf, &folder);
-            app.manage(AppState { shelf });
+            app.manage(AppState {
+                shelf,
+                speech: Arc::new(Mutex::new(SpeechJob::default())),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -115,6 +140,9 @@ pub fn run() {
             refresh_web,
             read_clipboard,
             app_platform,
+            system_voices,
+            speak_text,
+            stop_speech,
             phone_files,
             recent_books,
             remove_book,
@@ -156,6 +184,173 @@ fn app_platform() -> &'static str {
     } else {
         std::env::consts::OS
     }
+}
+
+/// The voices that the macOS `say` command gives. Other systems answer with
+/// an empty list, because the web engine is the only voice there.
+#[tauri::command]
+fn system_voices() -> Vec<SystemVoice> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("say").arg("-v").arg("?").output();
+        match output {
+            Ok(output) => {
+                let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+                text.push('\n');
+                text.push_str(&String::from_utf8_lossy(&output.stderr));
+                parse_say_voices(&text)
+            }
+            Err(_) => Vec::new(),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Vec::new()
+    }
+}
+
+/// Read the list that `say -v ?` prints.
+///
+/// A line is a name, a locale such as `en_US`, and a comment. A name may hold
+/// a space, so the locale is found first and the name is the text before it.
+#[cfg(target_os = "macos")]
+fn parse_say_voices(output: &str) -> Vec<SystemVoice> {
+    let mut voices = Vec::new();
+    for line in output.lines() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(lang) = tokens.iter().copied().find(|token| {
+            token.len() == 5
+                && token.as_bytes()[2] == b'_'
+                && token
+                    .chars()
+                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+        }) else {
+            continue;
+        };
+        let Some(at) = line.find(lang) else {
+            continue;
+        };
+        let name = line[..at].trim();
+        if name.is_empty() || name.eq_ignore_ascii_case("voice") {
+            continue;
+        }
+        voices.push(SystemVoice {
+            name: name.to_string(),
+            lang: lang.to_string(),
+        });
+    }
+    voices
+}
+
+/// Speak one sentence with the macOS voice. The command waits for the voice,
+/// so the reader knows when the sentence ends.
+#[tauri::command]
+async fn speak_text(
+    state: tauri::State<'_, AppState>,
+    text: String,
+    voice: Option<String>,
+    rate: f64,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (state, text, voice, rate);
+        Err("Speech is not available on this system.".to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let speech = state.speech.clone();
+        let id = {
+            let mut job = speech
+                .lock()
+                .map_err(|_| "speech state is locked".to_string())?;
+            job.id = job.id.wrapping_add(1);
+            if let Some(mut old) = job.child.take() {
+                let _ = old.kill();
+                let _ = old.wait();
+            }
+            job.id
+        };
+        tauri::async_runtime::spawn_blocking(move || speak_blocking(speech, id, text, voice, rate))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn speak_blocking(
+    speech: Arc<Mutex<SpeechJob>>,
+    id: u64,
+    text: String,
+    voice: Option<String>,
+    rate: f64,
+) -> Result<(), String> {
+    let words = (180.0 * rate.clamp(0.5, 3.0)).round().clamp(80.0, 500.0);
+    let mut command = Command::new("say");
+    command.arg("-r").arg(words.to_string());
+    if let Some(name) = voice
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        command.arg("-v").arg(name);
+    }
+    command.arg("--").arg(text);
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    let child = command
+        .spawn()
+        .map_err(|error| format!("cannot start the system voice: {error}"))?;
+    {
+        let mut job = speech
+            .lock()
+            .map_err(|_| "speech state is locked".to_string())?;
+        if job.id != id {
+            return Err("speech stopped".to_string());
+        }
+        job.child = Some(child);
+    }
+    loop {
+        let status = {
+            let mut job = speech
+                .lock()
+                .map_err(|_| "speech state is locked".to_string())?;
+            if job.id != id {
+                return Err("speech stopped".to_string());
+            }
+            match job.child.as_mut() {
+                Some(child) => child.try_wait().map_err(|error| error.to_string())?,
+                None => return Err("speech stopped".to_string()),
+            }
+        };
+        if let Some(status) = status {
+            let mut job = speech
+                .lock()
+                .map_err(|_| "speech state is locked".to_string())?;
+            if job.id == id {
+                job.child = None;
+            }
+            return if status.success() {
+                Ok(())
+            } else {
+                Err("speech stopped".to_string())
+            };
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
+/// Stop the sentence that is speaking, if there is one.
+#[tauri::command]
+fn stop_speech(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut job = state
+        .speech
+        .lock()
+        .map_err(|_| "speech state is locked".to_string())?;
+    job.id = job.id.wrapping_add(1);
+    if let Some(mut child) = job.child.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    Ok(())
 }
 
 /// Parse a file or open a saved web page, then return the book.

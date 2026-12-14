@@ -29,6 +29,7 @@ import type {
   ReadingPosition,
   ReadingSession,
   Settings,
+  SystemVoice,
 } from "./types";
 
 /// A bookmark as the shelf writes it: a part of the book and a page in it.
@@ -217,6 +218,12 @@ export const api = {
   loadSettings: () => call<Settings>("load_settings", undefined, demoSettings),
   saveSettings: (settings: Settings) =>
     call<Settings>("save_settings", { settings }, () => settings),
+  systemVoices: () => call<SystemVoice[]>("system_voices", undefined, () => []),
+  speakText: (text: string, voice: string | null, rate: number) =>
+    call<void>("speak_text", { text, voice, rate }, () => {
+      throw new Error("Speech needs the window.");
+    }),
+  stopSpeech: () => call<void>("stop_speech", undefined, () => undefined),
   savePosition: (path: string, position: ReadingPosition) =>
     call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
   readingSessions: () =>

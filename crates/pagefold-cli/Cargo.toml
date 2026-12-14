@@ -11,6 +11,10 @@ repository.workspace = true
 name = "pagefold-cli"
 path = "src/main.rs"
 
+[[bin]]
+name = "pagefold"
+path = "src/bin/pagefold.rs"
+
 [dependencies]
 clap.workspace = true
 crossterm.workspace = true

@@ -23,7 +23,7 @@ const COMPRESSION_HUFFCDIC: u16 = 17480;
 
 /// Stop decompression when the text grows past this, so a bad header cannot
 /// fill memory.
-const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 /// Deepest nesting of a phrase inside a phrase in HUFF/CDIC.
 const MAX_HUFF_DEPTH: u32 = 32;

@@ -11,6 +11,14 @@ import type { Appearance, BookRating, Collection, LibraryEntry, Settings } from 
 export { THEMES } from "../theme";
 export type { Theme } from "../theme";
 
+export type HelpPage =
+  | "home"
+  | "library"
+  | "reading"
+  | "store"
+  | "settings"
+  | "themes";
+
 export interface PageHandlers {
   openFile: () => void;
   /// Open a book. `fromStart` begins at the first page, not the saved page.
@@ -27,6 +35,10 @@ export interface PageHandlers {
   setName: (name: string) => void;
   goStore: () => void;
   goLibrary: () => void;
+  /// Go to a page from Help. The reader is opened by `openReaderPanel`.
+  goPage: (page: HelpPage) => void;
+  /// Open the last book, and the named reader panel when there is one.
+  openReaderPanel: (panel?: "type" | "contents" | "listen") => void;
   /// A book that came from the store is now on the shelf.
   storeAdded: (entry: LibraryEntry) => void;
 }

@@ -24,7 +24,7 @@ pub(crate) const MAX_TABLE_COLUMNS: usize = 200;
 pub(crate) const MAX_REPEAT: usize = 1_000;
 
 /// Blocks kept from one document, as a guard against runaway files.
-const MAX_BLOCKS: usize = 200_000;
+pub(crate) const MAX_BLOCKS: usize = 200_000;
 
 /// Parse an OpenDocument text file.
 pub fn parse(bytes: &[u8], path_hint: Option<&Path>) -> Result<Document> {

@@ -6,6 +6,9 @@ pub mod model;
 pub mod parsers;
 pub mod split;
 
+#[cfg(test)]
+mod manual_limits;
+
 pub use detect::Format;
 pub use error::{Error, Result};
 pub use model::{

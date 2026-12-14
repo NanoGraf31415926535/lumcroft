@@ -9,9 +9,9 @@ use crate::error::{Error, Result};
 use crate::model::{Block, Chapter, Document, Metadata, StyledText};
 
 /// Most rows Pagefold reads from one file.
-const MAX_ROWS: usize = 20_000;
+pub(crate) const MAX_ROWS: usize = 20_000;
 /// Most columns Pagefold reads from one file.
-const MAX_COLUMNS: usize = 200;
+pub(crate) const MAX_COLUMNS: usize = 200;
 /// Lines used to find the delimiter.
 const SNIFF_LINES: usize = 20;
 

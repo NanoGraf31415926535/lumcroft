@@ -13,7 +13,7 @@ use crate::model::{Block, Chapter, Document, Metadata};
 use crate::parsers::image_asset;
 
 /// Longest single picture Pagefold will load out of an archive.
-const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif"];
 

@@ -13,6 +13,7 @@ import {
   saveSettings as saveReaderSettings,
 } from "./settings-store";
 import { applyTheme as paintTheme } from "./theme";
+import { helpPage } from "./pages/help";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
 import { readingPage } from "./pages/reading";
@@ -31,6 +32,7 @@ export type Route =
   | "store"
   | "settings"
   | "themes"
+  | "help"
   | "book";
 
 /// Where the shell opens, and which book details to show when it does.
@@ -69,7 +71,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes"];
+  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "help"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let selected: LibraryEntry | null = start?.entry ?? null;
 
@@ -101,6 +103,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   addRail("store", "Store", "store");
   addRail("settings", "Settings", "settings");
   addRail("themes", "Themes", "themes");
+  addRail("help", "Help", "help");
 
   const spacer = document.createElement("div");
   spacer.className = "rail-spacer";
@@ -134,6 +137,42 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
 
   shell.append(rail, main);
   root.replaceChildren(shell);
+
+  /// Open the last book and then the panel that Help asked for. The reader
+  /// keeps its own header, so Help presses the same button a reader would.
+  function openReaderPanel(panel?: "type" | "contents" | "listen"): void {
+    const last =
+      [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0] ?? state.books[0];
+    if (!last) {
+      go("library");
+      return;
+    }
+    hooks.openEntry(last);
+    if (!panel) {
+      return;
+    }
+    const panelClass =
+      panel === "contents" ? "chapter-panel" : panel === "type" ? "type-panel" : "listen-panel";
+    const action = panel === "type" ? "settings" : panel;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        `.reader [data-action="${action}"]`,
+      );
+      const open = document.querySelector<HTMLElement>(`.reader .${panelClass}`);
+      if (button && open && !open.hidden) {
+        window.clearInterval(timer);
+        return;
+      }
+      if (button) {
+        button.click();
+      }
+      tries += 1;
+      if (tries > 600) {
+        window.clearInterval(timer);
+      }
+    }, 50);
+  }
 
   const handlers: PageHandlers = {
     openFile: hooks.openFile,
@@ -208,6 +247,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
     goStore: () => go("store"),
     goLibrary: () => go("library"),
+    goPage: (page) => go(page),
+    openReaderPanel,
     storeAdded: (entry) => {
       // Keep the list in step at once. The Store page stays as it is, and the
       // Library shows the new book when the reader goes there.
@@ -327,6 +368,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "themes") {
       return themesPage(state, handlers);
     }
+    if (route === "help") {
+      return helpPage(state, handlers);
+    }
     if (route === "store") {
       return storePage(state, handlers);
     }
@@ -366,6 +410,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
+      { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
       { label: "Open a file", hint: "O", icon: "plus", run: () => hooks.openFile() },
       { label: "Open a web address", hint: "W", icon: "globe", run: askForUrl },
       {

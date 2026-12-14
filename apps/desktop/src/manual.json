@@ -1,0 +1,478 @@
+{
+  "version": 1,
+  "topics": [
+    {
+      "id": "getting-started",
+      "title": "Getting started",
+      "why": "Pagefold is a quiet reader for books on your computer. It keeps your place, your marks and your settings on this machine.",
+      "steps": [
+        "Open Pagefold. Home shows the book you read last. On the first run the shelf is empty.",
+        "Add a book from the Store, or open a file you already have. The book joins your shelf.",
+        "Choose the book to open it. Pagefold returns to the place you stopped.",
+        "Open Help from the rail, or from the bottom bar on a phone, when you want to look something up."
+      ],
+      "go": {
+        "page": "home",
+        "label": "Go to Home"
+      }
+    },
+    {
+      "id": "add-a-book",
+      "title": "Add a book",
+      "why": "Pagefold reads books you already have and free books from the Store. A book stays on this machine.",
+      "steps": [
+        "Open Store. Search by title or author, look at the cover, and choose Add. The book downloads to your shelf.",
+        "To open a file, choose Open a file on Home or Library, then pick the file.",
+        "The picker accepts these endings: txt, text, log, out, err, md, markdown, mdown, mkd, html, htm, xhtml, epub, docx, pdf, png, jpg, jpeg, gif, webp, bmp, tif, tiff, svg, avif, mobi, prc, azw3, azw, fb2, rtf, odt, ott, ods, ots, cbz, csv, tsv, xlsx, xlsm, json, yaml, yml, pptx, srt, vtt and lrc.",
+        "Pagefold refuses old Word .doc, old Excel .xls, old PowerPoint .ppt and RAR comic .cbr files. Save the file in a newer format, or unpack the comic and open the pictures as a CBZ.",
+        "If a file is refused, Pagefold says why in one line. The shelf does not change."
+      ],
+      "go": {
+        "page": "store",
+        "label": "Go to Store"
+      }
+    },
+    {
+      "id": "reading",
+      "title": "Reading",
+      "why": "The page holds the book. The controls stay out of the way until you need them.",
+      "steps": [
+        "Tap the middle of the page, or move the pointer, to show the header and footer. They hide again after a moment.",
+        "Turn the page with the left and right edges, a swipe, the left and right arrow keys, Page Up and Page Down, or the space bar.",
+        "Use [ for the chapter before and ] for the chapter after.",
+        "Open Type and choose Slide, Fade or Off under Page turn. Reduce motion turns the page without movement.",
+        "The page turn sound is in the same panel. It is off until you turn it on."
+      ],
+      "go": {
+        "page": "library",
+        "label": "Go to Library"
+      }
+    },
+    {
+      "id": "chapters-and-progress",
+      "title": "Chapters and progress",
+      "why": "The footer and the Contents panel show where you are and how much is left.",
+      "steps": [
+        "Read the footer for the page and the total, the chapter name, the chapter length and the percent of the book.",
+        "Open Contents in the header, or press C, to see the chapter list. Choose a chapter to jump to its first page.",
+        "Drag the line above the footer to move through the book. The bubble shows the page under your hand.",
+        "Open the Marks tab in Contents to see your bookmarks."
+      ],
+      "go": {
+        "page": "reader",
+        "panel": "contents",
+        "label": "Go to the Contents panel"
+      }
+    },
+    {
+      "id": "type-and-themes",
+      "title": "Type and themes",
+      "why": "The Type panel changes the page without changing the book. Themes change the look of the whole app.",
+      "steps": [
+        "Open Type in the reader header. Choose a face, size, weight, line height, paragraph space, first line indent, alignment, margins, text width and hyphenation.",
+        "Set the page turn, its speed, reduce motion and the page turn sound in the same panel.",
+        "Choose Reset the type to return the type to its first settings. The theme and the page turn stay as they are.",
+        "Open Themes in the rail. Paper and Night are the first pair. Sepia, Ember, Nord, Ink, Forest, Pine, Ocean, Abyss, Sand, Dusk, Rose, Plum and High contrast are also there.",
+        "The reading line colour comes from the theme. It is the line above the footer and the edge of the page."
+      ],
+      "go": {
+        "page": "reader",
+        "panel": "type",
+        "label": "Go to the Type panel"
+      }
+    },
+    {
+      "id": "read-aloud",
+      "title": "Read aloud",
+      "why": "The Listen panel reads the page with a voice that is already on your computer. It does not send the book anywhere.",
+      "steps": [
+        "Open Listen in the reader header, or press L.",
+        "Choose a voice, a speed from 0.5 to 3.0 and a pitch from 0.5 to 2.0. Pagefold keeps these choices.",
+        "Press Play. The sentence being read is marked, and the page follows the voice.",
+        "Use Back 10 and Forward 10 to move by whole sentences. Use Replay page to start at the first sentence on the page.",
+        "Use Previous and Next for the chapter before or after. Drag the chapter line to move to another sentence.",
+        "If the computer has no voices, the panel says so in one line. The book still opens and reads with your eyes."
+      ],
+      "go": {
+        "page": "reader",
+        "panel": "listen",
+        "label": "Go to the Listen panel"
+      }
+    },
+    {
+      "id": "bookmarks-position-details",
+      "title": "Bookmarks, position and details",
+      "why": "Pagefold remembers where you stopped and lets you mark a page. The details screen keeps your stars and your note.",
+      "steps": [
+        "Press B or choose Bookmark in the reader header to mark the page. The mark is kept in the shelf file.",
+        "Close the book and open it again. Pagefold returns to the page you stopped on.",
+        "Open Book details from Contents or from a book card. Give the book half a star to five stars and write a private note.",
+        "Sort the Library by Last read, Rating, Recently added, Title or Author.",
+        "Choose Remove on the details screen to take the book off the shelf. Choose Remove this book to confirm."
+      ],
+      "go": {
+        "page": "library",
+        "label": "Go to Library"
+      }
+    },
+    {
+      "id": "reading-stats",
+      "title": "Reading stats",
+      "why": "The Reading page shows the time you spent in books and the pace you read at. The numbers come from your own sessions.",
+      "steps": [
+        "Open Reading in the rail. Today, This week, Books finished and Streak are at the top.",
+        "The last 14 days show one bar for each day. All time shows time, pages, sessions and pages a minute.",
+        "A session ends after 3 minutes with no page turn. The idle time is not counted.",
+        "The numbers stay on this machine in the shelf file. Nothing leaves it."
+      ],
+      "go": {
+        "page": "reading",
+        "label": "Go to Reading"
+      }
+    },
+    {
+      "id": "keyboard",
+      "title": "Keyboard shortcuts",
+      "why": "Every key below is handled by Pagefold. The table is read from the same list that the app uses.",
+      "steps": [
+        "Use the reader keys while a book is open. Use the menu keys after a right click or a long press on a book.",
+        "Escape closes a panel or a menu first. In the reader it leaves the book when no panel is open.",
+        "The table lists the keys and what they do."
+      ],
+      "go": {
+        "page": "library",
+        "label": "Go to Library"
+      }
+    },
+    {
+      "id": "book-wont-open",
+      "title": "When a book will not open",
+      "why": "A book can fail for a clear reason. Pagefold says which reason, and the limits below are the real ones.",
+      "steps": [
+        "If the file is too large, save a smaller copy or split the book into parts. The largest file is 64 MB.",
+        "If a zip has too many parts, or a part is too large, unpack it and open the main file again. A zip may hold 512 parts, one part may be 8 MB, and all parts together may be 32 MB.",
+        "If the XML is broken or too deep, open the book in a reader that can repair it, then save a new copy. XML may nest 256 levels and hold 1,000,000 nodes.",
+        "If a picture is too large, save it at a smaller size. A web picture may be 4 MB, and a comic picture may be 64 MB.",
+        "If Pagefold refuses the format, save it as EPUB, PDF, DOCX or RTF. Old .doc, .xls, .ppt and .cbr files are refused.",
+        "A web page may be 10 MB. One web book may hold 5 pages and 40 pictures, and a request may follow 5 redirects.",
+        "A CSV or TSV file stops at 20,000 rows and 200 columns. An ODT file stops at 200,000 blocks, and a table stops at 20,000 rows and 200 columns. JSON and YAML text stops at 8 MB. MOBI text stops at 64 MB. The rest is left out, and the book still opens."
+      ],
+      "limits": [
+        { "key": "max_input", "label": "Largest file", "value": "64 MB" },
+        { "key": "max_entry", "label": "Largest part inside a zip", "value": "8 MB" },
+        { "key": "max_total", "label": "All parts of a zip together", "value": "32 MB" },
+        { "key": "max_entries", "label": "Parts in one zip", "value": "512" },
+        { "key": "max_xml_nodes", "label": "XML nodes", "value": "1,000,000" },
+        { "key": "max_xml_depth", "label": "XML nesting", "value": "256 levels" },
+        { "key": "max_page", "label": "Web page", "value": "10 MB" },
+        { "key": "max_image", "label": "Web image", "value": "4 MB" },
+        { "key": "max_pages", "label": "Pages in one web book", "value": "5" },
+        { "key": "max_images", "label": "Images from one web page", "value": "40" },
+        { "key": "max_redirects", "label": "Redirects", "value": "5" },
+        { "key": "max_comic_entry", "label": "Comic picture", "value": "64 MB" },
+        { "key": "max_rows", "label": "CSV or TSV rows", "value": "20,000" },
+        { "key": "max_columns", "label": "CSV or TSV columns", "value": "200" },
+        { "key": "max_odt_blocks", "label": "ODT blocks", "value": "200,000" },
+        { "key": "max_odt_rows", "label": "ODT table rows", "value": "20,000" },
+        { "key": "max_odt_columns", "label": "ODT table columns", "value": "200" },
+        { "key": "max_data", "label": "JSON or YAML text", "value": "8 MB" },
+        { "key": "max_mobi", "label": "MOBI text", "value": "64 MB" }
+      ],
+      "go": {
+        "page": "library",
+        "label": "Go to Library"
+      }
+    },
+    {
+      "id": "your-data",
+      "title": "Your data",
+      "why": "Pagefold is local first. Your books, your place and your marks stay on this machine.",
+      "steps": [
+        "The shelf file holds your books, your place, your bookmarks, your stars, your notes and your reading sessions. Settings shows its exact path. On a Mac it is ~/Library/Application Support/Pagefold/shelf.json.",
+        "A book from the Store is downloaded to this machine. A file you open stays where it is.",
+        "Store search and download use the network. A web page is fetched when you open its address. Nothing else leaves the machine.",
+        "Pagefold has no account and no analytics. Read aloud uses the voices on this computer.",
+        "Remove a book from its details screen to take it off the shelf. The file on the disk is not deleted."
+      ],
+      "go": {
+        "page": "settings",
+        "label": "Go to Settings"
+      }
+    }
+  ],
+  "shortcuts": [
+    {
+      "keys": "Right arrow, Page Down, Space",
+      "codes": ["ArrowRight", "PageDown", " "],
+      "action": "Next page",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "Left arrow, Page Up",
+      "codes": ["ArrowLeft", "PageUp"],
+      "action": "Previous page",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "[",
+      "codes": ["["],
+      "action": "Previous chapter",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "]",
+      "codes": ["]"],
+      "action": "Next chapter",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "B",
+      "codes": ["b", "B"],
+      "action": "Add or remove a bookmark",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "C",
+      "codes": ["c", "C"],
+      "action": "Open Contents",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "L",
+      "codes": ["l", "L"],
+      "action": "Open Listen",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "Escape",
+      "codes": ["Escape"],
+      "action": "Close Listen, then leave the reader",
+      "where": "Reader",
+      "sources": ["reader.ts"]
+    },
+    {
+      "keys": "Cmd K or Ctrl K",
+      "codes": ["metaKey", "ctrlKey", "k"],
+      "action": "Open the command palette",
+      "where": "App",
+      "sources": ["shell.ts"]
+    },
+    {
+      "keys": "F11",
+      "codes": ["F11"],
+      "action": "Full screen on desktop",
+      "where": "App",
+      "sources": ["main.ts"]
+    },
+    {
+      "keys": "O",
+      "codes": ["O"],
+      "action": "Open the book at the first page",
+      "where": "Book menu",
+      "sources": ["book-menu.ts"]
+    },
+    {
+      "keys": "R",
+      "codes": ["R"],
+      "action": "Read the book at the saved page",
+      "where": "Book menu",
+      "sources": ["book-menu.ts"]
+    },
+    {
+      "keys": "D",
+      "codes": ["D"],
+      "action": "Open book details",
+      "where": "Book menu",
+      "sources": ["book-menu.ts"]
+    },
+    {
+      "keys": "B",
+      "codes": ["B"],
+      "action": "Add a bookmark when a book is open",
+      "where": "Book menu",
+      "sources": ["book-menu.ts"]
+    },
+    {
+      "keys": "T",
+      "codes": ["T"],
+      "action": "Rate the book",
+      "where": "Book menu",
+      "sources": ["book-menu.ts"]
+    },
+    {
+      "keys": "Delete or Backspace",
+      "codes": ["Del", "Delete", "Backspace"],
+      "action": "Remove the book",
+      "where": "Book menu",
+      "sources": ["book-menu.ts", "controls.ts"]
+    },
+    {
+      "keys": "Up arrow, Down arrow",
+      "codes": ["ArrowDown", "ArrowUp"],
+      "action": "Move through menu rows",
+      "where": "Book menu",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Home, End",
+      "codes": ["Home", "End"],
+      "action": "First or last menu row",
+      "where": "Book menu",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Enter or Space",
+      "codes": ["Enter", " "],
+      "action": "Choose the menu row",
+      "where": "Book menu",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Escape",
+      "codes": ["Escape"],
+      "action": "Close the menu",
+      "where": "Book menu",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Tab",
+      "codes": ["Tab"],
+      "action": "Close the menu",
+      "where": "Book menu",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Up arrow, Down arrow",
+      "codes": ["ArrowDown", "ArrowUp"],
+      "action": "Move through a list",
+      "where": "List",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Home, End",
+      "codes": ["Home", "End"],
+      "action": "First or last item in a list",
+      "where": "List",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Enter or Space",
+      "codes": ["Enter", " "],
+      "action": "Choose an item in a list",
+      "where": "List",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Escape",
+      "codes": ["Escape"],
+      "action": "Close a list",
+      "where": "List",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Tab",
+      "codes": ["Tab"],
+      "action": "Close a list",
+      "where": "List",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Right arrow, Up arrow",
+      "codes": ["ArrowRight", "ArrowUp"],
+      "action": "Increase a slider",
+      "where": "Slider",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Left arrow, Down arrow",
+      "codes": ["ArrowLeft", "ArrowDown"],
+      "action": "Decrease a slider",
+      "where": "Slider",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Page Up, Page Down",
+      "codes": ["PageUp", "PageDown"],
+      "action": "Move a slider by a page",
+      "where": "Slider",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Home, End",
+      "codes": ["Home", "End"],
+      "action": "First or last value of a slider",
+      "where": "Slider",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Up arrow, Down arrow",
+      "codes": ["ArrowDown", "ArrowUp"],
+      "action": "Move through the command palette",
+      "where": "Command palette",
+      "sources": ["shell.ts"]
+    },
+    {
+      "keys": "Enter",
+      "codes": ["Enter"],
+      "action": "Run the chosen command",
+      "where": "Command palette",
+      "sources": ["shell.ts"]
+    },
+    {
+      "keys": "Escape",
+      "codes": ["Escape"],
+      "action": "Close the command palette",
+      "where": "Command palette",
+      "sources": ["shell.ts"]
+    },
+    {
+      "keys": "Escape",
+      "codes": ["Escape"],
+      "action": "Close a dialog",
+      "where": "Dialog",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Enter",
+      "codes": ["Enter"],
+      "action": "Confirm a dialog",
+      "where": "Dialog",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Tab, Shift Tab",
+      "codes": ["Tab", "shiftKey"],
+      "action": "Move between dialog buttons",
+      "where": "Dialog",
+      "sources": ["controls.ts"]
+    },
+    {
+      "keys": "Right arrow, Up arrow",
+      "codes": ["ArrowRight", "ArrowUp"],
+      "action": "Increase a star rating",
+      "where": "Stars",
+      "sources": ["stars.ts"]
+    },
+    {
+      "keys": "Left arrow, Down arrow",
+      "codes": ["ArrowLeft", "ArrowDown"],
+      "action": "Decrease a star rating",
+      "where": "Stars",
+      "sources": ["stars.ts"]
+    },
+    {
+      "keys": "Home, End",
+      "codes": ["Home", "End"],
+      "action": "First or last star rating",
+      "where": "Stars",
+      "sources": ["stars.ts"]
+    }
+  ]
+}

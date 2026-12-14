@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::model::{Block, Chapter, Document, Metadata};
 
 /// Input above this size is cut, so a huge export cannot fill memory.
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {

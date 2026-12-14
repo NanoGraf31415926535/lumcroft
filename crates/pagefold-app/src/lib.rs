@@ -12,6 +12,7 @@
 //! read once each, and a key in the shelf settings says when that is done.
 
 mod details;
+pub mod manual;
 
 use std::path::{Path, PathBuf};
 

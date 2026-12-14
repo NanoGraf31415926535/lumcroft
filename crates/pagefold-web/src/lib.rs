@@ -18,6 +18,7 @@ mod text;
 
 pub use error::{Result, WebError};
 pub use fetch::{FetchedPage, HttpSource, PageSource, MAX_IMAGE_BYTES, MAX_PAGE_BYTES, USER_AGENT};
+pub use images::MAX_IMAGES;
 pub use reader_service::{MIN_LOCAL_CHARS, READER_SERVICE_ENV};
 
 use pagefold_core::{Chapter, Document, Metadata, Source};

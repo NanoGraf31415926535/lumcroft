@@ -5,13 +5,13 @@ use std::io::{IsTerminal, Write};
 use std::panic;
 use std::sync::Once;
 
+use crate::reader::{self, ui, Reader};
 use crossterm::cursor::{Hide, Show};
 use crossterm::event::{self, Event, KeyEventKind};
 use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
-use pagefold_cli::reader::{self, ui, Reader};
 use pagefold_shelf::Shelf;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::Rect;

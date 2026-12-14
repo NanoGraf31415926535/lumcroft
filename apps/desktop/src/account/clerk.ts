@@ -241,13 +241,18 @@ export function returningFromProvider(): boolean {
   return params.has("__clerk_status") || params.has("__clerk_created_session");
 }
 
+/// What a provider attempt did: the account is ready on this page, or the
+/// browser has just left for the provider's own page.
+export type ProviderStart = "signed-in" | "leaving";
+
 /// Sign in with Google, Apple or another provider.
 ///
 /// `signIn.create` with an OAuth strategy answers with the address of the
 /// provider's own page, and the browser leaves for it. Clerk sends the browser
 /// back to the page the attempt gave it, where `handleRedirectCallback`
-/// finishes the work.
-export async function signInWithProvider(provider: string): Promise<void> {
+/// finishes the work. The answer says which of the two happened, so the caller
+/// does not reload this page while the browser is on its way out.
+export async function signInWithProvider(provider: string): Promise<ProviderStart> {
   const clerk = await loadClerk();
   if (!clerk) {
     throw new Error("This build has no Clerk key, so it cannot sign in.");
@@ -272,13 +277,14 @@ export async function signInWithProvider(provider: string): Promise<void> {
   // An account that still holds a session finishes here, with no provider page.
   if (attempt.status === "complete" && attempt.createdSessionId) {
     await clerk.setActive({ session: attempt.createdSessionId });
-    return;
+    return "signed-in";
   }
   const next = attempt.firstFactorVerification?.externalVerificationRedirectURL;
   if (!next) {
     throw new Error("Clerk did not name the page of the provider. Try again.");
   }
   window.location.assign(next.toString());
+  return "leaving";
 }
 
 /// Finish the return from a provider: Clerk reads its own state from the

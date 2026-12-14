@@ -211,6 +211,12 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       if (returningFromProvider()) {
         try {
           await finishProviderReturn(clerk);
+          // Clerk usually sends the browser to the page the attempt named. If
+          // it only set the session, drop its own query so the reload below
+          // does not come back to this branch again.
+          const clean = new URL(window.location.href);
+          clean.search = "";
+          window.history.replaceState(null, "", clean.toString());
         } catch (failure: unknown) {
           say(failureText(failure, "The sign in did not finish."));
         }
@@ -337,7 +343,13 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           social.disabled = true;
           label.textContent = `Opening ${name}...`;
           void signInWithProvider(provider)
-            .then(() => options.onSignedIn())
+            .then((result) => {
+              // On "leaving" the browser is already on its way to the provider.
+              // The button stays disabled with its label until the page goes.
+              if (result === "signed-in") {
+                options.onSignedIn();
+              }
+            })
             .catch((failure: unknown) => {
               social.disabled = false;
               label.textContent = name;

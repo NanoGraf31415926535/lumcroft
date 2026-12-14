@@ -1,0 +1,233 @@
+name: Deploy
+
+# The whole web deploy, with no token on a laptop: the Worker, its secrets, the
+# static folder in Pages, then the checks. Nothing here is an address that can
+# go stale; the Worker address is read from the deploy output at run time.
+#
+# Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL,
+# CLERK_ISSUER. Repository variable: CLERK_PUBLISHABLE_KEY.
+# docs/web-deploy.md section 2 says what each one is.
+#
+# Without CLOUDFLARE_API_TOKEN the run stops at the first step with a notice
+# and deploys nothing, so a push with no secrets is still green.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SITE_ORIGIN: https://pagefold.pages.dev
+  PAGES_PROJECT: pagefold
+
+jobs:
+  deploy:
+    name: deploy the worker and the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look for the deploy token
+        id: preflight
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN is not set as a repository secret, so nothing was deployed."
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node 22
+        if: steps.preflight.outputs.ready == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop/package-lock.json
+            apps/worker/package-lock.json
+
+      - name: Set up Rust
+        if: steps.preflight.outputs.ready == '1'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add the WebAssembly target
+        if: steps.preflight.outputs.ready == '1'
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Cache the Rust build
+        if: steps.preflight.outputs.ready == '1'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install the Worker packages
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        run: npm ci --no-audit --no-fund
+
+      - name: Set the Worker origin variables
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        run: |
+          set -euo pipefail
+          sed -i "s|^PAGEFOLD_ALLOWED_ORIGIN = .*|PAGEFOLD_ALLOWED_ORIGIN = \"$SITE_ORIGIN\"|" wrangler.toml
+          sed -i "s|^CLERK_AUTHORIZED_PARTIES = .*|CLERK_AUTHORIZED_PARTIES = \"$SITE_ORIGIN\"|" wrangler.toml
+          grep -n -E '^(PAGEFOLD_ALLOWED_ORIGIN|CLERK_AUTHORIZED_PARTIES) =' wrangler.toml
+
+      - name: Deploy the Worker
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee /tmp/wrangler-deploy.log
+          worker_url=$(grep -o -E 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/wrangler-deploy.log | head -n 1)
+          if [ -z "$worker_url" ]; then
+            echo "::error title=No Worker address::The deploy printed no workers.dev address."
+            exit 1
+          fi
+          echo "The Worker answers at $worker_url"
+          echo "WORKER_URL=$worker_url" >> "$GITHUB_ENV"
+
+      - name: Set the Worker secrets
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGEFOLD_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAGEFOLD_CLERK_ISSUER: ${{ secrets.CLERK_ISSUER }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PAGEFOLD_DATABASE_URL:-}" ]; then
+            echo "::error title=No database address::The DATABASE_URL repository secret is empty."
+            exit 1
+          fi
+          if [ -z "${PAGEFOLD_CLERK_ISSUER:-}" ]; then
+            echo "::error title=No Clerk issuer::The CLERK_ISSUER repository secret is empty."
+            exit 1
+          fi
+          printf '%s' "$PAGEFOLD_DATABASE_URL" | npx wrangler secret put DATABASE_URL
+          printf '%s' "$PAGEFOLD_CLERK_ISSUER" | npx wrangler secret put CLERK_ISSUER
+          echo "The Worker has both secrets."
+
+      - name: Install the web packages
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the web app
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/desktop
+        env:
+          VITE_PAGEFOLD_API_URL: ${{ env.WORKER_URL }}
+          VITE_PAGEFOLD_FETCH_URL: ${{ env.WORKER_URL }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+        run: npm run build:web
+
+      - name: Check the build
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/desktop
+        env:
+          WORKER_URL: ${{ env.WORKER_URL }}
+        run: |
+          set -euo pipefail
+          if [ ! -f dist-web/index.html ]; then
+            echo "::error title=No page::The build wrote no dist-web/index.html."
+            exit 1
+          fi
+          if grep -rqF "$WORKER_URL" dist-web/assets; then
+            echo "The page carries the Worker address $WORKER_URL."
+          else
+            echo "::error title=No Worker address::The build did not put the Worker address in the page."
+            exit 1
+          fi
+
+      - name: Make the Pages project when it is missing
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if npx wrangler pages project create "$PAGES_PROJECT" --production-branch main; then
+            echo "The Pages project $PAGES_PROJECT was made."
+          else
+            echo "The Pages project $PAGES_PROJECT is already there, or the create failed. The upload below tells which."
+          fi
+
+      - name: Deploy the site to Pages
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy ../desktop/dist-web --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+
+      - name: Check the deploys
+        if: steps.preflight.outputs.ready == '1'
+        env:
+          WORKER_URL: ${{ env.WORKER_URL }}
+        run: |
+          set -uo pipefail
+
+          health=""
+          for attempt in $(seq 1 10); do
+            if health=$(curl -fsS "$WORKER_URL/health" 2>/dev/null); then break; fi
+            sleep 5
+          done
+          echo "$health"
+          case "$health" in
+            *'"ok":true'*) ;;
+            *) echo "::error title=Health failed::$WORKER_URL/health did not answer ok."; exit 1 ;;
+          esac
+          case "$health" in
+            *'"database":"up"'*) ;;
+            *) echo "::error title=Database down::The Worker cannot reach the database. Check the DATABASE_URL secret."; exit 1 ;;
+          esac
+          case "$health" in
+            *'"sign_in":"set"'*) ;;
+            *) echo "::error title=Sign in unset::The Worker has no Clerk issuer. Check the CLERK_ISSUER secret."; exit 1 ;;
+          esac
+
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$WORKER_URL/v1/shelf")
+          if [ "$code" != "401" ]; then
+            echo "::error title=Shelf open::$WORKER_URL/v1/shelf answered $code with no token. It must answer 401."
+            exit 1
+          fi
+          echo "/v1/shelf answers 401 with no token."
+
+          site_ok=0
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$SITE_ORIGIN/" -o /tmp/pagefold.html 2>/dev/null && grep -q '<title>Pagefold</title>' /tmp/pagefold.html; then
+              site_ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$site_ok" != "1" ]; then
+            echo "::error title=Site down::$SITE_ORIGIN did not answer the Pagefold page."
+            exit 1
+          fi
+          echo "$SITE_ORIGIN answered the Pagefold page."
+
+      - name: Say what was deployed
+        if: steps.preflight.outputs.ready == '1'
+        run: |
+          {
+            echo "## Pagefold deploy"
+            echo ""
+            echo "- Worker: $WORKER_URL"
+            echo "- Site: $SITE_ORIGIN"
+            echo "- Checks: /health ok, /v1/shelf 401, the page answered"
+          } >> "$GITHUB_STEP_SUMMARY"

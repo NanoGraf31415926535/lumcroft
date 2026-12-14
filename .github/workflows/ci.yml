@@ -49,6 +49,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  web:
+    name: web build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      # The type check, the WebAssembly parser, the static folder and the
+      # 220 KiB first load budget. The build fails when the budget is over.
+      - run: npm run build:web
+
   desktop:
     name: desktop check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

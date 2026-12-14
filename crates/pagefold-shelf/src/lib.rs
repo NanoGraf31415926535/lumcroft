@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use backend::Backend;
 use local::LocalBackend;
-pub use mode::{database_url, sync_to_database, StorageMode, StorageStatus, SyncReport};
+pub use mode::{database_url, owner_id, sync_to_database, StorageMode, StorageStatus, SyncReport};
 pub use store::data_dir;
 use store::Database;
 pub use types::{

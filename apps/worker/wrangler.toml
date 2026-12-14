@@ -1,5 +1,5 @@
-# The page fetching service, as a Cloudflare Worker.
-# It is ready to deploy, and nothing here is deployed yet.
+# The Pagefold service, as a Cloudflare Worker: page fetching and the shelf.
+# Nothing here is deployed yet. docs/accounts.md has the full setup.
 
 name = "pagefold-fetch"
 main = "src/index.ts"
@@ -9,9 +9,23 @@ compatibility_date = "2025-09-01"
 # `wrangler deploy` prints, and the app is pointed at it by hand.
 workers_dev = true
 
-# The shared secret is not in this file. Set it with:
-#   npx wrangler secret put PAGEFOLD_FETCH_TOKEN
-# The origin of the app is a plain value, so it can be set here or with
-#   npx wrangler secret put PAGEFOLD_ALLOWED_ORIGIN
-# [vars]
-# PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold.pages.dev"
+# Secrets. These are never in this file:
+#   npx wrangler secret put DATABASE_URL      the Neon Postgres address
+#   npx wrangler secret put CLERK_ISSUER      https://your-app.clerk.accounts.dev
+#   npx wrangler secret put PAGEFOLD_FETCH_TOKEN   optional page fetch token
+#
+# There is no CLERK_SECRET_KEY: the Worker checks the session token with the
+# public Clerk keys, so a secret key is not needed.
+
+[vars]
+# The origins that may call this Worker. Set this to the app address in
+# production. An empty value allows any origin, which is fine for testing.
+PAGEFOLD_ALLOWED_ORIGIN = ""
+
+# The origins that may use a Clerk session token, comma separated. Set this to
+# the app address in production, for example "https://pagefold.pages.dev".
+CLERK_AUTHORIZED_PARTIES = ""
+
+# Only set this when Clerk publishes its keys at another address. Empty means
+# "$CLERK_ISSUER/.well-known/jwks.json", which is the default.
+CLERK_JWKS_URL = ""

@@ -103,6 +103,31 @@ fn host_of(url: &str) -> String {
     }
 }
 
+/// The Clerk user id of the account that is signed in on this computer.
+///
+/// This is the owner of every shelf row. The desktop app will take it from the
+/// Clerk session when the sign in screens land; until then it is read from
+/// `PAGEFOLD_USER_ID`, then from the same name in `.env`. Without it there is no
+/// owner, so the database is not used.
+pub fn owner_id() -> Option<String> {
+    if let Ok(owner) = std::env::var("PAGEFOLD_USER_ID") {
+        let owner = owner.trim().to_string();
+        if !owner.is_empty() {
+            return Some(owner);
+        }
+    }
+    let mut folder = std::env::current_dir().ok()?;
+    for _ in 0..6 {
+        if let Ok(text) = fs::read_to_string(folder.join(".env")) {
+            if let Some(owner) = setting_in(&text, "PAGEFOLD_USER_ID") {
+                return Some(owner);
+            }
+        }
+        folder = folder.parent()?.to_path_buf();
+    }
+    None
+}
+
 /// The database address: `DATABASE_URL`, then the same name in `.env`.
 pub fn database_url() -> Option<String> {
     if let Ok(url) = std::env::var("DATABASE_URL") {
@@ -125,12 +150,20 @@ pub fn database_url() -> Option<String> {
 
 /// The `DATABASE_URL` line of a `.env` file, when it has a value.
 pub fn url_in(text: &str) -> Option<String> {
+    setting_in(text, "DATABASE_URL")
+}
+
+/// One `NAME=value` line of a `.env` file, when it has a value.
+fn setting_in(text: &str, name: &str) -> Option<String> {
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') {
             continue;
         }
-        let Some(rest) = line.strip_prefix("DATABASE_URL=") else {
+        let Some(rest) = line.strip_prefix(name) else {
+            continue;
+        };
+        let Some(rest) = rest.strip_prefix('=') else {
             continue;
         };
         let value = rest
@@ -369,6 +402,30 @@ mod tests {
         );
         assert_eq!(url_in("# DATABASE_URL=postgres://db/x\n"), None);
         assert_eq!(url_in("DATABASE_URL=\n"), None);
+    }
+
+    #[test]
+    fn an_owner_id_is_read_from_a_dot_env_file() {
+        assert_eq!(
+            super::setting_in("PAGEFOLD_USER_ID=user_2abc\n", "PAGEFOLD_USER_ID"),
+            Some("user_2abc".to_string())
+        );
+        assert_eq!(
+            super::setting_in("PAGEFOLD_USER_ID=\"user_2abc\"\n", "PAGEFOLD_USER_ID"),
+            Some("user_2abc".to_string())
+        );
+        assert_eq!(
+            super::setting_in("PAGEFOLD_USER_ID=\n", "PAGEFOLD_USER_ID"),
+            None
+        );
+        assert_eq!(
+            super::setting_in("# PAGEFOLD_USER_ID=user_2abc\n", "PAGEFOLD_USER_ID"),
+            None
+        );
+        assert_eq!(
+            super::setting_in("DATABASE_URL=postgres://db/x\n", "PAGEFOLD_USER_ID"),
+            None
+        );
     }
 
     #[test]

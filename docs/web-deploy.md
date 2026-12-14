@@ -2,9 +2,9 @@
 
 This page is the plan for putting the Pagefold web build online for free. Nothing here is done yet. No account is made, nothing is uploaded, and no secret is added.
 
-The web app is one static folder. It needs no server of its own. A free Cloudflare Pages project serves it, and the app keeps the shelf in the browser with IndexedDB.
+The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with Clerk, and the Worker with Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, database and Worker steps.
 
-The worker for page fetching and Neon Postgres are optional. The web app works without both.
+This page covers the static hosting. The account and the shelf are not built into the reader yet; `docs/accounts.md` says what is done and what is next.
 
 ## 1. What is built
 
@@ -180,13 +180,24 @@ The 10 ms of CPU is the tight one. Fetching a page is mostly waiting, which does
 
 Past 100,000 requests in a day Cloudflare answers with error 1027 until midnight UTC. Static files from Pages do not count toward this.
 
-## 4. Neon Postgres for the shared shelf
+## 4. Neon Postgres for the shelf
 
-The web shelf lives in IndexedDB, inside the browser on that device. It does not use Neon. A book on the Mac does not appear on the phone, and the other way around. That is expected.
+The shelf lives in Neon Postgres. One Clerk user id owns every row, and Postgres row level security keeps each account to its own rows. The web app and the desktop app use the same shelf.
 
-Neon stays the optional shared shelf. It is used by the desktop app and the command line, which read `DATABASE_URL`. The web build never reads it and never sends the database address to the browser.
+The database address is a secret of the Worker in `apps/worker`. It never reaches the browser and it is never in git. `docs/accounts.md` has the migration command, the tables and the keys.
 
-If someone adds a server side shelf later, the name stays `DATABASE_URL` and it must be set where that code runs, not in the web bundle.
+Run the migrations once against the database:
+
+```sh
+cd apps/worker
+DATABASE_URL="postgres://...-pooler.../neondb?sslmode=require" npm run migrate
+```
+
+The answer is `12 Pagefold tables, 12 with row level security.`
+
+The Worker needs two secrets: `DATABASE_URL` and `CLERK_ISSUER`. Set them with `npx wrangler secret put`. The Clerk publishable key is not a secret, and it is the only Clerk value that reaches the browser.
+
+There is no `CLERK_SECRET_KEY`. The Worker checks the session token with the public Clerk keys, so a secret key is not needed.
 
 ### What the free plan gives
 
@@ -203,7 +214,7 @@ If someone adds a server side shelf later, the name stays `DATABASE_URL` and it 
 
 When the compute hours or the transfer run out, the database is suspended until the next month. When the storage is full, writes fail.
 
-None of this is needed for the web app to open, read, or keep a shelf.
+The shelf does not keep a copy in the browser. It comes from Neon on every open, so a book added on the Mac shows on the phone and the other way around.
 
 ## 5. The one manual step
 
@@ -221,7 +232,7 @@ Artem has to sign in to Cloudflare himself. A browser sign in cannot be done fro
 
 Steps 1 to 6 are the account and the project. Step 7 is the sign in that ties the terminal to that account. If he stops after step 6, nothing is deployed but nothing is lost.
 
-For the optional worker, repeat the same sign in, then run `npx wrangler deploy` in `apps/worker`.
+For the Worker, which keeps the shelf and fetches pages, repeat the same sign in, then run `npx wrangler deploy` in `apps/worker` and set its two secrets as `docs/accounts.md` shows.
 
 ## 6. Custom domain
 
@@ -233,7 +244,7 @@ A custom domain is optional. The free `pages.dev` address works on a phone and i
 4. Click Activate. If the domain is in the same Cloudflare account, the DNS record is made for you. If not, add the CNAME that the page shows.
 5. Wait for the certificate. It is free.
 
-The free plan allows 100 custom domains per project. The worker is optional and can stay on its `workers.dev` address. A custom domain for the worker is also optional.
+The free plan allows 100 custom domains per project. The Worker can stay on its `workers.dev` address. A custom domain for the Worker is also optional.
 
 ## 7. What is free and what costs money
 

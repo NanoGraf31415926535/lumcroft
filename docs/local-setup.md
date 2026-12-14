@@ -1,8 +1,9 @@
 # Pagefold on your MacBook
 
 This guide sets up Pagefold on one MacBook for one person. It uses free tools.
-The local folder works with no account. Cloud connectors and a database are
-optional.
+The shelf lives in Neon Postgres, and a Clerk account owns it. `docs/accounts.md`
+has the account, database and Worker steps. The rest of this guide covers the
+build and the connectors.
 
 The examples use the folder `~/pagefold`. Change the path if your copy lives
 somewhere else.
@@ -224,18 +225,18 @@ cargo run -p pagefold-cli -- read
 
 ## Where the shelf lives
 
-The shelf is one file on macOS:
+The shelf lives in Neon Postgres, in one account. One Clerk user id owns every
+row: books, collections, reading positions, highlights, notes, bookmarks,
+ratings, reading sessions, saved pages and settings. The measures are in
+`docs/accounts.md`.
 
-```
-~/Library/Application Support/Pagefold/shelf.json
-```
+The desktop app and the terminal read the address from `DATABASE_URL` and the
+account from `PAGEFOLD_USER_ID`, both from the environment or from `.env`. The
+sign in screens will fill the account in. Until then, paste your Clerk user id.
 
-Books, reading positions, highlights, notes, bookmarks, settings and saved
-pages are in that file. The window and the terminal use the same file, so a
-position set in one shows in the other. Cover images sit in a folder next to it.
-
-When `DATABASE_URL` is set and the database answers, the same shelf lives in
-Neon Postgres instead. The section below has the details.
+With `DATABASE_URL` set but no owner, or a database that does not answer, the
+shelf falls back to `~/Library/Application Support/Pagefold/shelf.json` with one
+clear sentence that says why. That fallback goes away with the sign in screens.
 
 The `--shelf <path>` flag points the terminal at another shelf file. The
 `PAGEFOLD_SHELF` environment variable does the same for the window.
@@ -384,14 +385,13 @@ This connector is macOS only. A Windows or Linux build cannot use this path.
 
 ### Neon Postgres
 
-**What it is for.** One Postgres database in the cloud, so the same shelf can
-be reached from more than one place. The app reads it when `DATABASE_URL` is
-set; the section below has the switch.
+**What it is for.** The shelf. It is the only shared place, and it needs a Clerk
+account that owns the rows.
 
-**What it needs on your machine.** A Neon account and a browser.
+**What it needs on your machine.** A Neon account, a Clerk account and a
+browser. `docs/accounts.md` has both setups in full.
 
-**The environment names it reads.** `DATABASE_URL`, and `DATABASE_SSL` if your
-client reads a separate flag.
+**The environment names it reads.** `DATABASE_URL` and `PAGEFOLD_USER_ID`.
 
 **Steps.**
 
@@ -399,8 +399,11 @@ client reads a separate flag.
 2. Click **New Project**. Name it pagefold and pick the region closest to you.
 3. Open the project dashboard and click **Connect**.
 4. Copy the pooled connection string. Its host contains `-pooler`.
-5. Put it in `.env` as `DATABASE_URL`.
-6. If your client reads a separate flag, set `DATABASE_SSL=require`. The string
+5. Run the migrations once from `apps/worker`:
+   `DATABASE_URL="..." npm run migrate`.
+6. Put the same address in `.env` as `DATABASE_URL`, and your Clerk user id as
+   `PAGEFOLD_USER_ID`.
+7. If your client reads a separate flag, set `DATABASE_SSL=require`. The string
    itself usually ends with `sslmode=require`, which is enough.
 
 The connection string contains the database password. `.env` is ignored by git
@@ -415,48 +418,55 @@ roles, billing and the yearly security review.
 It is one person and one machine, so the parts a company needs are a choice
 left for later, not a gap.
 
-## Storage: the local file or a Neon database
+## Storage: one shelf in Neon, one owner
 
 The shelf keeps books, collections, positions, highlights, notes, bookmarks,
-saved pages and settings. It has two places to keep them, and the app, the
-command line tool and the terminal reader pick one at start.
+ratings, reading sessions, saved pages and settings. It has one place now: Neon
+Postgres, with `user_id` on every row and row level security for each account.
 
-- `DATABASE_URL` is set and the database answers: the shelf lives in Neon
-  Postgres.
-- `DATABASE_URL` is not set: the shelf lives in `shelf.json` in the Pagefold
-  data folder, as it always did.
-- `DATABASE_URL` is set but the database does not answer: the shelf lives in
-  `shelf.json`, one clear line says why, and every write still lands in the
-  file. The start is never blocked and no window opens.
+The app, the command line tool and the terminal reader pick the database at
+start, and they need two names:
 
-The address is read from the environment, and from `.env` at the repo root when
-it exists. `.env.example` shows the name.
+- `DATABASE_URL`: the Neon address, from the environment or from `.env`.
+- `PAGEFOLD_USER_ID`: the Clerk user id of the account, from the same two
+  places. The sign in screens will fill this in later.
+
+When both are set and the database answers, the shelf lives in Neon. When one is
+missing or the database does not answer, the shelf falls back to `shelf.json`
+and one clear sentence says why. That fallback is temporary: it goes away with
+the sign in screens, because from then on an account and a database are the only
+way to use the app.
 
 ### Tables
 
-The database keeps the same document as the file, under the same schema
-version (`pagefold-shelf` `SCHEMA_VERSION`), so a migration reaches both.
+The database keeps the same document as `shelf.json`, under the same schema
+version (`pagefold-shelf` `SCHEMA_VERSION`), so a migration reaches both. It
+keeps it as 12 tables, one owner per table:
 
 | Table | What it holds |
 | --- | --- |
-| `pagefold_shelf` | One row, `id = 'shelf'`, with the whole shelf in `data jsonb` |
-| `pagefold_schema` | One row with the `version` of the shelf document |
+| `pagefold_users` | One row per Clerk user id |
+| `pagefold_shelf_state` | The shelf document version |
+| `pagefold_books` | Books, with their source and collections |
+| `pagefold_collections` | Collections and their names |
+| `pagefold_positions` | Reading positions, one per book |
+| `pagefold_highlights` | Highlights and their colours |
+| `pagefold_notes` | Notes, on a book or on a highlight |
+| `pagefold_bookmarks` | Bookmarks |
+| `pagefold_ratings` | A rating for a book |
+| `pagefold_reading_sessions` | Reading time, one row per session |
+| `pagefold_saved_pages` | Saved web pages |
+| `pagefold_settings` | Theme, type, and the other settings |
 
-The tables are made on the first connect.
+The tables are made by the migrations in `db/migrations`, not on the first
+connect. Run them once:
+
+```sh
+cd apps/worker
+DATABASE_URL="postgres://..." npm run migrate
+```
 
 ### Commands
 
 - `pagefold shelf status` prints the mode, where the data lives, and the reason
   when the local file is used.
-- `pagefold shelf sync --to-database` copies the local shelf into the database
-  once. The copy goes one way: the database keeps what it already has, and the
-  local file is not changed. The database starts empty, so run the command once
-  after you set `DATABASE_URL`.
-
-### When the database is down
-
-Nothing stops. Use the app and the terminal as usual; everything is written to
-`shelf.json`. `pagefold shelf status` shows the reason, and the Storage card in
-Settings shows the same words. When the database answers again, the next start
-uses it. Run `pagefold shelf sync --to-database` to copy the work you did while
-it was down.

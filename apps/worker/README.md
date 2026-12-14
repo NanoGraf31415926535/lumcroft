@@ -1,11 +1,67 @@
-# Pagefold page fetching Worker
+# Pagefold Worker
 
-This Worker fetches one web page and returns it as the document that Pagefold
-opens. It is the browser side of the reader that the desktop app already has:
-the same limits, the same blocks, and no browser window of its own.
+This Worker does two things:
+
+- It fetches one web page and returns it as the document that Pagefold opens.
+  This is the browser side of the reader, with the same limits and the same
+  blocks as the desktop app.
+- It serves the shelf: one Clerk account owns every row in Neon Postgres, and
+  row level security keeps each account to its own rows. `docs/accounts.md` has
+  the account, database and key steps.
 
 Nothing is deployed. The app has no address of a deployed Worker in it, so the
 Read link feature says plainly that page fetching is not set up in this build.
+
+## The shelf service
+
+| Method and address | What it does |
+| --- | --- |
+| `GET /health` | Says whether the database answers and whether sign in is set |
+| `GET /v1/me` | Makes the caller's row in `pagefold_users` when it is missing |
+| `GET /v1/shelf` | The caller's whole shelf |
+| `PUT /v1/shelf` | Replaces the caller's shelf, at most 8 MB |
+| `DELETE /v1/shelf` | Erases every row of the caller |
+| `GET /v1/books/:id` | One book of the caller, or 404 |
+| `PUT /v1/books/:id` | Adds or changes one book of the caller |
+| `DELETE /v1/books/:id` | Removes one book of the caller, or 404 |
+
+Every address except `/health` needs `Authorization: Bearer <Clerk session
+token>`. The user id comes from the signed token, never from the body or the
+query. `src/clerk.ts` checks the signature with the public Clerk keys, then the
+user id goes into the transaction as `request.jwt.claims`, where the policies in
+`db/migrations/0002_rls.sql` read it.
+
+The Worker reads three names:
+
+| Name | How to set it |
+| --- | --- |
+| `DATABASE_URL` | `npx wrangler secret put DATABASE_URL` |
+| `CLERK_ISSUER` | `npx wrangler secret put CLERK_ISSUER` |
+| `CLERK_AUTHORIZED_PARTIES` | plain value in `wrangler.toml`, optional |
+
+There is no `CLERK_SECRET_KEY`. A public key checks the signature, and the
+service never calls Clerk's Backend API.
+
+### Run the migrations
+
+From `apps/worker`:
+
+```sh
+DATABASE_URL="postgres://..." npm run migrate
+```
+
+It prints `12 Pagefold tables, 12 with row level security.` A second run changes
+nothing.
+
+### Test it
+
+The tests run the same SQL against PGlite, which is real Postgres compiled to
+WebAssembly, so no database is needed:
+
+```sh
+npm test
+npm run check
+```
 
 ## What it does
 
@@ -80,10 +136,10 @@ The Worker then answers at `http://127.0.0.1:8787`. A local check:
 curl "http://127.0.0.1:8787/?url=https://example.com/article"
 ```
 
-A type check of the source, with the TypeScript of the desktop app:
+A type check of the source:
 
 ```sh
-apps/desktop/node_modules/.bin/tsc --noEmit -p apps/worker
+npm run check
 ```
 
 ## Deploy
@@ -93,6 +149,8 @@ From `apps/worker`:
 ```sh
 npx wrangler login
 npx wrangler deploy
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put CLERK_ISSUER
 ```
 
 `wrangler deploy` prints the address, such as

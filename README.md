@@ -4,8 +4,10 @@ Pagefold is a universal reader. The target app opens any file type and any web
 page and shows it as a book: one page at a time, a real page turn, and layout
 settings for phone and desktop.
 
-This repository holds the Rust core, the web extractor, the local state store,
-and one Tauri 2 app that runs on the desktop and on the iPhone.
+This repository holds the Rust core, the web extractor, the shelf, and one Tauri
+2 app that runs on the desktop and on the iPhone. The shelf lives in Neon
+Postgres and belongs to a Clerk account; [docs/accounts.md](docs/accounts.md)
+has the setup.
 
 On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
 `sh scripts/dev.sh`.
@@ -111,10 +113,12 @@ npm install
 npm run tauri dev
 ```
 
-Settings, the library, positions and saved pages are in the shelf file in the
-data folder of the platform, for example `~/.local/share/pagefold` on Linux.
-The first start reads the files of the older app, `library.json`,
-`settings.json` and `web-cache`, one time and then leaves them alone.
+Settings, the library, positions and saved pages are in the shelf: Neon
+Postgres, owned by a Clerk account (`docs/accounts.md`). With no database
+address or no account, the shelf falls back to a `shelf.json` file in the data
+folder of the platform, for example `~/.local/share/pagefold` on Linux. The
+first start reads the files of the older app, `library.json`, `settings.json`
+and `web-cache`, one time and then leaves them alone.
 
 ### Frontend checks
 

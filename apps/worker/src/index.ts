@@ -8,6 +8,11 @@
 // page, a timeout, and a refusal of local and private addresses. A page that
 // is refused gets a short plain sentence, so the app can show it as it is.
 
+import { handleApi } from "./api.ts";
+import type { ApiEnv } from "./api.ts";
+import { neonDb } from "./db.ts";
+import { corsHeaders } from "./http.ts";
+
 /// The body of one page may not be larger than this, before reading it.
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
 /// The text of one document may not be larger than this.
@@ -20,13 +25,10 @@ const MAX_REDIRECTS = 5;
 const SCHEMA_VERSION = 2;
 
 /** The values the Worker reads from its environment. */
-export interface Env {
+export interface Env extends ApiEnv {
   /// A shared secret. When it is set, every request must send it in the
   /// `x-pagefold-token` header. Leave it unset when the app has no token.
   PAGEFOLD_FETCH_TOKEN?: string;
-  /// The origin that may call this Worker, such as https://pagefold.pages.dev.
-  /// When it is set, only that origin is allowed. Otherwise any origin is.
-  PAGEFOLD_ALLOWED_ORIGIN?: string;
 }
 
 /// One block of the document model.
@@ -71,7 +73,13 @@ class Refusal extends Error {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const cors = corsHeaders(request, env);
+    // The shelf service, the account check and the health answer live in
+    // api.ts. The rest of this file reads one web page.
+    const shelf = await handleApi(request, env, () => neonDb(env.DATABASE_URL ?? ""));
+    if (shelf) {
+      return shelf;
+    }
+    const cors = corsHeaders(request, env.PAGEFOLD_ALLOWED_ORIGIN ?? "");
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }
@@ -130,20 +138,6 @@ function equal(first: string, second: string): boolean {
     same |= first.charCodeAt(index) ^ second.charCodeAt(index);
   }
   return same === 0;
-}
-
-/// The headers that allow the app to read the answer.
-function corsHeaders(request: Request, env: Env): Record<string, string> {
-  const asked = request.headers.get("origin") ?? "";
-  const allowed = (env.PAGEFOLD_ALLOWED_ORIGIN ?? "").trim();
-  const origin = allowed && asked !== allowed ? "null" : asked || "*";
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-methods": "GET, OPTIONS",
-    "access-control-allow-headers": "accept, x-pagefold-token",
-    "access-control-max-age": "86400",
-    vary: "origin",
-  };
 }
 
 function text(status: number, message: string, cors: Record<string, string>): Response {

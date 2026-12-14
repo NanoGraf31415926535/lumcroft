@@ -793,7 +793,7 @@ fn add_to_collection(
         .find(|book| book.location == path)
         .ok_or_else(|| format!("there is no book at {path}"))?;
     let collections = state
-        .shelf
+        .shelf()?
         .collections()
         .map_err(|error| error.to_string())?;
     let group = collections
@@ -801,7 +801,7 @@ fn add_to_collection(
         .find(|group| group.name == collection || group.id == collection)
         .ok_or_else(|| format!("there is no collection named {collection}"))?;
     state
-        .shelf
+        .shelf()?
         .add_to_collection(&book.id, &group.id)
         .map_err(|error| error.to_string())
 }
@@ -971,7 +971,7 @@ fn set_appearance(
         .extra
         .insert("reader_name".to_string(), name.trim().to_string());
     state
-        .shelf
+        .shelf()?
         .set_settings(stored)
         .map_err(|error| error.to_string())?;
     appearance(state)

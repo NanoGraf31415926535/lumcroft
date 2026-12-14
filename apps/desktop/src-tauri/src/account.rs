@@ -41,7 +41,7 @@ pub struct Account {
 }
 
 /// What a page reads to draw the account screen.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct AccountView {
     pub signed_in: bool,
     pub email: String,
@@ -56,7 +56,7 @@ pub struct AccountView {
 }
 
 /// Which place the shelf uses, for the account screen.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct StorageView {
     /// `database` or `signed_out`.
     pub mode: String,

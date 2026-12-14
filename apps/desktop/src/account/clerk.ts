@@ -23,12 +23,27 @@ export interface ClerkUser {
   emailAddresses?: { emailAddress?: string }[];
 }
 
+/// The state of the first step of an attempt. For a provider it holds the
+/// address of that provider's own page, where the browser must go.
+export interface ClerkFirstFactor {
+  status?: string | null;
+  strategy?: string | null;
+  externalVerificationRedirectURL?: URL | string | null;
+}
+
 export interface ClerkAttempt {
   status?: string;
   createdSessionId?: string | null;
   missingFields?: string[];
   unverifiedFields?: string[];
+  firstFactorVerification?: ClerkFirstFactor | null;
 }
+
+/// What `signIn.create` takes in this version of the library: a password, or
+/// the strategy of a provider with the address Clerk sends the browser back to.
+type SignInCreateInput =
+  | { identifier: string; password: string }
+  | { strategy: string; redirectUrl: string; actionCompleteRedirectUrl: string };
 
 /// The small part of the Clerk client this app uses.
 export interface ClerkInstance {
@@ -37,18 +52,12 @@ export interface ClerkInstance {
   user: ClerkUser | null;
   signOut: (callback?: () => void) => Promise<void>;
   setActive: (options: { session: string }) => Promise<void>;
+  /// Reads the return from a provider out of the address, sets the session,
+  /// then sends the browser to the page the attempt asked for.
+  handleRedirectCallback: (params?: Record<string, unknown>) => Promise<unknown>;
   client: {
     signIn: {
-      create: (input: {
-        identifier: string;
-        password: string;
-      }) => Promise<ClerkAttempt & { createdSessionId?: string | null }>;
-      sso: (input: {
-        strategy: string;
-        redirectUrl: string;
-        redirectUrlComplete: string;
-      }) => Promise<unknown>;
-      supportedFirstFactors?: { strategy?: string }[] | null;
+      create: (input: SignInCreateInput) => Promise<ClerkAttempt>;
     };
     signUp: {
       create: (input: { emailAddress: string; password: string }) => Promise<ClerkAttempt>;
@@ -62,7 +71,6 @@ export interface ClerkInstance {
   };
   environment?: {
     userSettings?: { social?: Record<string, unknown> };
-    displayConfig?: unknown;
   };
 }
 
@@ -212,20 +220,71 @@ export function socialProviders(clerk: ClerkInstance): string[] {
     .map(([name]) => name);
 }
 
-/// Sign in with Google, Apple or another provider, in this tab.
+/// The sentence of a Clerk failure, with the reason Clerk gave.
+function clerkSentence(failure: unknown, fallback: string): string {
+  const errors = (failure as { errors?: { longMessage?: string; message?: string }[] } | null)
+    ?.errors;
+  const first = errors?.[0];
+  const said = first?.longMessage || first?.message;
+  if (said) {
+    return said;
+  }
+  if (failure instanceof Error && failure.message) {
+    return failure.message;
+  }
+  return fallback;
+}
+
+/// True when the browser has just come back from a provider.
+export function returningFromProvider(): boolean {
+  const params = new URL(window.location.href).searchParams;
+  return params.has("__clerk_status") || params.has("__clerk_created_session");
+}
+
+/// Sign in with Google, Apple or another provider.
+///
+/// `signIn.create` with an OAuth strategy answers with the address of the
+/// provider's own page, and the browser leaves for it. Clerk sends the browser
+/// back to the page the attempt gave it, where `handleRedirectCallback`
+/// finishes the work.
 export async function signInWithProvider(provider: string): Promise<void> {
   const clerk = await loadClerk();
   if (!clerk) {
     throw new Error("This build has no Clerk key, so it cannot sign in.");
   }
-  // Clerk names a provider `oauth_google`, so the strategy is that same name.
-  // The keys of `userSettings.social` already carry the prefix.
+  // The keys of `environment.userSettings.social` are the strategies of this
+  // version, such as `oauth_google`, so they go in as they come.
   const strategy = provider.startsWith("oauth_") ? provider : `oauth_${provider}`;
-  await clerk.client.signIn.sso({
-    strategy,
-    redirectUrl: window.location.href,
-    redirectUrlComplete: window.location.href,
-  });
+  const back = new URL(window.location.href);
+  back.search = "";
+  back.hash = "";
+  const place = back.toString();
+  let attempt: ClerkAttempt;
+  try {
+    attempt = await clerk.client.signIn.create({
+      strategy,
+      redirectUrl: place,
+      actionCompleteRedirectUrl: place,
+    });
+  } catch (failure: unknown) {
+    throw new Error(clerkSentence(failure, "Clerk could not start this sign in."));
+  }
+  // An account that still holds a session finishes here, with no provider page.
+  if (attempt.status === "complete" && attempt.createdSessionId) {
+    await clerk.setActive({ session: attempt.createdSessionId });
+    return;
+  }
+  const next = attempt.firstFactorVerification?.externalVerificationRedirectURL;
+  if (!next) {
+    throw new Error("Clerk did not name the page of the provider. Try again.");
+  }
+  window.location.assign(next.toString());
+}
+
+/// Finish the return from a provider: Clerk reads its own state from the
+/// address, sets the session and sends the browser back to this page.
+export async function finishProviderReturn(clerk: ClerkInstance): Promise<void> {
+  await clerk.handleRedirectCallback();
 }
 
 /// Sign out, and drop the session that Clerk kept.

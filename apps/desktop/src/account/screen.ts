@@ -14,7 +14,9 @@ import {
   accountOf,
   clerkNow,
   deleteWebAccount,
+  finishProviderReturn,
   loadClerk,
+  returningFromProvider,
   signInWithPassword,
   signInWithProvider,
   signOutOfClerk,
@@ -110,7 +112,6 @@ interface SignInOptions {
 }
 
 /// The whole door: sign in, sign up, or a plain sentence about this build.
-/// The whole door: sign in, sign up, or a plain sentence about this build.
 export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const gate = el("div", "account-gate");
   for (const [name, value] of Object.entries(themeVariables(DOOR_THEME))) {
@@ -181,6 +182,16 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         root.replaceChildren(gate);
         return;
       }
+      // Back from Google, Apple or GitHub: Clerk finishes the work here, sets
+      // the session and sends the browser to this page again.
+      if (returningFromProvider()) {
+        try {
+          await finishProviderReturn(clerk);
+        } catch (failure: unknown) {
+          say(failureText(failure, "The sign in did not finish."));
+        }
+      }
+
       if (clerk.session) {
         options.onSignedIn();
         return;
@@ -293,10 +304,14 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         social.addEventListener("click", () => {
           say(null);
           social.disabled = true;
-          void signInWithProvider(provider).catch((failure: unknown) => {
-            social.disabled = false;
-            say(failureText(failure, "That sign in did not start."));
-          });
+          social.textContent = `Opening ${name}...`;
+          void signInWithProvider(provider)
+            .then(() => options.onSignedIn())
+            .catch((failure: unknown) => {
+              social.disabled = false;
+              social.textContent = name;
+              say(failureText(failure, "That sign in did not start."));
+            });
         });
         providers.append(social);
       }

@@ -24,7 +24,6 @@ jobs:
         run: |
           git config user.name "Artem Sakhniuk"
           git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
-          git rm -q .github/workflows/ship.yml
           git add -A
           git commit -m "Add reading stats and the small moments of life"
           git push origin HEAD:main

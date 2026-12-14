@@ -13,6 +13,7 @@ pub mod markdown;
 pub mod mobi;
 pub mod ods;
 pub mod odt;
+#[cfg(feature = "pdf")]
 pub mod pdf;
 pub mod pptx;
 pub mod rtf;
@@ -78,7 +79,13 @@ pub fn parse_bytes(bytes: &[u8], path_hint: Option<&Path>) -> Result<Document> {
         Format::Html => html::parse(bytes, path_hint),
         Format::Epub => epub::parse(bytes),
         Format::Docx => docx::parse(bytes),
+        #[cfg(feature = "pdf")]
         Format::Pdf => pdf::parse(bytes),
+        #[cfg(not(feature = "pdf"))]
+        Format::Pdf => Err(Error::UnsupportedFormat {
+            format: "PDF".to_string(),
+            message: "this build of Pagefold does not include the PDF reader".to_string(),
+        }),
         Format::Image => image::parse(bytes, path_hint),
         Format::Mobi | Format::Azw3 => mobi::parse(bytes, path_hint),
         Format::Fb2 => fb2::parse(bytes, path_hint),

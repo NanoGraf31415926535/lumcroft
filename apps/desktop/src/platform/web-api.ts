@@ -1,0 +1,658 @@
+// The web shell behind `api`: IndexedDB, the file picker, the bundled store
+// and the browser voice. The pages call the same methods as in the window.
+
+import type * as Desktop from "../desktop-api";
+import { defaultSettings } from "../settings-defaults";
+import type {
+  Appearance,
+  Block,
+  BookDetails,
+  BookRating,
+  Catalog,
+  CatalogBook,
+  Collection,
+  Document,
+  LibraryEntry,
+  PageMark,
+  PhoneFile,
+  ReadingPosition,
+  ReadingSession,
+  Settings,
+  StyledText,
+  SystemVoice,
+} from "../types";
+import type { OpenedBook } from "../desktop-api";
+import { parseEpub } from "./web-parse";
+import {
+  entries,
+  fileName,
+  putBook,
+  setPosition,
+  shelf,
+  updateShelf,
+  webShelfIsMemoryOnly,
+} from "./web-shelf";
+import type { WebShelf } from "./web-shelf";
+
+type Api = typeof Desktop.desktopApi;
+
+const STORE_INDEX = "store-index.json";
+const BOOK_LIMIT = 64 * 1024 * 1024;
+
+let catalog: CatalogBook[] | null = null;
+let catalogLoading: Promise<CatalogBook[]> | null = null;
+let progress: ((id: string, received: number, total: number | null) => void) | null = null;
+
+function workerUrl(): string {
+  const env = (import.meta as { env?: Record<string, string> }).env;
+  return (env?.VITE_PAGEFOLD_FETCH_URL ?? "").trim().replace(/\/+$/, "");
+}
+
+function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function extension(path: string): string {
+  const clean = fileName(path.split("?")[0] ?? path);
+  const dot = clean.lastIndexOf(".");
+  return dot === -1 ? "book" : clean.slice(dot + 1).toLowerCase();
+}
+
+function platformName(): string {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(agent)) {
+    return "ios";
+  }
+  if (/Android/i.test(agent)) {
+    return "android";
+  }
+  return "web";
+}
+
+function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("The web address is empty.");
+  }
+  const full = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const parsed = new URL(full);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Pagefold can fetch only http and https addresses.");
+  }
+  return parsed.href;
+}
+
+function storePath(book: CatalogBook): string {
+  return `store:${book.id}.epub`;
+}
+
+function localPath(file: File): string {
+  return `local:${file.name}`;
+}
+
+function plainWords(text: string): number {
+  return text.split(/\s+/).filter((word) => word.length > 0).length;
+}
+
+function styledWords(text: StyledText): number {
+  return plainWords(text.text);
+}
+
+function blockWords(block: Block): number {
+  switch (block.type) {
+    case "heading":
+    case "paragraph":
+    case "quote":
+      return styledWords(block.content);
+    case "list":
+      return block.items.reduce((total, item) => total + styledWords(item), 0);
+    case "code":
+      return plainWords(block.text);
+    case "table":
+      return [...block.header, ...block.rows.flat()].reduce(
+        (total, cell) => total + styledWords(cell),
+        0,
+      );
+    case "footnote":
+      return styledWords(block.content);
+    case "image":
+      return plainWords(block.alt ?? "");
+    case "divider":
+      return 0;
+  }
+}
+
+function chapterWords(document: Document): number[] {
+  return document.chapters.map((chapter) =>
+    chapter.blocks.reduce((total, block) => total + blockWords(block), 0),
+  );
+}
+
+function titleOf(document: Document, index: number): string {
+  return document.chapters[index]?.title ?? `Chapter ${index + 1}`;
+}
+
+function appearanceOf(state: WebShelf): Appearance {
+  const memory = webShelfIsMemoryOnly();
+  return {
+    theme: state.theme,
+    name: state.name,
+    shelf_path: "IndexedDB: pagefold/shelf",
+    storage: {
+      mode: "local_file",
+      place: memory ? "Memory for this visit" : "IndexedDB in this browser",
+      reason: memory ? "This browser did not give the page a database." : null,
+    },
+    storage_sentence: memory
+      ? "Memory for this visit, not kept after a reload"
+      : "This browser on this device",
+  };
+}
+
+async function loadCatalog(): Promise<CatalogBook[]> {
+  if (catalog) {
+    return catalog;
+  }
+  catalogLoading ??= (async () => {
+    const response = await fetch(STORE_INDEX, { cache: "no-cache" });
+    if (!response.ok) {
+      throw new Error("The store list could not be loaded. Check your connection.");
+    }
+    const list = (await response.json()) as CatalogBook[];
+    if (!Array.isArray(list)) {
+      throw new Error("The store list is not in the right shape.");
+    }
+    catalog = list;
+    return list;
+  })();
+  try {
+    return await catalogLoading;
+  } finally {
+    catalogLoading = null;
+  }
+}
+
+async function readBookBytes(
+  url: string,
+  id: string | undefined,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const response = await fetch(url, { signal, redirect: "follow" });
+  if (!response.ok) {
+    throw new Error(`The book source answered ${response.status}.`);
+  }
+  const stated = Number(response.headers.get("content-length") ?? "0");
+  if (stated > BOOK_LIMIT) {
+    throw new Error("This book is larger than 64 MB, so it was not opened.");
+  }
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > BOOK_LIMIT) {
+      throw new Error("This book is larger than 64 MB, so it was not opened.");
+    }
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (!value) {
+      continue;
+    }
+    received += value.byteLength;
+    if (received > BOOK_LIMIT) {
+      await reader.cancel();
+      throw new Error("This book is larger than 64 MB, so it was not opened.");
+    }
+    chunks.push(value);
+    if (id) {
+      progress?.(id, received, stated > 0 ? stated : null);
+    }
+  }
+  const bytes = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+async function fetchBytes(url: string, id?: string): Promise<Uint8Array> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 90_000);
+  try {
+    let address = url;
+    for (let hop = 0; hop < 3; hop += 1) {
+      const bytes = await readBookBytes(address, id, controller.signal);
+      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      if (zip) {
+        return bytes;
+      }
+      const head = new TextDecoder().decode(bytes.subarray(0, 4096));
+      if (!/<html|<meta|<!doctype/i.test(head)) {
+        return bytes;
+      }
+      const refresh = /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'\s>]+)/i.exec(
+        head,
+      );
+      if (!refresh?.[1]) {
+        throw new Error(
+          "The book source sent a web page instead of a book. Try another source, or open the file from your Mac.",
+        );
+      }
+      address = new URL(refresh[1], address).href;
+    }
+    throw new Error("The book source sent too many pages before the book.");
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("The book source took too long to answer.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error(
+        "This source did not allow the browser to download the book. Try a Standard Ebooks title, or open the file from your Mac.",
+      );
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function chooseFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".epub,application/epub+zip";
+    input.style.position = "fixed";
+    input.style.left = "-10000px";
+    input.style.top = "0";
+    input.setAttribute("aria-hidden", "true");
+    const finish = (file: File | null) => {
+      input.remove();
+      resolve(file);
+    };
+    input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("cancel", () => finish(null), { once: true });
+    document.body.append(input);
+    input.click();
+  });
+}
+
+async function addFile(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const document = await parseEpub(bytes);
+  const path = localPath(file);
+  await updateShelf((state) => {
+    putBook(state, path, document, { open: true });
+  });
+  return path;
+}
+
+function opened(path: string, document: Document, position: ReadingPosition): OpenedBook {
+  return { path, document, position };
+}
+
+async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook> {
+  const url = normalizeUrl(raw);
+  const worker = workerUrl();
+  if (!worker) {
+    throw new Error(
+      "Page fetching is not set up in this build. Open a book from the Store or from a file. The deploy notes in docs/web-deploy.md show how to add the fetch service.",
+    );
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 45_000);
+  let document: Document;
+  try {
+    const response = await fetch(`${worker}/?url=${encodeURIComponent(url)}`, {
+      headers: { accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const words = (await response.text()).trim();
+      throw new Error(words || `The fetch service answered ${response.status}.`);
+    }
+    document = (await response.json()) as Document;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("The fetch service took too long to answer.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+  if (!Array.isArray(document.chapters) || document.chapters.length === 0) {
+    throw new Error("The fetch service did not find readable text on that page.");
+  }
+  document.metadata.read_via = "fetch service";
+  let position: ReadingPosition = { chapter: 0, page: 0, percent: 0 };
+  await updateShelf((state) => {
+    const known = state.books[url]?.entry;
+    putBook(state, url, document, { open: true });
+    if (keepPlace && known) {
+      position = known.position;
+      setPosition(state, url, known.position);
+    }
+  });
+  return opened(url, document, position);
+}
+
+export const webApi: Api = {
+  openBook: async (path: string): Promise<OpenedBook> => {
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      const saved = (await shelf()).books[path];
+      if (!saved) {
+        return openWebBook(path, false);
+      }
+    }
+    const state = await shelf();
+    const book = state.books[path];
+    if (!book) {
+      throw new Error("This book is not in this browser's shelf. Add it from the Store or open a file.");
+    }
+    await updateShelf((next) => {
+      setPosition(next, path, next.books[path]?.entry.position ?? book.entry.position);
+    });
+    return opened(path, book.document, book.entry.position);
+  },
+
+  openWeb: (url: string): Promise<OpenedBook> => openWebBook(url, false),
+
+  refreshWeb: (url: string): Promise<OpenedBook> => openWebBook(url, true),
+
+  readClipboard: async (): Promise<string> => {
+    try {
+      return await navigator.clipboard.readText();
+    } catch {
+      return "";
+    }
+  },
+
+  platform: async (): Promise<string> => platformName(),
+
+  phoneFiles: async (): Promise<PhoneFile[]> => [],
+
+  recentBooks: async (): Promise<LibraryEntry[]> => entries(await shelf()),
+
+  removeBook: async (path: string): Promise<LibraryEntry[]> => {
+    const state = await updateShelf((next) => {
+      delete next.books[path];
+      delete next.marks[path];
+      delete next.ratings[path];
+      for (const name of Object.keys(next.members)) {
+        next.members[name] = (next.members[name] ?? []).filter((item) => item !== path);
+      }
+    });
+    return entries(state);
+  },
+
+  bookDetails: async (path: string): Promise<BookDetails> => {
+    const state = await shelf();
+    const book = state.books[path];
+    if (!book) {
+      throw new Error("This book is not on the shelf.");
+    }
+    const { document, entry } = book;
+    const words = chapterWords(document);
+    return {
+      path,
+      title: entry.title,
+      author: entry.author,
+      cover: entry.cover,
+      language: document.metadata.language,
+      description: null,
+      format: extension(path),
+      chapters: document.chapters.map((_, index) => titleOf(document, index)),
+      words: words.reduce((total, count) => total + count, 0),
+      chapter_words: words,
+      chapter: document.chapters[entry.position.chapter]
+        ? titleOf(document, entry.position.chapter)
+        : null,
+      position: entry.position,
+      added_at: entry.added_at,
+      last_read: entry.last_opened > 0 ? entry.last_opened : null,
+      stars: entry.rating ?? 0,
+      note: state.ratings[path]?.note ?? "",
+      source_name: path.startsWith("store:")
+        ? "The store"
+        : path.startsWith("local:")
+          ? "Local file"
+          : path.startsWith("http")
+            ? "Web page"
+            : "Browser shelf",
+      source_url: path.startsWith("http") ? path : null,
+      licence: null,
+      licence_url: null,
+    };
+  },
+
+  bookRating: async (path: string): Promise<BookRating | null> => {
+    return (await shelf()).ratings[path] ?? null;
+  },
+
+  setBookRating: async (path: string, stars: number, note: string): Promise<BookRating | null> => {
+    let answer: BookRating | null = null;
+    await updateShelf((state) => {
+      const book = state.books[path];
+      if (!book) {
+        return;
+      }
+      const clean = note.trim();
+      if (stars <= 0 && !clean) {
+        delete state.ratings[path];
+        book.entry = { ...book.entry, rating: null };
+        answer = null;
+        return;
+      }
+      answer = { stars, note: clean };
+      state.ratings[path] = answer;
+      book.entry = { ...book.entry, rating: stars > 0 ? stars : null };
+    });
+    return answer;
+  },
+
+  clearLibrary: async (): Promise<LibraryEntry[]> => {
+    await updateShelf((state) => {
+      state.books = {};
+      state.marks = {};
+      state.ratings = {};
+      state.members = {};
+    });
+    return [];
+  },
+
+  loadSettings: async (): Promise<Settings> => {
+    const state = await shelf();
+    return { ...defaultSettings(), ...state.settings };
+  },
+
+  saveSettings: async (settings: Settings): Promise<Settings> => {
+    await updateShelf((state) => {
+      state.settings = settings;
+    });
+    return settings;
+  },
+
+  systemVoices: async (): Promise<SystemVoice[]> => [],
+
+  speakText: async (): Promise<void> => {
+    throw new Error("The browser uses its own voices.");
+  },
+
+  stopSpeech: async (): Promise<void> => undefined,
+
+  savePosition: async (path: string, position: ReadingPosition): Promise<LibraryEntry[]> => {
+    const state = await updateShelf((next) => {
+      setPosition(next, path, position);
+    });
+    return entries(state);
+  },
+
+  readingSessions: async (): Promise<ReadingSession[]> => {
+    return [...(await shelf()).sessions].sort((first, second) => second.start - first.start);
+  },
+
+  saveReadingSession: async (
+    path: string,
+    start: number,
+    end: number,
+    pages: number,
+    words: number,
+  ): Promise<ReadingSession> => {
+    const state = await shelf();
+    const title = state.books[path]?.entry.title ?? fileName(path);
+    const session: ReadingSession = {
+      id: `web-${start}-${Math.round(pages)}-${Math.random().toString(36).slice(2, 8)}`,
+      path,
+      title,
+      start,
+      end,
+      pages,
+      words,
+    };
+    await updateShelf((next) => {
+      next.sessions = [...next.sessions, session];
+    });
+    return session;
+  },
+
+  bookmarks: async (path: string): Promise<PageMark[]> => {
+    return [...((await shelf()).marks[path] ?? [])];
+  },
+
+  addBookmark: async (
+    path: string,
+    section: number,
+    page: number,
+    label: string,
+  ): Promise<PageMark> => {
+    let answer: PageMark | null = null;
+    await updateShelf((state) => {
+      const marks = state.marks[path] ?? [];
+      const known = marks.find((mark) => mark.section === section && mark.page === page);
+      if (known) {
+        answer = known;
+        return;
+      }
+      const mark: PageMark = {
+        id: `web-mark-${Date.now()}-${marks.length}`,
+        section,
+        page,
+        label,
+      };
+      state.marks[path] = [...marks, mark];
+      answer = mark;
+    });
+    if (!answer) {
+      throw new Error("The bookmark was not saved.");
+    }
+    return answer;
+  },
+
+  removeBookmark: async (id: string): Promise<boolean> => {
+    let removed = false;
+    await updateShelf((state) => {
+      for (const path of Object.keys(state.marks)) {
+        const marks = state.marks[path] ?? [];
+        const next = marks.filter((mark) => mark.id !== id);
+        if (next.length !== marks.length) {
+          state.marks[path] = next;
+          removed = true;
+        }
+      }
+    });
+    return removed;
+  },
+
+  collections: async (): Promise<Collection[]> => {
+    return [...(await shelf()).collections].sort((first, second) => first.order - second.order);
+  },
+
+  addToCollection: async (path: string, collection: string): Promise<void> => {
+    await updateShelf((state) => {
+      const members = state.members[collection] ?? [];
+      if (!members.includes(path)) {
+        state.members[collection] = [...members, path];
+      }
+    });
+  },
+
+  appearance: async (): Promise<Appearance> => appearanceOf(await shelf()),
+
+  setAppearance: async (theme: string, name: string): Promise<Appearance> => {
+    const state = await updateShelf((next) => {
+      next.theme = theme;
+      next.name = name;
+    });
+    return appearanceOf(state);
+  },
+
+  storeSearch: async (query: string, subject: string | null): Promise<Catalog> => {
+    const books = await loadCatalog();
+    const needle = query.trim().toLowerCase();
+    const found = books.filter((book) => {
+      if (subject && book.subject !== subject) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      return (
+        book.title.toLowerCase().includes(needle) ||
+        book.authors.some((author) => author.toLowerCase().includes(needle)) ||
+        (book.subject ?? "").toLowerCase().includes(needle)
+      );
+    });
+    return {
+      books: found,
+      offline: false,
+      cached: false,
+      fetched_at: now(),
+      notice: null,
+    };
+  },
+
+  onStoreProgress: async (
+    handler: (id: string, received: number, total: number | null) => void,
+  ): Promise<() => void> => {
+    progress = handler;
+    return () => {
+      if (progress === handler) {
+        progress = null;
+      }
+    };
+  },
+
+  storeAdd: async (book: CatalogBook): Promise<LibraryEntry> => {
+    const bytes = await fetchBytes(book.download_url, book.id);
+    const document = await parseEpub(bytes);
+    let entry: LibraryEntry | null = null;
+    await updateShelf((state) => {
+      entry = putBook(state, storePath(book), document);
+    });
+    if (!entry) {
+      throw new Error("The book was not added.");
+    }
+    return entry;
+  },
+
+  openExternal: async (url: string): Promise<void> => {
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
+
+  pickFile: async (): Promise<string | null> => {
+    const file = await chooseFile();
+    if (!file) {
+      return null;
+    }
+    if (!file.name.toLowerCase().endsWith(".epub")) {
+      throw new Error("The web version opens EPUB files only. Pick a file that ends in .epub.");
+    }
+    return addFile(file);
+  },
+};

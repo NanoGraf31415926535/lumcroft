@@ -221,6 +221,10 @@ export class BookView {
   // The page count of the whole book is true only after the book was measured
   // with the fonts in and a page area with a size. Until then no count shows.
   private fontsReady = false;
+  // True once the reader has waited as long as it will for the chosen face.
+  // A face that is not kept for an offline visit never arrives, and the book
+  // must still be counted with the face that is there.
+  private fontWaitDone = false;
   private countFinal = false;
   private measureTimer: number | null = null;
   private settingsTimer: number | null = null;
@@ -567,6 +571,7 @@ export class BookView {
     this.loadReadingRecord();
 
     this.entry = entry;
+    this.fontWaitDone = false;
     this.stars = entry.rating ?? 0;
     this.note = "";
     this.ratingLoaded = false;
@@ -1062,7 +1067,7 @@ export class BookView {
     // A count taken before the fonts are in is a guess, and the page would
     // change under the reader. So the book waits for the fonts, and for the
     // face that the reader chose last.
-    if (!this.fontsReady || !this.faceIsReady()) {
+    if (!this.fontsReady || (!this.faceIsReady() && !this.fontWaitDone)) {
       this.countFinal = false;
       this.flow.style.visibility = "hidden";
       this.watchFonts();
@@ -1094,7 +1099,7 @@ export class BookView {
       if (run !== this.measureRun || !this.book) {
         return;
       }
-      if (!this.faceIsReady()) {
+      if (!this.faceIsReady() && !this.fontWaitDone) {
         this.countFinal = false;
         this.flow.style.visibility = "hidden";
         this.watchFonts();
@@ -1163,7 +1168,13 @@ export class BookView {
   private watchFonts(): void {
     this.fontsReady = false;
     const load = window.document.fonts.load(this.faceSpec(), FACE_SAMPLE);
-    void Promise.all([load, window.document.fonts.ready]).then(() => {
+    const ready = Promise.all([load, window.document.fonts.ready]).catch(() => undefined);
+    // A face that never arrives, such as one that a browser did not keep for
+    // an offline visit, must not stop the count for good. After a moment the
+    // pages are measured with the face that is there. A face that arrives
+    // later asks for another measure, so nothing is counted for good.
+    void Promise.race([ready, wait(4000)]).then(() => {
+      this.fontWaitDone = true;
       this.fontsReady = true;
       if (this.book) {
         this.measureBook();
@@ -1178,13 +1189,25 @@ export class BookView {
     if (images.length === 0) {
       return;
     }
-    await Promise.all(
-      images.map((image) =>
-        typeof image.decode === "function"
-          ? image.decode().catch(() => undefined)
-          : Promise.resolve(undefined),
-      ),
-    );
+    await Promise.all(images.map((image) => this.settleImage(image)));
+  }
+
+  /// Wait for one picture, but never for long.
+  ///
+  /// A picture far to the right of the flow is outside the window, so a
+  /// browser that loads pictures lazily keeps it pending. The measure would
+  /// then wait for a picture that never arrives, and the count would never
+  /// finish. The picture is asked for now, and a slow or broken one is left
+  /// out after a moment, so the count always comes.
+  private settleImage(image: HTMLImageElement): Promise<void> {
+    if (image.loading === "lazy") {
+      image.loading = "eager";
+    }
+    const decoded =
+      typeof image.decode === "function"
+        ? image.decode().catch(() => undefined)
+        : Promise.resolve(undefined);
+    return Promise.race([decoded, wait(2500)]).then(() => undefined);
   }
 
   /** Try the measure again when the page area has a size. */

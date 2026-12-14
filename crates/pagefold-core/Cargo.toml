@@ -7,11 +7,17 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[features]
+default = ["pdf"]
+# The PDF parser pulls a large library. The web build reads EPUB, so it leaves
+# this feature off.
+pdf = ["dep:pdf-extract"]
+
 [dependencies]
 base64.workspace = true
 ego-tree.workspace = true
 encoding_rs.workspace = true
-pdf-extract.workspace = true
+pdf-extract = { workspace = true, optional = true }
 pulldown-cmark.workspace = true
 roxmltree.workspace = true
 scraper.workspace = true

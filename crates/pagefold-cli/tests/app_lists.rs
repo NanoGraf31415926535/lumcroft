@@ -22,11 +22,11 @@ fn read_app_file(relative: &str) -> String {
 
 #[test]
 fn the_desktop_picker_lists_every_ending() {
-    let source = read_app_file("apps/desktop/src/api.ts");
+    let source = read_app_file("apps/desktop/src/openable.ts");
     for ending in openable_endings() {
         assert!(
             source.contains(&format!("\"{ending}\"")),
-            "apps/desktop/src/api.ts has no \"{ending}\""
+            "apps/desktop/src/openable.ts has no \"{ending}\""
         );
     }
 }

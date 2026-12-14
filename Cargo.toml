@@ -8,6 +8,7 @@ members = [
     "crates/pagefold-catalog",
     "crates/pagefold-shelf",
     "crates/pagefold-web",
+    "crates/pagefold-wasm",
 ]
 exclude = ["apps/desktop/src-tauri"]
 

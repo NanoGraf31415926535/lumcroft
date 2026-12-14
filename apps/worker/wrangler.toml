@@ -1,0 +1,17 @@
+# The page fetching service, as a Cloudflare Worker.
+# It is ready to deploy, and nothing here is deployed yet.
+
+name = "pagefold-fetch"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+# No route and no custom domain: the Worker is reached only by the address that
+# `wrangler deploy` prints, and the app is pointed at it by hand.
+workers_dev = true
+
+# The shared secret is not in this file. Set it with:
+#   npx wrangler secret put PAGEFOLD_FETCH_TOKEN
+# The origin of the app is a plain value, so it can be set here or with
+#   npx wrangler secret put PAGEFOLD_ALLOWED_ORIGIN
+# [vars]
+# PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold.pages.dev"

@@ -269,7 +269,7 @@
       "codes": ["F11"],
       "action": "Full screen on desktop",
       "where": "App",
-      "sources": ["main.ts"]
+      "sources": ["boot.ts"]
     },
     {
       "keys": "O",

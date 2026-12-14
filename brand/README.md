@@ -17,6 +17,10 @@ Nothing is redrawn, and there is no added text, glow, shadow or gradient.
 | `apps/desktop/public/icons/` | `favicon-32.png`, `favicon-48.png`, `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `logo-mark.png` (64, for the site header and the share picture). |
 | `apps/desktop/public/social.png` | The share picture, 1200 by 630: the book on the left panel and the page on the right panel. |
 
+## The share picture
+
+`apps/desktop/public/social.png` is served at `https://pagefold-23p.pages.dev/social.png`. `apps/desktop/web.html` sets it twice, as `og:image` and as `twitter:image`, and both are that full address, because a share card needs a full address and not a path.
+
 ## The brown
 
 `#61341f` is the brown at the edge of the app picture. It is the theme colour in

@@ -1,6 +1,6 @@
 // The headers that let the Pagefold app read an answer.
 //
-// One origin may be named, such as https://pagefold.pages.dev. When it is, any
+// One origin may be named, such as https://pagefold-23p.pages.dev. When it is, any
 // other origin gets `null` and the browser refuses the answer. With no name,
 // any origin may call, which is how a local build works.
 

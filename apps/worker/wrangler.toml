@@ -24,11 +24,11 @@ workers_dev = true
 # The origins that may call this Worker. The deploy workflow writes the site
 # address here before each deploy. An empty value allows any origin, which is
 # fine for testing.
-PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold.pages.dev"
+PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev"
 
 # The origins that may use a Clerk session token, comma separated. The deploy
 # workflow writes the site address here before each deploy.
-CLERK_AUTHORIZED_PARTIES = "https://pagefold.pages.dev"
+CLERK_AUTHORIZED_PARTIES = "https://pagefold-23p.pages.dev"
 
 # Only set this when Clerk publishes its keys at another address. Empty means
 # "$CLERK_ISSUER/.well-known/jwks.json", which is the default.

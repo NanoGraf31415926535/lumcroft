@@ -9,9 +9,10 @@ What is true tonight:
 - The Neon project `young-lake-48129089` is made (Postgres 18, aws eu-west-2) and
   the three migrations ran against its pooled address: 12 Pagefold tables, 12
   with row level security. Do not run them again on that database.
-- The Cloudflare account `772a140faed1e5ae7d90de7c25d8bea0` is made. It has no
-  Worker and no Pages project yet. The first run of
-  `.github/workflows/deploy.yml` makes both.
+- The Cloudflare account `772a140faed1e5ae7d90de7c25d8bea0` is made, and both
+  deploys have run: the Worker is live, and the Pages project `pagefold` serves
+  the site at `https://pagefold-23p.pages.dev`. The plain name belongs to
+  another owner, so Cloudflare added `-23p`.
 - The deploy is that workflow. The Cloudflare token lives in GitHub as a
   repository secret and nowhere else. `docs/web-deploy.md` section 2 lists every
   secret and variable, with what each one is.
@@ -217,9 +218,9 @@ as answered, so it is never made twice.
 
 ## What is stubbed, and what is not proven
 
-- The Neon database exists and is migrated. No Worker and no Pages project is
-  deployed yet: the deploy workflow has not run, because its secrets are not in
-  GitHub. A live sign up, sign in and shelf load still needs that run.
+- The Neon database exists and is migrated, and the Worker and the site are
+  deployed. A live sign up, sign in and shelf load still needs a Clerk address
+  added for the site, and a person to try it.
   Sign up, sign in, the hosted page and the deep link are written, type checked
   and unit tested, and were not run against Clerk.
 - The Worker tests run against real Postgres 17 (PGlite) with the real migration
@@ -250,8 +251,8 @@ Free plan, no card.
    `https://your-app.clerk.accounts.dev`. This is `CLERK_ISSUER`.
 
 7. Open **Paths** (or **Redirect URLs**) and add two addresses:
-   `https://pagefold.pages.dev` for the web app, and `pagefold://auth` for the
-   desktop app. Add `https://pagefold.pages.dev` to the allowed origins too. On
+   `https://pagefold-23p.pages.dev` for the web app, and `pagefold://auth` for the
+   desktop app. Add `https://pagefold-23p.pages.dev` to the allowed origins too. On
    iOS the scheme is in `apps/desktop/src-tauri/Info.ios.plist`; on macOS and
    Windows it is in `tauri.conf.json`.
 8. Optional: open **API keys** again and copy the **Secret key** (`sk_...`). Keep
@@ -284,10 +285,12 @@ integration is safe to use for the database itself.
 
 ## Set up Cloudflare
 
-The account `772a140faed1e5ae7d90de7c25d8bea0` is made. It has no Worker and no
-Pages project yet. The first run of `.github/workflows/deploy.yml` makes both:
-the Worker at `https://pagefold-fetch.<account-subdomain>.workers.dev` and the
-site at `https://pagefold.pages.dev`.
+The account `772a140faed1e5ae7d90de7c25d8bea0` is made, and both deploys have
+run: the Worker at `https://pagefold-fetch.<account-subdomain>.workers.dev`, and
+the Pages project `pagefold` at `https://pagefold-23p.pages.dev`. The plain name
+`pagefold.pages.dev` belongs to another owner and serves a different product, so
+Cloudflare added `-23p` to the project address. A shorter address needs a domain
+Artem owns, and nothing about that is set up.
 
 The workflow does the rest on every run:
 
@@ -301,7 +304,7 @@ The workflow does the rest on every run:
    npx wrangler secret put CLERK_ISSUER
    ```
 
-3. It writes `https://pagefold.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` and
+3. It writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` and
    `CLERK_AUTHORIZED_PARTIES` in `apps/worker/wrangler.toml`.
 4. It uploads `apps/desktop/dist-web` to the Pages project `pagefold`.
 5. It checks the result:
@@ -313,7 +316,7 @@ The workflow does the rest on every run:
    The answer is `{"ok":true,"database":"up","sign_in":"set",...}` when both
    secrets are right. The job fails when the database is down or sign in is not
    set, when `/v1/shelf` without a token does not answer 401, or when
-   `https://pagefold.pages.dev/` does not answer the app page.
+   `https://pagefold-23p.pages.dev/` does not answer the app page.
 
 ### The repository secrets and variables
 
@@ -413,10 +416,9 @@ without the address.
 
 ## What is not done
 
-- The SQL is proved against the Neon database and against PGlite. The token
-  check is proved with a local RSA key pair and a stubbed JWKS, not with a real
-  Clerk token. A live sign up, sign out and sign in still needs the first deploy
-  to run.
+- The deploy has run. The token check is proved with a local RSA key pair and a
+  stubbed JWKS, not with a real Clerk token. A live sign up, sign out and sign
+  in still needs a person to try it on the site.
 - The desktop crate is not compiled on the build machine. CI compiles it.
 - The web build with Clerk bundled is not built or opened in a browser here; the
   type check and the unit tests cover the code, the look is not seen.

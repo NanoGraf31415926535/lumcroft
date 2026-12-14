@@ -14,7 +14,7 @@ export interface SessionClaims {
   sub: string;
   /// The Clerk session id. It changes when the person signs in again.
   sid: string;
-  /// The origin the token was asked for, such as `https://pagefold.pages.dev`.
+  /// The origin the token was asked for, such as `https://pagefold-23p.pages.dev`.
   azp?: string;
   /// The Clerk instance address.
   iss?: string;

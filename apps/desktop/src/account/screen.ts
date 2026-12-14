@@ -5,6 +5,7 @@
 // here draws a Clerk widget: Clerk only does the work behind the buttons.
 
 import { confirmDialog } from "../controls";
+import { themeVariables } from "../theme";
 import type * as Desktop from "../desktop-api";
 import { live } from "../platform";
 
@@ -38,14 +39,53 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function field(label: string, type: string, autocomplete: string): HTMLInputElement {
+/// The palette the door wears: the app's warm paper, brown ink and amber
+/// accent, the colours of the brand. Every value comes from `themes.json`, so
+/// no colour literal lives here.
+const DOOR_THEME = "sepia";
+
+/// The names a person knows for the providers that Clerk can offer.
+const PROVIDER_NAMES: Record<string, string> = {
+  apple: "Apple",
+  atlassian: "Atlassian",
+  discord: "Discord",
+  dropbox: "Dropbox",
+  facebook: "Facebook",
+  github: "GitHub",
+  gitlab: "GitLab",
+  google: "Google",
+  linkedin: "LinkedIn",
+  microsoft: "Microsoft",
+  slack: "Slack",
+  spotify: "Spotify",
+  tiktok: "TikTok",
+  twitch: "Twitch",
+  twitter: "X",
+  x: "X",
+};
+
+/// Clerk names a provider `oauth_google`. Show the name a person knows.
+export function providerLabel(provider: string): string {
+  const key = provider.trim().toLowerCase().replace(/^oauth_/, "");
+  const known = PROVIDER_NAMES[key];
+  return known ?? key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/// One field of the door: a quiet label above a field of the app's paper.
+interface SignInField {
+  wrapper: HTMLLabelElement;
+  input: HTMLInputElement;
+}
+
+function field(label: string, type: string, autocomplete: string): SignInField {
+  const wrapper = el("label", "account-field");
+  const caption = el("span", "account-label", label);
   const input = el("input", "account-input");
   input.type = type;
   input.setAttribute("autocomplete", autocomplete);
-  input.setAttribute("aria-label", label);
-  input.placeholder = label;
   input.spellcheck = false;
-  return input;
+  wrapper.append(caption, input);
+  return { wrapper, input };
 }
 
 function button(label: string, kind: "primary" | "quiet" | "danger" = "primary"): HTMLButtonElement {
@@ -53,6 +93,11 @@ function button(label: string, kind: "primary" | "quiet" | "danger" = "primary")
   node.type = "button";
   node.textContent = label;
   return node;
+}
+
+/// The sentence of a failure, or a plain one when it is not an Error.
+function failureText(failure: unknown, fallback: string): string {
+  return failure instanceof Error ? failure.message : fallback;
 }
 
 interface SignInOptions {
@@ -65,23 +110,30 @@ interface SignInOptions {
 }
 
 /// The whole door: sign in, sign up, or a plain sentence about this build.
+/// The whole door: sign in, sign up, or a plain sentence about this build.
 export function signInScreen(root: HTMLElement, options: SignInOptions): void {
-  const shell = el("div", "account-gate");
+  const gate = el("div", "account-gate");
+  for (const [name, value] of Object.entries(themeVariables(DOOR_THEME))) {
+    gate.style.setProperty(name, value);
+  }
+
   const card = el("div", "account-card");
+  const head = el("div", "account-head");
+  const logo = el("img", "account-logo");
+  logo.src = "/icons/logo-mark.png";
+  logo.alt = "";
+  logo.width = 44;
+  logo.height = 44;
   const mark = el("p", "account-mark", "Pagefold");
+  head.append(logo, mark);
   const line = el("p", "account-line", "Your books live in your account.");
   const error = el("p", "account-error");
-  error.hidden = true;
-  card.append(mark, line);
+  error.setAttribute("role", "status");
+  error.setAttribute("aria-live", "polite");
+  card.append(head, line);
 
   const say = (text: string | null) => {
-    if (!text) {
-      error.hidden = true;
-      error.textContent = "";
-      return;
-    }
-    error.hidden = false;
-    error.textContent = text;
+    error.textContent = text ?? "";
   };
   if (options.notice) {
     say(options.notice);
@@ -97,7 +149,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           say("Finish in your browser. Pagefold opens again when you are signed in.");
         })
         .catch((failure: unknown) => {
-          say(failure instanceof Error ? failure.message : "The sign-in page did not open.");
+          say(failureText(failure, "The sign-in page did not open."));
         })
         .finally(() => {
           open.disabled = false;
@@ -108,9 +160,9 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       "account-note",
       "Pagefold opens Clerk's sign-in page in your browser, then comes back to this window.",
     );
-    card.append(open, note);
-    shell.append(card);
-    root.replaceChildren(shell);
+    card.append(error, open, note);
+    gate.append(card);
+    root.replaceChildren(gate);
     return;
   }
 
@@ -125,8 +177,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
             "This build has no Clerk key, so nobody can sign in. Set VITE_CLERK_PUBLISHABLE_KEY and build again.",
           ),
         );
-        shell.append(card);
-        root.replaceChildren(shell);
+        gate.append(card);
+        root.replaceChildren(gate);
         return;
       }
       if (clerk.session) {
@@ -134,13 +186,23 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         return;
       }
 
+      // One form: the fields, the line about a failure, and the button that
+      // sends it. Enter in a field submits the form, like a phone keyboard.
+      const form = el("form", "account-form");
+      form.noValidate = true;
       const email = field("Email", "email", "username");
       const password = field("Password", "password", "current-password");
       const confirm = field("Password again", "password", "new-password");
-      confirm.hidden = true;
       const code = field("Code from the email", "text", "one-time-code");
-      code.hidden = true;
+      confirm.wrapper.hidden = true;
+      code.wrapper.hidden = true;
       const submit = button("Sign in");
+      submit.type = "submit";
+      form.append(email.wrapper, password.wrapper, confirm.wrapper, code.wrapper, error, submit);
+
+      const divider = el("div", "account-divider");
+      divider.setAttribute("aria-hidden", "true");
+      const providers = el("div", "account-providers");
       const other = el("button", "account-link");
       other.type = "button";
       other.textContent = "New here? Create an account";
@@ -149,96 +211,107 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
 
       const reset = () => {
         submit.disabled = false;
-        submit.textContent = creating ? "Create account" : "Sign in";
+        submit.textContent = verifying ? "Finish" : creating ? "Create account" : "Sign in";
         other.textContent = creating ? "I already have an account" : "New here? Create an account";
-        confirm.hidden = !creating;
-        email.hidden = verifying;
-        password.hidden = verifying;
-        confirm.hidden = verifying || !creating;
-        code.hidden = !verifying;
+        email.wrapper.hidden = verifying;
+        password.wrapper.hidden = verifying;
+        confirm.wrapper.hidden = verifying || !creating;
+        code.wrapper.hidden = !verifying;
         other.hidden = verifying;
       };
 
-      submit.addEventListener("click", () => {
+      const attempt = () => {
         say(null);
-        submit.disabled = true;
-        const emailValue = email.value.trim();
         if (verifying) {
-          void verifySignUpCode(code.value)
+          submit.disabled = true;
+          submit.textContent = "Finishing...";
+          void verifySignUpCode(code.input.value)
             .then(() => options.onSignedIn())
             .catch((failure: unknown) => {
-              say(failure instanceof Error ? failure.message : "The code was not accepted.");
-              submit.disabled = false;
+              say(failureText(failure, "The code was not accepted."));
+              reset();
+              code.input.focus();
             });
           return;
         }
-        if (!emailValue || !password.value) {
+        const address = email.input.value.trim();
+        if (!address || !password.input.value) {
           say("Add your email address and your password.");
-          submit.disabled = false;
+          (address ? password.input : email.input).focus();
           return;
         }
-        if (creating && password.value !== confirm.value) {
+        if (creating && password.input.value !== confirm.input.value) {
           say("The two passwords are not the same.");
-          submit.disabled = false;
+          confirm.input.focus();
           return;
         }
+        submit.disabled = true;
+        submit.textContent = creating ? "Creating account..." : "Signing in...";
         const work = creating
-          ? signUpWithPassword(emailValue, password.value)
-          : signInWithPassword(emailValue, password.value);
+          ? signUpWithPassword(address, password.input.value)
+          : signInWithPassword(address, password.input.value);
         void work
           .then((answer) => {
             if (answer === "verify") {
               verifying = true;
-              submit.textContent = "Finish";
               reset();
-              submit.disabled = false;
               say("Clerk sent a code to your email. Enter it to finish.");
+              code.input.focus();
               return;
             }
             options.onSignedIn();
           })
           .catch((failure: unknown) => {
-            say(failure instanceof Error ? failure.message : "That sign in did not work.");
-            submit.disabled = false;
+            say(failureText(failure, "That sign in did not work."));
+            reset();
           });
+      };
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        attempt();
       });
 
       other.addEventListener("click", () => {
         creating = !creating;
         verifying = false;
-        email.value = "";
-        password.value = "";
-        confirm.value = "";
-        code.value = "";
+        email.input.value = "";
+        password.input.value = "";
+        confirm.input.value = "";
+        code.input.value = "";
         say(null);
         reset();
-        submit.disabled = false;
+        email.input.focus();
       });
 
-      card.append(email, password, confirm, code, submit, other);
-
-      const providers = socialProviders(clerk);
-      for (const provider of providers) {
-        const name = provider.charAt(0).toUpperCase() + provider.slice(1);
-        const social = button(`Continue with ${name}`, "quiet");
+      const socials = socialProviders(clerk);
+      for (const provider of socials) {
+        const name = providerLabel(provider);
+        const social = button(name, "quiet");
+        social.classList.add("account-provider");
+        social.setAttribute("aria-label", `Continue with ${name}`);
         social.addEventListener("click", () => {
           say(null);
+          social.disabled = true;
           void signInWithProvider(provider).catch((failure: unknown) => {
-            say(failure instanceof Error ? failure.message : "That sign in did not start.");
+            social.disabled = false;
+            say(failureText(failure, "That sign in did not start."));
           });
         });
-        card.append(social);
+        providers.append(social);
       }
+      divider.hidden = socials.length === 0;
+
+      card.append(form, divider, providers, other);
       reset();
-      shell.append(card);
-      root.replaceChildren(shell);
+      gate.append(card);
+      root.replaceChildren(gate);
+      email.input.focus();
     })
     .catch((failure: unknown) => {
-      card.append(
-        el("p", "account-error", failure instanceof Error ? failure.message : "Clerk did not load."),
-      );
-      shell.append(card);
-      root.replaceChildren(shell);
+      card.append(el("p", "account-error", failureText(failure, "Clerk did not load.")));
+      gate.append(card);
+      root.replaceChildren(gate);
     });
 }
 

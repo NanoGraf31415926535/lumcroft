@@ -218,8 +218,11 @@ export async function signInWithProvider(provider: string): Promise<void> {
   if (!clerk) {
     throw new Error("This build has no Clerk key, so it cannot sign in.");
   }
+  // Clerk names a provider `oauth_google`, so the strategy is that same name.
+  // The keys of `userSettings.social` already carry the prefix.
+  const strategy = provider.startsWith("oauth_") ? provider : `oauth_${provider}`;
   await clerk.client.signIn.sso({
-    strategy: `oauth_${provider}`,
+    strategy,
     redirectUrl: window.location.href,
     redirectUrlComplete: window.location.href,
   });

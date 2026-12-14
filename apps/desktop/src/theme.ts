@@ -189,6 +189,21 @@ export function applyTheme(name: string): Theme {
   return theme;
 }
 
+/**
+ * The CSS variables of one theme, without touching the document.
+ *
+ * A screen that wears a palette of its own, such as the door, sets these on
+ * its own root element. Every value still comes from `themes.json`.
+ */
+export function themeVariables(name: string): Record<string, string> {
+  const theme = themeByName(name);
+  const values: Record<string, string> = {};
+  for (const [token, value] of Object.entries(theme.colors)) {
+    values[VARIABLES[token as keyof ThemeColors]] = value;
+  }
+  return values;
+}
+
 /** The contrast of two colours, from 1 to 21. */
 export function contrastRatio(first: string, second: string): number {
   const lighter = Math.max(relativeLuminance(first), relativeLuminance(second));

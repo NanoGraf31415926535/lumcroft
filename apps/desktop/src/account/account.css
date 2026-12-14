@@ -1,8 +1,14 @@
 /* The door and the account page.
 
    Every colour comes from `themes.json` through `theme.ts`, like the rest of
-   the app. The card is one column on a phone and stays one column on a wide
-   window, with more air around it. */
+   the app. The door wears the warm paper palette of the app, which is the
+   palette of the brand too: soft paper, dark ink and an amber accent.
+   `screen.ts` sets that palette on the root of the screen, so the rest of the
+   app keeps the theme the reader picked.
+
+   The card is one column at every width. A phone gives it the full width; a
+   wide window keeps it at 400 and adds air around it. No control here looks
+   like one of the computer's own. */
 
 .account-gate {
   min-height: 100%;
@@ -10,7 +16,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-2xl) var(--space-lg) var(--space-3xl);
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
 }
 
@@ -20,26 +26,76 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+  padding: var(--space-2xl) var(--space-xl);
+  border: 1px solid var(--line);
+  /* A second line under the card reads as the edge of a page. */
+  border-bottom: 2px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+}
+
+/* ---------- the mark and the name ---------- */
+
+.account-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.account-logo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-1);
 }
 
 .account-mark {
   margin: 0;
   font-family: var(--serif);
-  font-size: var(--text-title);
-  line-height: var(--text-title-lh);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
   letter-spacing: -0.01em;
 }
 
 .account-line {
-  margin: 0 0 var(--space-lg);
+  margin: 0 0 var(--space-sm);
   color: var(--muted);
   font-size: var(--text-body);
   line-height: var(--text-body-lh);
+  text-align: center;
+}
+
+/* ---------- the form ---------- */
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.account-field[hidden] {
+  display: none;
+}
+
+.account-label {
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  letter-spacing: 0.01em;
 }
 
 .account-input {
   width: 100%;
-  height: var(--control-h);
+  min-height: var(--control-h);
   padding: 0 var(--space-lg);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
@@ -48,6 +104,9 @@
   font-family: var(--sans);
   font-size: var(--text-body);
   outline: none;
+  transition:
+    border-color 130ms ease,
+    box-shadow 130ms ease;
 }
 
 .account-input::placeholder {
@@ -55,38 +114,86 @@
 }
 
 .account-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+/* The room for a message is always there, so the card does not move when a
+   message appears. Two lines are enough for the longest one. */
+.account-error {
+  min-height: 2.7em;
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
 }
 
 .account-button {
   width: 100%;
-  height: var(--control-h);
+  height: auto;
+  min-height: var(--control-h);
   justify-content: center;
-}
-
-.account-button.danger {
-  border-color: var(--edge);
-  color: var(--danger, var(--ink));
 }
 
 .account-link {
   align-self: center;
+  min-height: var(--control-h);
+  padding: 0 var(--space-md);
   border: 0;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--accent);
   font-family: var(--sans);
-  font-size: var(--text-label);
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
   cursor: pointer;
-  padding: var(--space-sm);
 }
 
-.account-error {
-  margin: 0;
-  color: var(--danger, var(--ink));
-  font-size: var(--text-label);
-  line-height: var(--text-label-lh);
+.account-link:hover {
+  background: var(--accent-soft);
 }
+
+.account-link:active {
+  filter: brightness(0.97);
+}
+
+/* ---------- the other ways in ---------- */
+
+.account-divider {
+  height: 1px;
+  margin: var(--space-xs) 0;
+  background: var(--line);
+}
+
+.account-divider[hidden] {
+  display: none;
+}
+
+.account-providers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* The quiet button of the app, on the paper of the card: the fill of every
+   button in the app with the hairline of its rest state, so it still reads as
+   a button here. The selector carries `quiet` because that state sets the
+   colour of the fill and of the hairline itself. */
+.button.quiet.account-provider {
+  width: 100%;
+  border-color: var(--line);
+  background: var(--button);
+  color: var(--ink);
+}
+
+.button.quiet.account-provider:hover {
+  border-color: var(--ink);
+  background: var(--button);
+  color: var(--ink);
+}
+
+/* ---------- the account page ---------- */
 
 .account-note {
   margin: var(--space-lg) 0 0;
@@ -115,13 +222,47 @@
   padding: 0 var(--space-xl);
 }
 
-@media (max-width: 760px) {
+/* ---------- a phone ---------- */
+
+@media (max-width: 480px) {
   .account-gate {
     align-items: flex-start;
-    padding-top: var(--space-3xl);
+    padding: var(--space-xl) var(--space-lg) var(--space-3xl);
+  }
+
+  .account-card {
+    padding: var(--space-xl) var(--space-lg);
+  }
+
+  .account-input,
+  .account-button {
+    min-height: 48px;
   }
 
   .account-actions .account-button {
     flex: 1 1 auto;
+  }
+}
+
+/* ---------- a wide window ---------- */
+
+@media (min-width: 720px) {
+  .account-gate {
+    padding: var(--space-3xl);
+  }
+
+  .account-card {
+    max-width: 400px;
+    padding: var(--space-3xl) var(--space-2xl);
+  }
+
+  .account-logo {
+    width: 56px;
+    height: 56px;
+  }
+
+  .account-mark {
+    font-size: var(--text-title);
+    line-height: var(--text-title-lh);
   }
 }

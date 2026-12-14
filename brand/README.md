@@ -12,7 +12,7 @@ Nothing is redrawn, and there is no added text, glow, shadow or gradient.
 
 | Place | Sizes |
 | --- | --- |
-| `apps/desktop/src-tauri/icons/` | `32x32.png`, `128x128.png`, `128x128@2x.png`, `256x256.png`, `512x512.png`, `icon-1024.png`, `icon.png` (512), `icon.icns`, `icon.ico`. `tauri.conf.json` names them. |
+| `apps/desktop/src-tauri/icons/` | `32x32.png`, `128x128.png`, `128x128@2x.png`, `256x256.png`, `512x512.png`, `icon-1024.png`, `icon.png` (512), `icon.icns`, `icon.ico`. `tauri.conf.json` names all of them except `icon-1024.png`. |
 | `apps/desktop/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/` | `AppIcon-1024.png`, the one picture the iOS set asks for. |
 | `apps/desktop/public/icons/` | `favicon-32.png`, `favicon-48.png`, `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `logo-mark.png` (64, for the site header and the share picture). |
 | `apps/desktop/public/social.png` | The share picture, 1200 by 630: the book on the left panel and the page on the right panel. |
@@ -27,8 +27,12 @@ Nothing is redrawn, and there is no added text, glow, shadow or gradient.
 - Each icon is the picture scaled with Lanczos, centred, and written as a palette
   PNG. The leather is fine grain, so a plain PNG of the 1024 picture is over a
   megabyte; the palette keeps the same picture in 185 KB or less.
-- The `.icns` holds the picture at 16, 32, 64, 128, 256 and 512. The `.ico` holds
-  it up to 256.
+- Tauri reads every icon in `bundle.icon` and refuses one that is not RGBA. The
+  PNGs in that list are RGBA. `icon-1024.png` is not in the list: Tauri does not
+  need it, the app stores take it, and a palette PNG with no alpha is the only
+  way to keep that picture under 200 KB. The iOS 1024 picture is the same kind.
+- The `.icns` holds the picture at 16, 32, 64, 128 and 256. The `.ico` holds it
+  up to 256. Both stay under 200 KB.
 - The book sits inside the middle 70% of the square on its own. That is why the
   rounded corner of iOS and the circle mask of a phone home screen cut only
   brown, never the book. The maskable icons are the same picture, not a padded

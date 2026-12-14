@@ -49,6 +49,24 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  worker:
+    name: worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      # The shelf service tests run the migrations and the row level security
+      # policies against PGlite, a real Postgres in WebAssembly. No database
+      # is needed, and no secret is read.
+      - run: npm test
+
   web:
     name: web build
     runs-on: ubuntu-latest

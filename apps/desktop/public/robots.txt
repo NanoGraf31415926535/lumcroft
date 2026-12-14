@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /signin.html
+Disallow: /404.html
+
+Sitemap: https://pagefold-23p.pages.dev/sitemap.xml

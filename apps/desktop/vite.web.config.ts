@@ -19,7 +19,9 @@ function indexHtml() {
   };
 }
 
-// The web build: one static folder, no Tauri window.
+// The web build: one static folder, no Tauri window. Every page has its own
+// file, so every page has a real address and the Cloudflare Pages project can
+// serve a 404 page of its own.
 export default defineConfig({
   clearScreen: false,
   resolve: {
@@ -44,7 +46,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(root, "web.html"),
+        signin: resolve(root, "signin.html"),
         help: resolve(root, "help.html"),
+        contact: resolve(root, "contact.html"),
+        privacy: resolve(root, "privacy.html"),
+        developer: resolve(root, "developer.html"),
+        notfound: resolve(root, "404.html"),
       },
     },
   },

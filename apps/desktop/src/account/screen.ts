@@ -110,6 +110,8 @@ interface SignInOptions {
   onDesktopSignIn?: () => Promise<void>;
   /// A sentence that came from the Worker or from Clerk.
   notice?: string | null;
+  /// Open the card on the create account side.
+  create?: boolean;
 }
 
 /// The whole door: sign in, sign up, or a plain sentence about this build.
@@ -247,7 +249,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       const other = el("button", "account-link");
       other.type = "button";
       other.textContent = "New here? Create an account";
-      let creating = false;
+      let creating = options.create === true;
       let verifying = false;
 
       const reset = () => {

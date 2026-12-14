@@ -32,6 +32,98 @@ sh scripts/dev.sh --dry-run
 The rest of this guide does the same steps by hand, and then covers the
 connectors.
 
+## Space on your Mac
+
+A checkout from git is small. The build output is what takes space. These
+numbers come from a Linux test machine. A Mac uses a similar amount.
+
+### What a checkout and a build take
+
+| What | Size |
+| --- | --- |
+| Shallow clone, no build output | 19 MB |
+| Shallow clone `.git` folder | 4.9 MB |
+| `apps/desktop/node_modules` after `npm install` | 65 MB |
+| Built frontend in `apps/desktop/dist` | 984 KB, 24 files |
+| Fresh debug `target` | 1.6 GB |
+| Release `target` with the small profile | 584 MB |
+| `apps/desktop/src-tauri/target` after `cargo check` | 238 MB |
+| App icon | 1.1 KB |
+| `target` after a long run with tests and rebuilds | 8.6 GB |
+| Full checkout after that long run | about 8.9 GB |
+| Release command line binary | 7.3 MB |
+
+TypeScript takes 23 MB of `node_modules`, the Tauri packages take 22 MB and
+esbuild takes 11 MB. The frontend output is 946,736 bytes in total. The fonts
+inside it are 668,891 bytes.
+
+The window build also makes one app binary. It is built from the same Rust code
+on the Mac. Measure it after `npm run tauri build` with
+`du -sh apps/desktop/src-tauri/target/release/bundle`.
+
+The repository in git is small. The space is local build output only. A folder
+with a full Rust build is more than 200 MB. The copy you keep, with no build
+output, is under 100 MB.
+
+### Get the space back
+
+From the repository root:
+
+```sh
+cd ~/Desktop/Work/pagefold
+cargo clean
+rm -rf apps/desktop/node_modules
+rm -rf apps/desktop/src-tauri/target
+```
+
+`cargo clean` at the root cleans the workspace `target`. The desktop window has
+its own `target`, so the third command removes that one. `npm install` puts the
+packages back when you need them.
+
+### Keep a smaller copy
+
+A shallow clone has the files and one commit, without the full history:
+
+```sh
+git clone --depth 1 https://github.com/NanoGraf31415926535/pagefold.git pagefold-small
+```
+
+The measured shallow clone is 19 MB. Build output is not in git. The
+`.gitignore` file keeps `target`, `node_modules` and `dist` out of every commit,
+so a clone never brings them.
+
+### Find what is big
+
+On the Mac, start at your home folder:
+
+```sh
+du -sh ~/Desktop/Work/pagefold
+```
+
+Then look inside the folder:
+
+```sh
+cd ~/Desktop/Work/pagefold
+du -sh *
+du -sh apps/desktop/*
+du -sh apps/desktop/node_modules/*
+```
+
+Run `du -sh * | sort -hr | head -10` to see the ten largest folders first. The
+same command works on any folder. If you use a tool such as `cgx`, it shows the
+same sizes in a window.
+
+### Start after a clean
+
+```sh
+cd ~/Desktop/Work/pagefold/apps/desktop
+npm install
+npm run tauri dev
+```
+
+The first build after a clean is slow. It compiles every Rust library again.
+Later builds reuse the files in `target` and start much faster.
+
 ## 1. Xcode command line tools
 
 ```sh

@@ -18,6 +18,14 @@ license = "MIT"
 authors = ["Pagefold contributors"]
 repository = "https://github.com/NanoGraf31415926535/pagefold"
 
+# A small release binary. The dev profile is left at the default so a local
+# build stays fast. This profile is for `cargo build --release` only.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
+
 [workspace.dependencies]
 base64 = "=0.22.1"
 clap = { version = "=4.6.10", features = ["derive"] }

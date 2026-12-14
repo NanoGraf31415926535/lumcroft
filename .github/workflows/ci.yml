@@ -33,6 +33,14 @@ jobs:
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v4
+      - name: Check tracked file size
+        run: |
+          git ls-tree -rl HEAD > /tmp/tracked-files.txt
+          if awk '$4 > 2097152 { print "Tracked file over 2 MB: " $5 " (" $4 " bytes)"; bad = 1 } END { exit bad }' /tmp/tracked-files.txt; then
+            echo "No tracked file is over 2 MB."
+          else
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22

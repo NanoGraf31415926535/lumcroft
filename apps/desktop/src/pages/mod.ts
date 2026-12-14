@@ -2,6 +2,7 @@
 //
 // Each page lives in its own file next to this one.
 
+import { liftCover } from "../motion";
 import { starRow } from "../stars";
 import type { Appearance, BookRating, Collection, LibraryEntry, Settings } from "../types";
 
@@ -120,6 +121,9 @@ export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLEle
   meta.append(bar, element("span", "meta-percent", `${percent}%`));
   text.append(meta);
   button.append(coverOf(entry), text);
-  button.addEventListener("click", () => handlers.openDetails(entry));
+  button.addEventListener("click", () => {
+    liftCover(button.querySelector(".cover"), entry.path);
+    handlers.openDetails(entry);
+  });
   return button;
 }

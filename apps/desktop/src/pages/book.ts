@@ -5,10 +5,16 @@
 // not give is a quiet row or is left out, never a made up word.
 
 import { api, errorMessage } from "../api";
-import { readingTime } from "../feel";
 import { icon, ICON_SIZE } from "../icons";
+import {
+  chapterPages,
+  chapterPagesLeft,
+  pagesLeft,
+  speedOf,
+  timeLeftText,
+} from "../reading";
 import { starRow, starsText } from "../stars";
-import type { BookDetails, BookRating, Cover } from "../types";
+import type { BookDetails, BookRating, Cover, ReadingSession } from "../types";
 import { element } from "./mod";
 
 export interface DetailsHooks {
@@ -24,6 +30,8 @@ export interface DetailsHooks {
   onRating: (path: string, rating: BookRating | null) => void;
   /// The pages of the whole book, from the last measure, or `null`.
   pages: number | null;
+  /// The reading record, for the reader's own pace.
+  sessions: ReadingSession[];
   /// Ask for the page count. The screen fills the row when the answer comes.
   onPages: (path: string, fill: (pages: number | null) => void) => void;
 }
@@ -148,15 +156,16 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   let saving = false;
   let pending = false;
 
-  const redrawStars = () => {
+  const redrawStars = (animate = false) => {
     starsBox.replaceChildren(
       starRow({
         value: stars,
         size: 24,
         label: "Your rating",
+        animate,
         onChange: (value) => {
           stars = value;
-          redrawStars();
+          redrawStars(true);
           ratingText.textContent =
             value > 0 ? `Your rating: ${starsText(value)} of 5` : "Tap a star to rate";
           void save();
@@ -178,9 +187,15 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
     saving = true;
     try {
       const answer = await api.setBookRating(details.path, stars, note);
-      stars = answer?.stars ?? 0;
+      const savedStars = answer?.stars ?? 0;
+      // The stars on the screen are already the ones that were tapped. Only a
+      // shelf that changed the value redraws them, so the fill animation is
+      // not cut short by the answer.
+      if (savedStars !== stars) {
+        stars = savedStars;
+        redrawStars();
+      }
       note = answer?.note ?? "";
-      redrawStars();
       hooks.onRating(details.path, answer);
       saved.textContent = answer ? "Saved" : "Rating cleared";
       window.setTimeout(() => {
@@ -244,7 +259,10 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   facts.append(...fact("Pages", pagesValue));
 
   const timeValue = element("span", "details-time", "Counting");
-  facts.append(...fact("Reading time", timeValue));
+  facts.append(...fact("Time left", timeValue));
+
+  const chapterTimeValue = element("span", "details-chapter-time", "Counting");
+  facts.append(...fact("This chapter", chapterTimeValue));
 
   facts.append(...fact("Source", details.source_name ? linkOf(details.source_name, details.source_url) : null));
   facts.append(...fact("Licence", details.licence ? linkOf(details.licence, details.licence_url) : null));
@@ -275,21 +293,47 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   progress.append(progressHead, bar);
   body.append(progress);
 
+  // The pace comes from this reader's sessions, never from a standard pace.
+  const speed = speedOf(hooks.sessions);
   const updateTime = () => {
     const count = pagesShown;
     if (!count || count <= 0) {
       timeValue.textContent = counted ? "Unknown" : "Counting";
+      chapterTimeValue.textContent = counted ? "Unknown" : "Counting";
       return;
     }
     if (finished) {
       timeValue.textContent = "Finished";
+      chapterTimeValue.textContent = "Finished";
       return;
     }
-    const left = Math.max(1, Math.ceil(count * (1 - percent)));
-    timeValue.textContent =
-      percent <= 0.005
-        ? `About ${readingTime(count)}`
-        : `About ${readingTime(left)} left`;
+    if (!speed) {
+      timeValue.textContent = "After your first session";
+      chapterTimeValue.textContent = "After your first session";
+      return;
+    }
+    const whole = timeLeftText(pagesLeft(count, percent), speed);
+    timeValue.textContent = whole
+      ? `${whole.text}${whole.estimate ? " (estimate)" : ""}`
+      : "Unknown";
+
+    const chapterIndex = Math.min(
+      Math.max(0, details.position.chapter),
+      Math.max(0, details.chapter_words.length - 1),
+    );
+    const chapterWords = details.chapter_words[chapterIndex] ?? 0;
+    const chapterCount = chapterPages(count, chapterWords, details.words);
+    if (chapterCount <= 0) {
+      chapterTimeValue.textContent = "Unknown";
+      return;
+    }
+    const part = timeLeftText(
+      chapterPagesLeft(chapterCount, details.position.page),
+      speed,
+    );
+    chapterTimeValue.textContent = part
+      ? `${part.text}${part.estimate ? " (estimate)" : ""}`
+      : "Unknown";
   };
   let pagesShown = hooks.pages;
   let counted = hooks.pages !== null;

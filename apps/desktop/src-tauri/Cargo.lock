@@ -3190,7 +3190,9 @@ dependencies = [
  "pagefold-core",
  "pagefold-shelf",
  "pagefold-store",
+ "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

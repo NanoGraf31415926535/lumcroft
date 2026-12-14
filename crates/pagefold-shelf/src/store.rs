@@ -6,7 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Book, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage};
+use crate::types::{
+    Book, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession, SavedPage,
+};
 use crate::{Result, Settings, ShelfError, SCHEMA_VERSION};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,6 +33,8 @@ pub(crate) struct Database {
     pub(crate) settings: Settings,
     #[serde(default)]
     pub(crate) saved_pages: Vec<SavedPage>,
+    #[serde(default)]
+    pub(crate) sessions: Vec<ReadingSession>,
 }
 
 fn current_version() -> u32 {
@@ -50,6 +54,7 @@ impl Default for Database {
             ratings: Vec::new(),
             settings: Settings::default(),
             saved_pages: Vec::new(),
+            sessions: Vec::new(),
         }
     }
 }
@@ -94,6 +99,7 @@ pub(crate) fn migrate(value: serde_json::Value) -> Result<(serde_json::Value, bo
         }
         match found {
             1 => value = version_one_to_two(value),
+            2 => value = version_two_to_three(value),
             other => {
                 return Err(ShelfError::Json {
                     path: "shelf".to_string(),
@@ -131,6 +137,18 @@ fn version_one_to_two(mut value: serde_json::Value) -> serde_json::Value {
             .or_insert_with(|| serde_json::Value::Array(Vec::new()));
         object
             .entry("collections")
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+        object.insert("schema_version".to_string(), SCHEMA_VERSION.into());
+    }
+    value
+}
+
+/// A version 3 shelf also keeps reading sessions. An older shelf simply has
+/// none yet, so no record changes.
+fn version_two_to_three(mut value: serde_json::Value) -> serde_json::Value {
+    if let Some(object) = value.as_object_mut() {
+        object
+            .entry("sessions")
             .or_insert_with(|| serde_json::Value::Array(Vec::new()));
         object.insert("schema_version".to_string(), SCHEMA_VERSION.into());
     }

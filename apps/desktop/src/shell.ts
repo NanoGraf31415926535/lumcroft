@@ -15,14 +15,23 @@ import {
 import { applyTheme as paintTheme } from "./theme";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
+import { readingPage } from "./pages/reading";
 import { settingsPage } from "./pages/settings";
 import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
 import { askText } from "./controls";
+import { liftCover, settleCover } from "./motion";
 
-export type Route = "home" | "library" | "store" | "settings" | "themes" | "book";
+export type Route =
+  | "home"
+  | "library"
+  | "reading"
+  | "store"
+  | "settings"
+  | "themes"
+  | "book";
 
 /// Where the shell opens, and which book details to show when it does.
 export interface ShellStart {
@@ -60,7 +69,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "store", "settings", "themes"];
+  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let selected: LibraryEntry | null = start?.entry ?? null;
 
@@ -88,6 +97,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
 
   addRail("home", "Home", "home");
   addRail("library", "Library", "library");
+  addRail("reading", "Reading", "chart");
   addRail("store", "Store", "store");
   addRail("settings", "Settings", "settings");
   addRail("themes", "Themes", "themes");
@@ -248,12 +258,18 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     host.append(document.createTextNode("Opening the book details."));
     const key = countKey(state.settings, window.innerWidth, window.innerHeight);
     const pages = knownPages(entry.path, key);
-    void api
-      .bookDetails(entry.path)
-      .then((details) => {
+    void Promise.all([
+      api.bookDetails(entry.path),
+      api.readingSessions().catch(() => []),
+    ])
+      .then(([details, sessions]) => {
         if (!host.isConnected) {
           return;
         }
+        const open = () => {
+          liftCover(host.querySelector(".details-cover .cover"), details.path);
+          hooks.openEntry(entry);
+        };
         host.replaceChildren(
           bookDetailsPage(details, {
             backLabel: start?.fromReader ? "Back to the book" : "Library",
@@ -264,9 +280,10 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
                 go("library");
               }
             },
-            onOpen: () => hooks.openEntry(entry),
+            onOpen: open,
             onRemove: (path) => handlers.removeBook(path),
             onRating: (path, rating) => handlers.ratingChanged(path, rating),
+            sessions,
             pages,
             onPages: (path, fill) => {
               if (pages && pages > 0) {
@@ -277,6 +294,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
             },
           }),
         );
+        settleCover(details.path, host.querySelector(".details-cover .cover"));
       })
       .catch((error) => {
         if (!host.isConnected) {
@@ -299,6 +317,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }
     if (route === "library") {
       return libraryPage(state, handlers);
+    }
+    if (route === "reading") {
+      return readingPage(state, handlers);
     }
     if (route === "settings") {
       return settingsPage(state, handlers);
@@ -341,6 +362,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     const actions: Action[] = [
       { label: "Go to Home", hint: "G H", icon: "home", run: () => go("home") },
       { label: "Go to Library", hint: "G L", icon: "library", run: () => go("library") },
+      { label: "Go to Reading", hint: "G R", icon: "chart", run: () => go("reading") },
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },

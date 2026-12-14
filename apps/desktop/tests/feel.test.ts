@@ -1,4 +1,4 @@
-// The feel rules: tap thirds, swipes, turn length, scrubber and reading time.
+// The feel rules: tap thirds, swipes, turn length and the scrubber.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,7 +7,6 @@ import {
   LONGEST_TURN,
   isTap,
   pageAt,
-  readingTime,
   swipeTurn,
   tapZone,
   turnDuration,
@@ -60,10 +59,4 @@ test("the scrubber lands on the page under the hand", () => {
   assert.deepEqual(pageAt(rows, 24), { section: 2, page: 9 });
   assert.deepEqual(pageAt(rows, 99), { section: 2, page: 9 }, "past the end is the last page");
   assert.equal(pageAt([], 3), null);
-});
-
-test("the end of the book says how long it was", () => {
-  assert.equal(readingTime(10), "12 minutes");
-  assert.equal(readingTime(50), "1 hour");
-  assert.equal(readingTime(225), "4.5 hours");
 });

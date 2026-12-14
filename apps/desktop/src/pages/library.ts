@@ -1,6 +1,8 @@
 // The library: search, sort, two views, and one menu on a book.
 
+import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
+import { liftCover } from "../motion";
 import type { LibraryEntry } from "../types";
 import { sortBooks } from "../shelf-order";
 import { starRow } from "../stars";
@@ -165,19 +167,38 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     count.textContent = books.length === 1 ? "One book" : `${books.length} books`;
     if (books.length === 0) {
       const empty = element("div", "empty-state is-inline");
-      const mark = element("div", "empty-icon");
-      mark.append(icon("search", { size: ICON_SIZE.feature }));
-      empty.append(mark);
-      empty.append(
-        element("h2", undefined, needle ? "No book matches this search" : "This shelf is empty"),
-        element(
-          "p",
-          undefined,
-          needle
-            ? "Try a shorter word, or clear the search to see every book."
-            : "Open a file, or look through the free books in the store.",
-        ),
-      );
+      if (needle) {
+        empty.append(emptyDrawing("library"));
+        empty.append(
+          element("h2", undefined, "No book matches this search"),
+          element(
+            "p",
+            undefined,
+            "Try a shorter word, or clear the search to see every book.",
+          ),
+        );
+      } else {
+        empty.append(emptyDrawing("library"));
+        empty.append(
+          element("h2", undefined, "This shelf is empty"),
+          element(
+            "p",
+            undefined,
+            "Open a file, or look through the free books in the store. Every book stays on this machine.",
+          ),
+        );
+        const row = element("div", "pill-row");
+        const file = element("button", "button primary", "Open a file");
+        file.type = "button";
+        file.prepend(icon("plus", { size: ICON_SIZE.inline }));
+        file.addEventListener("click", handlers.openFile);
+        const store = element("button", "button", "Browse the store");
+        store.type = "button";
+        store.prepend(icon("store", { size: ICON_SIZE.inline }));
+        store.addEventListener("click", handlers.goStore);
+        row.append(file, store);
+        empty.append(row);
+      }
       results.append(empty);
       return;
     }
@@ -201,7 +222,10 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
           rated.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));
         }
         row.append(rated, element("span", "progress-label", `${percentOf(entry)}%`));
-        row.addEventListener("click", () => handlers.openDetails(entry));
+        row.addEventListener("click", () => {
+          liftCover(row.querySelector(".cover"), entry.path);
+          handlers.openDetails(entry);
+        });
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
           bookMenu(event.clientX, event.clientY, entry, handlers);

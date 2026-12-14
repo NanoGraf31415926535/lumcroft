@@ -161,6 +161,54 @@ impl Position {
     }
 }
 
+/// One stretch of reading: a book, when it started, when it ended, and how
+/// much was read. A session is made by the app and summed by the Reading page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadingSession {
+    #[serde(default)]
+    pub id: String,
+    /// Id of the book on the shelf.
+    pub book: String,
+    /// Seconds since the Unix epoch.
+    #[serde(default)]
+    pub start: u64,
+    /// Seconds since the Unix epoch. Never before `start`.
+    #[serde(default)]
+    pub end: u64,
+    #[serde(default)]
+    pub pages: u32,
+    #[serde(default)]
+    pub words: u32,
+}
+
+impl ReadingSession {
+    /// A session with no id yet, for one book.
+    pub fn new(book: impl Into<String>, start: u64, end: u64) -> Self {
+        Self {
+            id: String::new(),
+            book: book.into(),
+            start,
+            end: end.max(start),
+            pages: 0,
+            words: 0,
+        }
+    }
+
+    /// How long the session lasted, in seconds.
+    pub fn seconds(&self) -> u64 {
+        self.end.saturating_sub(self.start)
+    }
+}
+
+/// Everything the Reading page needs when it adds up the sessions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadingTotals {
+    pub sessions: usize,
+    pub seconds: u64,
+    pub pages: u64,
+    pub words: u64,
+}
+
 /// A marked piece of text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Highlight {

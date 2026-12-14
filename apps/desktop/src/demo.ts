@@ -1,7 +1,14 @@
 // Sample data for a browser preview. The window itself talks to Rust.
 
 import { defaultSettings } from "./settings-defaults";
-import type { Catalog, CatalogBook, Collection, LibraryEntry, Settings } from "./types";
+import type {
+  Catalog,
+  CatalogBook,
+  Collection,
+  LibraryEntry,
+  ReadingSession,
+  Settings,
+} from "./types";
 
 function book(
   title: string,
@@ -26,6 +33,10 @@ function book(
 const now = 1_767_000_000;
 
 export function demoBooks(): LibraryEntry[] {
+  const preset = (globalThis as { __pagefoldDemoBooks?: LibraryEntry[] }).__pagefoldDemoBooks;
+  if (preset) {
+    return preset;
+  }
   return [
     book("The Long Winter", "Ada Example", "/books/the-long-winter.epub", 0.42, now - 900, now - 60),
     book("Notes from the Coast", "Mira Sol", "/books/coast.md", 0.12, now - 8_000, now - 7_000),
@@ -36,6 +47,55 @@ export function demoBooks(): LibraryEntry[] {
     book("Stone and Salt", "Ruth Alder", "/books/stone.docx", 0.33, now - 120_000, now - 100_000),
     book("A Small Atlas", "Kit Mara", "https://example.com/atlas", 0, now - 200_000, 0),
   ];
+}
+
+/// Sample reading for the browser preview. The first call makes sessions for
+/// the last two weeks, so the Reading page has a bar to show. A test can put
+/// its own list in `__pagefoldDemoSessions` before the page starts.
+let demoSessionList: ReadingSession[] | null = null;
+
+export function demoReadingSessions(): ReadingSession[] {
+  if (demoSessionList) {
+    return demoSessionList;
+  }
+  const preset = (globalThis as { __pagefoldDemoSessions?: ReadingSession[] })
+    .__pagefoldDemoSessions;
+  if (preset) {
+    demoSessionList = [...preset];
+    return demoSessionList;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const day = 86_400;
+  const shape = [
+    { days: 0, minutes: 38 },
+    { days: 1, minutes: 24 },
+    { days: 2, minutes: 51 },
+    { days: 4, minutes: 16 },
+    { days: 5, minutes: 33 },
+    { days: 8, minutes: 28 },
+    { days: 11, minutes: 45 },
+    { days: 13, minutes: 21 },
+  ];
+  demoSessionList = shape.map((item, index) => {
+    const start = now - item.days * day - 3_600;
+    // A calm pace of a page every 90 seconds, at about 125 words a page.
+    const pages = Math.max(1, Math.round(item.minutes / 1.5));
+    return {
+      id: `demo-session-${index}`,
+      path: "/books/the-long-winter.epub",
+      title: "The Long Winter",
+      start,
+      end: start + item.minutes * 60,
+      pages,
+      words: pages * 125,
+    };
+  });
+  return demoSessionList;
+}
+
+/// Keep a session that a preview reader saved, so the Reading page shows it.
+export function rememberDemoSession(session: ReadingSession): void {
+  demoSessionList = [...(demoSessionList ?? demoReadingSessions()), session];
 }
 
 export function demoCollections(): Collection[] {

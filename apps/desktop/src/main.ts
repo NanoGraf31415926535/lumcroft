@@ -7,6 +7,7 @@ import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { installFonts } from "./fonts";
 import { countKey, rememberPages } from "./measure";
 import { BookView } from "./reader";
+import { applyMotionSetting, dropCover } from "./motion";
 import { loadSettings, onSettings, saveSettings } from "./settings-store";
 import { mountShell } from "./shell";
 import type { ShellStart } from "./shell";
@@ -54,11 +55,13 @@ async function boot(): Promise<void> {
 
   installFonts();
   let settings: Settings = await loadSettings();
+  applyMotionSetting(settings);
   let view: BookView | null = null;
   // Every view writes the one copy in the settings store. A change reaches the
   // page that is open, and a book that opens later starts from it.
   onSettings((next) => {
     settings = next;
+    applyMotionSetting(next);
     view?.setSettings(next);
   });
   // A number for the reading session. A book that arrives after the reader was
@@ -115,6 +118,7 @@ async function boot(): Promise<void> {
 
   const showShell = (start?: ShellStart) => {
     session += 1;
+    dropCover();
     flushSettings();
     view?.destroy();
     view = null;

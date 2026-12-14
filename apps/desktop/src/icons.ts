@@ -11,6 +11,9 @@ export type IconName =
   | "store"
   | "settings"
   | "themes"
+  | "chart"
+  | "emptyBooks"
+  | "emptyReading"
   | "read"
   | "search"
   | "plus"
@@ -32,6 +35,11 @@ export const ICON_PATHS: Record<IconName, string> = {
   store: "M5.5 8h13l-1 12h-11zM9 8V6.5a3 3 0 0 1 6 0V8",
   settings: "M4 7.5h5M13 7.5h7M4 16.5h3M11 16.5h9M12 4.5v6M8 14v5",
   themes: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 3.5v17",
+  chart: "M4 20h16M7.5 17v-4.5M12 17V8.5M16.5 17v-7",
+  emptyBooks:
+    "M3 20.5h18M4.5 20.5V10h3.5v10.5M9.5 20.5V7.5h3.5v13M14.5 20.5V11h3.5v9.5M5.5 12.5h1.5M10.5 10h1.5M15.5 13h1.5",
+  emptyReading:
+    "M3 18.5c2.6-1.2 5.2-1.3 8.5 0 3.3-1.3 5.9-1.2 8.5 0M3 18.5V5.5c2.6-1.2 5.2-1.3 8.5 0v13c-3.3-1.3-5.9-1.2-8.5 0M11.5 5.5c3.3-1.3 5.9-1.2 8.5 0v13c-2.6-1.2-5.2-1.3-8.5 0M14 16v-1.5M16.5 16v-3M19 16v-2",
   read: "M12 6.5C10.2 5.1 7.8 4.5 4.5 4.5v13c3.3 0 5.7.6 7.5 2 1.8-1.4 4.2-2 7.5-2v-13c-3.3 0-5.7.6-7.5 2zM12 6.5v13",
   search: "M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15.6 15.6 21 21",
   plus: "M12 5v14M5 12h14",

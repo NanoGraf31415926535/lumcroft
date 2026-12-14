@@ -75,15 +75,3 @@ export function pageAt(
   const row = rows[last];
   return row ? { section: last, page: Math.max(0, row.pages - 1) } : null;
 }
-
-/// How long a book takes to read at a calm pace, from its page count. A page
-/// of a printed book is about 275 words, and 230 words a minute is a reading
-/// pace, not a race.
-export function readingTime(pages: number): string {
-  const minutes = Math.max(1, Math.round((pages * 275) / 230));
-  if (minutes < 60) {
-    return `${minutes} minutes`;
-  }
-  const hours = Math.round((minutes / 60) * 2) / 2;
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}

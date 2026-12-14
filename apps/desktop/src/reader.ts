@@ -21,7 +21,6 @@ import type { ContentsRow, Section } from "./contents";
 import {
   isTap,
   pageAt,
-  readingTime,
   swipeTurn,
   tapZone,
   turnDuration,
@@ -38,8 +37,10 @@ import {
   spreadStarts,
 } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
-import { slider, textField } from "./controls";
+import { slider, textField, toast } from "./controls";
 import type { SliderControl, TextFieldControl } from "./controls";
+import { liftCover, settleCover } from "./motion";
+import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { chapterElement } from "./render";
 import { sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
@@ -50,10 +51,22 @@ import type {
   LibraryEntry,
   PageMark,
   ReadingPosition,
+  ReadingSession,
   Settings,
 } from "./types";
 
 const SAVE_DELAY = 350;
+/// A session ends after this long without a page turn. The idle stretch is not
+/// counted as reading.
+const IDLE_LIMIT = 180_000;
+
+/// One stretch of reading that is still open.
+interface LiveSession {
+  start: number;
+  last: number;
+  basePage: number;
+  topPage: number;
+}
 
 /// Letters and digits that every face of the list holds. The browser is asked
 /// for the chosen face with this line before a page is measured.
@@ -120,6 +133,8 @@ export class BookView {
   private readonly endTitle: HTMLElement;
   private readonly endLine: HTMLElement;
   private readonly headerRating: HTMLButtonElement;
+  private readonly timeLeft: HTMLElement;
+  private readonly endMoment: HTMLElement;
   private readonly rateStars: HTMLElement;
   private readonly rateNote: HTMLTextAreaElement;
   private readonly rateSaved: HTMLElement;
@@ -193,6 +208,13 @@ export class BookView {
   // The window size and the type settings that the last measure used. A change
   // of either one is a real change of the pages, so the book is measured again.
   private measuredKey = "";
+  // The reading record: the sessions already on the shelf, the one that is
+  // open, and the timer that ends it after a long stretch with no page turn.
+  private priorSessions: ReadingSession[] = [];
+  private liveSession: LiveSession | null = null;
+  private idleTimer: number | null = null;
+  private timeTimer: number | null = null;
+  private bookWords = 0;
 
   constructor(
     settings: Settings,
@@ -230,8 +252,10 @@ export class BookView {
         </div>
         <div class="book-end" hidden>
           <p class="book-end-kicker">The end</p>
+          <div class="book-end-mark"></div>
           <h2 class="book-end-title"></h2>
           <p class="book-end-line"></p>
+          <p class="book-end-moment"></p>
           <div class="book-end-actions">
             <button class="primary-button" type="button" data-action="again">Read again</button>
             <button class="chrome-button" type="button" data-action="library">Back to the library</button>
@@ -246,6 +270,7 @@ export class BookView {
           <span class="page-label"></span>
           <div class="footer-actions">
             <span class="chapter-note"></span>
+            <span class="time-left"></span>
             <span class="percent-label"></span>
             <button class="chrome-button footer-next" type="button" data-action="next" hidden>Next chapter</button>
           </div>
@@ -330,6 +355,8 @@ export class BookView {
     this.bookMeta = must(this.element, ".book-meta");
     this.pageLabel = must(this.element, ".page-label");
     this.chapterNote = must(this.element, ".chapter-note");
+    this.timeLeft = must(this.element, ".time-left");
+    this.endMoment = must(this.element, ".book-end-moment");
     this.percentLabel = must(this.element, ".percent-label");
     this.nextButton = must<HTMLButtonElement>(this.element, ".footer-next");
     this.nextButton.prepend(icon("forward", { size: ICON_SIZE.inline }));
@@ -401,6 +428,11 @@ export class BookView {
 
   /** Open a book at the position the reader stopped last time. */
   open(entry: LibraryEntry, book: Document): void {
+    // A web book can replace the book in this view. Close the old session
+    // before the new book starts its own record.
+    this.finishSession();
+    this.priorSessions = [];
+    this.bookWords = wordsInDocument(book);
     this.setNext(null);
     this.bookPath = entry.path;
     this.book = book;
@@ -422,6 +454,7 @@ export class BookView {
     this.marks = [];
     this.renderMarkList();
     void this.loadMarks();
+    this.loadReadingRecord();
 
     this.entry = entry;
     this.stars = entry.rating ?? 0;
@@ -469,16 +502,17 @@ export class BookView {
   }
 
   /// Draw the stars in the panel and the mark in the header.
-  private paintRating(): void {
+  private paintRating(animate = false): void {
     this.rateStars.replaceChildren(
       starRow({
         value: this.stars,
         size: 20,
         label: "Your rating",
+        animate,
         onChange: (value) => {
           this.stars = value;
           this.rateSaved.textContent = "";
-          this.paintRating();
+          this.paintRating(true);
           void this.saveRating();
         },
       }),
@@ -530,13 +564,18 @@ export class BookView {
       if (this.bookPath !== path) {
         return;
       }
-      this.stars = saved?.stars ?? 0;
+      const savedStars = saved?.stars ?? 0;
+      const changed = savedStars !== this.stars;
+      this.stars = savedStars;
       this.note = saved?.note ?? "";
       if (document.activeElement !== this.rateNote) {
         this.rateNote.value = this.note;
       }
       this.ratingLoaded = true;
-      this.paintRating();
+      // A value the shelf kept as it was leaves the fill animation alone.
+      if (changed) {
+        this.paintRating();
+      }
       this.rateSaved.textContent = saved ? "Saved" : "Rating cleared";
       window.setTimeout(() => {
         if (this.rateSaved.textContent === "Saved" || this.rateSaved.textContent === "Rating cleared") {
@@ -626,6 +665,7 @@ export class BookView {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
     }
+    this.finishSession();
     this.saveNow();
     void this.audio?.close();
     this.element.remove();
@@ -961,7 +1001,14 @@ export class BookView {
       : this.placeFromFraction(place);
     this.flow.style.visibility = "";
     this.showSection(back.section, back.page, false);
-    this.showPage(this.page);
+    // The measure is not a page turn, so it neither starts a session nor
+    // counts as one. The place is still kept.
+    this.showPage(this.page, false);
+    this.scheduleSave();
+    settleCover(
+      this.bookPath,
+      this.headerCover.hidden ? null : this.headerCover,
+    );
   }
 
   /// The CSS font of the chosen face at the chosen weight and size.
@@ -1125,6 +1172,7 @@ export class BookView {
     if (save) {
       this.scheduleSave();
       this.scheduleChromeHide();
+      this.noteReading();
     }
   }
 
@@ -1167,6 +1215,7 @@ export class BookView {
       this.scrubber.set(Math.max(0, Math.min(bookPage, max)));
     }
     this.scrubber.setValueText(this.countFinal ? label : "The page count is not ready");
+    this.paintTimeLeft(bookPage, twoShown ? 2 : 1);
 
     // A web book shows the way on when there is a next part in this book, or a
     // saved address after its last chapter. A chapter that is in the list must
@@ -1226,6 +1275,7 @@ export class BookView {
       if (here) {
         await api.removeBookmark(here.id);
         this.marks = this.marks.filter((mark) => mark.id !== here.id);
+        toast("Bookmark removed.");
       } else {
         const title = this.rows[this.sectionIndex]?.title ?? this.bookTitle.textContent ?? "";
         const mark = await api.addBookmark(
@@ -1235,6 +1285,7 @@ export class BookView {
           title,
         );
         this.marks = [...this.marks.filter((known) => known.id !== mark.id), mark];
+        toast("Bookmark kept on this page.");
       }
     } catch {
       // A mark that cannot be kept never stops the reader from reading.
@@ -1305,7 +1356,14 @@ export class BookView {
     this.endTitle.textContent = title;
     this.endLine.textContent = `${pagesWord(this.totalPages)}, ${chapters} ${
       chapters === 1 ? "chapter" : "chapters"
-    }. About ${readingTime(this.totalPages)} of reading.`;
+    }.`;
+    const minutes = this.liveSession
+      ? Math.max(0, Math.round((Date.now() - this.liveSession.start) / 60_000))
+      : 0;
+    this.endMoment.textContent =
+      minutes >= 1
+        ? `You read for ${minutes} ${minutes === 1 ? "minute" : "minutes"} in this sitting.`
+        : "You reached the last page.";
     this.endCard.hidden = false;
     this.showChrome();
   }
@@ -1572,6 +1630,184 @@ export class BookView {
     }
   }
 
+  /// Ask the shelf for this book's sessions, so the pace is the reader's own
+  /// from the first page of this visit.
+  private loadReadingRecord(): void {
+    const path = this.bookPath;
+    if (!path) {
+      return;
+    }
+    void api
+      .readingSessions()
+      .then((sessions) => {
+        if (this.bookPath !== path) {
+          return;
+        }
+        this.priorSessions = sessions.filter((session) => session.path === path);
+        this.paintTimeLeft(this.bookPageNow(), this.pagesOnScreen());
+      })
+      .catch(() => undefined);
+  }
+
+  /// The page of the whole book that is open.
+  private bookPageNow(): number {
+    return (this.rows[this.sectionIndex]?.firstPage ?? 0) + this.firstPage;
+  }
+
+  private pagesOnScreen(): number {
+    return this.bookEl.dataset.pages === "2" ? 2 : 1;
+  }
+
+  /// Start or continue a session after a page turn.
+  ///
+  /// A session starts on the first move, not when the book opens, so a book
+  /// left open on one page does not become a long stretch of reading.
+  private noteReading(): void {
+    if (!this.book || !this.countFinal) {
+      return;
+    }
+    const now = Date.now();
+    const page = this.bookPageNow();
+    if (!this.liveSession) {
+      this.liveSession = { start: now, last: now, basePage: page, topPage: page };
+      // The pace is known after a few seconds even if the reader stays on one
+      // page. A quiet clock keeps the time left in step.
+      if (this.timeTimer === null) {
+        this.timeTimer = window.setInterval(() => {
+          if (this.liveSession) {
+            this.refreshTimeLeft();
+          }
+        }, 5000);
+      }
+    } else {
+      this.liveSession.last = now;
+      this.liveSession.topPage = Math.max(this.liveSession.topPage, page);
+    }
+    this.restartIdleTimer();
+    this.refreshTimeLeft();
+  }
+
+  private restartIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      window.clearTimeout(this.idleTimer);
+    }
+    const session = this.liveSession;
+    if (!session) {
+      this.idleTimer = null;
+      return;
+    }
+    this.idleTimer = window.setTimeout(() => {
+      this.idleTimer = null;
+      // The stretch after the last page turn is idle. End the session there
+      // and do not count it as reading.
+      this.finishSession(session.last);
+    }, IDLE_LIMIT);
+  }
+
+  /// Close the open session and keep it on the shelf.
+  ///
+  /// A close before the idle limit counts until the close. A session ended by
+  /// the timer counts only to its last page turn.
+  private finishSession(end: number = Date.now()): void {
+    if (this.idleTimer !== null) {
+      window.clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    if (this.timeTimer !== null) {
+      window.clearInterval(this.timeTimer);
+      this.timeTimer = null;
+    }
+    const session = this.liveSession;
+    if (!session) {
+      return;
+    }
+    this.liveSession = null;
+    const start = Math.floor(session.start / 1000);
+    const last = Math.floor(Math.min(end, Date.now()) / 1000);
+    // A turn is a moment of reading, so a session that ends on the same
+    // second still keeps one second. The stretch after the last turn is not
+    // counted at all.
+    const stop = Math.max(start + 1, last);
+    const pages = Math.max(0, session.topPage - session.basePage + this.pagesOnScreen());
+    const seconds = stop - start;
+    if (!this.bookPath || pages <= 0 || seconds < 1) {
+      return;
+    }
+    const wordCount = Math.round(pages * wordsPerPage(this.bookWords, this.totalPages));
+    const local: ReadingSession = {
+      id: `local-${session.start}`,
+      path: this.bookPath,
+      title: this.bookTitle.textContent ?? this.bookPath,
+      start,
+      end: stop,
+      pages,
+      words: wordCount,
+    };
+    // The pace of this visit is known at once, even before the shelf answers.
+    this.priorSessions = [...this.priorSessions, local];
+    this.refreshTimeLeft();
+    const path = this.bookPath;
+    void api
+      .saveReadingSession(path, start, stop, pages, wordCount)
+      .then((saved) => {
+        this.priorSessions = this.priorSessions.map((known) =>
+          known.id === local.id ? saved : known,
+        );
+      })
+      .catch(() => undefined);
+  }
+
+  /// Draw the time left in this chapter and in the book.
+  private paintTimeLeft(bookPage: number, shown: number): void {
+    if (!this.countFinal || this.totalPages <= 0) {
+      this.timeLeft.textContent = "Time left after the book is counted";
+      return;
+    }
+    const speed = speedOf(
+      this.liveSession
+        ? [
+            ...this.priorSessions,
+            {
+              id: "current",
+              path: this.bookPath,
+              title: this.bookTitle.textContent ?? "",
+              start: Math.floor(this.liveSession.start / 1000),
+              end: Math.floor(Date.now() / 1000),
+              pages: Math.max(
+                1,
+                this.liveSession.topPage - this.liveSession.basePage + this.pagesOnScreen(),
+              ),
+              words: 0,
+            },
+          ]
+        : this.priorSessions,
+    );
+    if (!speed) {
+      this.timeLeft.textContent = "Time left after your first session";
+      return;
+    }
+    const bookLeft = Math.max(0, this.totalPages - bookPage - shown);
+    const chapterLeft = Math.max(0, this.partPages - this.firstPage - shown);
+    if (bookLeft <= 0) {
+      this.timeLeft.textContent = "The last page";
+      return;
+    }
+    const whole = timeLeftText(bookLeft, speed);
+    const part = timeLeftText(chapterLeft, speed);
+    if (!whole) {
+      this.timeLeft.textContent = "Time left after your first session";
+      return;
+    }
+    const chapterText = part ? `${part.text} in this chapter, ` : "";
+    this.timeLeft.textContent = `${chapterText}${whole.text} in the book${
+      speed.estimate ? " (estimate)" : ""
+    }`;
+  }
+
+  private refreshTimeLeft(): void {
+    this.paintTimeLeft(this.bookPageNow(), this.pagesOnScreen());
+  }
+
   private scheduleSave(): void {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
@@ -1721,11 +1957,14 @@ export class BookView {
     switch (action) {
       case "library":
         this.flushRating();
+        this.finishSession();
         this.handlers.onLibrary();
         break;
       case "details":
         this.flushRating();
+        this.finishSession();
         if (this.entry) {
+          liftCover(this.headerCover.hidden ? null : this.headerCover, this.bookPath);
           this.handlers.onDetails(this.entry);
         }
         break;

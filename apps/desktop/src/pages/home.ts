@@ -1,6 +1,8 @@
 // The first page: the book in hand, what came in lately, and the count.
 
+import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
+import { liftCover } from "../motion";
 import { element, greeting, percentOf, coverOf, bookButton } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
@@ -51,9 +53,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
 
   if (state.books.length === 0) {
     const empty = element("div", "empty-state");
-    const mark = element("div", "empty-icon");
-    mark.append(icon("library", { size: ICON_SIZE.feature }));
-    empty.append(mark);
+    empty.append(emptyDrawing("library"));
     empty.append(
       element("h2", undefined, "Your shelf is empty"),
       element(
@@ -102,7 +102,10 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     bar.style.width = `${percent}%`;
     progress.append(bar);
     card.append(body, side, progress);
-    card.addEventListener("click", () => handlers.openEntry(current));
+    card.addEventListener("click", () => {
+      liftCover(card.querySelector(".cover"), current.path);
+      handlers.openEntry(current);
+    });
     page.append(card);
   }
 

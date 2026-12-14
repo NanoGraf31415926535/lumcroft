@@ -122,6 +122,8 @@ pub fn run() {
             load_settings,
             save_settings,
             save_position,
+            reading_sessions,
+            save_reading_session,
             highlights,
             add_highlight,
             notes,
@@ -375,6 +377,27 @@ fn save_position(
     position: ReadingPosition,
 ) -> Result<Vec<LibraryEntry>, String> {
     pagefold_app::save_position(&state.shelf, &path, position)
+}
+
+/// Every reading session, for the Reading page.
+#[tauri::command]
+fn reading_sessions(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<pagefold_app::ReadingSessionView>, String> {
+    pagefold_app::reading_sessions(&state.shelf)
+}
+
+/// Keep one stretch of reading and return it.
+#[tauri::command]
+fn save_reading_session(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    start: u64,
+    end: u64,
+    pages: u32,
+    words: u32,
+) -> Result<pagefold_app::ReadingSessionView, String> {
+    pagefold_app::save_reading_session(&state.shelf, &path, start, end, pages, words)
 }
 
 /// Highlights of one book.

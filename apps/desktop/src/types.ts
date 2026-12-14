@@ -82,6 +82,19 @@ export interface BookRating {
 }
 
 /// Everything the details screen shows about one book.
+/// One stretch of reading, kept by the shelf.
+export interface ReadingSession {
+  id: string;
+  /// The book, by the path the app knows it by.
+  path: string;
+  title: string;
+  /// Seconds since the Unix epoch.
+  start: number;
+  end: number;
+  pages: number;
+  words: number;
+}
+
 export interface BookDetails {
   path: string;
   title: string;
@@ -91,6 +104,10 @@ export interface BookDetails {
   description: string | null;
   format: string;
   chapters: string[];
+  /// Words in the whole book.
+  words: number;
+  /// Words in each chapter, in reading order.
+  chapter_words: number[];
   chapter: string | null;
   position: ReadingPosition;
   added_at: number;

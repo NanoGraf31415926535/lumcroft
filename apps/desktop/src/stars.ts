@@ -3,6 +3,7 @@
 // every place. The rules are plain functions, so a test can check them.
 
 import { icon } from "./icons";
+import { motionAllowed } from "./motion";
 import { clampStars, fillOf, MAX_STARS, starsForTap, starsText } from "./star-rules";
 export { clampStars, fillOf, MAX_STARS, starsForTap, starsText } from "./star-rules";
 
@@ -14,6 +15,8 @@ export interface StarOptions {
   onChange?: (value: number) => void;
   /// Spoken name, such as "Your rating".
   label?: string;
+  /// Fill the stars one after another, after a tap.
+  animate?: boolean;
 }
 
 /// Five stars: a filled part, an empty outline, and a hand when it can change.
@@ -28,6 +31,7 @@ export function starRow(options: StarOptions): HTMLElement {
     row.setAttribute("aria-label", `${options.label ?? "Rating"}: ${starsText(value)} of 5`);
   }
   row.style.setProperty("--star-size", `${size}px`);
+  const fills: { element: HTMLElement; width: number; index: number }[] = [];
 
   for (let index = 0; index < MAX_STARS; index += 1) {
     const star = document.createElement(change ? "button" : "span");
@@ -45,13 +49,33 @@ export function starRow(options: StarOptions): HTMLElement {
     star.append(icon("star", { size, className: "star-empty" }));
     const fill = document.createElement("span");
     fill.className = "star-fill";
-    fill.style.width = `${fillOf(value, index)}%`;
+    const width = fillOf(value, index);
+    fill.style.width = `${width}%`;
     fill.append(icon("star", { size, className: "star-on" }));
     star.append(fill);
-    if (fillOf(value, index) > 0) {
+    if (width > 0) {
       star.classList.add("is-on");
+      fills.push({ element: fill, width, index });
     }
     row.append(star);
+  }
+
+  // After a tap the filled stars grow in one after another, so the eye can
+  // follow the change. The label and the value change at once; the drawing is
+  // the only thing that waits, and only for 230 ms.
+  if (options.animate && change && fills.length > 0 && motionAllowed()) {
+    row.classList.add("is-filling");
+    for (const fill of fills) {
+      fill.element.style.width = "0%";
+    }
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        for (const fill of fills) {
+          fill.element.style.transitionDelay = `${fill.index * 22}ms`;
+          fill.element.style.width = `${fill.width}%`;
+        }
+      });
+    });
   }
 
   if (change) {

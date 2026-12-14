@@ -1,0 +1,391 @@
+/* The Reading page, the drawn empty states and the short life of the app.
+ *
+ * Every animation is shorter than 300 ms. None of them plays when the system
+ * asks for less motion, or when the reader turned Reduce motion on.
+ */
+
+/* ---------- Reading page ---------- */
+
+.reading-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.reading-loading {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+}
+
+.reading-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.reading-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.reading-stat-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.reading-stat-value {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-title);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-stat-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.reading-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.reading-chart {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-sm);
+  height: 124px;
+  padding: var(--space-md) var(--space-lg) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.reading-day {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+}
+
+.reading-bar {
+  display: block;
+  width: 100%;
+  max-width: 22px;
+  min-height: 2px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--accent-soft);
+}
+
+.reading-day.is-today .reading-bar {
+  background: var(--accent);
+}
+
+.reading-day.is-empty .reading-bar {
+  background: var(--line);
+}
+
+.reading-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--space-lg);
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.reading-totals .section-title {
+  margin-bottom: var(--space-xs);
+}
+
+.reading-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-sm) var(--space-xl);
+  margin: 0;
+}
+
+.reading-fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.reading-fact dt {
+  color: var(--muted);
+  font-size: var(--text-label);
+}
+
+.reading-fact dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  max-width: 80ch;
+  margin: var(--space-xl) 0 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.reading-privacy .icon {
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.reading-empty {
+  align-items: center;
+}
+
+.reading-empty .empty-drawing {
+  margin-bottom: var(--space-sm);
+}
+
+/* ---------- drawn empty states ---------- */
+
+.empty-drawing {
+  color: var(--muted);
+}
+
+.empty-drawing svg {
+  display: block;
+  width: 88px;
+  height: 88px;
+  max-width: 100%;
+}
+
+/* ---------- a cover that grows from a card ---------- */
+
+.cover-flight {
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+/* ---------- the shelf arrives, one book after another ---------- */
+
+@keyframes shelf-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.grid > *,
+.list > .list-item,
+.row-of-books > .book-card {
+  animation: shelf-in 220ms ease both;
+}
+
+.grid > *:nth-child(2),
+.list > .list-item:nth-child(2),
+.row-of-books > .book-card:nth-child(2) {
+  animation-delay: 24ms;
+}
+
+.grid > *:nth-child(3),
+.list > .list-item:nth-child(3),
+.row-of-books > .book-card:nth-child(3) {
+  animation-delay: 48ms;
+}
+
+.grid > *:nth-child(4),
+.list > .list-item:nth-child(4),
+.row-of-books > .book-card:nth-child(4) {
+  animation-delay: 72ms;
+}
+
+.grid > *:nth-child(5),
+.list > .list-item:nth-child(5),
+.row-of-books > .book-card:nth-child(5) {
+  animation-delay: 96ms;
+}
+
+.grid > *:nth-child(6),
+.list > .list-item:nth-child(6),
+.row-of-books > .book-card:nth-child(6) {
+  animation-delay: 120ms;
+}
+
+.grid > *:nth-child(7),
+.list > .list-item:nth-child(7),
+.row-of-books > .book-card:nth-child(7) {
+  animation-delay: 144ms;
+}
+
+.grid > *:nth-child(8),
+.list > .list-item:nth-child(8),
+.row-of-books > .book-card:nth-child(8) {
+  animation-delay: 168ms;
+}
+
+.grid > *:nth-child(n + 9),
+.list > .list-item:nth-child(n + 9),
+.row-of-books > .book-card:nth-child(n + 9) {
+  animation-delay: 192ms;
+}
+
+/* ---------- the quiet end of a book ---------- */
+
+.book-end .book-end-mark {
+  width: 72px;
+  height: 1px;
+  margin: var(--space-sm) 0;
+  background: var(--line);
+  animation: end-mark-in 240ms ease both;
+}
+
+.book-end .book-end-moment {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  animation: end-mark-in 240ms ease 40ms both;
+}
+
+@keyframes end-mark-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.footer-actions .time-left {
+  color: var(--muted);
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+/* ---------- stars fill one by one ---------- */
+
+.stars.is-filling .star-fill {
+  transition: width 140ms ease;
+}
+
+.stars.is-filling .star.is-on {
+  animation: star-in 160ms ease both;
+}
+
+@keyframes star-in {
+  from {
+    transform: scale(0.88);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* ---------- less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .grid > *,
+  .list > .list-item,
+  .row-of-books > .book-card,
+  .book-end .book-end-mark,
+  .book-end .book-end-moment,
+  .stars.is-filling .star.is-on,
+  .stars.is-filling .star-fill {
+    animation: none;
+    transition: none;
+  }
+}
+
+html[data-reduce-motion="true"] .grid > *,
+html[data-reduce-motion="true"] .list > .list-item,
+html[data-reduce-motion="true"] .row-of-books > .book-card,
+html[data-reduce-motion="true"] .book-end .book-end-mark,
+html[data-reduce-motion="true"] .book-end .book-end-moment,
+html[data-reduce-motion="true"] .stars.is-filling .star.is-on,
+html[data-reduce-motion="true"] .stars.is-filling .star-fill {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* The reader's own switch turns every other short movement off too. */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+}
+
+@media (max-width: 760px) {
+  .reading-page {
+    /* The phone bar sits over the page, so the last line clears it. */
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .reading-page .page-head {
+    margin-bottom: var(--space-xl);
+  }
+
+  .reading-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reading-stat {
+    padding: var(--space-md);
+  }
+
+  .reading-stat-value {
+    font-size: var(--text-section);
+  }
+
+  .reading-chart {
+    gap: 4px;
+    height: 108px;
+    padding: var(--space-md) var(--space-md) 0;
+  }
+
+  .reading-axis {
+    padding: 0 var(--space-md);
+  }
+
+  .footer-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .footer-actions .time-left {
+    flex-basis: 100%;
+    text-align: right;
+    font-size: 10px;
+  }
+}

@@ -7,7 +7,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
-import { demoBooks, demoCatalog, demoCollections, demoSettings } from "./demo";
+import {
+  demoBooks,
+  demoCatalog,
+  demoCollections,
+  demoReadingSessions,
+  demoSettings,
+  rememberDemoSession,
+} from "./demo";
 import type {
   Appearance,
   BookDetails,
@@ -20,6 +27,7 @@ import type {
   PageMark,
   PhoneFile,
   ReadingPosition,
+  ReadingSession,
   Settings,
 } from "./types";
 
@@ -58,6 +66,8 @@ function demoDetails(entry: LibraryEntry): BookDetails {
     description: null,
     format: entry.path.split(".").pop() ?? "book",
     chapters: [],
+    words: 0,
+    chapter_words: [],
     chapter: null,
     position: entry.position,
     added_at: entry.added_at,
@@ -157,6 +167,13 @@ function markOf(mark: ShelfMark): PageMark {
 export const api = {
   openBook: (path: string) =>
     call<OpenedBook>("open_book", { path }, () => {
+      // A browser preview can open a book that a test puts in the page.
+      const demo = (
+        globalThis as { __pagefoldDemoBook?: (path: string) => OpenedBook }
+      ).__pagefoldDemoBook;
+      if (demo) {
+        return demo(path);
+      }
       throw new Error("The reader needs the window.");
     }),
   openWeb: (url: string) =>
@@ -202,6 +219,33 @@ export const api = {
     call<Settings>("save_settings", { settings }, () => settings),
   savePosition: (path: string, position: ReadingPosition) =>
     call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
+  readingSessions: () =>
+    call<ReadingSession[]>("reading_sessions", undefined, demoReadingSessions),
+  saveReadingSession: (
+    path: string,
+    start: number,
+    end: number,
+    pages: number,
+    words: number,
+  ) =>
+    call<ReadingSession>(
+      "save_reading_session",
+      { path, start, end, pages, words },
+      () => {
+        const entry = demoLibrary().find((book) => book.path === path);
+        const session: ReadingSession = {
+          id: `demo-session-${start}-${pages}`,
+          path,
+          title: entry?.title ?? path,
+          start,
+          end,
+          pages,
+          words,
+        };
+        rememberDemoSession(session);
+        return session;
+      },
+    ),
   bookmarks: (path: string) =>
     call<ShelfMark[]>("bookmarks", { path }, () =>
       (demoMarks.get(path) ?? []).map((mark) => ({

@@ -16,6 +16,7 @@ mod marks;
 mod mode;
 mod postgres;
 mod ratings;
+mod reading;
 mod store;
 mod types;
 
@@ -30,12 +31,12 @@ pub use mode::{database_url, sync_to_database, StorageMode, StorageStatus, SyncR
 pub use store::data_dir;
 use store::Database;
 pub use types::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage, Settings,
-    StoreSource,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession,
+    ReadingTotals, SavedPage, Settings, StoreSource,
 };
 
 /// Version of the file format that this crate writes.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Name of the shelf file inside its folder.
 pub const SHELF_FILE: &str = "shelf.json";

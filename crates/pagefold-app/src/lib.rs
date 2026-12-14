@@ -19,8 +19,8 @@ use base64::Engine;
 pub use details::{file_notes, notes_from_opf, FileNotes};
 use pagefold_core::{Block, Chapter, Document, Metadata, Source};
 pub use pagefold_shelf::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, SavedPage, Shelf,
-    ShelfError, StoreSource,
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession,
+    SavedPage, Shelf, ShelfError, StoreSource,
 };
 pub use pagefold_store::{
     Alignment, Cover, FontFamily, LibraryEntry, ReadingPosition, Settings, Theme, Turn,
@@ -87,6 +87,70 @@ pub fn library(shelf: &Shelf) -> Result<Vec<LibraryEntry>, String> {
     Ok(entries)
 }
 
+/// One reading session in the words of the window: the place it belongs to,
+/// the name of the book, and the stretch of reading.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReadingSessionView {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub start: u64,
+    pub end: u64,
+    pub pages: u32,
+    pub words: u32,
+}
+
+/// Every reading session on the shelf, oldest first.
+///
+/// A session whose book is gone is left out. The shelf removes a book and its
+/// sessions together, so that only happens after an older write.
+pub fn reading_sessions(shelf: &Shelf) -> Result<Vec<ReadingSessionView>, String> {
+    let books = shelf.books().map_err(message)?;
+    let mut sessions = shelf.sessions(None).map_err(message)?;
+    sessions.sort_by_key(|session| (session.start, session.end));
+    let mut found = Vec::with_capacity(sessions.len());
+    for session in sessions {
+        let Some(book) = books.iter().find(|book| book.id == session.book) else {
+            continue;
+        };
+        found.push(ReadingSessionView {
+            id: session.id,
+            path: book.location.clone(),
+            title: book.title.clone(),
+            start: session.start,
+            end: session.end,
+            pages: session.pages,
+            words: session.words,
+        });
+    }
+    Ok(found)
+}
+
+/// Keep one stretch of reading, for the book at `location`.
+pub fn save_reading_session(
+    shelf: &Shelf,
+    location: &str,
+    start: u64,
+    end: u64,
+    pages: u32,
+    words: u32,
+) -> Result<ReadingSessionView, String> {
+    let book = book_at(shelf, location)?;
+    let mut session = ReadingSession::new(book.id.clone(), start, end);
+    session.pages = pages;
+    session.words = words;
+    let session = shelf.add_session(session).map_err(message)?;
+    Ok(ReadingSessionView {
+        id: session.id,
+        path: book.location,
+        title: book.title,
+        start: session.start,
+        end: session.end,
+        pages: session.pages,
+        words: session.words,
+    })
+}
+
 /// Add a file that was just opened, or refresh the book that is already there.
 pub fn open_file(shelf: &Shelf, path: &Path, document: &Document) -> Result<LibraryEntry, String> {
     let location = path.to_string_lossy().to_string();
@@ -131,6 +195,10 @@ pub struct BookDetails {
     /// Names of the chapters in reading order. A chapter with no name is
     /// numbered, so the list is never full of holes.
     pub chapters: Vec<String>,
+    /// Words in the whole book, from its blocks.
+    pub words: usize,
+    /// Words in each chapter, in reading order.
+    pub chapter_words: Vec<usize>,
     /// The chapter the reader stopped in, when the book was opened.
     pub chapter: Option<String>,
     pub position: ReadingPosition,
@@ -170,6 +238,17 @@ pub fn book_details(shelf: &Shelf, location: &str) -> Result<BookDetails, String
         })
         .unwrap_or_default();
     let chapter = chapters.get(position.chapter).cloned();
+    let chapter_words: Vec<usize> = document
+        .as_ref()
+        .map(|document| {
+            document
+                .chapters
+                .iter()
+                .map(|chapter| chapter_blocks_words(&chapter.blocks))
+                .collect()
+        })
+        .unwrap_or_default();
+    let words = chapter_words.iter().sum();
     let metadata = document.as_ref().map(|document| &document.metadata);
     let language = metadata
         .and_then(|metadata| metadata.language.clone())
@@ -208,6 +287,8 @@ pub fn book_details(shelf: &Shelf, location: &str) -> Result<BookDetails, String
         description: notes.description.filter(|line| !line.trim().is_empty()),
         format: book.format.clone(),
         chapters,
+        words,
+        chapter_words,
         chapter,
         position,
         added_at: book.added_at,
@@ -219,6 +300,40 @@ pub fn book_details(shelf: &Shelf, location: &str) -> Result<BookDetails, String
         licence,
         licence_url,
     })
+}
+
+/// Words in a list of blocks, for the reading pace of the details screen.
+///
+/// A word is a run between spaces. A picture, a rule and a bare label add no
+/// words, so a book of pictures does not look long.
+pub fn chapter_blocks_words(blocks: &[Block]) -> usize {
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Heading { content, .. }
+            | Block::Paragraph { content }
+            | Block::Quote { content } => words_in(&content.text),
+            Block::List { items, .. } => items.iter().map(|item| words_in(&item.text)).sum(),
+            Block::Code { text, .. } => words_in(text),
+            Block::Table { header, rows } => {
+                header
+                    .iter()
+                    .map(|cell| words_in(&cell.text))
+                    .sum::<usize>()
+                    + rows
+                        .iter()
+                        .flatten()
+                        .map(|cell| words_in(&cell.text))
+                        .sum::<usize>()
+            }
+            Block::Footnote { content, .. } => words_in(&content.text),
+            Block::Image(_) | Block::Divider => 0,
+        })
+        .sum()
+}
+
+fn words_in(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
 /// The name of one chapter, from its title or its place in the book.

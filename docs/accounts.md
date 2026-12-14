@@ -2,11 +2,24 @@
 
 This page is the plan and the proof for piece G1: a real account through Clerk,
 and one shelf in Neon Postgres. It covers the service that is built, the keys,
-the steps in each console, and what is still missing.
+the steps in each console, and what is missing.
 
-Nothing here is live yet. No Clerk app, Neon database or Cloudflare Worker is
-made. The code is in `apps/worker` and `db/migrations`, and the tests run
-against a real Postgres on this machine.
+What is true tonight:
+
+- The Neon project `young-lake-48129089` is made (Postgres 18, aws eu-west-2) and
+  the three migrations ran against its pooled address: 12 Pagefold tables, 12
+  with row level security. Do not run them again on that database.
+- The Cloudflare account `772a140faed1e5ae7d90de7c25d8bea0` is made. It has no
+  Worker and no Pages project yet. The first run of
+  `.github/workflows/deploy.yml` makes both.
+- The deploy is that workflow. The Cloudflare token lives in GitHub as a
+  repository secret and nowhere else. `docs/web-deploy.md` section 2 lists every
+  secret and variable, with what each one is.
+- The Worker gets its two secrets, `DATABASE_URL` and `CLERK_ISSUER`, from the
+  repository secrets on every deploy. Nothing is pasted into a terminal.
+
+The code is in `apps/worker` and `db/migrations`. The tests run against a real
+Postgres on this machine.
 
 ## What G1 is
 
@@ -126,21 +139,23 @@ primary key starts with `user_id`. A mark or a position also has a composite
 foreign key to the same owner's book, so a mark can never point at another
 account's book.
 
-### Run the migrations
+### The migrations
 
-From `apps/worker`:
+They ran once, on 14 December 2026, on `young-lake-48129089`, from `apps/worker`:
 
 ```sh
 DATABASE_URL="postgres://..." npm run migrate
 ```
 
-The address is read from the environment and never printed. On a clean Neon
-database the answer is:
+The address is read from the environment and never printed. The answer was:
 
 ```
 12 Pagefold tables, 12 with row level security.
 3 of 3 migration files ran.
 ```
+
+Do not run them again on that database. The deploy workflow does not run them,
+and the database is not empty.
 
 ## The Rust shelf
 
@@ -202,7 +217,9 @@ as answered, so it is never made twice.
 
 ## What is stubbed, and what is not proven
 
-- No Clerk application, Neon database or Cloudflare deploy exists for this work.
+- The Neon database exists and is migrated. No Worker and no Pages project is
+  deployed yet: the deploy workflow has not run, because its secrets are not in
+  GitHub. A live sign up, sign in and shelf load still needs that run.
   Sign up, sign in, the hosted page and the deep link are written, type checked
   and unit tested, and were not run against Clerk.
 - The Worker tests run against real Postgres 17 (PGlite) with the real migration
@@ -232,10 +249,11 @@ Free plan, no card.
 6. Copy the **Frontend API** address, such as
    `https://your-app.clerk.accounts.dev`. This is `CLERK_ISSUER`.
 
-7. Open **Paths** (or **Redirect URLs**) and add `pagefold://auth` as an allowed
-   redirect. The desktop app comes back on that address. On iOS the scheme is in
-   `apps/desktop/src-tauri/Info.ios.plist`; on macOS and Windows it is in
-   `tauri.conf.json`.
+7. Open **Paths** (or **Redirect URLs**) and add two addresses:
+   `https://pagefold.pages.dev` for the web app, and `pagefold://auth` for the
+   desktop app. Add `https://pagefold.pages.dev` to the allowed origins too. On
+   iOS the scheme is in `apps/desktop/src-tauri/Info.ios.plist`; on macOS and
+   Windows it is in `tauri.conf.json`.
 8. Optional: open **API keys** again and copy the **Secret key** (`sk_...`). Keep
    it out of every file. Set it as a Worker secret with
    `npx wrangler secret put CLERK_SECRET_KEY`. Only then does deleting an account
@@ -250,23 +268,14 @@ added in each console. Clerk shows the exact address on the same settings page.
 
 ## Set up Neon
 
-Free plan, no card.
+Done. The project `young-lake-48129089` is made, on Postgres 18 in aws eu-west-2,
+and the three migrations ran against its pooled address. 12 tables, 12 with row
+level security. Do not run the migrations again on this database.
 
-1. Open <https://neon.tech> and sign up.
-2. Click **New project**. Name it `pagefold`, pick the region closest to you.
-3. Click **Connect** and copy the **pooled** connection string. Its host has
-   `-pooler` in it. Keep `sslmode=require`.
-4. Run the migrations once against it:
-
-   ```sh
-   cd apps/worker
-   DATABASE_URL="postgres://...-pooler.../neondb?sslmode=require" npm run migrate
-   ```
-
-   12 tables and 12 policies are made. Running it again changes nothing.
-
-The address contains the database password. It goes in the Worker as a secret,
-never in git and never in the browser.
+The pooled address has `-pooler` in its host and ends with `?sslmode=require`. It
+is the repository secret `DATABASE_URL`. The deploy workflow puts it into the
+Worker with `npx wrangler secret put`. The address contains the database
+password, so it is never in git, in a log or in the browser.
 
 Clerk and Neon also have a one click integration that copies the connection
 string between the two dashboards. Pagefold does not need it: the Worker holds
@@ -275,40 +284,52 @@ integration is safe to use for the database itself.
 
 ## Set up Cloudflare
 
-1. Sign in at <https://dash.cloudflare.com>, then open **Workers & Pages**.
-2. From `apps/worker`, sign the terminal in and deploy:
+The account `772a140faed1e5ae7d90de7c25d8bea0` is made. It has no Worker and no
+Pages project yet. The first run of `.github/workflows/deploy.yml` makes both:
+the Worker at `https://pagefold-fetch.<account-subdomain>.workers.dev` and the
+site at `https://pagefold.pages.dev`.
 
-   ```sh
-   npx wrangler login
-   npx wrangler deploy
-   ```
+The workflow does the rest on every run:
 
-3. Set the two secrets:
+1. It runs `npx wrangler deploy` in `apps/worker` and reads the Worker address
+   from the output. No address is typed by hand.
+2. It sets the two secrets from the repository secrets, so nothing is pasted
+   into a terminal and nothing is in `wrangler.toml`:
 
    ```sh
    npx wrangler secret put DATABASE_URL
    npx wrangler secret put CLERK_ISSUER
    ```
 
-   Paste each value when Wrangler asks. They are stored encrypted and are not in
-   `wrangler.toml`.
-
-4. Set the allowed origin in `wrangler.toml` under `[vars]`:
-   `PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold.pages.dev"`, or leave it empty
-   while testing.
-
-5. Check it:
+3. It writes `https://pagefold.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` and
+   `CLERK_AUTHORIZED_PARTIES` in `apps/worker/wrangler.toml`.
+4. It uploads `apps/desktop/dist-web` to the Pages project `pagefold`.
+5. It checks the result:
 
    ```sh
-   curl https://pagefold-fetch.<account>.workers.dev/health
+   curl https://pagefold-fetch.<account-subdomain>.workers.dev/health
    ```
 
-   It answers `{"ok":true,"database":"up","sign_in":"set",...}` when both secrets
-   are right.
+   The answer is `{"ok":true,"database":"up","sign_in":"set",...}` when both
+   secrets are right. The job fails when the database is down or sign in is not
+   set, when `/v1/shelf` without a token does not answer 401, or when
+   `https://pagefold.pages.dev/` does not answer the app page.
 
-`CLERK_AUTHORIZED_PARTIES` is optional. Set it when the app is served from a
-known address, for example `https://pagefold.pages.dev`, so a token made for
-another site is refused.
+### The repository secrets and variables
+
+GitHub, Settings, Secrets and variables, Actions. These five values are all the
+deploy reads.
+
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | A Cloudflare API token with Workers Scripts:Edit and Cloudflare Pages:Edit for the account |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | `772a140faed1e5ae7d90de7c25d8bea0` |
+| `DATABASE_URL` | secret | The pooled Neon address for `young-lake-48129089` |
+| `CLERK_ISSUER` | secret | The Clerk Frontend API address, `https://<slug>.clerk.accounts.dev` |
+| `CLERK_PUBLISHABLE_KEY` | variable | `pk_test_...`. Public by design |
+
+`CLERK_SECRET_KEY` is not one of them. It stays optional, and it is set on the
+Worker by hand, as the next section says.
 
 ## The 10 ms CPU limit
 
@@ -392,9 +413,10 @@ without the address.
 
 ## What is not done
 
-- No real Clerk app, Neon branch or Worker was used. The token check is proved
-  with a local RSA key pair and a stubbed JWKS, and the SQL is proved against a
-  real Postgres. A live sign up, sign out and sign in still needs the keys above.
+- The SQL is proved against the Neon database and against PGlite. The token
+  check is proved with a local RSA key pair and a stubbed JWKS, not with a real
+  Clerk token. A live sign up, sign out and sign in still needs the first deploy
+  to run.
 - The desktop crate is not compiled on the build machine. CI compiles it.
 - The web build with Clerk bundled is not built or opened in a browser here; the
   type check and the unit tests cover the code, the look is not seen.

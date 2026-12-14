@@ -1,15 +1,18 @@
 # The Pagefold service, as a Cloudflare Worker: page fetching and the shelf.
-# Nothing here is deployed yet. docs/accounts.md has the full setup.
+# `.github/workflows/deploy.yml` deploys it, and `docs/web-deploy.md` says how.
 
 name = "pagefold-fetch"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 
-# No route and no custom domain: the Worker is reached only by the address that
-# `wrangler deploy` prints, and the app is pointed at it by hand.
+# No route and no custom domain: the Worker is reached by the address that
+# `wrangler deploy` prints, and the deploy workflow puts that address into the
+# web build. Nothing here names it, because the address holds the account
+# subdomain.
 workers_dev = true
 
-# Secrets. These are never in this file:
+# Secrets. These are never in this file. The deploy workflow sets both of them
+# from the repository secrets on every run:
 #   npx wrangler secret put DATABASE_URL      the Neon Postgres address
 #   npx wrangler secret put CLERK_ISSUER      https://your-app.clerk.accounts.dev
 #   npx wrangler secret put PAGEFOLD_FETCH_TOKEN   optional page fetch token
@@ -18,13 +21,14 @@ workers_dev = true
 # public Clerk keys, so a secret key is not needed.
 
 [vars]
-# The origins that may call this Worker. Set this to the app address in
-# production. An empty value allows any origin, which is fine for testing.
-PAGEFOLD_ALLOWED_ORIGIN = ""
+# The origins that may call this Worker. The deploy workflow writes the site
+# address here before each deploy. An empty value allows any origin, which is
+# fine for testing.
+PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold.pages.dev"
 
-# The origins that may use a Clerk session token, comma separated. Set this to
-# the app address in production, for example "https://pagefold.pages.dev".
-CLERK_AUTHORIZED_PARTIES = ""
+# The origins that may use a Clerk session token, comma separated. The deploy
+# workflow writes the site address here before each deploy.
+CLERK_AUTHORIZED_PARTIES = "https://pagefold.pages.dev"
 
 # Only set this when Clerk publishes its keys at another address. Empty means
 # "$CLERK_ISSUER/.well-known/jwks.json", which is the default.

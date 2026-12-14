@@ -1,10 +1,10 @@
 # Deploy the Pagefold web app
 
-This page is the plan for putting the Pagefold web build online for free. Nothing here is done yet. No account is made, nothing is uploaded, and no secret is added.
+This page is the plan for putting the Pagefold web build online for free. The deploy is one GitHub Actions workflow. A push to `main`, or the Run workflow button, builds the app, deploys the Worker, deploys the static folder to Cloudflare Pages, then checks both addresses. No token sits on anyone's laptop.
 
-The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with Clerk, and the Worker with Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, database and Worker steps.
+The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with Clerk, and the Worker with Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, the database and the Worker names.
 
-This page covers the static hosting. The account and the shelf are not built into the reader yet; `docs/accounts.md` says what is done and what is next.
+The Neon database is made and migrated. The Cloudflare account is made, and it has no Worker and no Pages project yet: the first run of the workflow makes both. Section 5 lists the five values that Artem adds before that run.
 
 ## 1. What is built
 
@@ -72,66 +72,73 @@ The budget is 225,280 bytes gzip, which is 220 KiB, for the first load. The buil
 
 CI runs `npm run build:web`, so the same check runs on every push.
 
-## 2. Cloudflare Pages
+## 2. The deploy workflow
 
-Pages serves the static folder over its own network. Static requests and bandwidth do not cost anything on the free plan.
+`.github/workflows/deploy.yml` does the whole deploy. It runs on every push to
+`main`, and from the Run workflow button. It is one job.
 
-### Settings
-
-| Field | Value |
+| Step | What it does |
 | --- | --- |
-| Project name | `pagefold` |
-| Production branch | `main` |
-| Framework preset | None |
-| Build command | None for a direct upload. `npm run build:web` only for a Git connected build, see the note below |
-| Build output directory | `dist-web` |
-| Root directory | `apps/desktop` |
-| Node version | `NODE_VERSION=22` |
+| Check the token | Stops with a notice when `CLOUDFLARE_API_TOKEN` is missing. Nothing is deployed and the run is green. |
+| Tools | Node 22, Rust stable, the `wasm32-unknown-unknown` target, and the Rust cache |
+| Worker packages | `npm ci` in `apps/worker` |
+| Worker variables | Writes `https://pagefold.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` and `CLERK_AUTHORIZED_PARTIES` in `apps/worker/wrangler.toml` |
+| Worker deploy | `npx wrangler deploy`. The step reads the `workers.dev` address from the deploy output and keeps it. |
+| Worker secrets | `DATABASE_URL` and `CLERK_ISSUER`, from the repository secrets, through `npx wrangler secret put` |
+| Web packages | `npm ci` in `apps/desktop` |
+| Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL`, `VITE_PAGEFOLD_FETCH_URL` and `VITE_CLERK_PUBLISHABLE_KEY` in the environment |
+| Pages project | Makes the `pagefold` project when it is missing |
+| Pages deploy | `npx wrangler pages deploy apps/desktop/dist-web --project-name pagefold --branch main` |
+| Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://pagefold.pages.dev/` must answer the Pagefold page |
 
-The free URL is `https://pagefold.pages.dev`.
+No address is written in the workflow. The Worker address is read from the
+deploy output on every run, so a guessed subdomain cannot go wrong, and the
+address is never in git.
 
-### The build image has no Rust
+The build reads its two values from the workflow environment:
+`VITE_PAGEFOLD_API_URL` from the address that the Worker deploy printed, and
+`VITE_CLERK_PUBLISHABLE_KEY` from the repository variable.
+`VITE_PAGEFOLD_FETCH_URL` gets the same Worker address, because one Worker
+fetches pages and keeps the shelf.
 
-The Pages build image ships Go, Node.js, Bun, Python and Ruby. It does not ship Rust or `wasm-pack`. `npm run build:web` needs both, because the EPUB parser is Rust compiled to WebAssembly.
+The static upload sends the whole folder, including `fonts`, `icons`, `wasm`,
+`store-index.json`, `sw.js` and `manifest.webmanifest`.
 
-So the simple route is a direct upload: build on your Mac, then upload `dist-web`. The build command on the Pages project stays empty.
+A run with no token is green on purpose, so a push on a repository with no
+secrets yet does not show red. The run summary says that nothing was deployed.
 
-A Git connected build also works, but only if the build command installs Rust first. For example:
+### The repository secrets and variables
 
-```sh
-curl https://sh.rustup.rs -sSf | sh -s -- -y && . "$HOME/.cargo/env" && rustup target add wasm32-unknown-unknown && npm run build:web
-```
+Set these in GitHub: Settings, Secrets and variables, Actions.
 
-That adds build minutes and one more thing that can break. The direct upload is the better first choice.
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | A Cloudflare API token for the account, with Workers Scripts:Edit and Cloudflare Pages:Edit |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | `772a140faed1e5ae7d90de7c25d8bea0` |
+| `DATABASE_URL` | secret | The pooled Neon address for the project `young-lake-48129089` |
+| `CLERK_ISSUER` | secret | The Clerk Frontend API address, `https://<slug>.clerk.accounts.dev` |
+| `CLERK_PUBLISHABLE_KEY` | variable | `pk_test_...`. Public by design, and the build needs it |
 
-### Upload the folder
+No other value is read. The database was migrated once from a laptop; the
+workflow does not run the migrations.
 
-```sh
-cd apps/desktop
-npx wrangler login
-npx wrangler pages deploy dist-web --project-name pagefold
-```
+### Clerk needs two addresses
 
-`wrangler login` opens a browser and waits for you to allow it. That is the manual step in section 5.
+Add both in the Clerk dashboard:
 
-The upload sends the whole folder, including `fonts`, `icons`, `wasm`, `store-index.json`, `sw.js` and `manifest.webmanifest`.
+- `https://pagefold.pages.dev`, as an allowed origin and as a redirect address.
+- `pagefold://auth`, as a redirect address. The desktop app comes back on it.
 
-### What the free plan gives
+### When the job fails
 
-| Limit | Free plan |
-| --- | --- |
-| Static requests | Free and unlimited |
-| Bandwidth | Free and unlimited |
-| Builds per month | 500 |
-| Builds at one time | 1 |
-| Build time limit | 20 minutes |
-| Files per site | 20,000 |
-| Largest file | 25 MiB |
-| Custom domains per project | 100 |
-| Projects per account | 100 |
-| Deployment history | 30 days, plus the 100 most recent and the current one |
+It fails, and the job shows red, in these cases:
 
-Pagefold uses 33 files and 2.2 MB, so the file limits are not close.
+- the Worker deploy prints no `workers.dev` address
+- `DATABASE_URL` or `CLERK_ISSUER` is empty
+- the built page does not carry the Worker address
+- `/health` is not ok, the database is down, or sign in is not set
+- `/v1/shelf` answers anything but 401 with no token
+- `https://pagefold.pages.dev` does not answer the Pagefold page
 
 ## 3. Cloudflare Worker for page fetching
 
@@ -139,29 +146,16 @@ The web app has a website panel and a reader mode. In the browser these need a s
 
 The worker follows the same limits as the Rust side: 64 MB for one page, 8 MB for one entry, a timeout, and a refusal of private address ranges.
 
-### Deploy it later
+### Who deploys it
 
-```sh
-cd apps/worker
-npx wrangler login
-npx wrangler deploy
-```
+The workflow in section 2 does. It runs `npx wrangler deploy` in `apps/worker`, reads the address from the output, and puts it in the build as `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL`. Wrangler prints an address that looks like `https://pagefold-fetch.<account-subdomain>.workers.dev`. Nothing is typed by hand, and the address is never in git.
 
-Wrangler prints the address, which looks like `https://pagefold-fetch.<account>.workers.dev`. Do not put that address in git.
-
-### Point the app at it
-
-`VITE_PAGEFOLD_FETCH_URL` is read at build time and baked into the JavaScript. There is no runtime lookup.
-
-For a direct upload, set it in the shell before the build:
+`VITE_PAGEFOLD_FETCH_URL` is read at build time and baked into the JavaScript. There is no runtime lookup. A build on a laptop can set it by hand:
 
 ```sh
 cd apps/desktop
-VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account>.workers.dev npm run build:web
-npx wrangler pages deploy dist-web --project-name pagefold
+VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account-subdomain>.workers.dev npm run build:web
 ```
-
-For a Git connected build, add the same name under the Pages project, Settings, Environment variables, for the production environment, then start a new deployment.
 
 Without the variable, the app says in plain words that page fetching is not set up in this build and that a book can come from the Store or from a file. Nothing else changes.
 
@@ -186,16 +180,9 @@ The shelf lives in Neon Postgres. One Clerk user id owns every row, and Postgres
 
 The database address is a secret of the Worker in `apps/worker`. It never reaches the browser and it is never in git. `docs/accounts.md` has the migration command, the tables and the keys.
 
-Run the migrations once against the database:
+The migrations ran once, on 14 December 2026, against the Neon project `young-lake-48129089`. The answer was `12 Pagefold tables, 12 with row level security.` Do not run them again on that database, and do not expect an empty database when you test it.
 
-```sh
-cd apps/worker
-DATABASE_URL="postgres://...-pooler.../neondb?sslmode=require" npm run migrate
-```
-
-The answer is `12 Pagefold tables, 12 with row level security.`
-
-The Worker needs two secrets: `DATABASE_URL` and `CLERK_ISSUER`. Set them with `npx wrangler secret put`. The Clerk publishable key is not a secret, and it is the only Clerk value that reaches the browser.
+The Worker needs two secrets: `DATABASE_URL` and `CLERK_ISSUER`. The deploy workflow sets both on every run with `npx wrangler secret put`, from the repository secrets. The Clerk publishable key is not a secret, and it is the only Clerk value that reaches the browser.
 
 Reading and writing the shelf needs no Clerk secret key: the Worker checks the session token with the public Clerk keys. Two things do need it, and each one is optional:
 
@@ -212,15 +199,15 @@ The Pages build also needs `VITE_CLERK_PUBLISHABLE_KEY` (`pk_...`, not a secret)
 
 ```sh
 cd apps/desktop
-VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account>.workers.dev \
-VITE_PAGEFOLD_API_URL=https://pagefold-fetch.<account>.workers.dev \
+VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account-subdomain>.workers.dev \
+VITE_PAGEFOLD_API_URL=https://pagefold-fetch.<account-subdomain>.workers.dev \
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_... \
 npm run build:web
 ```
 
 Without `VITE_CLERK_PUBLISHABLE_KEY` the page shows a sign in screen that says the build has no key, and nobody can get in. There is no signed out mode of the app.
 
-In the Clerk dashboard, add the Pages address (and `http://localhost:1420` while trying it) to the allowed origins, and add `pagefold://auth` as an allowed redirect for the desktop app.
+In the Clerk dashboard, add `https://pagefold.pages.dev` to the allowed origins, and add both `https://pagefold.pages.dev` and `pagefold://auth` as allowed redirects. Section 2 has the same two addresses.
 
 ### What the free plan gives
 
@@ -239,23 +226,22 @@ When the compute hours or the transfer run out, the database is suspended until 
 
 The shelf does not keep a copy in the browser. It comes from Neon on every open, so a book added on the Mac shows on the phone and the other way around.
 
-## 5. The one manual step
+## 5. What Artem does before the first run
 
-Artem has to sign in to Cloudflare himself. A browser sign in cannot be done from a script, and the account has to be his.
+1. Make a Cloudflare API token. Open
+   `https://dash.cloudflare.com/profile/api-tokens`, click Create Token, then
+   Custom token. Give it Workers Scripts:Edit and Cloudflare Pages:Edit for the
+   one account. Copy the token once; the dashboard never shows it again.
+2. Open the repository in GitHub, then Settings, then Secrets and variables,
+   then Actions. Add the four secrets and the one variable from the table in
+   section 2.
+3. Add the two Clerk redirect addresses: `https://pagefold.pages.dev` and
+   `pagefold://auth`.
+4. Push to `main`, or open Actions, choose Deploy and click Run workflow.
+5. Open `https://pagefold.pages.dev` and sign in.
 
-1. Open `https://dash.cloudflare.com/sign-up`.
-2. Enter his email and a password, then click Create Account.
-3. Open the email from Cloudflare and click the confirmation link.
-4. In the dashboard, click Workers & Pages in the left column.
-5. Click Create, then the Pages tab, then Upload assets.
-6. Name the project `pagefold`, then click Create project.
-7. On the Mac, in `apps/desktop`, run `npx wrangler login`. A browser opens. Click Allow.
-8. Run `npx wrangler pages deploy dist-web --project-name pagefold`.
-9. Open `https://pagefold.pages.dev`.
-
-Steps 1 to 6 are the account and the project. Step 7 is the sign in that ties the terminal to that account. If he stops after step 6, nothing is deployed but nothing is lost.
-
-For the Worker, which keeps the shelf and fetches pages, repeat the same sign in, then run `npx wrangler deploy` in `apps/worker` and set its two secrets as `docs/accounts.md` shows.
+Steps 1 and 2 need a browser. After them the deploy repeats on every push, and
+the token stays in GitHub.
 
 ## 6. Custom domain
 

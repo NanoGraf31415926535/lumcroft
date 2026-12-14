@@ -1,10 +1,10 @@
 //! One shelf for every Pagefold front end.
 //!
 //! The library, collections, reading positions, highlights, notes, bookmarks,
-//! settings and saved pages live in one place: the local JSON file or a Neon
-//! Postgres database. A write goes through a temporary file and a rename, and a
-//! lock file keeps two processes apart, so the desktop app and the command line
-//! tool can both use the same shelf.
+//! settings and saved pages live in the account's shelf, in a Neon Postgres
+//! database. An account and a reachable database are the only way in: without
+//! either one the shelf refuses to open and says so. A file is opened only when
+//! a path is given on purpose, as a test or `--shelf` does.
 //!
 //! The shelf carries a schema version. An older one is migrated when it is
 //! opened, and a shelf from a newer Pagefold is refused instead of damaged.
@@ -27,7 +27,10 @@ use std::time::Duration;
 
 use backend::Backend;
 use local::LocalBackend;
-pub use mode::{database_url, owner_id, sync_to_database, StorageMode, StorageStatus, SyncReport};
+pub use mode::{
+    database_url, local_book_count, owner_id, read_local_document, sync_to_database, StorageMode,
+    StorageStatus, SyncReport,
+};
 pub use store::data_dir;
 use store::Database;
 pub use types::{
@@ -83,6 +86,14 @@ pub enum ShelfError {
 
     #[error("DATABASE_URL is not set, so there is no database to copy into")]
     NoDatabaseUrl,
+
+    #[error("sign in to use Pagefold; the shelf belongs to your account")]
+    NotSignedIn,
+
+    #[error(
+        "this Pagefold has no database address, so the shelf cannot be reached; set DATABASE_URL"
+    )]
+    NoDatabase,
 }
 
 /// Result type used by the shelf.
@@ -115,21 +126,26 @@ impl Shelf {
         Ok(Self { path, backend })
     }
 
-    /// Open the shelf in the Pagefold data folder.
+    /// Open the shelf of the signed in account.
     ///
-    /// A `DATABASE_URL` that answers puts the shelf in that database. Without
-    /// one, or when the database does not answer, the local file is used.
+    /// A database is the only place the shelf lives. Without a signed in
+    /// account this is `NotSignedIn`; without a database address it is
+    /// `NoDatabase`; when the address does not answer it is `Database`.
     pub fn open_default() -> Result<Self> {
         let folder = data_dir().ok_or(ShelfError::NoDataDir)?;
         Self::auto(folder.join(SHELF_FILE))
     }
 
-    /// Open the shelf at `path`, in the database when it answers.
+    /// Open the shelf of the signed in account in its database.
+    ///
+    /// The path is where an older shelf file would have been. It is used for
+    /// the import and for the status line, never as a place to write.
     pub fn auto(path: impl Into<PathBuf>) -> Result<Self> {
         let path = path.into();
-        let backend = mode::pick_with(path.clone(), mode::database_url(), &|url| {
-            mode::open_database(url)
-        })?;
+        let owner = mode::owner_id().ok_or(ShelfError::NotSignedIn)?;
+        let url = mode::database_url().ok_or(ShelfError::NoDatabase)?;
+        let backend = mode::open_database(&url, &owner)
+            .map_err(|message| ShelfError::Database { message })?;
         Ok(Self { path, backend })
     }
 

@@ -1,7 +1,7 @@
 //! Which place the shelf uses, in words a person can read.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -50,20 +50,14 @@ impl StorageStatus {
         }
     }
 
-    /// The same status, with the reason why the database was left alone.
-    pub(crate) fn fallen_back(mut self, reason: String) -> Self {
-        self.reason = Some(reason);
-        self
-    }
-
     /// One sentence for the window and for `pagefold shelf status`.
+    ///
+    /// A file is used only when a path was given on purpose, so it says that
+    /// and never gives a reason why a database was left alone.
     pub fn sentence(&self) -> String {
         match self.mode {
             StorageMode::Database => "Neon database, connected".to_string(),
-            StorageMode::LocalFile => match &self.reason {
-                None => format!("Local file on this {}", device()),
-                Some(reason) => format!("Local file on this {}, because {reason}", device()),
-            },
+            StorageMode::LocalFile => format!("Shelf file at {}", self.place),
         }
     }
 
@@ -73,17 +67,6 @@ impl StorageStatus {
             StorageMode::Database => format!("database: {}", self.place),
             StorageMode::LocalFile => format!("local file: {}", self.place),
         }
-    }
-}
-
-/// The name of this machine as a person says it.
-fn device() -> &'static str {
-    match std::env::consts::OS {
-        "macos" => "Mac",
-        "windows" => "PC",
-        "ios" => "iPhone",
-        "android" => "phone",
-        _ => "computer",
     }
 }
 
@@ -179,57 +162,63 @@ fn setting_in(text: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Opens the database behind an address, or says why it cannot.
-type OpenDatabase<'a> = dyn Fn(&str) -> std::result::Result<Arc<dyn Backend>, String> + 'a;
-
-/// The database that `url` names, when it answers.
-pub(crate) fn open_database(url: &str) -> std::result::Result<Arc<dyn Backend>, String> {
-    PostgresBackend::connect(url)
+/// The database the signed in account's shelf lives in, when it answers.
+pub(crate) fn open_database(
+    url: &str,
+    owner: &str,
+) -> std::result::Result<Arc<dyn Backend>, String> {
+    PostgresBackend::connect(url, owner)
 }
 
-/// The local file at `path`, or the database that `url` names.
+/// The books in the shelf file at `path`, or 0 when there is no file.
 ///
-/// A database that does not answer gives the local file and a clear reason.
-pub(crate) fn pick_with(
-    path: PathBuf,
-    url: Option<String>,
-    open: &OpenDatabase<'_>,
-) -> Result<Arc<dyn Backend>> {
-    let Some(url) = url else {
-        return Ok(Arc::new(LocalBackend::open(path)?));
+/// This reads the file and changes nothing, so the first sign in can show the
+/// count before the books are copied into the account.
+pub fn local_book_count(path: &Path) -> Result<usize> {
+    let Some(text) = read_local_document(path)? else {
+        return Ok(0);
     };
-    match open(&url) {
-        Ok(backend) => Ok(backend),
-        Err(reason) => {
-            let local = LocalBackend::open(path)?;
-            let status = local.status().fallen_back(reason);
-            Ok(Arc::new(FallenBackend { local, status }))
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| ShelfError::Json {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        })?;
+    Ok(value
+        .get("books")
+        .and_then(serde_json::Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0))
+}
+
+/// The shelf file at `path` as the JSON the database accepts, when it exists.
+///
+/// An old file is brought up to the current schema in memory. The file on disk
+/// is not changed: it stays as the backup of what was there before.
+pub fn read_local_document(path: &Path) -> Result<Option<String>> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ShelfError::Io {
+                path: path.display().to_string(),
+                source,
+            })
         }
+    };
+    if text.trim().is_empty() {
+        return Ok(None);
     }
-}
-
-/// The local file, used because the database did not answer.
-struct FallenBackend {
-    local: LocalBackend,
-    status: StorageStatus,
-}
-
-impl Backend for FallenBackend {
-    fn status(&self) -> StorageStatus {
-        self.status.clone()
-    }
-
-    fn load(&self) -> Result<Database> {
-        self.local.load()
-    }
-
-    fn save(&self, database: &Database) -> Result<()> {
-        self.local.save(database)
-    }
-
-    fn begin(&self) -> Result<Box<dyn crate::backend::Guard>> {
-        self.local.begin()
-    }
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| ShelfError::Json {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        })?;
+    let (value, _) = crate::store::migrate(value)?;
+    let text = serde_json::to_string(&value).map_err(|error| ShelfError::Json {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    })?;
+    Ok(Some(text))
 }
 
 /// What a copy from the local file into the database added.
@@ -265,9 +254,10 @@ impl SyncReport {
 /// Copy the local shelf into the database once. The copy goes one way only:
 /// the database keeps what it already has, and the local file is not changed.
 pub fn sync_to_database(path: &Path) -> Result<SyncReport> {
+    let owner = owner_id().ok_or(ShelfError::NotSignedIn)?;
     let url = database_url().ok_or(ShelfError::NoDatabaseUrl)?;
-    let backend =
-        PostgresBackend::connect(&url).map_err(|message| ShelfError::Database { message })?;
+    let backend = PostgresBackend::connect(&url, &owner)
+        .map_err(|message| ShelfError::Database { message })?;
     let local = LocalBackend::open(path.to_path_buf())?;
     let _guard = backend.begin()?;
     let mut database = backend.load()?;
@@ -348,45 +338,49 @@ fn merge(database: &mut Database, local: Database) -> SyncReport {
 mod tests {
     use super::*;
 
-    fn no_open(_url: &str) -> std::result::Result<Arc<dyn Backend>, String> {
-        Err("the database did not answer (connection refused)".to_string())
-    }
-
     #[test]
-    fn no_database_url_keeps_the_local_file() {
-        let folder = std::env::temp_dir().join("pagefold-picker-local");
-        let path = folder.join("shelf.json");
-        let backend = pick_with(path.clone(), None, &no_open).expect("a local shelf");
-        let status = backend.status();
+    fn a_shelf_file_is_named_as_the_place_it_was_pointed_at() {
+        let status = StorageStatus::local(Path::new("/tmp/pagefold-test/shelf.json"));
         assert_eq!(status.mode, StorageMode::LocalFile);
         assert!(status.reason.is_none());
-        assert!(status.sentence().starts_with("Local file on this"));
-        assert_eq!(status.place, path.display().to_string());
+        assert_eq!(
+            status.sentence(),
+            "Shelf file at /tmp/pagefold-test/shelf.json"
+        );
         assert!(!status.sentence().contains("because"));
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
-    fn a_database_that_does_not_answer_keeps_the_local_file_and_says_why() {
-        let folder = std::env::temp_dir().join("pagefold-picker-fallback");
+    fn a_shelf_file_that_does_not_exist_has_no_books() {
+        let folder = std::env::temp_dir().join(format!("pagefold-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
         let path = folder.join("shelf.json");
-        let backend = pick_with(
-            path.clone(),
-            Some("postgres://user:secret@example.neon.tech/pagefold".to_string()),
-            &no_open,
+        assert_eq!(local_book_count(&path).expect("a count"), 0);
+        assert!(read_local_document(&path).expect("no document").is_none());
+        assert!(!path.exists(), "reading must not make the file");
+    }
+
+    #[test]
+    fn an_old_shelf_file_is_read_for_the_account() {
+        let folder = std::env::temp_dir().join(format!("pagefold-old-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("shelf.json");
+        // A version 2 file: two books, no sessions.
+        std::fs::write(
+            &path,
+            r#"{"schema_version":2,"books":[
+                {"id":"book-a","title":"A","format":"txt","location":"/a.txt"},
+                {"id":"book-b","title":"B","format":"txt","location":"/b.txt"}
+            ]}"#,
         )
-        .expect("a local shelf");
-        let status = backend.status();
-        assert_eq!(status.mode, StorageMode::LocalFile);
-        let reason = status.reason.clone().expect("a reason");
-        assert!(reason.contains("did not answer"));
-        assert!(status
-            .sentence()
-            .contains(", because the database did not answer"));
-        // A write still lands in the file, so nothing is lost.
-        let database = backend.load().expect("the local shelf");
-        backend.save(&database).expect("the local shelf is written");
-        assert!(path.exists());
+        .expect("an old shelf file");
+        assert_eq!(local_book_count(&path).expect("a count"), 2);
+        let text = read_local_document(&path)
+            .expect("the old shelf")
+            .expect("some JSON");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(value["schema_version"], crate::SCHEMA_VERSION);
+        assert_eq!(value["books"].as_array().map(Vec::len), Some(2));
         let _ = std::fs::remove_dir_all(&folder);
     }
 

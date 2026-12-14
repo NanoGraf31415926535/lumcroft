@@ -442,3 +442,47 @@ test("the health answer names the database and the sign in", async () => {
   assert.equal(answer.body.database, "up");
   assert.equal(answer.body.sign_in, "set");
 });
+
+test("no account reaches no shelf", async () => {
+  for (const [method, path] of [
+    ["GET", "/v1/shelf"],
+    ["PUT", "/v1/shelf"],
+    ["DELETE", "/v1/me"],
+  ] as const) {
+    const answer = await call(path, { method, body: method === "PUT" ? shelf("Reader") : undefined });
+    assert.equal(answer.status, 401, `${method} ${path} without a token`);
+  }
+});
+
+test("a token from another place is refused", async () => {
+  const answer = await call("/v1/shelf", {
+    token: token("user_a", { azp: "https://somewhere-else.test" }),
+  });
+  assert.equal(answer.status, 401);
+});
+
+test("delete erases the shelf, and leaves the Clerk user alone without the secret", async () => {
+  const reader = token("user_delete");
+  await call("/v1/shelf", { method: "PUT", token: reader, body: shelf("Kept", "book-kept") });
+  const before = await call("/v1/shelf", { token: reader });
+  assert.equal((before.body as { books: unknown[] }).books.length, 1);
+
+  // No CLERK_SECRET_KEY: the rows go, the Clerk user stays, and the answer says so.
+  const erased = await call("/v1/me", { method: "DELETE", token: reader });
+  assert.equal(erased.status, 200);
+  assert.equal(erased.body.clerk_user_deleted, null);
+  assert.match(String(erased.body.message), /Clerk/);
+
+  const after = await call("/v1/shelf", { token: reader });
+  assert.equal(after.status, 200);
+  assert.equal((after.body as { books: unknown[] }).books.length, 0);
+});
+
+test("the desktop token handover says what is missing without the secret", async () => {
+  const answer = await call("/v1/desktop/token", {
+    method: "POST",
+    body: { session_id: "sess_123" },
+  });
+  assert.equal(answer.status, 503);
+  assert.match(String(answer.body.error), /CLERK_SECRET_KEY/);
+});

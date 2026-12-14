@@ -197,7 +197,30 @@ The answer is `12 Pagefold tables, 12 with row level security.`
 
 The Worker needs two secrets: `DATABASE_URL` and `CLERK_ISSUER`. Set them with `npx wrangler secret put`. The Clerk publishable key is not a secret, and it is the only Clerk value that reaches the browser.
 
-There is no `CLERK_SECRET_KEY`. The Worker checks the session token with the public Clerk keys, so a secret key is not needed.
+Reading and writing the shelf needs no Clerk secret key: the Worker checks the session token with the public Clerk keys. Two things do need it, and each one is optional:
+
+| What | With `CLERK_SECRET_KEY` | Without it |
+| --- | --- | --- |
+| Delete account | The shelf is erased and the Clerk user is deleted | The shelf is erased, the Clerk user stays, and the app says so |
+| Desktop sign in after a restart | The session id becomes a new token | The app asks for a sign in again |
+
+Set it as a Worker secret only: `npx wrangler secret put CLERK_SECRET_KEY`. It never goes in the Pages build, in `.env`, in git or in a log.
+
+### Sign in on the web
+
+The Pages build also needs `VITE_CLERK_PUBLISHABLE_KEY` (`pk_...`, not a secret) and `VITE_PAGEFOLD_API_URL`, the Worker's address, so the page can read and write the shelf. Both are baked in at build time, the same way as `VITE_PAGEFOLD_FETCH_URL`:
+
+```sh
+cd apps/desktop
+VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account>.workers.dev \
+VITE_PAGEFOLD_API_URL=https://pagefold-fetch.<account>.workers.dev \
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_... \
+npm run build:web
+```
+
+Without `VITE_CLERK_PUBLISHABLE_KEY` the page shows a sign in screen that says the build has no key, and nobody can get in. There is no signed out mode of the app.
+
+In the Clerk dashboard, add the Pages address (and `http://localhost:1420` while trying it) to the allowed origins, and add `pagefold://auth` as an allowed redirect for the desktop app.
 
 ### What the free plan gives
 

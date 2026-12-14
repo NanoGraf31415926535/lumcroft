@@ -230,13 +230,14 @@ row: books, collections, reading positions, highlights, notes, bookmarks,
 ratings, reading sessions, saved pages and settings. The measures are in
 `docs/accounts.md`.
 
-The desktop app and the terminal read the address from `DATABASE_URL` and the
-account from `PAGEFOLD_USER_ID`, both from the environment or from `.env`. The
-sign in screens will fill the account in. Until then, paste your Clerk user id.
+The desktop app signs in with Clerk, and after that the account is the Clerk user
+id of the session. The terminal has no sign in of its own: it acts for the
+account named in `PAGEFOLD_USER_ID`.
 
-With `DATABASE_URL` set but no owner, or a database that does not answer, the
-shelf falls back to `~/Library/Application Support/Pagefold/shelf.json` with one
-clear sentence that says why. That fallback goes away with the sign in screens.
+There is no local fallback any more. With no account the app shows the sign in
+screen and nothing else; with no `DATABASE_URL`, or a database that does not
+answer, the app says so in one sentence and the shelf is not reachable. No path
+writes `shelf.json`.
 
 The `--shelf <path>` flag points the terminal at another shelf file. The
 `PAGEFOLD_SHELF` environment variable does the same for the window.
@@ -391,7 +392,9 @@ account that owns the rows.
 **What it needs on your machine.** A Neon account, a Clerk account and a
 browser. `docs/accounts.md` has both setups in full.
 
-**The environment names it reads.** `DATABASE_URL` and `PAGEFOLD_USER_ID`.
+**The environment names it reads.** The Worker reads `DATABASE_URL`,
+`CLERK_ISSUER` and, when the sign in needs it, `CLERK_AUTHORIZED_PARTIES`. The
+browser build reads `VITE_PAGEFOLD_API_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
 
 **Steps.**
 
@@ -401,8 +404,9 @@ browser. `docs/accounts.md` has both setups in full.
 4. Copy the pooled connection string. Its host contains `-pooler`.
 5. Run the migrations once from `apps/worker`:
    `DATABASE_URL="..." npm run migrate`.
-6. Put the same address in `.env` as `DATABASE_URL`, and your Clerk user id as
-   `PAGEFOLD_USER_ID`.
+6. Put the same address in the Worker as the secret `DATABASE_URL`, and your
+   Clerk instance as the secret `CLERK_ISSUER`. For local runs the same names go
+   in `apps/worker/.env`.
 7. If your client reads a separate flag, set `DATABASE_SSL=require`. The string
    itself usually ends with `sslmode=require`, which is enough.
 
@@ -424,18 +428,18 @@ The shelf keeps books, collections, positions, highlights, notes, bookmarks,
 ratings, reading sessions, saved pages and settings. It has one place now: Neon
 Postgres, with `user_id` on every row and row level security for each account.
 
-The app, the command line tool and the terminal reader pick the database at
-start, and they need two names:
+The app and the command line tool pick the database at start, and they need two
+names:
 
-- `DATABASE_URL`: the Neon address, from the environment or from `.env`.
-- `PAGEFOLD_USER_ID`: the Clerk user id of the account, from the same two
-  places. The sign in screens will fill this in later.
+- `DATABASE_URL`: the Neon address, on the Worker; locally in
+  `apps/worker/.env`.
+- the account: the Clerk user id of the signed in session, or
+  `PAGEFOLD_USER_ID` for the command line.
 
 When both are set and the database answers, the shelf lives in Neon. When one is
-missing or the database does not answer, the shelf falls back to `shelf.json`
-and one clear sentence says why. That fallback is temporary: it goes away with
-the sign in screens, because from then on an account and a database are the only
-way to use the app.
+missing or the database does not answer, the app says so in one sentence and the
+shelf is not reachable. There is no fallback: no local file is written. An
+account and a database are the only way to use the app.
 
 ### Tables
 

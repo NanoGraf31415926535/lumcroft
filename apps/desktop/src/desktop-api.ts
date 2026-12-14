@@ -7,6 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
+import { signedOut } from "./account/types";
+import type { AccountView, DeleteReport, ImportReport } from "./account/types";
 import {
   demoBooks,
   demoCatalog,
@@ -285,6 +287,47 @@ export const desktopApi = {
     }),
   openExternal: (url: string) =>
     call<void>("open_external", { url }, () => undefined),
+  // The account. In a browser preview there is no account, so the pages show
+  // the sign in screen and never a local shelf.
+  account: () => call<AccountView>("account", undefined, signedOut),
+  accountSignIn: () =>
+    call<{ url: string }>("account_sign_in", undefined, () => {
+      throw new Error("The sign-in page needs the window.");
+    }),
+  accountSignOut: () =>
+    call<Record<string, never>>("account_sign_out", undefined, () => ({})),
+  accountDelete: () =>
+    call<DeleteReport>("account_delete", undefined, () => {
+      throw new Error("Deleting an account needs the window.");
+    }),
+  accountImportCheck: () =>
+    call<ImportReport>("account_import_check", undefined, () => ({
+      found: false,
+      before: 0,
+      after: 0,
+      imported: 0,
+      message: "",
+    })),
+  accountImport: () =>
+    call<ImportReport>("account_import", undefined, () => ({
+      found: false,
+      before: 0,
+      after: 0,
+      imported: 0,
+      message: "",
+    })),
+  accountImportDismiss: () =>
+    call<Record<string, never>>("account_import_dismiss", undefined, () => ({})),
+  /// Tell the page that the account changed, as the Rust side does.
+  onAccountChanged: async (handler: (view: AccountView) => void): Promise<() => void> => {
+    if (!live) {
+      return () => undefined;
+    }
+    const stop = await listen<AccountView>("account-changed", (event) => handler(event.payload));
+    return () => {
+      void stop();
+    };
+  },
   async pickFile(): Promise<string | null> {
     if (!live) {
       return null;

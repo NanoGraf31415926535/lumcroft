@@ -1,5 +1,8 @@
 // The app shell: one rail, one page at a time, and a palette on Cmd-K.
 
+import { accountPage } from "./account/screen";
+import type { AccountView } from "./account/types";
+import { signedOut } from "./account/types";
 import { api, errorMessage } from "./api";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
@@ -22,7 +25,7 @@ import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
-import { askText } from "./controls";
+import { askText, messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
 
 export type Route =
@@ -33,6 +36,7 @@ export type Route =
   | "settings"
   | "themes"
   | "help"
+  | "account"
   | "book";
 
 /// Where the shell opens, and which book details to show when it does.
@@ -74,6 +78,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "help"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let selected: LibraryEntry | null = start?.entry ?? null;
+  let accountView: AccountView = signedOut();
+  void api
+    .account()
+    .then((next) => {
+      accountView = next;
+      if (route === "account") {
+        paint();
+      }
+    })
+    .catch(() => undefined);
 
   const shell = document.createElement("div");
   shell.className = "shell";
@@ -104,6 +118,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   addRail("settings", "Settings", "settings");
   addRail("themes", "Themes", "themes");
   addRail("help", "Help", "help");
+  addRail("account", "Account", "person");
 
   const spacer = document.createElement("div");
   spacer.className = "rail-spacer";
@@ -374,6 +389,20 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "store") {
       return storePage(state, handlers);
     }
+    if (route === "account") {
+      return accountPage(accountView, {
+        api,
+        onSignedOut: () => window.location.reload(),
+        onErased: (report) => {
+          void messageDialog("Account deleted", report.message).then(() =>
+            window.location.reload(),
+          );
+        },
+        onNotice: (text) => {
+          void messageDialog("Account", text);
+        },
+      });
+    }
     return homePage(state, handlers);
   };
 
@@ -411,6 +440,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
       { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
+      { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
       { label: "Open a file", hint: "O", icon: "plus", run: () => hooks.openFile() },
       { label: "Open a web address", hint: "W", icon: "globe", run: askForUrl },
       {

@@ -1,9 +1,15 @@
-// The shelf of the web app: books, settings, marks and stats in IndexedDB.
+// The shelf of the signed in account, in the browser.
 //
-// The desktop app keeps the same data in a JSON file or in Neon. The pages
-// only see `api`, so they do not know which store answered.
+// The web app keeps no shelf of its own: no IndexedDB, no file. Every read and
+// every write goes to the Worker with the Clerk session token, and the Worker
+// keeps the rows in Neon under the account's user id.
+//
+// The pages call the same functions as before, so they do not know where the
+// shelf lives. A book that was opened from a file is on the shelf as metadata,
+// and the page text of a web book is kept with the account; a file itself has
+// to be opened again on the device that has it.
 
-import { defaultSettings } from "../settings-defaults";
+
 import type {
   BookRating,
   Collection,
@@ -34,18 +40,87 @@ export interface WebShelf {
   members: Record<string, string[]>;
 }
 
-const DB_NAME = "pagefold";
-const DB_VERSION = 1;
-const STORE = "shelf";
-const KEY = "state";
+/// The shelf document that the Worker reads and writes.
+interface ShelfBook {
+  id: string;
+  title: string;
+  author: string | null;
+  format: string;
+  location: string;
+  source: string;
+  added_at: number;
+  last_read: number | null;
+  cover_path: string | null;
+  collections: string[];
+  from_store: unknown | null;
+}
+
+interface ShelfDocument {
+  schema_version: number;
+  books: ShelfBook[];
+  collections: { id: string; name: string; order: number }[];
+  positions: {
+    book: string;
+    chapter: number;
+    block: number;
+    percent: number;
+    updated_at: number;
+  }[];
+  highlights: unknown[];
+  notes: unknown[];
+  bookmarks: { id: string; book: string; chapter: number; block: number; label: string }[];
+  ratings: { book: string; stars: number; note: string; updated_at: number }[];
+  /// The Worker keeps these columns; the whole reading page rides along as
+  /// one JSON string in `extra`, which the database keeps as it is.
+  settings?: Record<string, unknown> | null;
+  saved_pages: {
+    id: string;
+    url: string;
+    title: string;
+    blocks: Document["chapters"][number]["blocks"];
+    chapters: Document["chapters"];
+    saved_at: number;
+    next: string | null;
+  }[];
+  sessions: { id: string; book: string; start: number; end: number; pages: number; words: number }[];
+}
 
 let cache: WebShelf | null = null;
-let opening: Promise<IDBDatabase> | null = null;
+let loading: Promise<WebShelf> | null = null;
 let writing: Promise<unknown> = Promise.resolve();
-let memoryOnly = false;
+/// The page text of the books of this visit. A reload takes it from the
+/// account for a web book, and a file is opened again from the device.
+const documents = new Map<string, Document>();
 
-export function webShelfIsMemoryOnly(): boolean {
-  return memoryOnly;
+/// The reading page of a shelf this build has never seen. It is the same page
+/// `settings-defaults.ts` gives a new reader, copied here so this file has no
+/// imports of its own.
+function startSettings(): Settings {
+  return {
+    version: 2,
+    font_family: "serif",
+    font: "serif",
+    font_size: 19,
+    font_weight: 400,
+    line_height: 1.7,
+    text_width: 640,
+    page_margin: 48,
+    alignment: "justified",
+    hyphenation: true,
+    indent: 1.6,
+    paragraph_spacing: 0,
+    paragraph_indent: true,
+    theme: "light",
+    spread: false,
+    turn: "slide",
+    animation_ms: 200,
+    reduced_motion: false,
+    page_turn_sound: false,
+    reader_service: true,
+    voice: "",
+    voice_speed: 1,
+    voice_pitch: 1,
+  };
 }
 
 function emptyShelf(): WebShelf {
@@ -55,94 +130,330 @@ function emptyShelf(): WebShelf {
     marks: {},
     ratings: {},
     sessions: [],
-    settings: defaultSettings(),
+    settings: startSettings(),
     theme: "paper",
     name: "",
-    collections: [
-      { id: "c-evening", name: "Evening", order: 0 },
-      { id: "c-travel", name: "Travel", order: 1 },
-    ],
+    collections: [],
     members: {},
   };
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  if (opening) {
-    return opening;
+function serviceAddress(): string {
+  const env = (import.meta as { env?: Record<string, string> }).env;
+  return (env?.VITE_PAGEFOLD_API_URL ?? "").trim().replace(/\/+$/, "");
+}
+
+async function token(): Promise<string> {
+  const { sessionToken } = await import("../account/clerk");
+  const held = await sessionToken();
+  if (!held) {
+    throw new Error("Sign in to use Pagefold. The shelf belongs to your account.");
   }
-  opening = new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("This browser has no IndexedDB."));
-      return;
+  return held;
+}
+
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const service = serviceAddress();
+  if (!service) {
+    throw new Error(
+      "This build has no shelf service address, so the shelf cannot be reached. Set VITE_PAGEFOLD_API_URL and build again.",
+    );
+  }
+  const bearer = await token();
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${bearer}`);
+  if (init.body) {
+    headers.set("content-type", "application/json");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${service}${path}`, { ...init, headers });
+  } catch {
+    throw new Error(
+      "The shelf service cannot be reached. Check your connection; Pagefold keeps no copy on this device.",
+    );
+  }
+  if (response.status === 401) {
+    throw new Error("Your sign in has ended. Sign in again.");
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `The shelf service answered ${response.status}.`);
+  }
+  return response;
+}
+
+function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function formatOf(path: string): string {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return "web";
+  }
+  const name = fileName(path);
+  const dot = name.lastIndexOf(".");
+  return dot === -1 ? "book" : name.slice(dot + 1).toLowerCase();
+}
+
+/// The shelf as the Worker keeps it.
+function toDocument(state: WebShelf): ShelfDocument {
+  const books: ShelfBook[] = [];
+  const positions: ShelfDocument["positions"] = [];
+  const bookmarks: ShelfDocument["bookmarks"] = [];
+  const ratings: ShelfDocument["ratings"] = [];
+  const saved: ShelfDocument["saved_pages"] = [];
+  const collections = state.collections.map((item) => ({
+    id: item.id,
+    name: item.name,
+    order: item.order,
+  }));
+
+  for (const [path, book] of Object.entries(state.books)) {
+    const entry = book.entry;
+    books.push({
+      id: path,
+      title: entry.title,
+      author: entry.author,
+      format: formatOf(path),
+      location: path,
+      source: path.startsWith("http") ? "saved_page" : "local_file",
+      added_at: entry.added_at || now(),
+      last_read: entry.last_opened || null,
+      cover_path: null,
+      collections: state.collections
+        .filter((item) => (state.members[item.name] ?? []).includes(path))
+        .map((item) => item.name),
+      from_store: null,
+    });
+    positions.push({
+      book: path,
+      chapter: entry.position.chapter,
+      block: entry.position.page,
+      percent: entry.position.percent,
+      updated_at: entry.last_opened || now(),
+    });
+    if (entry.rating !== null) {
+      ratings.push({
+        book: path,
+        stars: entry.rating,
+        note: state.ratings[path]?.note ?? "",
+        updated_at: now(),
+      });
     }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE)) {
-        database.createObjectStore(STORE);
-      }
+    for (const mark of state.marks[path] ?? []) {
+      bookmarks.push({
+        id: mark.id,
+        book: path,
+        chapter: mark.section,
+        block: mark.page,
+        label: mark.label,
+      });
+    }
+    const document = documents.get(path) ?? book.document;
+    if (path.startsWith("http") && document.chapters.length > 0) {
+      saved.push({
+        id: `page-${path}`,
+        url: path,
+        title: document.metadata.title ?? entry.title,
+        blocks: document.chapters[0]?.blocks ?? [],
+        chapters: document.chapters,
+        saved_at: entry.added_at || now(),
+        next: null,
+      });
+    }
+  }
+
+  return {
+    schema_version: 3,
+    books,
+    collections,
+    positions,
+    highlights: [],
+    notes: [],
+    bookmarks,
+    ratings,
+    settings: settingsColumn(state.settings),
+    saved_pages: saved,
+    sessions: state.sessions.map((session) => ({
+      id: session.id,
+      book: session.path,
+      start: session.start,
+      end: session.end,
+      pages: session.pages,
+      words: session.words,
+    })),
+  };
+}
+
+/// The shelf settings as the Worker holds them. The columns the Worker knows
+/// carry the values it uses; the reading page itself travels in `extra`, as a
+/// string, so a desktop reader can still read the document.
+function settingsColumn(settings: Settings): Record<string, unknown> {
+  return {
+    theme: settings.theme ?? "light",
+    font: settings.font,
+    size: settings.font_size,
+    line_height: settings.line_height,
+    margin: 1,
+    layout: settings.spread ? "spread" : "single",
+    extra: { pagefold_web_settings: JSON.stringify(settings) },
+  };
+}
+
+/// A document from a kept web page, so the book reads again after a reload.
+function documentOf(page: NonNullable<ShelfDocument["saved_pages"]>[number]): Document {
+  const chapters =
+    page.chapters && page.chapters.length > 0
+      ? page.chapters
+      : [{ title: page.title ?? null, blocks: page.blocks ?? [] }];
+  return {
+    schema_version: 2,
+    metadata: {
+      title: page.title || page.url,
+      author: null,
+      language: null,
+      source: { kind: "url", url: page.url },
+      cover: null,
+      fetched_at: page.saved_at ?? 0,
+      read_via: "account",
+    },
+    chapters,
+  } as Document;
+}
+
+/// The shelf as the pages use it.
+function fromDocument(document: ShelfDocument): WebShelf {
+  const state = emptyShelf();
+  const packed = ((document.settings?.extra ?? {}) as Record<string, unknown>)
+    .pagefold_web_settings;
+  if (typeof packed === "string") {
+    try {
+      state.settings = { ...state.settings, ...(JSON.parse(packed) as Partial<Settings>) };
+    } catch {
+      // A page this build cannot read starts from the defaults.
+    }
+  }
+  state.theme = state.settings.theme ?? "light";
+  state.collections = (document.collections ?? []).map((item) => ({
+    id: item.id,
+    name: item.name,
+    order: item.order,
+  }));
+
+  const positions = new Map((document.positions ?? []).map((item) => [item.book, item]));
+  const ratings = new Map((document.ratings ?? []).map((item) => [item.book, item]));
+  const pages = new Map((document.saved_pages ?? []).map((item) => [item.url, item]));
+  const bookmarks = document.bookmarks ?? [];
+
+  for (const book of document.books ?? []) {
+    const position = positions.get(book.id);
+    const rating = ratings.get(book.id);
+    const page = pages.get(book.id);
+    const known = documents.get(book.id);
+    const kept = known ?? (page ? documentOf(page) : null);
+    const entry: LibraryEntry = {
+      path: book.id,
+      title: book.title,
+      author: book.author ?? null,
+      cover: null,
+      position: {
+        chapter: position?.chapter ?? 0,
+        page: position?.block ?? 0,
+        percent: position?.percent ?? 0,
+      },
+      added_at: book.added_at ?? 0,
+      last_opened: book.last_read ?? book.added_at ?? 0,
+      rating: rating && rating.stars > 0 ? rating.stars : null,
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("The shelf did not open."));
-    request.onblocked = () => reject(new Error("The shelf is open in another tab."));
-  });
-  return opening;
+    if (rating) {
+      state.ratings[book.id] = { stars: rating.stars, note: rating.note ?? "" };
+    }
+    for (const collection of state.collections) {
+      if ((book.collections ?? []).includes(collection.name)) {
+        state.members[collection.name] = [...(state.members[collection.name] ?? []), book.id];
+      }
+    }
+    state.marks[book.id] = bookmarks
+      .filter((mark) => mark.book === book.id)
+      .map((mark) => ({
+        id: mark.id,
+        section: mark.chapter,
+        page: mark.block,
+        label: mark.label,
+      }));
+    // A book that has no page text waits for its file. The reader shows the
+    // shelf entry and says so; it never writes a local shelf to fill the gap.
+    const documentForBook: Document = kept ?? {
+      schema_version: 2,
+      metadata: {
+        title: book.title,
+        author: book.author ?? null,
+        language: null,
+        source: { kind: "path", path: book.id },
+        cover: null,
+      },
+      chapters: [],
+    } as Document;
+    state.books[book.id] = { entry, document: documentForBook };
+    if (kept) {
+      documents.set(book.id, kept);
+    }
+  }
+
+  state.sessions = (document.sessions ?? []).map((session) => ({
+    id: session.id,
+    path: session.book,
+    title: state.books[session.book]?.entry.title ?? session.book,
+    start: session.start,
+    end: session.end,
+    pages: session.pages,
+    words: session.words,
+  }));
+  return state;
 }
 
-function readState(): Promise<WebShelf> {
-  return openDatabase().then(
-    (database) =>
-      new Promise<WebShelf>((resolve, reject) => {
-        const transaction = database.transaction(STORE, "readonly");
-        const request = transaction.objectStore(STORE).get(KEY);
-        request.onsuccess = () => {
-          const value = request.result as WebShelf | undefined;
-          resolve(value && value.version === 1 ? value : emptyShelf());
-        };
-        request.onerror = () => reject(request.error ?? new Error("The shelf was not read."));
-      }),
-  );
+/// Read the shelf of the account once.
+async function read(): Promise<WebShelf> {
+  const response = await call("/v1/shelf");
+  const document = (await response.json()) as ShelfDocument;
+  return fromDocument(document);
 }
 
-function writeState(state: WebShelf): Promise<void> {
-  return openDatabase().then(
-    (database) =>
-      new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction(STORE, "readwrite");
-        transaction.objectStore(STORE).put(state, KEY);
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () =>
-          reject(transaction.error ?? new Error("The shelf was not saved."));
-      }),
-  );
-}
-
-/** The shelf as it is now. The first call reads IndexedDB. */
+/** The shelf as it is now. The first call reads the account. */
 export async function shelf(): Promise<WebShelf> {
   if (cache) {
     return cache;
   }
+  loading ??= read().then((value) => {
+    cache = value;
+    return value;
+  });
   try {
-    cache = await readState();
-  } catch {
-    memoryOnly = true;
-    cache = emptyShelf();
+    return await loading;
+  } finally {
+    loading = null;
   }
-  return cache;
 }
 
-/** Change the shelf, and write the new copy before the answer is returned. */
+/** The shelf is never a copy on this device. */
+export function webShelfIsMemoryOnly(): boolean {
+  return false;
+}
+
+async function save(state: WebShelf): Promise<void> {
+  await call("/v1/shelf", {
+    method: "PUT",
+    body: JSON.stringify(toDocument(state)),
+  });
+}
+
+/** Change the shelf, and write it to the account before the answer returns. */
 export function updateShelf(change: (state: WebShelf) => void): Promise<WebShelf> {
   const job = writing.then(async () => {
     const state = await shelf();
     change(state);
-    if (!memoryOnly) {
-      try {
-        await writeState(state);
-      } catch {
-        memoryOnly = true;
-      }
-    }
+    await save(state);
     return state;
   });
   writing = job.catch(() => undefined);
@@ -165,15 +476,19 @@ export function fileName(path: string): string {
   return part && part.length > 0 ? part : path;
 }
 
-export function newEntry(path: string, document: Document, now = Math.floor(Date.now() / 1000)): LibraryEntry {
+export function newEntry(
+  path: string,
+  document: Document,
+  at = Math.floor(Date.now() / 1000),
+): LibraryEntry {
   return {
     path,
     title: document.metadata.title ?? fileName(path),
     author: document.metadata.author,
     cover: coverOf(document),
     position: { chapter: 0, page: 0, percent: 0 },
-    added_at: now,
-    last_opened: now,
+    added_at: at,
+    last_opened: at,
     rating: null,
   };
 }
@@ -184,6 +499,7 @@ export function putBook(
   document: Document,
   options: { open?: boolean } = {},
 ): LibraryEntry {
+  documents.set(path, document);
   const known = state.books[path]?.entry;
   const entry: LibraryEntry = known
     ? {
@@ -215,3 +531,15 @@ export function entries(state: WebShelf): LibraryEntry[] {
     .map((book) => book.entry)
     .sort((first, second) => second.last_opened - first.last_opened);
 }
+
+/// Forget the shelf of this visit, as a sign out does.
+export function forgetShelf(): void {
+  cache = null;
+  loading = null;
+  documents.clear();
+}
+
+// The two shapes, for the tests: one shelf document for the Worker, and the
+// same shelf as the pages use.
+export const shelfDocumentOf = toDocument;
+export const shelfOfDocument = fromDocument;

@@ -25,6 +25,9 @@ export interface ApiEnv {
   CLERK_JWKS_URL?: string;
   /// Origins that may use a session token, separated by commas.
   CLERK_AUTHORIZED_PARTIES?: string;
+  /// The Clerk secret key. It is only used to delete a Clerk user and to mint
+  /// a short token for the desktop app. Without it those two answers say so.
+  CLERK_SECRET_KEY?: string;
   /// The one origin that may call this service.
   PAGEFOLD_ALLOWED_ORIGIN?: string;
 }
@@ -53,10 +56,21 @@ export async function handleApi(
     if (path === "/health") {
       return await health(env, open, cors);
     }
+    // The desktop hands in a session id, not a token: it has none yet. Clerk
+    // and the secret key decide whether that session is real.
+    if (path === "/v1/desktop/token" && request.method === "POST") {
+      return await desktopToken(request, env, cors);
+    }
     const owner = await signIn(request, env);
     const db = await open();
-    if (path === "/v1/me" && request.method === "GET") {
-      return await me(db, owner, cors);
+    if (path === "/v1/me") {
+      if (request.method === "GET") {
+        return await me(db, owner, cors);
+      }
+      if (request.method === "DELETE") {
+        return await eraseAccount(env, db, owner, cors);
+      }
+      return json(405, { error: "Your account is read with GET and erased with DELETE." }, cors);
     }
     if (path === "/v1/shelf") {
       return await shelf(request, db, owner, cors);
@@ -106,6 +120,115 @@ async function health(
 async function me(db: Db, owner: string, cors: Record<string, string>): Promise<Response> {
   const rows = await db.run(owner, [{ text: "select pagefold_user_ensure() as user" }]);
   return json(200, { user: value(rows, 0, "user") }, cors);
+}
+
+/// Erase the caller's shelf, and the Clerk user when the secret key is set.
+///
+/// A Clerk user lives in Clerk, not in Postgres. Without the secret key this
+/// service cannot delete it, and it says so instead of pretending.
+async function eraseAccount(
+  env: ApiEnv,
+  db: Db,
+  owner: string,
+  cors: Record<string, string>,
+): Promise<Response> {
+  const rows = await db.run(owner, [
+    { text: "select pagefold_shelf_erase() as removed" },
+    { text: "delete from pagefold_users where id = auth.user_id() returning id" },
+  ]);
+  const removed = value(rows, 0, "removed");
+  const secret = (env.CLERK_SECRET_KEY ?? "").trim();
+  if (!secret) {
+    return json(
+      200,
+      {
+        shelf_erased: true,
+        removed,
+        clerk_user_deleted: null,
+        message:
+          "Your shelf is erased. Your Clerk account still exists. Delete it in the Clerk dashboard, or set CLERK_SECRET_KEY on the Worker.",
+      },
+      cors,
+    );
+  }
+  const answer = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(owner)}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${secret}` },
+  });
+  const deleted = answer.ok;
+  return json(
+    200,
+    {
+      shelf_erased: true,
+      removed,
+      clerk_user_deleted: deleted,
+      message: deleted
+        ? "Your shelf and your Clerk account are erased."
+        : "Your shelf is erased. Clerk did not delete the account; try again later.",
+    },
+    cors,
+  );
+}
+
+/// A short Clerk session token for the desktop app.
+///
+/// The desktop keeps the Clerk session id in the OS keychain, never a token.
+/// Minting a token from it needs the secret key, so without that key the
+/// desktop says the session cannot be renewed.
+async function desktopToken(
+  request: Request,
+  env: ApiEnv,
+  cors: Record<string, string>,
+): Promise<Response> {
+  const secret = (env.CLERK_SECRET_KEY ?? "").trim();
+  if (!secret) {
+    return json(
+      503,
+      { error: "The desktop app cannot renew its sign in. Set CLERK_SECRET_KEY on the Worker." },
+      cors,
+    );
+  }
+  const body = (await readJson(request)) as { session_id?: unknown };
+  const session = typeof body.session_id === "string" ? body.session_id.trim() : "";
+  if (!session) {
+    return json(400, { error: "A session id is needed." }, cors);
+  }
+  const answer = await fetch(
+    `https://api.clerk.com/v1/sessions/${encodeURIComponent(session)}/tokens`,
+    { method: "POST", headers: { authorization: `Bearer ${secret}` } },
+  );
+  if (!answer.ok) {
+    return json(401, { error: "That sign in is no longer valid. Sign in again." }, cors);
+  }
+  const held = (await answer.json()) as { jwt?: unknown };
+  const token = typeof held.jwt === "string" ? held.jwt : "";
+  if (!token) {
+    return json(502, { error: "Clerk did not answer with a token. Try again." }, cors);
+  }
+  // The identity is the one Clerk put in the token, not something the caller
+  // says. A token without a subject is no token at all.
+  const user = subjectOf(token);
+  if (!user) {
+    return json(502, { error: "Clerk did not answer with a token. Try again." }, cors);
+  }
+  return json(200, { token, user }, cors);
+}
+
+/// The `sub` of a JWT, read without checking it: Clerk made it, and the shelf
+/// service checks every request again.
+function subjectOf(token: string): string {
+  const part = token.split(".")[1];
+  if (!part) {
+    return "";
+  }
+  try {
+    const body = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) as {
+      sub?: unknown;
+    };
+    return typeof body.sub === "string" ? body.sub : "";
+  } catch {
+    return "";
+  }
 }
 
 /// The shelf of the caller: read, replace or erase.

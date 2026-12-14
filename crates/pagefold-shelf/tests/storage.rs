@@ -4,8 +4,9 @@
 //! Neon database. The three migration files in `db/migrations` run first, so a
 //! clean database is enough and no table has to be made by hand.
 //!
-//! Without `DATABASE_URL` every test here passes at once and prints that it was
-//! skipped, so CI needs no database.
+//! The tests about a missing account, a missing address and an old shelf file
+//! run with or without a database. The database tests skip and print that they
+//! were skipped, so CI needs no database.
 //!
 //! The tests change `DATABASE_URL` and `PAGEFOLD_USER_ID`, so they take turns
 //! and each one cleans up after itself.
@@ -316,41 +317,104 @@ fn one_account_cannot_read_or_write_the_book_of_another() {
 }
 
 #[test]
-fn a_database_that_does_not_answer_keeps_the_file() {
+fn a_database_that_does_not_answer_says_so() {
     let _guard = env_guard();
     std::env::set_var("PAGEFOLD_USER_ID", owner("dead"));
     std::env::set_var(
         "DATABASE_URL",
         "postgres://pagefold:wrong@127.0.0.1:1/pagefold?sslmode=disable",
     );
-    let folder = std::env::temp_dir().join(format!("pagefold-db-fallback-{}", std::process::id()));
-    let shelf = Shelf::auto(folder.join("shelf.json")).expect("open the local shelf");
-    assert!(!shelf.is_database());
-    let reason = shelf.storage().reason.clone().expect("a reason");
-    assert!(!reason.is_empty());
-    let book = shelf
-        .add_book(Book::new("Fallback test", "txt", "/fallback.txt"))
-        .expect("add a book");
-    assert!(shelf.book(&book.id).expect("read the book").is_some());
+    let folder = std::env::temp_dir().join(format!("pagefold-db-no-answer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let error = Shelf::auto(folder.join("shelf.json"))
+        .expect_err("a database that does not answer has no shelf");
+    assert!(
+        matches!(error, pagefold_shelf::ShelfError::Database { .. }),
+        "the error should be about the database: {error}"
+    );
+    assert!(
+        !folder.join("shelf.json").exists(),
+        "the local shelf file must not be made when the database is down"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
-fn a_database_without_a_signed_in_account_keeps_the_file() {
+fn no_account_means_no_shelf() {
     let _guard = env_guard();
-    let Some(url) = database() else {
-        eprintln!("no DATABASE_URL, so the database test is skipped");
-        return;
-    };
-    std::env::set_var("DATABASE_URL", &url);
+    std::env::set_var("DATABASE_URL", "postgres://user:pass@example.neon.tech/x");
     std::env::remove_var("PAGEFOLD_USER_ID");
+    if pagefold_shelf::owner_id().is_some() {
+        // A .env file in this checkout names an account, and that wins over
+        // the environment. Nothing to prove here.
+        eprintln!("a .env file names an account, so the test is skipped");
+        return;
+    }
     let folder = std::env::temp_dir().join(format!("pagefold-db-no-owner-{}", std::process::id()));
-    let shelf = Shelf::auto(folder.join("shelf.json")).expect("open the local shelf");
-    assert!(!shelf.is_database());
-    let reason = shelf.storage().reason.clone().expect("a reason");
+    let _ = std::fs::remove_dir_all(&folder);
+    let error = Shelf::auto(folder.join("shelf.json")).expect_err("no account means no shelf");
     assert!(
-        reason.contains("signed in"),
-        "the reason should name the missing account: {reason}"
+        matches!(error, pagefold_shelf::ShelfError::NotSignedIn),
+        "the error should ask for a sign in: {error}"
+    );
+    assert!(error.to_string().contains("sign in"), "{error}");
+    assert!(
+        !folder.join("shelf.json").exists(),
+        "the local shelf file must not be made without an account"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn no_database_address_means_no_shelf() {
+    let _guard = env_guard();
+    std::env::set_var("PAGEFOLD_USER_ID", owner("no-url"));
+    std::env::remove_var("DATABASE_URL");
+    if pagefold_shelf::database_url().is_some() {
+        // A .env file in this checkout names a database address.
+        eprintln!("a .env file names a database address, so the test is skipped");
+        return;
+    }
+    let folder = std::env::temp_dir().join(format!("pagefold-db-no-url-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let error = Shelf::auto(folder.join("shelf.json")).expect_err("no address means no shelf");
+    assert!(
+        matches!(error, pagefold_shelf::ShelfError::NoDatabase),
+        "the error should name the missing address: {error}"
+    );
+    assert!(error.to_string().contains("DATABASE_URL"), "{error}");
+    assert!(
+        !folder.join("shelf.json").exists(),
+        "the local shelf file must not be made without an address"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn an_old_shelf_file_can_be_counted_and_read() {
+    let _guard = env_guard();
+    let folder = std::env::temp_dir().join(format!("pagefold-import-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("shelf.json");
+    let before = r#"{"schema_version":3,"books":[
+        {"id":"b1","title":"One","format":"txt","location":"/one.txt"},
+        {"id":"b2","title":"Two","format":"epub","location":"/two.epub"},
+        {"id":"b3","title":"Three","format":"md","location":"/three.md"}
+    ],"settings":{"size":20}}"#;
+    std::fs::write(&path, before).expect("an old shelf file");
+
+    assert_eq!(pagefold_shelf::local_book_count(&path).expect("a count"), 3);
+    let text = pagefold_shelf::read_local_document(&path)
+        .expect("the old shelf")
+        .expect("some JSON");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(value["books"].as_array().map(Vec::len), Some(3));
+    // The file is the backup, so reading it changes nothing.
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file"),
+        before,
+        "the old file must stay as it was"
     );
     let _ = std::fs::remove_dir_all(&folder);
 }

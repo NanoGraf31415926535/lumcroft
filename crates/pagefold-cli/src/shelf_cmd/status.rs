@@ -15,8 +15,5 @@ pub fn run(shelf: &Shelf) -> Result<(), String> {
         shelf.books().map_err(|error| error.to_string())?.len()
     );
     println!("{}", status.sentence());
-    if status.reason.is_some() {
-        println!("to copy this shelf into the database, run: pagefold shelf sync --to-database");
-    }
     Ok(())
 }

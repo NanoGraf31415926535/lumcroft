@@ -3,6 +3,7 @@
 // The desktop entry passes drag and drop and fullscreen. The web entry passes
 // its own file picker, and leaves the rest to the browser.
 
+import { enterAccount, offerImport } from "./account/gate";
 import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { installFonts } from "./fonts";
 import { countKey, rememberPages } from "./measure";
@@ -57,6 +58,13 @@ function fileName(path: string): string {
 export async function bootApp(shell: BootPlatform = {}): Promise<void> {
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) {
+    return;
+  }
+
+  // The door comes first. Without an account the page shows the sign in
+  // screen and stops here: there is no local shelf to fall back on.
+  const account = await enterAccount(app);
+  if (!account) {
     return;
   }
 
@@ -338,4 +346,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
   }
 
   showShell();
+
+  // The first sign in with an old shelf file offers the books once.
+  void offerImport();
 }

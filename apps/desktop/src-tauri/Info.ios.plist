@@ -7,6 +7,20 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 
+	<!-- Clerk sends the person back to Pagefold with this scheme after the
+	     sign in page in the browser. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.pagefold.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pagefold</string>
+			</array>
+		</dict>
+	</array>
+
 	<!-- The Files app shows a "Pagefold" folder, so books can be dropped in
 	     and opened from the start screen. -->
 	<key>UIFileSharingEnabled</key>

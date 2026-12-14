@@ -6,8 +6,8 @@
 //! `pagefold_shelf_replace()`, both inside Postgres, so this side keeps one
 //! document in memory and one round trip on the way in and out.
 //!
-//! The owner is the Clerk user id. The sign in screens come in the next piece;
-//! until then `PAGEFOLD_USER_ID` names the account.
+//! The owner is the Clerk user id of the signed in account. The sign in
+//! screens pass it in; a command line run reads it from `PAGEFOLD_USER_ID`.
 
 use std::future::Future;
 use std::str::FromStr;
@@ -41,10 +41,8 @@ impl PostgresBackend {
     ///
     /// The migrations are not run here: they belong to the deployment, and a
     /// database without them gets a sentence that says so.
-    pub(crate) fn connect(url: &str) -> std::result::Result<Arc<dyn Backend>, String> {
-        let owner = crate::mode::owner_id().ok_or_else(|| {
-            "no account is signed in on this computer, so the shelf file is used".to_string()
-        })?;
+    pub(crate) fn connect(url: &str, owner: &str) -> std::result::Result<Arc<dyn Backend>, String> {
+        let owner = owner.to_string();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()

@@ -25,5 +25,14 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-clipboard-manager = "=2.5.0"
+tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-opener = "=2.7.3"
+# The account talks to the Pagefold service. rustls keeps OpenSSL out of the
+# build, so a Mac and a phone need no extra library.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# The account is kept in the keychain of the system. A phone keeps it in
+# memory for the run, because this crate has no phone keychain.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }

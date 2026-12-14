@@ -17,9 +17,9 @@ bookmarks, ratings, reading sessions, saved pages, settings and the shelf state.
 A row without an owner cannot be written, and a request can only see its own
 owner's rows.
 
-The sign in screens are not part of this piece. The service, the data model and
-the tests are. The next piece puts Clerk's screens in the desktop app and in the
-web app, and removes the last local fallback.
+Piece G2 adds the door: Clerk's screens in the desktop app and in the web app,
+an account page, and the last local fallback removed. This page covers both
+pieces; where G2 changed an answer, the text says so.
 
 ## The service
 
@@ -33,13 +33,22 @@ already had, and the shelf service.
 | `GET /v1/shelf` | The caller's whole shelf, in the same document shape as `shelf.json`. |
 | `PUT /v1/shelf` | Replaces the caller's shelf with the JSON body. At most 8 MB. |
 | `DELETE /v1/shelf` | Erases every row of the caller. |
+| `DELETE /v1/me` | Erases every row of the caller, and deletes the Clerk user when `CLERK_SECRET_KEY` is set. |
+| `POST /v1/desktop/token` | Turns a Clerk session id into a short session token. Needs `CLERK_SECRET_KEY`; answers 503 without it. |
 | `GET /v1/books/:id` | One book of the caller, or 404. |
 | `PUT /v1/books/:id` | Adds or changes one book of the caller. |
 | `DELETE /v1/books/:id` | Removes one book of the caller, or 404. |
 
-Every address except `/health` needs `Authorization: Bearer <Clerk session
-token>`. The user id is never taken from the body or the query. It comes from the
-signed token.
+Every address except `/health` and `/v1/desktop/token` needs
+`Authorization: Bearer <Clerk session token>`. The user id is never taken from
+the body or the query. It comes from the signed token.
+
+`/v1/desktop/token` is the one address that takes a session id instead, because
+the desktop app has no token left after a restart: it keeps only the session id
+on disk, and the token is minted from it. The identity in the answer is the
+`sub` of the token Clerk issued, never a value the caller sent. Without
+`CLERK_SECRET_KEY` the address answers 503 and the desktop app says the sign in
+cannot be renewed.
 
 ### How the token is checked
 
@@ -55,10 +64,21 @@ The Worker checks the Clerk session token itself:
 
 `src/clerk.ts` holds this, with no dependency.
 
-This is why there is **no `CLERK_SECRET_KEY`** anywhere. A public key checks a
-signature, and the JWKS is public. The secret key is only needed to call Clerk's
-Backend API, which Pagefold does not do. Do not put it in the Worker; it would be
-one more secret to leak for no gain.
+A public key checks a signature, and the JWKS is public, so reading and writing
+the shelf needs no secret key. G2 added two things that do need Clerk's Backend
+API: deleting the Clerk user with the account, and minting a token for a desktop
+session id. Both use `CLERK_SECRET_KEY`, and only as a Worker secret:
+
+- **Set.** `DELETE /v1/me` erases the shelf, deletes the Clerk user, and answers
+  `clerk_user_deleted: true`. The desktop app can renew its sign in after a
+  restart.
+- **Not set.** `DELETE /v1/me` erases the shelf and answers
+  `clerk_user_deleted: null` with a sentence that says the Clerk account still
+  exists. The account page shows that sentence, and the user deletes the account
+  in the Clerk dashboard. `/v1/desktop/token` answers 503, so a desktop app that
+  restarted asks for a sign in again instead of renewing.
+
+Never put the secret in `.env`, in the browser build, in the repo or in a log.
 
 ### How Postgres enforces the owner
 
@@ -128,12 +148,72 @@ database the answer is:
 functions. A load is `select pagefold_shelf_document()::text` in one transaction
 with the claims; a save is `select pagefold_shelf_replace($1::text::jsonb)`.
 
-The owner is the Clerk user id. The sign in screens are not built, so for now the
-owner is read from `PAGEFOLD_USER_ID`, then from `.env`. Without an owner the
-database is not used, and the shelf says in plain words that no account is signed
-in. The local file is still written in that case, because the app would otherwise
-have nowhere to put a book. Removing that last fallback is part of the sign in
-piece.
+The owner is the Clerk user id of the signed in account. There is no
+`PAGEFOLD_USER_ID` any more, and no local fallback: `Shelf::auto` answers
+`NotSignedIn` when there is no owner, `NoDatabase` when there is no
+`DATABASE_URL`, and `Database { .. }` when the database does not answer. Each of
+those errors carries a sentence the app shows as it is. No path in the desktop
+app, the web app or the CLI writes `shelf.json` any more.
+
+A file named by the user is still read by `read_local_document`, and
+`local_book_count` counts its books. That is how the one time import of an old
+`shelf.json` works; the file is read, never written, and stays as a backup.
+
+## The door, in each app
+
+### Web
+
+`apps/desktop/src/account/` holds the screens. `clerk.ts` loads Clerk's
+JavaScript SDK with `VITE_CLERK_PUBLISHABLE_KEY`, and `screen.ts` draws Pagefold
+forms: the same paper, serif title, pill fields and pill buttons as the rest of
+the app, one column at 360 points, phone first. Clerk's own widget is never
+shown.
+
+`boot.ts` asks the gate before it draws anything. Signed out means the sign in
+screen and nothing else: no rail, no pages, no shelf read. After sign in the app
+sends `session.getToken()` to the Worker with every shelf call, and the shelf is
+the document from `GET /v1/shelf`; a change is one `PUT /v1/shelf`. There is no
+IndexedDB copy.
+
+Without `VITE_CLERK_PUBLISHABLE_KEY` the screen says so in one sentence and
+nobody can get in.
+
+### Desktop
+
+The window opens Clerk's hosted sign in page in the system browser through
+`tauri-plugin-deep-link`. Clerk returns to `pagefold://auth?...`, the window
+reads the session id from the link, and asks the Worker for a token. The keychain
+holds the user id, the email and the session id, and never a token. No token is
+logged and none is written in plain text.
+
+### The account page
+
+Both apps have the same page, drawn from `accountPage()`: the signed in email,
+Sign out, and Delete account. Delete asks first, then calls `DELETE /v1/me` and
+shows the Worker's sentence. On the web the Clerk session is signed out too.
+
+### An old `shelf.json`
+
+On the first sign in, the desktop app checks for `shelf.json` in the shelf
+folder. If it is there, one dialog offers to bring the books in, with the count
+before it starts. After the import the dialog shows the count of the file and the
+count in the account, and the file is left on disk, unused. The offer is marked
+as answered, so it is never made twice.
+
+## What is stubbed, and what is not proven
+
+- No Clerk application, Neon database or Cloudflare deploy exists for this work.
+  Sign up, sign in, the hosted page and the deep link are written, type checked
+  and unit tested, and were not run against Clerk.
+- The Worker tests run against real Postgres 17 (PGlite) with the real migration
+  files: no token reaches no shelf, a token from another party is refused, delete
+  erases the shelf and reports the missing secret, and `/v1/desktop/token`
+  answers 503 without the secret. The Clerk calls themselves are not made.
+- The desktop crate could not be compiled on the build machine (no GTK, webkit
+  or root). CI compiles it.
+- The browser shelf is tested as a round trip of the document: books, positions,
+  bookmarks, ratings, sessions, collections and saved pages come back; an
+  account with no rows has no books.
 
 ## Set up Clerk
 
@@ -152,8 +232,18 @@ Free plan, no card.
 6. Copy the **Frontend API** address, such as
    `https://your-app.clerk.accounts.dev`. This is `CLERK_ISSUER`.
 
-Later, when the sign in screens land, the web build reads
-`VITE_CLERK_PUBLISHABLE_KEY`. That name is in `.env.example` now, empty.
+7. Open **Paths** (or **Redirect URLs**) and add `pagefold://auth` as an allowed
+   redirect. The desktop app comes back on that address. On iOS the scheme is in
+   `apps/desktop/src-tauri/Info.ios.plist`; on macOS and Windows it is in
+   `tauri.conf.json`.
+8. Optional: open **API keys** again and copy the **Secret key** (`sk_...`). Keep
+   it out of every file. Set it as a Worker secret with
+   `npx wrangler secret put CLERK_SECRET_KEY`. Only then does deleting an account
+   delete the Clerk user, and only then can the desktop app renew a sign in.
+
+The web build reads `VITE_CLERK_PUBLISHABLE_KEY`. The desktop app reads
+`CLERK_ISSUER` or `PAGEFOLD_CLERK_SIGN_IN_URL` for the hosted page, and
+`PAGEFOLD_API_URL` for the Worker.
 
 The Google and Apple sign in also need the redirect address of the Clerk instance
 added in each console. Clerk shows the exact address on the same settings page.
@@ -249,8 +339,12 @@ before it is measured on a real shelf.
 | `CLERK_JWKS_URL` | Worker plain value, only when not `$CLERK_ISSUER/.well-known/jwks.json` | No |
 | `CLERK_AUTHORIZED_PARTIES` | Worker plain value, comma separated | No |
 | `PAGEFOLD_ALLOWED_ORIGIN` | Worker plain value | No |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Web build, next piece | No |
-| `PAGEFOLD_USER_ID` | Desktop and command line, until the sign in screens land | No |
+| `CLERK_SECRET_KEY` | Worker secret only: delete account, desktop token | Yes |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Web build | No |
+| `VITE_PAGEFOLD_API_URL` | Web build: the Worker's address | No |
+| `PAGEFOLD_API_URL` | Desktop app and command line: the Worker's address | No |
+| `PAGEFOLD_CLERK_SIGN_IN_URL` | Desktop app: the hosted sign in page, when `CLERK_ISSUER` is not set | No |
+| `PAGEFOLD_USER_ID` | Command line only: which account the command acts for | No |
 
 ## What was proved
 
@@ -298,16 +392,15 @@ without the address.
 
 ## What is not done
 
-- No Clerk sign in screens in the desktop app or the web app.
-- No Clerk JavaScript SDK in the web bundle; `VITE_CLERK_PUBLISHABLE_KEY` is not
-  read yet.
-- No Tauri deep link: the desktop app does not open Clerk's hosted page in the
-  system browser yet.
-- The local shelf is still the fallback when no owner is set. It goes away with
-  the sign in screens.
 - No real Clerk app, Neon branch or Worker was used. The token check is proved
   with a local RSA key pair and a stubbed JWKS, and the SQL is proved against a
-  real Postgres. A live run needs the keys above.
+  real Postgres. A live sign up, sign out and sign in still needs the keys above.
+- The desktop crate is not compiled on the build machine. CI compiles it.
+- The web build with Clerk bundled is not built or opened in a browser here; the
+  type check and the unit tests cover the code, the look is not seen.
+- The command line has no sign in of its own. It acts for `PAGEFOLD_USER_ID`,
+  and without that name it says no account is signed in. It never falls back to
+  a local file.
 
 ## Sources
 

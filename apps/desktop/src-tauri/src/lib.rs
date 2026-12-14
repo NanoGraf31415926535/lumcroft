@@ -15,6 +15,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
+mod account;
+
+use account::Account;
 use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
 use pagefold_core::Document;
 use serde::Serialize;
@@ -38,10 +41,61 @@ const OPENABLE: &[&str] = &[
 
 /// State that lives as long as the window.
 struct AppState {
-    shelf: Shelf,
+    /// The shelf, once an account is signed in and something asked for it.
+    shelf: Mutex<Option<Shelf>>,
+    /// The account on this computer. No shelf opens without one.
+    account: Mutex<Option<Account>>,
     /// The one system voice that is speaking, and the number that tells an old
     /// sentence to stop when a new one starts.
     speech: Arc<Mutex<SpeechJob>>,
+}
+
+impl AppState {
+    /// The account that is signed in on this computer.
+    fn account(&self) -> Option<Account> {
+        self.account.lock().ok().and_then(|held| held.clone())
+    }
+
+    fn set_account(&self, account: Account) {
+        if let Ok(mut held) = self.account.lock() {
+            *held = Some(account);
+        }
+    }
+
+    fn forget_account(&self) {
+        if let Ok(mut held) = self.account.lock() {
+            *held = None;
+        }
+    }
+
+    fn set_shelf(&self, shelf: Shelf) {
+        if let Ok(mut held) = self.shelf.lock() {
+            *held = Some(shelf);
+        }
+    }
+
+    fn forget_shelf(&self) {
+        if let Ok(mut held) = self.shelf.lock() {
+            *held = None;
+        }
+    }
+
+    /// The shelf of the signed in account, opened on the first call.
+    ///
+    /// With no account there is no shelf at all: the answer is one sentence and
+    /// no file is opened, so the local shelf can never come back by accident.
+    fn shelf(&self) -> Result<Shelf, String> {
+        if let Ok(held) = self.shelf.lock() {
+            if let Some(shelf) = held.clone() {
+                return Ok(shelf);
+            }
+        }
+        let account = self.account().ok_or_else(|| account::SIGN_IN.to_string())?;
+        std::env::set_var("PAGEFOLD_USER_ID", account.user_id.trim());
+        let shelf = Shelf::open_default().map_err(|error| error.to_string())?;
+        self.set_shelf(shelf.clone());
+        Ok(shelf)
+    }
 }
 
 #[derive(Default)]
@@ -96,6 +150,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             // macOS draws its own bar for the app. Keep only the items that a
             // keyboard needs: Hide and Quit for the app, Copy, Paste and
@@ -121,17 +176,24 @@ pub fn run() {
 
             // On every platform this is the app data folder of the app, which
             // iOS, Android, macOS, Windows and Linux each report themselves.
-            // It is also where the files of the old store still lie, so the
-            // import runs before the window can ask for a book.
+            // It is also where the files of the old store still lie.
             let folder = app.path().app_data_dir()?;
-            let shelf = pagefold_app::open_shelf()?;
-            // A failed import leaves its mark unset, so the next start tries
-            // again. It must not stop the window.
-            let _ = pagefold_app::prepare(&shelf, &folder);
-            app.manage(AppState {
-                shelf,
+            // The account from the last run. The shelf opens for it only when a
+            // page asks for something, and never before.
+            let state = AppState {
+                shelf: Mutex::new(None),
+                account: Mutex::new(account::remembered()),
                 speech: Arc::new(Mutex::new(SpeechJob::default())),
-            });
+            };
+            if state.account().is_some() {
+                if let Ok(shelf) = state.shelf() {
+                    // A failed import leaves its mark unset, so the next start
+                    // tries again. It must not stop the window.
+                    let _ = pagefold_app::prepare(&shelf, &folder);
+                }
+            }
+            app.manage(state);
+            listen_for_sign_in(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -168,10 +230,58 @@ pub fn run() {
             store_add,
             appearance,
             set_appearance,
-            open_external
+            open_external,
+            account::account,
+            account::account_sign_in,
+            account::account_sign_out,
+            account::account_delete,
+            account::account_import,
+            account::account_import_check,
+            account::account_import_dismiss
         ])
         .run(tauri::generate_context!())
         .expect("cannot start the Pagefold window");
+}
+
+/// Take a sign in that comes back from the system browser.
+///
+/// Clerk sends the person back to `pagefold://auth`, and the link carries the
+/// session token. It is checked at once and then dropped.
+fn listen_for_sign_in(handle: tauri::AppHandle) {
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+
+        // In a development run the scheme is not in a bundle, so it is
+        // registered now. A bundle already carries it.
+        let _ = handle.deep_link().register("pagefold");
+
+        let first = handle.clone();
+        let _ = handle.deep_link().on_open_url(move |event| {
+            for url in event.urls() {
+                let target = url.to_string();
+                let app = first.clone();
+                tauri::async_runtime::spawn(async move {
+                    account::accept_link(app, target).await;
+                });
+            }
+        });
+
+        // A link that started the app instead of reaching a running one.
+        if let Ok(Some(urls)) = handle.deep_link().get_current() {
+            for url in urls {
+                let target = url.to_string();
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    account::accept_link(app, target).await;
+                });
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = handle;
+    }
 }
 
 /// The system the app runs on, so the frontend can use the phone layout.
@@ -362,7 +472,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
     if pagefold_app::is_web(&path) {
         // The saved page holds its own text; the book holds every chapter of
         // the story, so the reader sees one book and not one book a chapter.
-        let page = pagefold_app::saved_page(&state.shelf, &path)?.ok_or_else(|| {
+        let page = pagefold_app::saved_page(&state.shelf()?, &path)?.ok_or_else(|| {
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
         if has_no_text(&page) {
@@ -372,10 +482,11 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         }
         // Read the way on before the page is saved again, or the saved copy
         // would lose it.
-        let next = pagefold_app::saved_page_next(&state.shelf, &path)?;
-        let entry = pagefold_app::open_page_with_next(&state.shelf, &path, &page, next.as_deref())?;
-        let document = pagefold_app::book_document(&state.shelf, &path)?.unwrap_or(page);
-        let next = pagefold_app::book_next(&state.shelf, &path)?;
+        let next = pagefold_app::saved_page_next(&state.shelf()?, &path)?;
+        let entry =
+            pagefold_app::open_page_with_next(&state.shelf()?, &path, &page, next.as_deref())?;
+        let document = pagefold_app::book_document(&state.shelf()?, &path)?.unwrap_or(page);
+        let next = pagefold_app::book_next(&state.shelf()?, &path)?;
         return Ok(OpenedBook {
             path: entry.path,
             document,
@@ -395,7 +506,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         return Err("this book has no text to show".to_string());
     }
 
-    let entry = pagefold_app::open_file(&state.shelf, &file, &document)?;
+    let entry = pagefold_app::open_file(&state.shelf()?, &file, &document)?;
     Ok(OpenedBook {
         path,
         document,
@@ -422,7 +533,7 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
     }
     // The type panel keeps the reader service switch, and the shelf keeps the
     // type panel. A shelf that cannot be read leaves the switch at its default.
-    let reader_service = pagefold_app::settings(&state.shelf)
+    let reader_service = pagefold_app::settings(&state.shelf()?)
         .map(|settings| settings.reader_service)
         .unwrap_or(true);
     let options = pagefold_web::Options::new(reader_service);
@@ -439,8 +550,12 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         return Err("the page has no text to read; the saved copy is unchanged".to_string());
     }
 
-    let opened =
-        pagefold_app::open_web_page(&state.shelf, &target, &flow.document, flow.next.as_deref())?;
+    let opened = pagefold_app::open_web_page(
+        &state.shelf()?,
+        &target,
+        &flow.document,
+        flow.next.as_deref(),
+    )?;
     // One line tells the reader when a reader service fetched the page, so a
     // page that the site builds with JavaScript is never passed as the site's
     // own text.
@@ -531,7 +646,7 @@ fn phone_files(app: tauri::AppHandle) -> Result<Vec<PhoneFile>, String> {
 /// Books on the start screen, most recently opened first.
 #[tauri::command]
 fn recent_books(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::library(&state.shelf)
+    pagefold_app::library(&state.shelf()?)
 }
 
 /// Remove one book from the start screen.
@@ -540,19 +655,19 @@ fn remove_book(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::remove_book(&state.shelf, &path)
+    pagefold_app::remove_book(&state.shelf()?, &path)
 }
 
 /// Remove every book from the start screen.
 #[tauri::command]
 fn clear_library(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::clear_library(&state.shelf)
+    pagefold_app::clear_library(&state.shelf()?)
 }
 
 /// Reader settings, with defaults on the first run.
 #[tauri::command]
 fn load_settings(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
-    pagefold_app::settings(&state.shelf)
+    pagefold_app::settings(&state.shelf()?)
 }
 
 /// Save reader settings and return the values that were kept.
@@ -561,7 +676,7 @@ fn save_settings(
     state: tauri::State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    pagefold_app::save_settings(&state.shelf, settings)
+    pagefold_app::save_settings(&state.shelf()?, settings)
 }
 
 /// Save the reading position of a book and return the new library.
@@ -571,7 +686,7 @@ fn save_position(
     path: String,
     position: ReadingPosition,
 ) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::save_position(&state.shelf, &path, position)
+    pagefold_app::save_position(&state.shelf()?, &path, position)
 }
 
 /// Every reading session, for the Reading page.
@@ -579,7 +694,7 @@ fn save_position(
 fn reading_sessions(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<pagefold_app::ReadingSessionView>, String> {
-    pagefold_app::reading_sessions(&state.shelf)
+    pagefold_app::reading_sessions(&state.shelf()?)
 }
 
 /// Keep one stretch of reading and return it.
@@ -592,13 +707,13 @@ fn save_reading_session(
     pages: u32,
     words: u32,
 ) -> Result<pagefold_app::ReadingSessionView, String> {
-    pagefold_app::save_reading_session(&state.shelf, &path, start, end, pages, words)
+    pagefold_app::save_reading_session(&state.shelf()?, &path, start, end, pages, words)
 }
 
 /// Highlights of one book.
 #[tauri::command]
 fn highlights(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Highlight>, String> {
-    pagefold_app::highlights(&state.shelf, &path)
+    pagefold_app::highlights(&state.shelf()?, &path)
 }
 
 /// Add a highlight to one book and return it.
@@ -611,13 +726,13 @@ fn add_highlight(
     text: String,
     colour: String,
 ) -> Result<Highlight, String> {
-    pagefold_app::add_highlight(&state.shelf, &path, chapter, block, &text, &colour)
+    pagefold_app::add_highlight(&state.shelf()?, &path, chapter, block, &text, &colour)
 }
 
 /// Notes of one book.
 #[tauri::command]
 fn notes(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Note>, String> {
-    pagefold_app::notes(&state.shelf, &path)
+    pagefold_app::notes(&state.shelf()?, &path)
 }
 
 /// Add a note to one book and return it.
@@ -629,7 +744,7 @@ fn add_note(
     block: usize,
     text: String,
 ) -> Result<Note, String> {
-    pagefold_app::add_note(&state.shelf, &path, chapter, block, &text)
+    pagefold_app::add_note(&state.shelf()?, &path, chapter, block, &text)
 }
 
 /// Bookmarks of one book.
@@ -638,7 +753,7 @@ fn bookmarks(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Vec<pagefold_app::Bookmark>, String> {
-    pagefold_app::bookmarks(&state.shelf, &path)
+    pagefold_app::bookmarks(&state.shelf()?, &path)
 }
 
 /// Add a bookmark to one page and return it.
@@ -650,19 +765,19 @@ fn add_bookmark(
     block: usize,
     label: String,
 ) -> Result<pagefold_app::Bookmark, String> {
-    pagefold_app::add_bookmark(&state.shelf, &path, chapter, block, &label)
+    pagefold_app::add_bookmark(&state.shelf()?, &path, chapter, block, &label)
 }
 
 /// Remove one bookmark.
 #[tauri::command]
 fn remove_bookmark(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    pagefold_app::remove_bookmark(&state.shelf, &id)
+    pagefold_app::remove_bookmark(&state.shelf()?, &id)
 }
 
 /// Collections of the shelf, in their chosen order.
 #[tauri::command]
 fn collections(state: tauri::State<'_, AppState>) -> Result<Vec<Collection>, String> {
-    pagefold_app::collections(&state.shelf)
+    pagefold_app::collections(&state.shelf()?)
 }
 
 /// Put one book in one collection of the shelf.
@@ -672,7 +787,7 @@ fn add_to_collection(
     path: String,
     collection: String,
 ) -> Result<(), String> {
-    let books = state.shelf.books().map_err(|error| error.to_string())?;
+    let books = state.shelf()?.books().map_err(|error| error.to_string())?;
     let book = books
         .into_iter()
         .find(|book| book.location == path)
@@ -692,9 +807,8 @@ fn add_to_collection(
 }
 
 /// The folder that holds the store cache and the books it adds.
-fn store_folder(state: &AppState) -> PathBuf {
-    state
-        .shelf
+fn store_folder(shelf: &Shelf) -> PathBuf {
+    shelf
         .path()
         .parent()
         .map(|folder| folder.to_path_buf())
@@ -709,7 +823,7 @@ async fn store_search(
     query: String,
     subject: Option<String>,
 ) -> Result<pagefold_catalog::Catalog, String> {
-    let path = store_folder(&state).join("store-cache.json");
+    let path = store_folder(&state.shelf()?).join("store-cache.json");
     let catalog = tauri::async_runtime::spawn_blocking(move || {
         pagefold_catalog::search(&path, &query, subject.as_deref())
     })
@@ -729,7 +843,7 @@ async fn store_add(
     state: tauri::State<'_, AppState>,
     book: pagefold_catalog::CatalogBook,
 ) -> Result<LibraryEntry, String> {
-    let folder = store_folder(&state).join("store");
+    let folder = store_folder(&state.shelf()?).join("store");
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("cannot make the store folder: {error}"))?;
     let name = book.id.replace(':', "-").replace('/', "-");
@@ -778,7 +892,7 @@ async fn store_add(
     };
     std::fs::rename(&part, &path)
         .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
-    pagefold_app::open_file_from_store(&state.shelf, &path, &document, from_store)
+    pagefold_app::open_file_from_store(&state.shelf()?, &path, &document, from_store)
 }
 
 /// The name of a store source, as the store page shows it.
@@ -798,7 +912,7 @@ async fn book_details(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<pagefold_app::BookDetails, String> {
-    let shelf = state.shelf.clone();
+    let shelf = state.shelf()?.clone();
     tauri::async_runtime::spawn_blocking(move || pagefold_app::book_details(&shelf, &path))
         .await
         .map_err(|error| error.to_string())?
@@ -810,7 +924,7 @@ fn book_rating(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Option<pagefold_app::Rating>, String> {
-    pagefold_app::rating(&state.shelf, &path)
+    pagefold_app::rating(&state.shelf()?, &path)
 }
 
 /// Keep a rating and a note for one book. A clear answer is `None`.
@@ -821,18 +935,21 @@ fn set_book_rating(
     stars: f32,
     note: String,
 ) -> Result<Option<pagefold_app::Rating>, String> {
-    pagefold_app::set_rating(&state.shelf, &path, stars, &note)
+    pagefold_app::set_rating(&state.shelf()?, &path, stars, &note)
 }
 
 /// The theme name, the reader's name and the shelf path.
 #[tauri::command]
 fn appearance(state: tauri::State<'_, AppState>) -> Result<Appearance, String> {
-    let stored = state.shelf.settings().map_err(|error| error.to_string())?;
-    let storage = state.shelf.storage();
+    let stored = state
+        .shelf()?
+        .settings()
+        .map_err(|error| error.to_string())?;
+    let storage = state.shelf()?.storage();
     Ok(Appearance {
         theme: stored.theme,
         name: stored.extra.get("reader_name").cloned().unwrap_or_default(),
-        shelf_path: state.shelf.path().display().to_string(),
+        shelf_path: state.shelf()?.path().display().to_string(),
         storage_sentence: storage.sentence(),
         storage,
     })
@@ -845,7 +962,10 @@ fn set_appearance(
     theme: String,
     name: String,
 ) -> Result<Appearance, String> {
-    let mut stored = state.shelf.settings().map_err(|error| error.to_string())?;
+    let mut stored = state
+        .shelf()?
+        .settings()
+        .map_err(|error| error.to_string())?;
     stored.theme = theme;
     stored
         .extra

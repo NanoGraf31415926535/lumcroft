@@ -1,6 +1,9 @@
 // The web shell behind `api`: IndexedDB, the file picker, the bundled store
 // and the browser voice. The pages call the same methods as in the window.
 
+import { deleteWebAccount, signOutOfClerk } from "../account/clerk";
+import { webAccount } from "../account/screen";
+import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
 import { defaultSettings } from "../settings-defaults";
 import type {
@@ -28,9 +31,9 @@ import {
   fileName,
   putBook,
   setPosition,
+  forgetShelf,
   shelf,
   updateShelf,
-  webShelfIsMemoryOnly,
 } from "./web-shelf";
 import type { WebShelf } from "./web-shelf";
 
@@ -133,19 +136,16 @@ function titleOf(document: Document, index: number): string {
 }
 
 function appearanceOf(state: WebShelf): Appearance {
-  const memory = webShelfIsMemoryOnly();
   return {
     theme: state.theme,
     name: state.name,
-    shelf_path: "IndexedDB: pagefold/shelf",
+    shelf_path: "Neon Postgres",
     storage: {
-      mode: "local_file",
-      place: memory ? "Memory for this visit" : "IndexedDB in this browser",
-      reason: memory ? "This browser did not give the page a database." : null,
+      mode: "database",
+      place: "Neon Postgres",
+      reason: null,
     },
-    storage_sentence: memory
-      ? "Memory for this visit, not kept after a reload"
-      : "This browser on this device",
+    storage_sentence: "In your account",
   };
 }
 
@@ -655,4 +655,33 @@ export const webApi: Api = {
     }
     return addFile(file);
   },
+
+  // The account of the browser build. Clerk holds the session; the Worker
+  // holds the shelf.
+  account: (): Promise<AccountView> => webAccount(),
+  accountSignIn: async (): Promise<{ url: string }> => {
+    throw new Error("Sign in on this page.");
+  },
+  accountSignOut: async (): Promise<Record<string, never>> => {
+    await signOutOfClerk();
+    forgetShelf();
+    return {};
+  },
+  accountDelete: () => deleteWebAccount(),
+  accountImportCheck: async () => ({
+    found: false,
+    before: 0,
+    after: 0,
+    imported: 0,
+    message: "The browser has no old shelf file. Nothing to bring in.",
+  }),
+  accountImport: async () => ({
+    found: false,
+    before: 0,
+    after: 0,
+    imported: 0,
+    message: "The browser has no old shelf file. Nothing to bring in.",
+  }),
+  accountImportDismiss: async (): Promise<Record<string, never>> => ({}),
+  onAccountChanged: async () => () => undefined,
 };

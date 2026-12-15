@@ -348,7 +348,7 @@ pub struct Settings {
 }
 
 fn default_theme() -> String {
-    "paper".to_string()
+    "leather".to_string()
 }
 
 fn default_font() -> String {

@@ -3,7 +3,7 @@
 //
 // First load is the page, its CSS and JavaScript, the manifest and icons, the
 // service worker, and the two faces that the first screen can ask for: Inter
-// for the shell and Literata for a book. The store index and the EPUB parser
+// for the shell and Newsreader for a book. The store index and the EPUB parser
 // are fetched later, so they are measured but not counted in the budget.
 
 import { readFileSync, statSync } from "node:fs";
@@ -29,10 +29,11 @@ for (const match of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
     first.add(path);
   }
 }
-// The shell sets Inter at once. Literata is the default reading face, so the
-// first book can ask for it. The other 17 faces wait for a reader to choose.
+// The shell sets Inter at once. Newsreader is the default reading face, so the
+// first book can ask for it. The other 15 faces wait for a reader to choose.
 first.add("/fonts/inter.woff2");
-first.add("/fonts/literata.woff2");
+first.add("/fonts/newsreader-400.woff2");
+first.add("/fonts/newsreader-500.woff2");
 
 let raw = 0;
 let gzip = 0;

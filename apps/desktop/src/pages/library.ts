@@ -8,7 +8,7 @@ import type { LibraryEntry } from "../types";
 import { filterBooks } from "../collection-filter";
 import { sortBooks } from "../shelf-order";
 import { starRow } from "../stars";
-import { element, bookButton, coverOf, percentOf, sourceMark } from "./mod";
+import { element, bookButton, coverOf, percentOf, sourceMark, formatOf } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
 import { listBox, openContextMenu } from "../controls";
@@ -85,7 +85,8 @@ function longPress(node: HTMLElement, entry: LibraryEntry, handlers: PageHandler
 /** The library: search, sort, two views, and a menu on a book. */
 export function libraryPage(state: PageState, handlers: PageHandlers): HTMLElement {
   const page = element("div", "page");
-  let view: "grid" | "list" = "grid";
+  let view: "grid" | "list" = "list";
+  let filter: "all" | "reading" | "web" | "comics" = "all";
   let query = "";
   let sort: Sort = "last";
   let collectionId: string | null = null;
@@ -128,7 +129,11 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       })),
     });
   });
-  headActions.append(foldersButton, menuButton);
+  const typeButton = element("button", "button", "Aa");
+  typeButton.type = "button";
+  typeButton.setAttribute("aria-label", "Type and theme");
+  typeButton.addEventListener("click", () => handlers.openReaderPanel("type"));
+  headActions.append(typeButton, foldersButton, menuButton);
   head.append(words, headActions);
   page.append(head);
 
@@ -198,33 +203,48 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     if (collectionId && !collections.some((item) => item.id === collectionId)) {
       collectionId = null;
     }
-    collectionBar.hidden = collections.length === 0;
+    collectionBar.hidden = false;
     collectionBar.replaceChildren();
-    if (collections.length > 0) {
-      const all = element("button", "chip", "All books");
-      all.type = "button";
-      all.setAttribute("aria-pressed", String(collectionId === null));
-      all.addEventListener("click", () => {
+    const filters: Array<[typeof filter, string]> = [
+      ["all", "All books"],
+      ["reading", "Reading now"],
+      ["web", "Saved web pages"],
+      ["comics", "Comics"],
+    ];
+    for (const [id, label] of filters) {
+      const chip = element("button", "chip", label);
+      chip.type = "button";
+      chip.dataset.filter = id;
+      chip.setAttribute("aria-pressed", String(filter === id && collectionId === null));
+      chip.addEventListener("click", () => {
+        filter = id;
         collectionId = null;
         paint();
       });
-      collectionBar.append(all);
-      for (const collection of collections) {
-        const chip = element("button", "chip", collection.name);
-        chip.type = "button";
-        chip.dataset.collectionId = collection.id;
-        chip.setAttribute("aria-pressed", String(collectionId === collection.id));
-        chip.addEventListener("click", () => {
-          collectionId = collection.id;
-          paint();
-        });
-        collectionBar.append(chip);
-      }
+      collectionBar.append(chip);
     }
-    const books = sortBooks(
+    for (const collection of collections) {
+      const chip = element("button", "chip", collection.name);
+      chip.type = "button";
+      chip.dataset.collectionId = collection.id;
+      chip.setAttribute("aria-pressed", String(collectionId === collection.id));
+      chip.addEventListener("click", () => {
+        collectionId = collection.id;
+        paint();
+      });
+      collectionBar.append(chip);
+    }
+    let books = sortBooks(
       filterBooks(state.books, { query, collectionId }),
       sort,
     );
+    if (filter === "reading") {
+      books = books.filter((entry) => entry.last_opened > 0 && percentOf(entry) < 100);
+    } else if (filter === "web") {
+      books = books.filter((entry) => entry.path.startsWith("http"));
+    } else if (filter === "comics") {
+      books = books.filter((entry) => /\.cbz$/i.test(entry.path));
+    }
     results.className = view === "grid" ? "grid" : "list";
     results.replaceChildren();
     count.textContent = books.length === 1 ? "One book" : `${books.length} books`;
@@ -296,7 +316,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         if (mark) {
           author.append(mark);
         }
-        row.append(author);
+        row.append(author, element("span", "format-chip", formatOf(entry)));
         const rated = element("span", "list-rating");
         if (entry.rating && entry.rating > 0) {
           rated.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));

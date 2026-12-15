@@ -3,7 +3,7 @@
 
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
@@ -61,12 +61,22 @@ pub fn draw(frame: &mut Frame, reader: &Reader) {
     };
     let status_text = reader.prompt_text().unwrap_or_else(|| reader.status());
     frame.render_widget(
-        Paragraph::new(Line::from(format!("{status_text} "))).style(
-            Style::default()
-                .fg(palette.dim)
-                .bg(palette.bg)
-                .add_modifier(Modifier::BOLD),
-        ),
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                "\u{25b8} ",
+                Style::default()
+                    .fg(palette.accent)
+                    .bg(palette.bg)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("{status_text} "),
+                Style::default()
+                    .fg(palette.dim)
+                    .bg(palette.bg)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ])),
         status,
     );
 

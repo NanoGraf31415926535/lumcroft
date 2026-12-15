@@ -193,7 +193,7 @@ test("the old reader names still find a theme", () => {
   assert.equal(themeByName("dark").name, "ink");
   assert.equal(themeByName("black").name, "night");
   assert.equal(themeByName("light").name, "paper");
-  assert.equal(themeByName("no-such-theme").name, "paper");
+  assert.equal(themeByName("no-such-theme").name, "leather");
 });
 
 test("no colour lives outside the theme file", () => {

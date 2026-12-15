@@ -1,0 +1,1401 @@
+/* The leather desk: one warm chrome, cream paper and one amber thread.
+ *
+ * Every colour comes from the active theme through the variables that
+ * `theme.ts` sets. A theme change repaints the desk, the panels, the controls
+ * and the reader page together. No colour literal lives here.
+ */
+
+:root {
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-pill: 3px;
+  --radius: var(--radius-md);
+  --text-title: clamp(30px, 3.4vw, 44px);
+  --text-title-lh: 1.08;
+  --text-section: 22px;
+  --text-section-lh: 1.25;
+  --text-body: 15px;
+  --text-body-lh: 1.62;
+  --text-label: 12px;
+  --text-label-lh: 1.35;
+  --text-meta: 11px;
+  --text-meta-lh: 1.4;
+  --control-h: 38px;
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--raised) 62%, transparent), transparent 72%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--bg) 93%, var(--raised)) 0 1px, transparent 1px 4px);
+  background-attachment: fixed;
+  color: var(--text);
+}
+
+h1,
+h2,
+h3,
+h4,
+.greeting,
+.site-section-title,
+.hero-title,
+.book-end-title,
+.details-title,
+.theme-name,
+.font-name,
+.site-name,
+.type-sample,
+.reading-stat-value {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+
+.greeting,
+.hero-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title-lh);
+}
+
+.section-title,
+.details-kicker,
+.type-label,
+.toolbar-note,
+.site-foot-note,
+.chapter-number,
+.page-label,
+.percent-label,
+.book-title,
+.chapter-title,
+.site-link,
+.rail-item,
+.chrome-button,
+.theme-note,
+.store-meta,
+.account-label,
+.reading-stat-label,
+.type-group h3,
+.panel-tab,
+.field-row label,
+.site-section-kicker,
+.hero-kicker,
+.book-end-kicker {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.subtle,
+.hero-line,
+.site-section-line,
+.feature-line,
+.card-author,
+.byline,
+.font-note,
+.theme-note,
+.store-meta,
+.about-line,
+.storage-sentence {
+  color: var(--muted);
+}
+
+/* ---------- the desk and the rail ---------- */
+
+.shell,
+.page,
+.site-main,
+.help-main,
+.account-page,
+.auth-page {
+  background: transparent;
+}
+
+.app-top {
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.app-top-title {
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.app-top-action,
+.button.primary,
+.site-button:not(.quiet),
+.primary-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.app-top-action:hover,
+.button.primary:hover,
+.site-button:not(.quiet):hover,
+.primary-button:hover {
+  background: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  border-color: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  color: var(--accent-ink);
+}
+
+.rail {
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+
+.rail-brand,
+.rail-brand .site-name {
+  color: var(--text);
+}
+
+.rail-item {
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.rail-item:hover {
+  background: color-mix(in srgb, var(--raised) 72%, transparent);
+  color: var(--text);
+}
+
+.rail-item[aria-current="page"],
+.rail-item.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left-color: var(--accent);
+  color: var(--accent);
+}
+
+.rail-divider {
+  border-color: var(--line);
+}
+
+.rail-key {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--muted);
+}
+
+/* ---------- pages, headings and cards ---------- */
+
+.page {
+  padding: clamp(24px, 4vw, 48px);
+}
+
+.page-head {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 20px;
+}
+
+.page-title .subtle {
+  max-width: 58ch;
+  color: var(--muted);
+}
+
+.page-icon {
+  color: var(--accent);
+}
+
+.button,
+.chrome-button,
+.ctl-button,
+.segmented button,
+.chip,
+.type-align button,
+.font-option,
+.theme-card,
+.list-item,
+.book-card,
+.continue-card,
+.card-panel,
+.feature,
+.preview-book,
+.store-card,
+.account-card,
+.auth-card,
+.reading-stat,
+.settings-grid > section,
+.help-card,
+.stat-card {
+  border-radius: 3px;
+}
+
+.button,
+.ctl-button,
+.segmented button,
+.chip,
+.type-align button,
+.font-option,
+.theme-card,
+.list-item,
+.continue-card,
+.card-panel,
+.feature,
+.preview-book,
+.store-card,
+.account-card,
+.auth-card,
+.reading-stat,
+.settings-grid > section,
+.help-card,
+.stat-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.button {
+  font-family: var(--sans);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.button:hover,
+.ctl-button:hover,
+.segmented button:hover,
+.chip:hover,
+.type-align button:hover,
+.font-option:hover,
+.theme-card:hover,
+.list-item:hover,
+.continue-card:hover,
+.store-card:hover,
+.feature:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--raised) 82%, var(--surface));
+}
+
+.button.quiet {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.chip[aria-pressed="true"],
+.segmented button[aria-pressed="true"],
+.type-align button[aria-pressed="true"],
+.font-option[aria-pressed="true"],
+.theme-card[aria-pressed="true"],
+.theme-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--text);
+}
+
+.chip[aria-pressed="true"]::before,
+.segmented button[aria-pressed="true"]::before {
+  color: var(--accent);
+}
+
+.search-field {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.search-field input,
+.link-input,
+.browser-url-input,
+.browser-start-input,
+.ctl-input,
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"],
+input[type="url"],
+textarea {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+}
+
+.search-field input::placeholder,
+.link-input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+.section-title {
+  color: var(--accent);
+}
+
+.page-section {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+
+/* ---------- covers and book rows ---------- */
+
+.cover {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--reader-paper) 78%, var(--reader-ink) 8%), color-mix(in srgb, var(--reader-paper) 62%, var(--reader-ink) 18%));
+  box-shadow: 0 10px 24px -18px var(--shadow);
+  color: var(--reader-ink);
+}
+
+.cover::after {
+  border-color: color-mix(in srgb, var(--reader-ink) 22%, transparent);
+}
+
+.cover .tag,
+.format-chip {
+  border: 1px solid color-mix(in srgb, var(--reader-ink) 24%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--reader-paper) 82%, var(--reader-ink) 6%);
+  color: var(--reader-ink);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.format-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 2px 6px;
+}
+
+.book-card {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 14px 0;
+}
+
+.book-card:hover {
+  background: color-mix(in srgb, var(--raised) 46%, transparent);
+}
+
+.book-card .cover {
+  width: 54px;
+  height: 78px;
+}
+
+.book-card .card-title,
+.list-item .card-title {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.book-card .card-author,
+.list-item .card-author {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.book-card .progress,
+.list-item .progress,
+.continue-card .progress,
+.store-progress {
+  height: 2px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.book-card .progress > span,
+.list-item .progress > span,
+.continue-card .progress > span,
+.store-progress > span {
+  background: var(--accent);
+}
+
+.meta-percent,
+.progress-label,
+.percent-label {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-of-books {
+  gap: 18px;
+}
+
+.row-of-books .book-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 150px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 12px;
+}
+
+.row-of-books .book-card .cover {
+  width: 100%;
+  height: 190px;
+  margin-bottom: 12px;
+}
+
+.continue-card {
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--raised) 88%, var(--surface)), var(--surface));
+  border-color: var(--line);
+}
+
+.continue-card .cover {
+  border-radius: 2px;
+}
+
+.continue-body h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.continue-go {
+  border-radius: 2px;
+}
+
+.list {
+  border-top: 1px solid var(--line);
+}
+
+.list-item {
+  grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) auto auto auto;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 4px;
+}
+
+.list-item:hover {
+  background: color-mix(in srgb, var(--raised) 46%, transparent);
+}
+
+.list-item .cover {
+  width: 40px;
+  height: 58px;
+}
+
+.list-item .progress-label {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- the reader: a paper page on the desk ---------- */
+
+.reader {
+  background: var(--bg);
+  --font-body: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+.stage {
+  background:
+    radial-gradient(900px 420px at 50% 0%, color-mix(in srgb, var(--raised) 58%, transparent), transparent 70%),
+    var(--bg);
+}
+
+.book::before {
+  background: var(--reader-paper);
+  border: 1px solid var(--reader-line);
+  border-radius: 2px;
+  box-shadow: 0 34px 80px -34px var(--shadow), 0 2px 0 color-mix(in srgb, var(--reader-ink) 8%, transparent);
+}
+
+.page-window,
+.leaf-page {
+  background: var(--reader-paper);
+}
+
+.book-header,
+.book-footer {
+  background: var(--header-bg);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.book-header .book-title {
+  color: var(--text);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+.book-header .chapter-title {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.book-header .chrome-button,
+.book-footer .chrome-button {
+  border-radius: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.book-header .chrome-button:hover,
+.book-footer .chrome-button:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.book-header .chrome-button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.book-footer .page-label,
+.book-footer .chapter-note,
+.book-footer .time-left,
+.book-footer .percent-label {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.book-footer .page-label {
+  color: var(--text);
+}
+
+.scrubber .ctl-slider {
+  --slider-track: color-mix(in srgb, var(--text) 16%, transparent);
+  --slider-fill: var(--accent);
+}
+
+.flow {
+  color: var(--reader-ink);
+}
+
+.flow .chapter {
+  counter-increment: chapter;
+}
+
+.flow .chapter-heading {
+  font-family: var(--serif);
+  font-size: 1.9em;
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  margin-bottom: 0.7em;
+}
+
+.flow .chapter-heading::before {
+  content: "CHAPTER " counter(chapter);
+  display: block;
+  margin-bottom: 0.55em;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 0.42em;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+}
+
+.flow .chapter > .block-paragraph:first-of-type::first-letter {
+  float: left;
+  margin: 0.06em 0.1em 0 0;
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: 3.4em;
+  font-weight: 500;
+  line-height: 0.82;
+}
+
+.flow p {
+  color: var(--reader-ink);
+}
+
+.flow blockquote {
+  border-left-color: var(--accent);
+  color: color-mix(in srgb, var(--reader-ink) 76%, var(--reader-paper));
+}
+
+.flow .text-link {
+  color: var(--accent);
+}
+
+.flow .block-code pre,
+.flow .inline-code {
+  background: color-mix(in srgb, var(--reader-ink) 8%, var(--reader-paper));
+  color: var(--reader-ink);
+}
+
+.flow table {
+  border: 1px solid var(--reader-line);
+  border-collapse: collapse;
+  background: color-mix(in srgb, var(--reader-paper) 94%, var(--reader-ink) 2%);
+  font-family: var(--serif);
+}
+
+.flow th {
+  border-bottom: 1px solid var(--reader-line);
+  color: var(--reader-ink);
+  font-family: var(--sans);
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.flow td {
+  border-bottom: 1px solid color-mix(in srgb, var(--reader-line) 52%, transparent);
+}
+
+.flow .figure figcaption {
+  color: color-mix(in srgb, var(--reader-ink) 68%, var(--reader-paper));
+  font-family: var(--sans);
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
+}
+
+.reader-highlight {
+  border-radius: 1px;
+}
+
+/* ---------- panels ---------- */
+
+.panel {
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.panel-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-head h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.panel-tabs {
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-tab {
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.panel-tab.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.chapter-button {
+  border-left: 2px solid transparent;
+  border-radius: 0;
+}
+
+.chapter-button:hover {
+  background: color-mix(in srgb, var(--raised) 62%, transparent);
+}
+
+.chapter-button.is-active {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.chapter-button.is-active .chapter-name {
+  color: var(--accent);
+}
+
+.chapter-name {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.chapter-number,
+.chapter-pages {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.mark-row,
+.highlight-row,
+.note-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.note-list[hidden],
+.note-list {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.note-list[hidden] {
+  display: none;
+}
+
+.note-count:empty {
+  display: none;
+}
+
+.note-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.note-jump:hover {
+  background: color-mix(in srgb, var(--raised) 62%, transparent);
+}
+
+.mark-name,
+.highlight-chapter {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.highlight-quote {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.highlight-note,
+.mark-page,
+.highlight-date {
+  color: var(--muted);
+}
+
+.type-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.type-group h3 {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.type-label {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.type-value {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.type-sample {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+}
+
+.font-option {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.font-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.font-name {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.font-note {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.type-align button {
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.type-reset {
+  border-radius: 2px;
+}
+
+/* ---------- settings, account, store, help and stats ---------- */
+
+.card-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.card-panel h2 {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.field-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.field-row label {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.field-row output {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ctl-slider {
+  --slider-track: color-mix(in srgb, var(--text) 16%, transparent);
+  --slider-fill: var(--accent);
+  --slider-thumb: var(--accent);
+}
+
+.ctl-toggle[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.ctl-toggle[aria-checked="true"]::after {
+  background: var(--accent-ink);
+}
+
+.store-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.store-cover {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--reader-paper) 72%, var(--reader-ink) 10%);
+  color: var(--reader-ink);
+}
+
+.store-meta,
+.store-source,
+.store-rights-note {
+  color: var(--muted);
+}
+
+.store-add {
+  border-radius: 2px;
+}
+
+.account-brand-mark,
+.auth-mark {
+  color: var(--accent);
+}
+
+.account-card,
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.account-title,
+.auth-title {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.help-card,
+.stat-card,
+.reading-stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.reading-stat-label {
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.reading-stat-value {
+  color: var(--text);
+}
+
+/* ---------- the site and the landing page ---------- */
+
+.site-top {
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.site-name {
+  color: var(--text);
+  font-size: 26px;
+}
+
+.site-link {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.site-link:hover,
+.site-link[aria-current="page"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.site-button {
+  border-radius: 2px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.site-button.quiet {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.site-button.quiet:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.site-main {
+  background: transparent;
+}
+
+.site-hero {
+  border-bottom: 1px solid var(--line);
+}
+
+.hero-kicker,
+.site-section-kicker {
+  color: var(--accent);
+}
+
+.hero-title {
+  max-width: 15ch;
+  color: var(--text);
+}
+
+.hero-line {
+  max-width: 54ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.hero-stage {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.site-section {
+  border-bottom: 1px solid var(--line);
+}
+
+.site-section-title {
+  color: var(--text);
+  font-size: clamp(26px, 3vw, 38px);
+}
+
+.site-section-line {
+  max-width: 64ch;
+}
+
+.feature {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.feature-mark {
+  color: var(--accent);
+}
+
+.feature-title {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.feature-line {
+  font-size: 13px;
+}
+
+.preview-book {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 12px;
+}
+
+.preview-cover {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--reader-paper) 72%, var(--reader-ink) 10%);
+  color: var(--reader-ink);
+}
+
+.preview-title {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.preview-author {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.continue-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.continue-preview {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.continue-preview:hover {
+  border-color: var(--accent);
+}
+
+.continue-preview .preview-cover {
+  width: 54px;
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7px;
+}
+
+.continue-preview .preview-mark {
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.continue-preview .preview-title {
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.continue-preview-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.continue-preview-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.continue-preview-percent {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- the website popup ---------- */
+
+.browser {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.browser-top,
+.browser-address-row {
+  background: var(--header-bg);
+  border-color: var(--line);
+}
+
+.browser-reader {
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+}
+
+.browser-reader-title {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.browser-reader-meta,
+.browser-save-note,
+.browser-footnote {
+  color: var(--muted);
+}
+
+.browser-save {
+  border-radius: 2px;
+}
+
+.browser-start,
+.browser-state {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+
+/* ---------- book details and the small states ---------- */
+
+.details-kicker {
+  color: var(--accent);
+}
+
+.details-title {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: clamp(34px, 4.4vw, 58px);
+  font-weight: 500;
+  line-height: 1.02;
+}
+
+.details-author {
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 20px;
+  font-style: italic;
+}
+
+.details-facts {
+  border-top: 1px solid var(--line);
+}
+
+.details-facts dt {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.details-facts dd {
+  color: var(--text);
+}
+
+.details-progress-text,
+.details-progress-chapter {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.details-progress-text {
+  color: var(--accent);
+}
+
+.details-actions .primary-button {
+  border-radius: 2px;
+}
+
+.details-remove,
+.details-keep {
+  border-radius: 2px;
+}
+
+.details-cover .cover {
+  border-radius: 2px;
+  box-shadow: 0 24px 50px -30px var(--shadow);
+}
+
+.empty-state {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.empty-state h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.page-notice {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.menu,
+.dialog,
+.ctl-listbox,
+.ctl-menu {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--dialog);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.menu-item:hover,
+.ctl-listbox-option:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.menu-item[aria-checked="true"],
+.ctl-listbox-option[aria-selected="true"] {
+  color: var(--accent);
+}
+
+.toast {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--dialog);
+  color: var(--text);
+}
+
+.home-actions {
+  margin-top: 18px;
+}
+
+.link-bar {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+}
+
+.link-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.link-input {
+  background: transparent;
+  border: 0;
+}
+
+.grid .book-card {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 12px;
+}
+
+.grid .book-card .cover {
+  width: 100%;
+  height: 180px;
+}
+
+.flow {
+  counter-reset: chapter;
+}
+
+/* ---------- the phone ---------- */
+
+@media (max-width: 720px) {
+  .page {
+    padding: 20px 16px 32px;
+  }
+
+  .greeting,
+  .hero-title {
+    font-size: clamp(28px, 9vw, 38px);
+  }
+
+  .book-card .card-title,
+  .list-item .card-title {
+    font-size: 17px;
+  }
+
+  .row-of-books .book-card {
+    width: 132px;
+  }
+
+  .row-of-books .book-card .cover {
+    height: 168px;
+  }
+
+  .book-header .chrome-button,
+  .book-footer .chrome-button {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .flow .chapter-heading {
+    font-size: 1.65em;
+  }
+
+  .continue-preview {
+    grid-template-columns: 46px 1fr;
+  }
+
+  .continue-preview .preview-cover {
+    width: 46px;
+    height: 66px;
+  }
+}

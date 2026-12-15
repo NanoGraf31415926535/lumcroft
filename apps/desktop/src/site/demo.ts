@@ -11,6 +11,7 @@ import { DEMO_BOOK } from "./demo-text";
 
 /// The looks the demo offers. All three are themes of the product.
 const DEMO_THEMES: { name: string; label: string }[] = [
+  { name: "leather", label: "Leather" },
   { name: "paper", label: "Paper" },
   { name: "sepia", label: "Sepia" },
   { name: "ink", label: "Ink" },

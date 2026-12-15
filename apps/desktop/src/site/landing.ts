@@ -83,7 +83,7 @@ const FEATURES: { name: IconName; title: string; line: string }[] = [
   {
     name: "themes",
     title: "Themes",
-    line: "Fifteen looks, from paper to night, and one for high contrast.",
+    line: "Twenty-four looks, from leather and paper to night, and one for high contrast.",
   },
   {
     name: "listen",
@@ -116,18 +116,21 @@ export function landingPage(): HTMLElement {
   const hero = el("section", "site-hero");
   const words = el("div", "hero-words");
   words.append(el("p", "hero-kicker", "Free and open source"));
-  words.append(el("h1", "hero-title", "A calm reader for every format."));
+  words.append(
+    el("h1", "hero-title", "Pagefold. Any file or web page, read like a book."),
+  );
   words.append(
     el(
       "p",
       "hero-line",
-      "Read EPUB, PDF, Markdown, HTML and plain text in one quiet reader. Free books, your own files, and the same place on every device.",
+      "A leather desk, cream paper and one amber thread. Read EPUB, PDF, DOCX, Markdown, web pages and comics in one quiet reader, with free books and your own files.",
     ),
   );
   const heroActions = el("div", "hero-actions");
   heroActions.append(
-    action("Create account", SITE.create),
-    action("Sign in", SITE.signIn, "quiet"),
+    action("Open page", SITE.signIn),
+    action("Paste a web address", SITE.signIn, "quiet"),
+    action("Choose a file", SITE.signIn, "quiet"),
   );
   const about = el("p", "hero-about");
   const aboutLink = el("a", undefined, "About the developer");
@@ -139,6 +142,30 @@ export function landingPage(): HTMLElement {
   stage.append(readerDemo());
   hero.append(words, stage);
   page.append(hero);
+
+  // The recent books, in the same row the app shows after a first read.
+  const recent = section("continue", "Continue reading", "The books you left open, with the page you reached.");
+  const recentRow = el("div", "continue-row");
+  for (const book of [
+    { title: "Moby-Dick; or, The Whale", author: "Herman Melville", format: "EPUB", percent: 2, mark: "MD" },
+    { title: "Quarterly report", author: "Saved PDF", format: "PDF", percent: 64, mark: "QR" },
+    { title: "The quiet web", author: "Saved article", format: "WEB", percent: 0, mark: "W" },
+  ]) {
+    const card = el("a", "continue-preview");
+    card.href = SITE.signIn;
+    const cover = el("div", "preview-cover");
+    cover.append(el("span", "preview-mark", book.mark), el("span", "preview-title", book.title));
+    const body = el("div");
+    body.append(
+      el("p", "continue-preview-title", book.title),
+      el("p", "continue-preview-meta", `${book.format} · ${book.author}`),
+      el("p", "continue-preview-percent", `${book.percent}% read`),
+    );
+    card.append(cover, body);
+    recentRow.append(card);
+  }
+  recent.append(recentRow);
+  page.append(recent);
 
   // What it does: seven real features, each with its own mark.
   const what = section("features", "What it does", "Small parts that work together, with no accounts to upgrade and no adverts.");

@@ -4,7 +4,7 @@ import { FONTS, faceOf, hasWeights, weightIn, weightStep, withFont } from "../fo
 import { icon, ICON_SIZE } from "../icons";
 import type { Alignment } from "../types";
 import { live } from "../platform";
-import { element } from "./mod";
+import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import { listBox, slider as kitSlider, textField, toggle } from "../controls";
 
@@ -94,6 +94,18 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   });
   fontRow.append(fontSelect.element);
   look.append(fontRow);
+  const themeRow = element("div", "field-row");
+  themeRow.append(element("label", undefined, "Theme"));
+  const themeButton = element(
+    "button",
+    "button",
+    THEMES.find((theme) => theme.name === state.appearance.theme)?.label ??
+      state.appearance.theme,
+  );
+  themeButton.type = "button";
+  themeButton.addEventListener("click", () => handlers.goPage("themes"));
+  themeRow.append(themeButton);
+  look.append(themeRow);
   if (hasWeights(face)) {
     look.append(
       slider(
@@ -175,6 +187,9 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const reading = element("section", "card-panel");
   reading.append(element("h2", undefined, "Reading"));
   reading.append(
+    toggleRow("Two-page spread", state.settings.spread, (value) =>
+      handlers.saveSettings({ ...state.settings, spread: value }),
+    ),
     toggleRow("Hyphenation", state.settings.hyphenation, (value) =>
       handlers.saveSettings({ ...state.settings, hyphenation: value }),
     ),

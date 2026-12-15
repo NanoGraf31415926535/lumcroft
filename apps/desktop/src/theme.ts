@@ -243,7 +243,7 @@ export const THEMES: Theme[] = Object.entries(file.themes)
   }))
   .sort((first, second) => first.order - second.order);
 
-export const DEFAULT_THEME = "paper";
+export const DEFAULT_THEME = "leather";
 
 const STORE_KEY = "pagefold.theme";
 

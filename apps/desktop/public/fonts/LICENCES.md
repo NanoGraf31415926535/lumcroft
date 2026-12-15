@@ -3,8 +3,8 @@
 Every face below is free to ship under the SIL Open Font Licence 1.1 (OFL-1.1).
 The full text is in `OFL-1.1.txt` next to this file.
 
-- Literata (serif): SIL Open Font Licence 1.1 (OFL-1.1). Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
-  Source: https://fonts.google.com/specimen/Literata
+- Newsreader (serif): SIL Open Font Licence 1.1 (OFL-1.1). Copyright 2020 The Newsreader Project Authors (https://github.com/productiontype/Newsreader)
+  Source: https://fonts.google.com/specimen/Newsreader
 - Source Serif (serif): SIL Open Font Licence 1.1 (OFL-1.1). Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif)
   Source: https://fonts.google.com/specimen/Source+Serif+4
 - EB Garamond (serif): SIL Open Font Licence 1.1 (OFL-1.1). Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)

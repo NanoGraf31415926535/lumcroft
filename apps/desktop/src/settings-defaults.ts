@@ -23,7 +23,7 @@ export function defaultSettings(): Settings {
     indent: 1.6,
     paragraph_spacing: 0,
     paragraph_indent: true,
-    theme: "light",
+    theme: "dark",
     spread: false,
     turn: "slide",
     animation_ms: 200,

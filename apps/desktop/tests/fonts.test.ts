@@ -178,13 +178,18 @@ test("a family draws only the weights it has", () => {
   const twoFiles = FONTS.filter((face) => face.files.length === 2);
   assert.ok(twoFiles.length >= 3, "a few faces come as two fixed files");
   for (const face of twoFiles) {
-    assert.deepEqual(weightsOf(face), [400, 700], `${face.id} offers a weight it has no file for`);
-    assert.equal(weightStep(face), 300, `${face.id} slider offers a weight it has no file for`);
+    const expected = face.id === "newsreader" ? [400, 500] : [400, 700];
+    assert.deepEqual(weightsOf(face), expected, `${face.id} offers a weight it has no file for`);
+    assert.equal(
+      weightStep(face),
+      expected[1]! - expected[0]!,
+      `${face.id} slider offers a weight it has no file for`,
+    );
   }
 });
 
 test("a face picks the fallback of its kind and keeps the old family in step", () => {
-  assert.match(fontStack(fontById("literata")), /Literata.*Georgia/);
+  assert.match(fontStack(fontById("newsreader")), /Newsreader.*Georgia/);
   assert.match(fontStack(fontById("jetbrains-mono")), /monospace/);
   assert.match(fontStack(fontById("inter")), /sans-serif/);
   assert.match(fontStack(fontById("bitter")), /Georgia/, "a slab falls back to a serif");

@@ -163,12 +163,12 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
 /// Put the frame on a page, once. The skip link comes before everything.
 export function mountFrame(options: FrameOptions = {}): void {
   const root = document.documentElement;
-  const palette = themeVariables("paper");
+  const palette = themeVariables("leather");
   for (const [name, value] of Object.entries(palette)) {
     root.style.setProperty(name, value);
   }
-  root.dataset.mode = "light";
-  root.style.colorScheme = "light";
+  root.dataset.mode = "dark";
+  root.style.colorScheme = "dark";
   const bar = palette["--header-bg"] ?? palette["--bg"] ?? "";
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     meta.content = bar;

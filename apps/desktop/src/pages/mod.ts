@@ -93,7 +93,7 @@ export function initials(title: string): string {
 
 export function formatOf(entry: LibraryEntry): string {
   if (entry.path.startsWith("http")) {
-    return "web";
+    return "WEB";
   }
   const dot = entry.path.lastIndexOf(".");
   return dot === -1 ? "book" : entry.path.slice(dot + 1).toUpperCase();

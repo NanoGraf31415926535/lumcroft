@@ -147,6 +147,48 @@ export interface CsvTheme {
   highlights: string[];
 }
 
+/// Split one row of the theme table. A comma inside a quoted cell or inside
+/// a colour function such as a translucent overlay belongs to the value, not the row.
+export function splitThemeRow(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  let depth = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quoted) {
+      if (char === '"') {
+        if (line[index + 1] === '"') {
+          cell += '"';
+          index += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += char;
+      }
+      continue;
+    }
+    if (char === '"') {
+      quoted = true;
+      continue;
+    }
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth = Math.max(0, depth - 1);
+    }
+    if (char === "," && depth === 0) {
+      cells.push(cell.trim());
+      cell = "";
+      continue;
+    }
+    cell += char;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
 /// Read the theme CSV table: one row per token, one column per theme.
 /// Throws a plain error when the table has no token column or no themes.
 export function parseThemesCsv(text: string): Record<string, CsvTheme> {
@@ -158,7 +200,7 @@ export function parseThemesCsv(text: string): Record<string, CsvTheme> {
   if (lines.length === 0) {
     throw new Error("The theme table is empty.");
   }
-  const header = lines[0]!.split(",");
+  const header = splitThemeRow(lines[0]!);
   if ((header[0] ?? "").trim() !== "token") {
     throw new Error("The theme table must start with a token column.");
   }
@@ -168,7 +210,7 @@ export function parseThemesCsv(text: string): Record<string, CsvTheme> {
     out[name] = { colors: {}, highlights: [] };
   }
   for (const line of lines.slice(1)) {
-    const cells = line.split(",").map((cell) => cell.trim());
+    const cells = splitThemeRow(line);
     const token = cells[0] ?? "";
     names.forEach((name, index) => {
       const value = cells[index + 1] ?? "";

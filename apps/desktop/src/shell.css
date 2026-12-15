@@ -451,6 +451,85 @@ p {
   border-radius: var(--radius-xs);
 }
 
+/* A saved page with no picture gets a designed cover: its site, a rule and
+   its title on the paper of the theme. */
+.cover.is-page {
+  align-items: stretch;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-sm) var(--space-md) var(--space-md);
+  background: linear-gradient(145deg, var(--accent-soft), var(--surface) 58%, var(--tint));
+  color: var(--ink);
+  text-align: left;
+}
+
+.cover.is-page::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  background: var(--accent);
+  opacity: 0.72;
+}
+
+.cover.is-page::after {
+  content: "";
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  width: 18px;
+  height: 18px;
+  border-top: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  opacity: 0.55;
+}
+
+.cover-page-site {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  padding-right: 20px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cover-page-rule {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 24px;
+  height: 2px;
+  margin-top: auto;
+  background: var(--accent);
+}
+
+.cover-page-title {
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.continue-card .cover.is-page .cover-page-title,
+.details-cover .cover.is-page .cover-page-title {
+  font-size: 18px;
+}
+
 .cover .tag {
   position: absolute;
   right: var(--space-sm);

@@ -6,6 +6,7 @@
 // filters the sections as the visitor types.
 
 import { MANUAL } from "./manual";
+import { revealPage } from "./page-ready";
 import type { ManualTopic } from "./manual";
 import { mountFrame } from "./site/frame";
 
@@ -165,4 +166,5 @@ if (root) {
 
   main.append(body);
   root.append(main);
+  revealPage();
 }

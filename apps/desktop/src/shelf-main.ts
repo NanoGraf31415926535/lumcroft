@@ -8,6 +8,7 @@
 import { authLogout, authMe, API_BASE } from "./account/browser";
 import { playMotion } from "./motion";
 import { applyTheme, storedTheme } from "./theme";
+import { revealPage } from "./page-ready";
 
 applyTheme(storedTheme());
 document.body.classList.add("account-open");
@@ -225,6 +226,7 @@ async function start(): Promise<void> {
   const { main, addButton } = frame(me.email ?? "");
   const load = async () => {
     drawLoading(main);
+    revealPage();
     try {
       const books = await readShelf();
       if (books.length === 0) {

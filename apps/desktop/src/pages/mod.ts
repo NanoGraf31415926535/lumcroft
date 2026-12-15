@@ -4,7 +4,7 @@
 
 import { liftCover } from "../motion";
 import { starRow } from "../stars";
-import type { Appearance, BookRating, Collection, LibraryEntry, Settings } from "../types";
+import type { Appearance, BookRating, Collection, Cover, LibraryEntry, Settings } from "../types";
 
 // The one list of themes lives in `theme.ts` and `themes.json`. The pages read
 // it from here, and the viewer never keeps a second list.
@@ -99,19 +99,56 @@ export function formatOf(entry: LibraryEntry): string {
   return dot === -1 ? "book" : entry.path.slice(dot + 1).toUpperCase();
 }
 
-/** A cover as the eye sees it: an image when there is one, letters when not. */
+/** The image address of a cover: a remote page picture or a stored data URL. */
+export function coverSource(cover: Cover | null | undefined): string | null {
+  if (!cover) {
+    return null;
+  }
+  if (cover.url) {
+    return cover.url;
+  }
+  if (!cover.data_base64) {
+    return null;
+  }
+  return `data:${cover.media_type || "image/jpeg"};base64,${cover.data_base64}`;
+}
+
+/** The site name of a web address, without `www.`. */
+export function siteLabelOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || url;
+  } catch {
+    return url;
+  }
+}
+
+/** Draw the designed cover of a saved page: its site and its title. */
+export function paintPageCover(cover: HTMLElement, title: string, site: string): void {
+  cover.classList.add("is-page");
+  const top = element("span", "cover-page-site", site);
+  const rule = element("span", "cover-page-rule");
+  const name = element("span", "cover-page-title", title);
+  cover.append(top, rule, name);
+}
+
+/** A cover as the eye sees it: an image when there is one, a designed page
+ * cover for a saved web page, and letters when neither is available. */
 export function coverOf(entry: LibraryEntry, tag = true): HTMLElement {
   const cover = element("div", "cover");
-  if (entry.cover) {
+  const source = coverSource(entry.cover);
+  const webPage = /^https?:\/\//i.test(entry.path);
+  if (source) {
     const image = element("img");
-    image.src = `data:${entry.cover.media_type};base64,${entry.cover.data_base64}`;
+    image.src = source;
     image.alt = "";
     cover.append(image);
+  } else if (webPage) {
+    paintPageCover(cover, entry.title, siteLabelOf(entry.path));
   } else {
     cover.classList.add("is-letters");
     cover.textContent = initials(entry.title);
   }
-  if (tag && !entry.cover) {
+  if (tag && !source && !webPage) {
     cover.append(element("span", "tag", formatOf(entry)));
   }
   return cover;

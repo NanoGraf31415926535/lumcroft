@@ -2,6 +2,7 @@
 
 import { errorMessage } from "./api";
 import type { Cover } from "./types";
+import { coverSource } from "./pages/mod";
 
 export function loadingScreen(
   host: string,
@@ -45,12 +46,10 @@ export function failedScreen(
   kicker.textContent = "Pagefold";
   const art = document.createElement("div");
   art.className = "cover open-failed-cover";
-  if (cover?.data_base64) {
+  const source = coverSource(cover);
+  if (source) {
     const image = document.createElement("img");
-    image.setAttribute(
-      "src",
-      `data:${cover.media_type || "image/jpeg"};base64,${cover.data_base64}`,
-    );
+    image.setAttribute("src", source);
     image.setAttribute("alt", "");
     art.append(image);
   } else {

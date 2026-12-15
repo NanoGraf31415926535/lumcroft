@@ -110,6 +110,41 @@ test("the news article keeps its own pictures and drops placeholders and icons",
   }
 });
 
+test("a page cover is a real picture from the page, never its author link", async () => {
+  const { html, url } = await page("01-news-bbc");
+  const document = buildDocument(html, new URL(url));
+  assert.equal(
+    document.metadata.cover?.src,
+    "https://ichef.bbci.co.uk/news/1024/branded_news/3991/live/2af04c00-f64a-11f1-a177-cdd300155b36.jpg",
+  );
+  assert.equal(document.metadata.cover?.media_type, "image/jpeg");
+
+  const social = buildDocument(
+    '<!doctype html><html><head><title>BBC Story</title>' +
+      '<meta property="og:site_name" content="BBC News">' +
+      '<meta property="article:author" content="https://www.facebook.com/bbcnews">' +
+      '<meta property="og:image" content="/images/story.jpg">' +
+      '</head><body><main><article><h1>BBC Story</h1>' +
+      '<p>This is a real article with enough words for the reader to find the main text of the page and keep it.</p>' +
+      "</article></main></body></html>",
+    new URL("https://www.bbc.co.uk/news/articles/real"),
+  );
+  assert.notEqual(social.metadata.author, "https://www.facebook.com/bbcnews");
+  assert.equal(social.metadata.author, "BBC News");
+  assert.equal(social.metadata.source.url, "https://www.bbc.co.uk/news/articles/real");
+  assert.equal(social.metadata.cover?.src, "https://www.bbc.co.uk/images/story.jpg");
+
+  const firstPicture = buildDocument(
+    '<!doctype html><html><head><title>No shared picture</title></head>' +
+    '<body><main><article><h1>No shared picture</h1>' +
+    '<p>This is a real article with enough words for the reader to find the main text of the page and keep it.</p>' +
+    '<img src="/photos/first.jpg" alt="The first picture">' +
+    '</article></main></body></html>',
+    new URL("https://example.com/story"),
+  );
+  assert.equal(firstPicture.metadata.cover?.src, "https://example.com/photos/first.jpg");
+});
+
 test("a plain page with no article element still gets its main text", async () => {
   const { html, url } = await page("14-gov-vehicle-tax");
   const document = buildDocument(html, new URL(url));

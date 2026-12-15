@@ -47,6 +47,12 @@ interface StyledText {
   spans: never[];
 }
 
+interface PageCover {
+  src: string;
+  alt: string | null;
+  media_type: string | null;
+}
+
 /// The document that the app opens as a web book.
 interface Document {
   schema_version: number;
@@ -55,7 +61,7 @@ interface Document {
     author: string | null;
     language: string | null;
     source: { kind: "url"; url: string };
-    cover: null;
+    cover: PageCover | null;
     fetched_at: number;
     read_via: string;
     site?: string;
@@ -428,14 +434,7 @@ function buildDocument(html: string, url: URL): Document {
     metaContent(html, "og:site_name") ?? metaContent(html, "application-name"),
   );
   const site = siteName ?? url.hostname.replace(/^www\./, "");
-  const namedAuthor = cleanText(
-    metaContent(html, "author") ??
-      metaContent(html, "article:author") ??
-      metaContent(html, "og:article:author") ??
-      metaContent(html, "cXenseParse:author") ??
-      metaContent(html, "citation_author") ??
-      metaContent(html, "parsely-author"),
-  );
+  const namedAuthor = authorFrom(html);
   const author = namedAuthor ?? site;
   const published = cleanText(pageDate(html));
   const language = cleanText(
@@ -447,6 +446,7 @@ function buildDocument(html: string, url: URL): Document {
   const blocks = readBlocks(body, url);
   const readerFound = hasMainText(blocks);
   const plain = readBlocks(bodyHtml(html), url, { keepFurniture: true });
+  const cover = coverImageOf(html, url, blocks);
 
   return {
     schema_version: SCHEMA_VERSION,
@@ -455,7 +455,7 @@ function buildDocument(html: string, url: URL): Document {
       author,
       language,
       source: { kind: "url", url: url.href },
-      cover: null,
+      cover,
       fetched_at: Math.floor(Date.now() / 1000),
       read_via: "fetch service",
       site,
@@ -465,6 +465,93 @@ function buildDocument(html: string, url: URL): Document {
     reader_found: readerFound,
     plain,
   };
+}
+
+/// A person's name from the page metadata. A link such as Facebook's
+/// `article:author` address is not a person, so it is left out.
+function authorFrom(html: string): string | null {
+  for (const name of [
+    "author",
+    "article:author",
+    "og:article:author",
+    "cXenseParse:author",
+    "citation_author",
+    "parsely-author",
+  ]) {
+    const value = cleanText(metaContent(html, name));
+    if (!value) {
+      continue;
+    }
+    if (/^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i.test(value)) {
+      continue;
+    }
+    if (/^[^\s]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(value)) {
+      continue;
+    }
+    return value;
+  }
+  return null;
+}
+
+function mediaTypeOfUrl(address: string): string | null {
+  const clean = address.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  const extension = clean.split(".").pop() ?? "";
+  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
+  if (extension === "png") return "image/png";
+  if (extension === "gif") return "image/gif";
+  if (extension === "webp") return "image/webp";
+  if (extension === "svg") return "image/svg+xml";
+  if (extension === "bmp") return "image/bmp";
+  return null;
+}
+
+function resolveImage(raw: string, base: URL): URL | null {
+  const source = decodeEntities(raw).trim();
+  if (!source || source.startsWith("data:")) {
+    return null;
+  }
+  try {
+    const resolved = new URL(source, base);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
+      return null;
+    }
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+
+/// A real image from the page: its shared picture first, then the first
+/// picture of the article. A page without one gets no cover, and the app
+/// draws a designed cover from the title and site.
+function coverImageOf(html: string, base: URL, blocks: Block[]): PageCover | null {
+  for (const name of [
+    "og:image",
+    "og:image:secure_url",
+    "og:image:url",
+    "twitter:image",
+    "twitter:image:src",
+  ]) {
+    const raw = metaContent(html, name);
+    if (!raw) {
+      continue;
+    }
+    const resolved = resolveImage(raw, base);
+    if (!resolved) {
+      continue;
+    }
+    return {
+      src: resolved.href,
+      alt: cleanText(metaContent(html, "og:image:alt")),
+      media_type: mediaTypeOfUrl(resolved.href),
+    };
+  }
+  for (const block of blocks) {
+    if (block.type === "image" && block.src) {
+      return { src: block.src, alt: block.alt, media_type: block.media_type };
+    }
+  }
+  return null;
 }
 
 /// The published date the page names, in the usual metadata places.

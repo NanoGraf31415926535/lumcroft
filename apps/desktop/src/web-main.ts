@@ -9,6 +9,7 @@ import { authMe } from "./account/browser";
 import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
+import { revealPage } from "./page-ready";
 
 // The service worker keeps the app shell and the default faces for the next
 // visit, when there is no network. It caches the store index only after the
@@ -31,6 +32,7 @@ const paintLanding = () => {
   }
   painted = true;
   app.append(landingPage());
+  revealPage();
 };
 const grace = window.setTimeout(paintLanding, 300);
 
@@ -55,8 +57,10 @@ void authMe()
           main.id = "main";
           main.tabIndex = -1;
         }
+        revealPage();
       })
       .catch(() => {
         document.body.classList.remove("is-portal");
+        revealPage();
       });
   });

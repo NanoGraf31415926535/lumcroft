@@ -8,6 +8,7 @@
 import { authMe } from "./account/browser";
 import { signInScreen, signInStatus } from "./account/screen";
 import { applyTheme, storedTheme } from "./theme";
+import { revealPage } from "./page-ready";
 
 applyTheme(storedTheme());
 
@@ -17,6 +18,7 @@ if (root) {
   // The card shows a loading line at once, so the page is never blank while
   // the Worker says who is signed in.
   signInStatus(root, { text: "Checking your sign in…" });
+  revealPage();
   void authMe()
     .then((me) => {
       if (me.signed_in) {

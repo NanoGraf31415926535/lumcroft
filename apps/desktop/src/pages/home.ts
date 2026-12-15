@@ -3,6 +3,7 @@
 import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
+import { live } from "../platform";
 import { element, greeting, percentOf, coverOf, bookButton } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
@@ -60,7 +61,9 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
       element(
         "p",
         undefined,
-        "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add stays on this machine.",
+        live
+          ? "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add stays on this machine."
+          : "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add is kept in your account and syncs between your devices.",
       ),
     );
     const row = element("div", "pill-row");

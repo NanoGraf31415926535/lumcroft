@@ -239,3 +239,117 @@ test("a book added by the desktop through the shelf route shows in the browser",
   assert.equal(otherRead.status, 200);
   assert.deepEqual(entries(shelfOfDocument(otherRead.body as never)), []);
 });
+
+test("web settings, appearance and store text survive the database round trip", async () => {
+  const email = `web-settings-${Date.now()}@example.test`;
+  const password = "a web settings password";
+  const registered = await call("/v1/auth/register", {
+    method: "POST",
+    body: { email, password },
+    ip: "10.8.0.1",
+  });
+  assert.equal(registered.status, 200);
+  const signedIn = await call("/v1/auth/login", {
+    method: "POST",
+    body: { email, password },
+    ip: "10.8.0.2",
+  });
+  assert.equal(signedIn.status, 200);
+  const cookie = cookieOf(signedIn.response);
+  const settings = {
+    version: 2,
+    font_family: "sans",
+    font: "sans",
+    font_size: 24,
+    font_weight: 600,
+    line_height: 1.9,
+    text_width: 700,
+    page_margin: 88,
+    alignment: "left",
+    hyphenation: false,
+    indent: 2,
+    paragraph_spacing: 0.5,
+    paragraph_indent: false,
+    theme: "dark",
+    spread: true,
+    turn: "fade",
+    animation_ms: 320,
+    reduced_motion: true,
+    page_turn_sound: true,
+    reader_service: false,
+    voice: "",
+    voice_speed: 1.25,
+    voice_pitch: 0.9,
+  };
+  const path = "/store-book/book.epub";
+  const shelf = {
+    schema_version: 3,
+    books: [
+      {
+        id: path,
+        title: "Store Book",
+        author: "Store Writer",
+        format: "epub",
+        location: path,
+        source: "local_file",
+        added_at: 1700000200,
+        last_read: 1700000300,
+        cover_path: null,
+        collections: [],
+        from_store: null,
+      },
+    ],
+    collections: [],
+    positions: [],
+    highlights: [],
+    notes: [],
+    bookmarks: [],
+    ratings: [],
+    settings: {
+      theme: "dark",
+      font: "sans",
+      size: 24,
+      line_height: 1.9,
+      margin: 1,
+      layout: "spread",
+      extra: {
+        pagefold_web_settings: JSON.stringify(settings),
+        pagefold_web_theme: "nord",
+        pagefold_web_name: "Artem",
+      },
+    },
+    saved_pages: [
+      {
+        id: `page-${path}`,
+        url: path,
+        title: "Store Book",
+        blocks: [{ type: "paragraph", content: { text: "Stored words.", spans: [] } }],
+        chapters: [
+          {
+            title: "One",
+            blocks: [{ type: "paragraph", content: { text: "Stored words.", spans: [] } }],
+          },
+        ],
+        saved_at: 1700000200,
+        next: null,
+      },
+    ],
+    sessions: [],
+  };
+  const saved = await call("/v1/shelf", { method: "PUT", cookie, body: shelf });
+  assert.equal(saved.status, 200);
+  const read = await call("/v1/shelf", { cookie });
+  assert.equal(read.status, 200);
+  const raw = read.body as { settings?: { extra?: Record<string, unknown> } };
+  assert.equal(typeof raw.settings?.extra?.pagefold_web_settings, "string");
+  const state = shelfOfDocument(read.body as never);
+  assert.equal(state.theme, "nord");
+  assert.equal(state.name, "Artem");
+  assert.equal(state.settings.font_size, 24);
+  assert.equal(state.settings.page_margin, 88);
+  assert.equal(state.settings.spread, true);
+  const entry = entries(state)[0]!;
+  assert.equal(entry.title, "Store Book");
+  assert.equal(entry.missing, false, "the saved text opens the store book after a reload");
+  assert.equal(state.books[path]?.document.chapters[0]?.blocks.length, 1);
+});

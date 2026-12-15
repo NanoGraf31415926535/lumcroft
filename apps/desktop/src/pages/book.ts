@@ -14,8 +14,8 @@ import {
   timeLeftText,
 } from "../reading";
 import { starRow, starsText } from "../stars";
-import type { BookDetails, BookRating, Cover, ReadingSession } from "../types";
-import { element } from "./mod";
+import type { BookDetails, BookRating, ReadingSession } from "../types";
+import { coverSource, element, paintPageCover, siteLabelOf } from "./mod";
 
 export interface DetailsHooks {
   /// Back to the place the reader came from.
@@ -67,12 +67,15 @@ function dateText(seconds: number | null): string | null {
 
 function coverOf(details: BookDetails): HTMLElement {
   const cover = element("div", "cover");
-  const image: Cover | null = details.cover;
-  if (image) {
+  const source = coverSource(details.cover);
+  const pageUrl = details.source_url ?? (/^https?:\/\//i.test(details.path) ? details.path : null);
+  if (source) {
     const picture = element("img");
-    picture.src = `data:${image.media_type};base64,${image.data_base64}`;
+    picture.src = source;
     picture.alt = "";
     cover.append(picture);
+  } else if (pageUrl) {
+    paintPageCover(cover, details.title, siteLabelOf(pageUrl));
   } else {
     cover.classList.add("is-letters");
     cover.textContent = details.title

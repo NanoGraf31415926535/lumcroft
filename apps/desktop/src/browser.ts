@@ -107,17 +107,23 @@ export function formatPublished(value: string | null | undefined): string | null
 /** The document kept on the shelf: clean text, no plain page or fetch extras. */
 export function saveDocument(page: FetchedPage, url: string): Document {
   const metadata = page.document.metadata;
+  // Store the page's own address after any redirect, not only the address
+  // that was typed. The shared link and the shelf entry then name the real page.
+  const sourceUrl =
+    metadata.source?.url && /^https?:\/\//i.test(metadata.source.url)
+      ? metadata.source.url
+      : url;
   return {
     schema_version: page.document.schema_version || 2,
     metadata: {
-      title: metadata.title ?? siteOf(url),
+      title: metadata.title ?? siteOf(sourceUrl),
       author: metadata.author ?? null,
       language: metadata.language ?? null,
-      source: { kind: "url", url },
+      source: { kind: "url", url: sourceUrl },
       cover: metadata.cover ?? null,
       fetched_at: metadata.fetched_at ?? Math.floor(Date.now() / 1000),
       read_via: metadata.read_via ?? "fetch service",
-      site: metadata.site ?? siteOf(url),
+      site: metadata.site ?? siteOf(sourceUrl),
       published: metadata.published ?? null,
     },
     chapters: page.document.chapters,
@@ -145,11 +151,15 @@ function metaLine(document: Document): string {
   const metadata = document.metadata;
   const site = (metadata.site ?? "").trim() || siteOf(metadata.source?.url ?? "");
   const author = (metadata.author ?? "").trim();
+  const realAuthor =
+    author &&
+    !/^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i.test(author) &&
+    author.toLowerCase() !== site.toLowerCase();
   const parts: string[] = [];
   if (site) {
     parts.push(site);
   }
-  if (author && author.toLowerCase() !== site.toLowerCase()) {
+  if (realAuthor) {
     parts.push(`By ${author}`);
   }
   const date = formatPublished(metadata.published);
@@ -519,6 +529,17 @@ export class BrowserView {
       const page = await this.handlers.fetchPage(url);
       if (mine !== this.token) {
         return;
+      }
+      // The fetch service follows redirects. Keep the final address as the
+      // page address, so the shelf and the reader show the page that was read.
+      const finalUrl = page.document.metadata.source?.url;
+      if (finalUrl && /^https?:\/\//i.test(finalUrl)) {
+        this.pageUrl = finalUrl;
+        this.loadingUrl = finalUrl;
+        if (this.history[this.index]) {
+          this.history[this.index] = finalUrl;
+        }
+        this.urlInput.value = finalUrl;
       }
       this.page = page;
       this.status = "ready";

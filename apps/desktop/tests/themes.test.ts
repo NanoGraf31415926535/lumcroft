@@ -10,7 +10,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { THEMES, contrastRatio, themeByName } from "../src/theme.ts";
+import { CSV_THEMES, THEMES, contrastRatio, parseThemesCsv, themeByName } from "../src/theme.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..");
@@ -167,6 +167,25 @@ test("text is readable on its own background", () => {
         `${theme.name}: ${ink} on ${paper} is ${value.toFixed(2)}, needs ${need}`,
       );
     }
+  }
+});
+
+test("a row keeps commas inside colour functions, and every overlay keeps its dim layer", () => {
+  const parsed = parseThemesCsv(
+    [
+      "token,paper,ink",
+      'overlay,rgba(0, 0, 0, 0.28),"rgba(10, 20, 30, 0.55)"',
+      "shadow,0 1px 2px rgba(0, 0, 0, 0.2),inset 0 0 0 1px rgba(0, 0, 0, 0.3)",
+      "highlight1,#ffee88,#334455",
+    ].join("\n"),
+  );
+  assert.equal(parsed.paper?.colors.overlay, "rgba(0, 0, 0, 0.28)");
+  assert.equal(parsed.ink?.colors.overlay, "rgba(10, 20, 30, 0.55)");
+  assert.equal(parsed.paper?.colors.shadow, "0 1px 2px rgba(0, 0, 0, 0.2)");
+  for (const theme of THEMES) {
+    const overlay = theme.colors.overlay;
+    assert.match(overlay, /^rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\.\d+\s*\)$/, `${theme.name} overlay: ${overlay}`);
+    assert.equal(CSV_THEMES[theme.name]?.colors.overlay, overlay);
   }
 });
 

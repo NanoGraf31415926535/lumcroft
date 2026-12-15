@@ -3,6 +3,7 @@
 import { FONTS, faceOf, hasWeights, weightIn, weightStep, withFont } from "../fonts";
 import { icon, ICON_SIZE } from "../icons";
 import type { Alignment } from "../types";
+import { live } from "../platform";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import { listBox, slider as kitSlider, textField, toggle } from "../controls";
@@ -67,7 +68,11 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   title.append(element("h1", "greeting", "Settings"));
   words.append(
     title,
-    element("p", "subtle", "The same shelf the terminal reads."),
+    element(
+      "p",
+      "subtle",
+      live ? "The same shelf the terminal reads." : "Your reading, type and account.",
+    ),
   );
   head.append(words);
   page.append(head);
@@ -211,7 +216,9 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       element(
         "p",
         "subtle",
-        "The terminal reads the same shelf. The app keeps no library of its own. Sync between machines is not ready yet.",
+        live
+          ? "The terminal reads the same shelf. The app keeps no library of its own. Sync between machines is not ready yet."
+          : "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser.",
       ),
     );
   }
@@ -223,8 +230,18 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const aboutLines = element("div", "about-lines");
   aboutLines.append(
     element("p", "about-line", "Pagefold 0.1.0"),
-    element("p", "about-line", "Rust core, Tauri 2 window"),
-    element("p", "about-line", "Books are not uploaded anywhere"),
+    element(
+      "p",
+      "about-line",
+      live ? "Rust core, Tauri 2 window" : "Runs in your browser",
+    ),
+    element(
+      "p",
+      "about-line",
+      live
+        ? "Books are not uploaded anywhere"
+        : "Your shelf and reading stay in your account and sync between your devices",
+    ),
   );
   about.append(aboutLines);
 

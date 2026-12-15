@@ -114,6 +114,6 @@ test("the service worker never handles credentialed or authorized requests", asy
 });
 
 test("the cache name moved on from the version that cached the account API", () => {
-  assert.match(source, /const CACHE = "pagefold-v7";/);
-  assert.equal(source.includes("pagefold-v6"), false);
+  assert.match(source, /const CACHE = "pagefold-v8";/);
+  assert.equal(source.includes("pagefold-v7"), false);
 });

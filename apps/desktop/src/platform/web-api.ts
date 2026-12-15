@@ -72,10 +72,10 @@ function accountView(me: { signed_in: boolean; email: string | null; user_id: st
     signed_in: me.signed_in,
     email: me.email,
     user_id: me.user_id,
-    storage: { mode: "database", place: "Neon Postgres", reason: null },
+    storage: { mode: "database", place: "Your Pagefold account", reason: null },
     sentence: me.signed_in
-      ? "Your shelf is in your account."
-      : "Sign in to use Pagefold. The shelf belongs to your account.",
+      ? "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser."
+      : "Sign in to use Pagefold. Your shelf and your reading are kept in your account.",
     can_delete_user: true,
   };
 }
@@ -183,13 +183,13 @@ function appearanceOf(state: WebShelf): Appearance {
   return {
     theme: state.theme,
     name: state.name,
-    shelf_path: "Neon Postgres",
+    shelf_path: "Your Pagefold account",
     storage: {
       mode: "database",
-      place: "Neon Postgres",
+      place: "Your Pagefold account",
       reason: null,
     },
-    storage_sentence: "In your account",
+    storage_sentence: "Your account keeps your shelf and your reading, and syncs them between your devices.",
   };
 }
 
@@ -404,16 +404,29 @@ async function fetchWebPage(raw: string): Promise<FetchedPage> {
   return fetchedPageOf(await fetchFromWorker(url));
 }
 
+function finalWebUrl(fallback: string, document: Document): string {
+  const source = document.metadata.source?.url;
+  if (!source) {
+    return fallback;
+  }
+  try {
+    return normalizeUrl(source);
+  } catch {
+    return fallback;
+  }
+}
+
 async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook> {
-  const url = normalizeUrl(raw);
-  const page = await fetchWebPage(url);
+  const requested = normalizeUrl(raw);
+  const page = await fetchWebPage(requested);
   if (!page.readerFound || page.document.chapters.length === 0) {
     throw new Error("The fetch service did not find readable text on that page.");
   }
   const document = page.document;
+  const url = finalWebUrl(requested, document);
   let position: ReadingPosition = { chapter: 0, page: 0, percent: 0 };
   await updateShelf((state) => {
-    const known = state.books[url]?.entry;
+    const known = state.books[url]?.entry ?? state.books[requested]?.entry;
     putBook(state, url, document, { open: true });
     if (keepPlace && known) {
       position = known.position;
@@ -424,7 +437,7 @@ async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook>
 }
 
 async function saveWebPage(raw: string, document: Document): Promise<SavedWebPage> {
-  const url = normalizeUrl(raw);
+  const url = finalWebUrl(normalizeUrl(raw), document);
   if (!document.chapters.some((chapter) => chapter.blocks.length > 0)) {
     throw new Error("The page has no text to save.");
   }
@@ -468,12 +481,12 @@ export const webApi: Api = {
     if (!book) {
       throw new Error("This book is not in this browser's shelf. Add it from the Store or open a file.");
     }
-    // A book added on the Mac is on this shelf by its stored metadata, but its
-    // file is on that computer. Show its real title and say why it cannot
-    // open here instead of drawing a blank reader.
+    // A book with no saved text cannot open in this browser. Say what is true
+    // on the web: its text is not with the account yet, and adding it again
+    // brings the text back.
     if (book.document.chapters.length === 0) {
       throw new Error(
-        `${book.entry.title} is on your shelf, but its file is on your Mac. Open the file in the desktop app, or add it again from the Store or a file.`,
+        `${book.entry.title} is on your shelf, but its text is not saved with your account yet. Add it again from the Store, or open it on the device that has the file.`,
       );
     }
     await updateShelf((next) => {

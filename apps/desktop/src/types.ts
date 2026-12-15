@@ -63,6 +63,9 @@ export interface ReadingPosition {
 export interface Cover {
   media_type: string;
   data_base64: string;
+  /// A remote image for a saved web page. When present it is used before
+  /// `data_base64`, so a page keeps its own picture without a local file.
+  url?: string;
 }
 
 /// A bookmark on one page of a book. The shelf keeps it.

@@ -71,6 +71,7 @@ import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
+import { coverSource } from "./pages/mod";
 import { starRow, starsText } from "./stars";
 import type {
   Block,
@@ -259,7 +260,6 @@ export class BookView {
   private readonly observer: ResizeObserver;
   private readonly compact: boolean;
   private chromeTimer: number | null = null;
-  private author: string | null = null;
   private notice = "";
   // The page count of the whole book is true only after the book was measured
   // with the fonts in and a page area with a size. Until then no count shows.
@@ -480,7 +480,7 @@ export class BookView {
       ["contents", "read"],
       ["listen", "listen"],
       ["search", "search"],
-      ["ai", "search"],
+      ["ai", "ai"],
       ["settings", "settings"],
     ];
     for (const [action, name] of toolbar) {
@@ -699,12 +699,9 @@ export class BookView {
     this.pdfButton.setAttribute("aria-label", "Show original PDF pages");
     this.bookTitle.textContent = entry.title;
     this.webUrl = entry.path.startsWith("http") ? entry.path : null;
-    this.author = entry.author ?? null;
     this.refreshButton.hidden = this.webUrl === null;
     this.showMeta();
-    this.coverUrl = entry.cover
-      ? `data:${entry.cover.media_type};base64,${entry.cover.data_base64}`
-      : null;
+    this.coverUrl = coverSource(entry.cover);
     if (this.coverUrl) {
       this.headerCover.src = this.coverUrl;
     } else {
@@ -880,9 +877,9 @@ export class BookView {
       this.bookMeta.hidden = false;
       return;
     }
-    this.bookMeta.textContent = this.webUrl
-      ? `${this.author ?? "site"} - ${this.webUrl}`
-      : "";
+    // One line at most: the page's real address. The author is not repeated
+    // here, and a link in author metadata can never take the address's place.
+    this.bookMeta.textContent = this.webUrl ?? "";
     this.bookMeta.hidden = this.webUrl === null;
   }
 
@@ -1097,8 +1094,11 @@ export class BookView {
     this.sectionIndex = wanted;
     this.paintSection(wanted);
     const row = this.rows[wanted];
-    this.chapterTitle.textContent =
-      row?.title ?? this.book.metadata.title ?? `Chapter ${wanted + 1}`;
+    const heading = row?.title ?? this.book.metadata.title ?? `Chapter ${wanted + 1}`;
+    const normalized = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+    const sameAsBook = normalized(heading) === normalized(this.bookTitle.textContent ?? "");
+    this.chapterTitle.textContent = sameAsBook ? "" : heading;
+    this.chapterTitle.hidden = sameAsBook;
     this.flow.scrollLeft = 0;
     this.flow.style.transform = "translateX(0px)";
     this.pageColumns = this.sectionColumns[wanted] ?? [0];
@@ -2444,8 +2444,13 @@ export class BookView {
     this.listenPanelControl.setProgress(this.speaker.index, this.spoken.length);
   }
 
-  /// The panel stops above the footer, so the page line is never covered.
+  /// On a phone the panel is a full screen sheet, so no line of the page or
+  /// footer can show through it. On a wide window it stops above the footer.
   private placeListenPanel(): void {
+    if (window.innerWidth <= 720) {
+      this.listenPanelEl.style.bottom = "0px";
+      return;
+    }
     const footer = this.element.querySelector<HTMLElement>(".book-footer");
     if (!footer) {
       return;

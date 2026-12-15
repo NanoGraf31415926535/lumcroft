@@ -7,6 +7,7 @@ import { developerPage } from "./developer";
 import { mountFrame } from "./frame";
 import type { SitePage } from "./frame";
 import { privacyPage } from "./privacy";
+import { revealPage } from "../page-ready";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -70,4 +71,5 @@ if (root) {
   }
   mountFrame({ active, portal: false });
   root.append(page);
+  revealPage();
 }

@@ -1,6 +1,7 @@
 // The library: search, sort, two views, and one menu on a book.
 
 import { emptyDrawing } from "../empty-drawing";
+import { live } from "../platform";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
 import type { LibraryEntry } from "../types";
@@ -256,7 +257,9 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
           element(
             "p",
             undefined,
-            "Open a file, or look through the free books in the store. Every book stays on this machine.",
+            live
+              ? "Open a file, or look through the free books in the store. Every book stays on this machine."
+              : "Open a file, or look through the free books in the store. Every book is kept in your account and syncs between your devices.",
           ),
         );
         const row = element("div", "pill-row");

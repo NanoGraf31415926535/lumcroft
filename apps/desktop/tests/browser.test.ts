@@ -219,6 +219,37 @@ function handlersWith(
   return handlers;
 }
 
+test("a saved page keeps the address the fetch service ended at", () => {
+  const document = {
+    schema_version: 2,
+    metadata: {
+      title: "BBC story",
+      author: null,
+      language: "en",
+      source: { kind: "url", url: "https://www.bbc.co.uk/news/articles/real" },
+      cover: {
+        src: "https://ichef.bbci.co.uk/news/picture.jpg",
+        alt: null,
+        media_type: "image/jpeg",
+      },
+      fetched_at: 1,
+      read_via: "fetch service",
+      site: "bbc.co.uk",
+    },
+    chapters: [{ title: "BBC story", blocks: [] }],
+  } as unknown as Document;
+  const saved = saveDocument(
+    { readerFound: true, document, plain: [] } as FetchedPage,
+    "https://www.facebook.com/bbcnews",
+  );
+  assert.equal(saved.metadata.source.url, "https://www.bbc.co.uk/news/articles/real");
+  assert.equal(saved.metadata.cover?.media_type, "image/jpeg");
+  assert.equal(
+    (saved.metadata.cover as { src?: string }).src,
+    "https://ichef.bbci.co.uk/news/picture.jpg",
+  );
+});
+
 test("the address field takes links and searches, and dates read plainly", () => {
   assert.equal(addressFor("example.com/story"), "https://example.com/story");
   assert.equal(addressFor("https://example.com/a?b=1"), "https://example.com/a?b=1");

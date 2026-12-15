@@ -262,7 +262,9 @@ function toDocument(state: WebShelf): ShelfDocument {
       });
     }
     const document = documents.get(path) ?? book.document;
-    if (path.startsWith("http") && document.chapters.length > 0) {
+    // Every book with text keeps that text with the account: a store book
+    // and a local file must open again after a reload, just like a web page.
+    if (document.chapters.length > 0) {
       saved.push({
         id: `page-${path}`,
         url: path,
@@ -304,7 +306,7 @@ function toDocument(state: WebShelf): ShelfDocument {
     })),
     bookmarks,
     ratings,
-    settings: settingsColumn(state.settings),
+    settings: settingsColumn(state.settings, state.theme, state.name),
     saved_pages: saved,
     sessions: state.sessions.map((session) => ({
       id: session.id,
@@ -320,7 +322,11 @@ function toDocument(state: WebShelf): ShelfDocument {
 /// The shelf settings as the Worker holds them. The columns the Worker knows
 /// carry the values it uses; the reading page itself travels in `extra`, as a
 /// string, so a desktop reader can still read the document.
-function settingsColumn(settings: Settings): Record<string, unknown> {
+function settingsColumn(
+  settings: Settings,
+  theme: string,
+  name: string,
+): Record<string, unknown> {
   return {
     theme: settings.theme ?? "light",
     font: settings.font,
@@ -328,7 +334,11 @@ function settingsColumn(settings: Settings): Record<string, unknown> {
     line_height: settings.line_height,
     margin: 1,
     layout: settings.spread ? "spread" : "single",
-    extra: { pagefold_web_settings: JSON.stringify(settings) },
+    extra: {
+      pagefold_web_settings: JSON.stringify(settings),
+      pagefold_web_theme: theme,
+      pagefold_web_name: name,
+    },
   };
 }
 
@@ -341,11 +351,14 @@ function documentOf(
     page.chapters && page.chapters.length > 0
       ? page.chapters
       : [{ title: page.title ?? null, blocks: page.blocks ?? [] }];
+  const isWeb = /^https?:\/\//i.test(page.url);
   let site: string | null = null;
-  try {
-    site = new URL(page.url).hostname.replace(/^www\./, "");
-  } catch {
-    site = null;
+  if (isWeb) {
+    try {
+      site = new URL(page.url).hostname.replace(/^www\./, "");
+    } catch {
+      site = null;
+    }
   }
   return {
     schema_version: 2,
@@ -353,7 +366,7 @@ function documentOf(
       title: page.title || page.url,
       author,
       language: null,
-      source: { kind: "url", url: page.url },
+      source: isWeb ? { kind: "url", url: page.url } : { kind: "path", path: page.url },
       cover: null,
       fetched_at: page.saved_at ?? 0,
       read_via: "account",
@@ -366,6 +379,29 @@ function documentOf(
 /// The shelf as the pages use it.
 function fromDocument(document: ShelfDocument): WebShelf {
   const state = emptyShelf();
+  const columns = (document.settings ?? {}) as Record<string, unknown>;
+  // The flat columns are what a desktop shelf writes. Read them first, so a
+  // shelf with no packed reading page still keeps its theme and type.
+  const flat: Partial<Settings> = {};
+  if (
+    typeof columns.theme === "string" &&
+    ["light", "sepia", "dark", "black"].includes(columns.theme)
+  ) {
+    flat.theme = columns.theme as Settings["theme"];
+  }
+  if (typeof columns.font === "string" && columns.font) {
+    flat.font = columns.font;
+  }
+  if (typeof columns.size === "number" && Number.isFinite(columns.size)) {
+    flat.font_size = columns.size;
+  }
+  if (typeof columns.line_height === "number" && Number.isFinite(columns.line_height)) {
+    flat.line_height = columns.line_height;
+  }
+  if (typeof columns.layout === "string") {
+    flat.spread = columns.layout === "spread";
+  }
+  state.settings = { ...state.settings, ...flat };
   const packed = ((document.settings?.extra ?? {}) as Record<string, unknown>)
     .pagefold_web_settings;
   if (typeof packed === "string") {
@@ -375,7 +411,20 @@ function fromDocument(document: ShelfDocument): WebShelf {
       // A page this build cannot read starts from the defaults.
     }
   }
-  state.theme = state.settings.theme ?? "light";
+  const extra = (document.settings?.extra ?? {}) as Record<string, unknown>;
+  const storedTheme =
+    typeof extra.pagefold_web_theme === "string" ? extra.pagefold_web_theme.trim() : "";
+  const storedName =
+    typeof extra.pagefold_web_name === "string" ? extra.pagefold_web_name : "";
+  const baseTheme = state.settings.theme ?? "light";
+  const baseNames: Record<string, string> = {
+    light: "paper",
+    dark: "ink",
+    sepia: "sepia",
+    black: "night",
+  };
+  state.theme = storedTheme || baseNames[baseTheme] || baseTheme || "paper";
+  state.name = storedName;
   state.collections = (document.collections ?? []).map((item) => ({
     id: item.id,
     name: item.name,
@@ -469,8 +518,10 @@ function fromDocument(document: ShelfDocument): WebShelf {
         source: { kind: "path", path: book.id },
         cover: storedCover
           ? {
+              src: storedCover.url ?? "",
+              alt: null,
               media_type: storedCover.media_type,
-              data_base64: storedCover.data_base64,
+              data_base64: storedCover.data_base64 || undefined,
             }
           : null,
       },
@@ -543,22 +594,49 @@ export function updateShelf(change: (state: WebShelf) => void): Promise<WebShelf
 
 export function coverOf(document: Document): Cover | null {
   const cover = document.metadata.cover;
-  if (!cover?.data_base64) {
+  if (!cover) {
     return null;
   }
-  return {
-    media_type: cover.media_type ?? "image/jpeg",
-    data_base64: cover.data_base64,
-  };
+  if (cover.data_base64) {
+    return {
+      media_type: cover.media_type ?? "image/jpeg",
+      data_base64: cover.data_base64,
+    };
+  }
+  if (cover.src && /^https?:\/\//i.test(cover.src)) {
+    return {
+      media_type: cover.media_type ?? "image/jpeg",
+      data_base64: "",
+      url: cover.src,
+    };
+  }
+  return null;
 }
 
-/// The cover kept in the shelf row as a data URL, for the browser and for the
-/// desktop window. A path to a file on the Mac is not readable in a browser.
+function mediaTypeFromUrl(url: string): string {
+  const clean = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  if (clean.endsWith(".png")) return "image/png";
+  if (clean.endsWith(".webp")) return "image/webp";
+  if (clean.endsWith(".gif")) return "image/gif";
+  if (clean.endsWith(".svg")) return "image/svg+xml";
+  return "image/jpeg";
+}
+
+/// The cover kept in the shelf row: a data URL for a file or book, or the
+/// public image address of a saved web page. A path to a file on the Mac is
+/// not readable in a browser.
 function coverFromPath(path: string | null | undefined): Cover | null {
-  if (!path || !path.startsWith("data:")) {
+  const value = path?.trim() ?? "";
+  if (!value) {
     return null;
   }
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(path.trim());
+  if (/^https?:\/\//i.test(value)) {
+    return { media_type: mediaTypeFromUrl(value), data_base64: "", url: value };
+  }
+  if (!value.startsWith("data:")) {
+    return null;
+  }
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(value);
   if (!match?.[1] || !match[2]) {
     return null;
   }
@@ -566,7 +644,13 @@ function coverFromPath(path: string | null | undefined): Cover | null {
 }
 
 function coverPathOf(cover: Cover | null | undefined): string | null {
-  if (!cover?.data_base64) {
+  if (!cover) {
+    return null;
+  }
+  if (cover.url && /^https?:\/\//i.test(cover.url)) {
+    return cover.url;
+  }
+  if (!cover.data_base64) {
     return null;
   }
   return `data:${cover.media_type || "image/jpeg"};base64,${cover.data_base64}`;

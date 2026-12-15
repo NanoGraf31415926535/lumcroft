@@ -378,7 +378,7 @@ export function settingsPanel(
   refreshers.push(() => mode.set(current.turn));
   turn.append(mode.element);
   const turnRow = document.createElement("div");
-  turnRow.className = "type-row";
+  turnRow.className = "type-row type-speed-row";
   const turnLabel = document.createElement("span");
   turnLabel.className = "type-label";
   turnLabel.textContent = "Speed";
@@ -414,7 +414,7 @@ export function settingsPanel(
   // Reset the type, and keep the theme and the page turn.
   const reset = document.createElement("button");
   reset.type = "button";
-  reset.className = "type-reset";
+  reset.className = "type-reset ctl-button";
   reset.textContent = "Reset the type";
   reset.addEventListener("click", () => {
     const fresh = defaultSettings();

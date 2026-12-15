@@ -10,7 +10,11 @@ import type { ReadingSession } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
-const PRIVACY = "Reading stats stay on this machine in the shelf file. Nothing leaves it.";
+import { live } from "../platform";
+
+const PRIVACY = live
+  ? "Reading stats stay on this machine in the shelf file. Nothing leaves it."
+  : "Reading stats are kept in your account and sync between your devices.";
 
 function finishedBooks(state: PageState): number {
   return state.books.filter(
@@ -133,7 +137,9 @@ function emptyReading(handlers: PageHandlers): HTMLElement {
     element(
       "p",
       undefined,
-      "Open a book and turn a page. Your sessions appear here, and they stay on this machine.",
+      live
+        ? "Open a book and turn a page. Your sessions appear here, and they stay on this machine."
+        : "Open a book and turn a page. Your sessions appear here, kept in your account.",
     ),
   );
   const row = element("div", "pill-row");

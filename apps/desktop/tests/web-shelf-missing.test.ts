@@ -119,7 +119,7 @@ test("opening a shelf book whose file is only on the Mac says so plainly", async
     const { webApi } = await import("../src/platform/web-api.ts");
     await assert.rejects(
       () => webApi.openBook("/Users/reader/Documents/mac.epub"),
-      /A Book From The Mac is on your shelf, but its file is on your Mac/,
+      /A Book From The Mac is on your shelf, but its text is not saved with your account yet/,
     );
   } finally {
     globalThis.fetch = originalFetch;

@@ -131,6 +131,145 @@ test("a file name is the last part of a path", () => {
   assert.equal(fileName("C:\\books\\First.epub"), "First.epub");
 });
 
+test("reading settings, theme name and appearance survive an account reload", () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {
+      version: 2 as const,
+      font_family: "sans" as const,
+      font: "sans" as const,
+      font_size: 24,
+      font_weight: 600,
+      line_height: 1.9,
+      text_width: 700,
+      page_margin: 72,
+      alignment: "left" as const,
+      hyphenation: false,
+      indent: 2,
+      paragraph_spacing: 0.5,
+      paragraph_indent: false,
+      theme: "dark" as const,
+      spread: true,
+      turn: "fade" as const,
+      animation_ms: 320,
+      reduced_motion: true,
+      page_turn_sound: true,
+      reader_service: false,
+      voice: "voice",
+      voice_speed: 1.25,
+      voice_pitch: 0.9,
+    },
+    theme: "nord",
+    name: "Artem",
+    collections: [],
+    members: {},
+  };
+  const document = shelfDocumentOf(state);
+  assert.equal(typeof document.settings?.extra, "object");
+  const extra = document.settings?.extra as Record<string, unknown>;
+  assert.equal(extra.pagefold_web_theme, "nord");
+  assert.equal(extra.pagefold_web_name, "Artem");
+  assert.equal(typeof extra.pagefold_web_settings, "string");
+  const back = shelfOfDocument(document);
+  assert.equal(back.theme, "nord");
+  assert.equal(back.name, "Artem");
+  assert.equal(back.settings.font_family, "sans");
+  assert.equal(back.settings.font_size, 24);
+  assert.equal(back.settings.page_margin, 72);
+  assert.equal(back.settings.spread, true);
+  assert.equal(back.settings.line_height, 1.9);
+  assert.equal(back.settings.turn, "fade");
+  assert.equal(back.settings.reduced_motion, true);
+  assert.equal(back.settings.theme, "dark");
+  // A shelf written without the new keys still recovers its look from the base theme.
+  const old = shelfDocumentOf({ ...state, theme: "paper" });
+  old.settings = { theme: "dark", font: "serif", size: 18, line_height: 1.5, margin: 1, layout: "single", extra: {} };
+  const oldBack = shelfOfDocument(old);
+  assert.equal(oldBack.theme, "ink");
+});
+
+test("a book kept from the store keeps its text and reopens after a reload", () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  const path = "/store-book/book.epub";
+  putBook(state, path, documentOf("Store Book"), { open: true });
+  const document = shelfDocumentOf(state);
+  assert.equal(document.saved_pages.length, 1);
+  assert.equal(document.saved_pages[0]?.url, path);
+  assert.ok((document.saved_pages[0]?.chapters.length ?? 0) > 0);
+  const back = shelfOfDocument(document);
+  const entry = entries(back).find((item) => item.path === path);
+  assert.ok(entry);
+  assert.equal(entry.missing, false);
+  assert.equal(back.books[path]?.document.metadata.title, "Store Book");
+  assert.equal(back.books[path]?.document.chapters[0]?.blocks.length, 1);
+  assert.equal(back.books[path]?.document.metadata.source.kind, "path");
+});
+
+test("a saved web page keeps its picture address and falls back to a designed cover", async () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  const document = documentOf("BBC story");
+  const url = "https://www.bbc.co.uk/news/articles/test";
+  document.metadata.source = { kind: "url", url };
+  document.metadata.site = "bbc.co.uk";
+  document.metadata.cover = {
+    src: "https://ichef.bbci.co.uk/news/picture.jpg",
+    alt: "Picture",
+    media_type: "image/jpeg",
+  } as never;
+  putBook(state, url, document);
+  const kept = shelfDocumentOf(state);
+  assert.equal(
+    kept.books[0]?.cover_path,
+    "https://ichef.bbci.co.uk/news/picture.jpg",
+  );
+  const back = shelfOfDocument(kept);
+  const entry = entries(back)[0]!;
+  assert.equal(entry.cover?.url, "https://ichef.bbci.co.uk/news/picture.jpg");
+  assert.equal(back.books[url]?.document.metadata.source.kind, "url");
+
+  const { installFakeDom } = await import("./fake-dom.ts");
+  installFakeDom();
+  const { coverOf } = await import("../src/pages/mod.ts");
+  const designed = coverOf(
+    {
+      ...entry,
+      path: "https://www.bbc.co.uk/news/articles/plain",
+      title: "A page without a picture",
+      cover: null,
+    } as never,
+  );
+  assert.match(designed.className, /\bis-page\b/);
+  assert.ok(designed.textContent.includes("bbc.co.uk"));
+  assert.ok(designed.textContent.includes("A page without a picture"));
+  assert.equal(designed.tags("IMG").length, 0);
+});
+
 test("highlight ranges and notes survive the account document", () => {
   const state = {
     version: 1 as const,

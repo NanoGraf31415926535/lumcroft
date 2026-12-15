@@ -26,6 +26,7 @@ function sheetReady(link: HTMLLinkElement): Promise<void> {
   });
 }
 
+// Reveal runs once per page load. Later calls change nothing.
 let revealed = false;
 
 export function revealPage(): void {

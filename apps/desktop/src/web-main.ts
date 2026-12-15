@@ -2,8 +2,7 @@
 //
 // A visitor with no account sees the landing page first, not the door. The
 // sign in and create account buttons open `/signin.html`. The shelf keeps the
-// same header and footer, so the product looks the same from the first screen
-// to the last page of a book.
+// same header, with no landing footer, and its app fills the window.
 
 import { bootApp } from "./boot";
 import { authMe } from "./account/browser";

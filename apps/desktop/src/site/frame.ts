@@ -1,10 +1,11 @@
 // The frame of the site: one header and one footer, on every page.
 //
 // The landing page, the Help page, the Contact page, the Privacy page, the
-// Developer page, the 404 page and the shelf all draw the same two pieces, so
-// the product looks the same from the first screen to the shelf. The header
-// keeps one brand: the shelf hides its rail name while the site header is on
-// screen.
+// Developer page and the 404 page draw the same two pieces, so the product
+// looks the same from the first screen to the last page of a book. The signed
+// in shelf keeps only the header: its app fills the rest of the window, with
+// no landing footer under it. The header keeps one brand: the shelf hides its
+// rail name while the site header is on screen.
 //
 // Every colour comes from `themes.json` through `theme.ts`. The site wears the
 // paper palette of the brand.
@@ -34,7 +35,8 @@ export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "deve
 interface FrameOptions {
   /// The link that is where the visitor is now.
   active?: SitePage;
-  /// The shelf: no sign in buttons, and the store link opens the app page.
+  /// The shelf: no sign in buttons, no footer, and the store link opens the
+  /// app page.
   portal?: boolean;
 }
 
@@ -183,5 +185,7 @@ export function mountFrame(options: FrameOptions = {}): void {
   const skip = el("a", "skip-link", "Skip to content");
   skip.href = "#main";
   body.prepend(skip, siteHeader(options));
-  body.append(siteFooter(options));
+  if (!options.portal) {
+    body.append(siteFooter(options));
+  }
 }

@@ -27,26 +27,34 @@ body.has-site-frame #help {
   min-height: 0;
 }
 
-/* The shelf fills the window between the header and the footer and scrolls
-   itself, like an app. */
+/* The shelf fills the window under the site header and scrolls itself, like
+   an app. The header keeps its own height and the app takes the rest. */
 body.is-portal {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
 
+body.is-portal .site-top {
+  flex: 0 0 auto;
+}
+
 body.is-portal #app {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .help-main {
   padding-bottom: var(--space-2xl);
 }
 
-body.is-portal .shell,
-body.is-portal .rail {
+/* The shell fills the app area. The rail follows the shell height in
+   shell.css and keeps its own height: auto in the phone bottom bar, so no
+   portal rule may set the rail height back to the full window. */
+body.is-portal .shell {
   height: 100%;
+  min-height: 0;
 }
 
 /* One brand on screen: the site header carries it, so the rail leaves its name

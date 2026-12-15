@@ -8,6 +8,7 @@
 // other module holds a colour literal, and a test checks that.
 
 import data from "./themes.json" with { type: "json" };
+import csvText from "../../../docs/themes.csv?raw";
 
 export type ThemeBase = "light" | "sepia" | "dark" | "black";
 
@@ -61,6 +62,12 @@ export interface ThemeColors {
   scrollbar: string;
   /// A message about a failure.
   danger: string;
+  /// A warning or a limit reached.
+  warning: string;
+  /// A finished or successful step.
+  success: string;
+  /// A quiet note of information.
+  info: string;
   /// The faintest fill, such as the head of a table.
   tintSoft: string;
   /// A light fill, such as inline code or a hovered row.
@@ -119,6 +126,9 @@ const VARIABLES: Record<keyof ThemeColors, string> = {
   buttonText: "--button-ink",
   scrollbar: "--scrollbar",
   danger: "--danger",
+  warning: "--warning",
+  success: "--success",
+  info: "--info",
   tintSoft: "--tint-soft",
   tint: "--tint",
   tintStrong: "--tint-strong",
@@ -131,9 +141,64 @@ const VARIABLES: Record<keyof ThemeColors, string> = {
 
 const file = data as { version: number; themes: Record<string, Omit<Theme, "name">> };
 
-/// Every theme, in the order of the file.
+/// One parsed column of the CSV table: its colour tokens and its highlights.
+export interface CsvTheme {
+  colors: Record<string, string>;
+  highlights: string[];
+}
+
+/// Read the theme CSV table: one row per token, one column per theme.
+/// Throws a plain error when the table has no token column or no themes.
+export function parseThemesCsv(text: string): Record<string, CsvTheme> {
+  const lines = text
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) {
+    throw new Error("The theme table is empty.");
+  }
+  const header = lines[0]!.split(",");
+  if ((header[0] ?? "").trim() !== "token") {
+    throw new Error("The theme table must start with a token column.");
+  }
+  const names = header.slice(1).map((name) => name.trim());
+  const out: Record<string, CsvTheme> = {};
+  for (const name of names) {
+    out[name] = { colors: {}, highlights: [] };
+  }
+  for (const line of lines.slice(1)) {
+    const cells = line.split(",").map((cell) => cell.trim());
+    const token = cells[0] ?? "";
+    names.forEach((name, index) => {
+      const value = cells[index + 1] ?? "";
+      if (!value) {
+        return;
+      }
+      const highlight = /^highlight(\d+)$/.exec(token);
+      if (highlight) {
+        out[name]!.highlights[Number(highlight[1]) - 1] = value;
+      } else {
+        out[name]!.colors[token] = value;
+      }
+    });
+  }
+  return out;
+}
+
+/// The themes read from docs/themes.csv, the table the app ships with.
+export const CSV_THEMES: Record<string, CsvTheme> = parseThemesCsv(csvText);
+
+/// Every theme, in the order of the file. Colours and highlights come from the
+/// CSV table so a theme can be edited there; names, notes and base come from
+/// themes.json.
 export const THEMES: Theme[] = Object.entries(file.themes)
-  .map(([name, theme]) => ({ name, ...theme }))
+  .map(([name, theme]) => ({
+    name,
+    ...theme,
+    colors: { ...theme.colors, ...(CSV_THEMES[name]?.colors ?? {}) } as ThemeColors,
+    highlights: CSV_THEMES[name]?.highlights.length === 5 ? CSV_THEMES[name]!.highlights : theme.highlights,
+  }))
   .sort((first, second) => first.order - second.order);
 
 export const DEFAULT_THEME = "paper";

@@ -26,7 +26,7 @@
 .book-header,
 .book-footer {
   min-height: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .reader.is-immersive .book-header,

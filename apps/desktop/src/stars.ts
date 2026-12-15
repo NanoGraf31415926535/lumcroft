@@ -3,7 +3,7 @@
 // every place. The rules are plain functions, so a test can check them.
 
 import { icon } from "./icons";
-import { motionAllowed } from "./motion";
+import { motionAllowed, playMotion } from "./motion";
 import { clampStars, fillOf, MAX_STARS, starsForTap, starsText } from "./star-rules";
 export { clampStars, fillOf, MAX_STARS, starsForTap, starsText } from "./star-rules";
 
@@ -44,6 +44,7 @@ export function starRow(options: StarOptions): HTMLElement {
         const box = button.getBoundingClientRect();
         const next = starsForTap(index, event.clientX - box.left, box.width);
         change(next);
+        playMotion(row, "save-star");
       });
     }
     star.append(icon("star", { size, className: "star-empty" }));

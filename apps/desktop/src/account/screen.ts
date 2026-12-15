@@ -6,6 +6,7 @@
 
 import { confirmDialog } from "../controls";
 import { live } from "../platform";
+import { playMotion } from "../motion";
 import type * as Desktop from "../desktop-api";
 import {
   authChangePassword,
@@ -238,6 +239,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     if (text) {
       void error.offsetWidth;
       error.classList.add("is-in");
+      playMotion(error, "signin-fail");
     }
   };
 
@@ -319,6 +321,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         codeMode = true;
         labels();
         say(sentence);
+        playMotion(codeField, "code-arrived");
         code.focus();
         seconds = 30;
         codeLink.textContent = "Send another code in 30s";

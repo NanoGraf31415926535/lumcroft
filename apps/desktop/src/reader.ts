@@ -23,7 +23,6 @@ import {
   pageAt,
   swipeTurn,
   tapZone,
-  turnDuration,
 } from "./feel";
 import { faceOf, fontStack } from "./fonts";
 import { icon, ICON_SIZE } from "./icons";
@@ -46,7 +45,7 @@ import type { ListenPanelControl } from "./listen-panel";
 import { splitSentences } from "./listen";
 import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
-import { liftCover, settleCover } from "./motion";
+import { MOTION, liftCover, motionState, playMotion, settleCover } from "./motion";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
@@ -1627,13 +1626,13 @@ export class BookView {
     const target = this.pageStarts[next] ?? 0;
 
     const duration = this.turnTime();
+    if (this.settings.turn === "fade" || motionState() === "fade") {
+      await this.fadePage(target);
+      return;
+    }
     if (duration === 0) {
       this.showPage(target);
       this.playSound();
-      return;
-    }
-    if (this.settings.turn === "fade") {
-      await this.fadePage(target, duration);
       return;
     }
 
@@ -1647,12 +1646,18 @@ export class BookView {
     const leafIndex = Math.min(Math.max(from, target) + 1, this.partPages - 1);
     const leaf = this.createLeaf(leafIndex);
     this.bookEl.append(leaf);
+    // The named page turn: one leaf, both leaves of a spread, 320 ms, soft
+    // gutter shadow. Only transform and opacity move.
+    playMotion(leaf, "page-turn");
+    if (this.pagesOnScreen() === 2) {
+      leaf.setAttribute("data-spread", "two");
+    }
     // Read the first frame, so the browser has a start value to animate from.
     void leaf.offsetWidth;
 
     const shade = leaf.querySelector<HTMLElement>(".leaf-shade");
-    const durationText = `${duration}ms`;
-    leaf.style.transition = `transform ${durationText} cubic-bezier(0.3, 0.05, 0.25, 1)`;
+    const durationText = `${MOTION.pageTurn.duration}ms`;
+    leaf.style.transition = `transform ${durationText} ${MOTION.pageTurn.easing}`;
 
     if (direction === "forward") {
       this.showPage(target);
@@ -1663,7 +1668,7 @@ export class BookView {
       leaf.style.transform = "rotateY(0deg)";
     }
     if (shade) {
-      shade.style.transition = `opacity ${durationText} ease-in-out`;
+      shade.style.transition = `opacity ${durationText} ${MOTION.pageTurn.easing}`;
       shade.style.opacity = direction === "forward" ? "0.45" : "0";
     }
 
@@ -1672,7 +1677,7 @@ export class BookView {
         window.clearTimeout(timeout);
         resolve();
       };
-      const timeout = window.setTimeout(finish, duration + 120);
+      const timeout = window.setTimeout(finish, MOTION.pageTurn.duration + 20);
       leaf.addEventListener("transitionend", function onEnd(event: TransitionEvent) {
         if (event.propertyName === "transform") {
           leaf.removeEventListener("transitionend", onEnd);
@@ -1730,14 +1735,22 @@ export class BookView {
     this.showSection(index, 0, false);
     const target = page === "last" ? this.partPages - 1 : Math.min(page, this.partPages - 1);
     this.showPage(target);
+    if (!this.settings.reduced_motion) {
+      playMotion(this.flow, "chapter-jump");
+      playMotion(this.chapterList, "chapter-jump");
+    }
   }
 
   /// The length of one page turn, in milliseconds. Zero shows the page at once.
   private turnTime(): number {
-    return turnDuration(
-      this.settings,
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
+    if (this.settings.turn === "off") {
+      return 0;
+    }
+    if (this.settings.reduced_motion || motionState() === "fade") {
+      return 0;
+    }
+    // One page turn length for every book: 320 ms.
+    return MOTION.pageTurn.duration;
   }
 
   /// A copy of the page on the screen, laid over the book, so a change of the
@@ -1749,7 +1762,7 @@ export class BookView {
     return veil;
   }
 
-  private async fadePage(target: number, duration: number): Promise<void> {
+  private async fadePage(target: number): Promise<void> {
     this.animating = true;
     const veil = this.createVeil();
     this.bookEl.append(veil);
@@ -1757,9 +1770,9 @@ export class BookView {
     void veil.offsetWidth;
     this.showPage(target);
     this.playSound();
-    veil.style.transition = `opacity ${duration}ms ease`;
+    veil.style.transition = `opacity ${MOTION.enter.duration}ms ${MOTION.enter.easing}`;
     veil.style.opacity = "0";
-    await wait(duration + 60);
+    await wait(MOTION.enter.duration + 30);
     veil.remove();
     this.animating = false;
   }
@@ -1778,9 +1791,9 @@ export class BookView {
     void veil.offsetWidth;
     this.goToSection(index, page);
     this.playSound();
-    veil.style.transition = `opacity ${Math.min(duration, 200)}ms ease`;
+    veil.style.transition = `opacity ${MOTION.enter.duration}ms ${MOTION.enter.easing}`;
     veil.style.opacity = "0";
-    await wait(Math.min(duration, 200) + 60);
+    await wait(MOTION.enter.duration + 30);
     veil.remove();
     this.animating = false;
   }
@@ -2045,6 +2058,7 @@ export class BookView {
     this.aiPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
+    playMotion(panel, "panel-open");
     this.markActiveChapter();
     this.showChrome();
   }
@@ -2708,8 +2722,11 @@ export class BookView {
       const index = Number(button.dataset.section);
       if (Number.isFinite(index)) {
         this.closePanels();
-        // A click on a chapter lands on its first page, not near it.
+        // A click on a chapter lands on its first page, not near it. The new
+        // text fades in and the progress rail slides.
         this.goToSection(index, 0);
+        playMotion(this.flow, "chapter-jump");
+        playMotion(button.closest(".chapter-list") ?? button, "chapter-jump");
       }
     });
 

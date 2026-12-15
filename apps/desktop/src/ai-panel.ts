@@ -12,6 +12,7 @@ import "./ai-panel.css";
 import { askAi } from "./ai";
 import type { AiAnswer } from "./ai";
 import { button, listBox, textField } from "./controls";
+import { playMotion } from "./motion";
 
 /// What the reader tells the panel, and what the panel asks it to do.
 export interface AiPanelOptions {
@@ -79,7 +80,14 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   const wait = document.createElement("p");
   wait.className = "ai-wait";
   wait.hidden = true;
-  wait.textContent = "The AI is writing…";
+  // Three dots while it thinks, then the answer fades in. Never a blank box.
+  for (let dot = 0; dot < 3; dot += 1) {
+    const dotNode = document.createElement("span");
+    dotNode.className = "motion-dot";
+    dotNode.setAttribute("aria-hidden", "true");
+    wait.append(dotNode);
+  }
+  wait.append(document.createTextNode(" The AI is writing…"));
 
   const answerBox = document.createElement("div");
   answerBox.className = "ai-answer";
@@ -117,6 +125,9 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   const setBusy = (on: boolean, action?: HTMLButtonElement) => {
     busy = on;
     wait.hidden = !on;
+    if (on) {
+      playMotion(wait, "ai-think");
+    }
     retry.disabled = on;
     for (const control of actions) {
       control.disabled = on;
@@ -159,6 +170,7 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
       answerText.append(kept);
     }
     answerBox.hidden = false;
+    playMotion(answerBox, "ai-answer");
     answerBox.scrollIntoView({ block: "nearest" });
   };
 

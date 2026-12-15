@@ -7,7 +7,7 @@
 /* ---------- the fields fade in ---------- */
 
 .account-form .account-field {
-  animation: account-field-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: account-field-in var(--motion-panel) var(--motion-ease-panel) both;
 }
 
 .account-form .account-field:nth-of-type(1) {
@@ -40,10 +40,7 @@
   max-height: 0;
   opacity: 0;
   transform: translateX(-6px);
-  transition:
-    max-height 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1)), opacity var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .account-error.is-in {
@@ -83,7 +80,7 @@
   height: 8px;
   border-radius: 50%;
   background: currentColor;
-  animation: account-dot 700ms ease-in-out infinite;
+  animation: account-dot 700ms var(--motion-ease-enter) infinite;
 }
 
 @keyframes account-dot {

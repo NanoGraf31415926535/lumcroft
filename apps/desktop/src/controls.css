@@ -9,7 +9,8 @@
   --ctl-touch: 44px;
   --ctl-radius: var(--radius-sm);
   --ctl-radius-sm: 8px;
-  --ctl-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ctl-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-hover: 90ms;
 }
 
 /* ---------- button ---------- */
@@ -30,10 +31,7 @@
   font-weight: 500;
   cursor: pointer;
   appearance: none;
-  transition:
-    background-color 130ms var(--ctl-ease),
-    border-color 130ms var(--ctl-ease),
-    transform 130ms var(--ctl-ease);
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .ctl-button:hover {
@@ -100,10 +98,7 @@
   font-size: var(--text-label);
   cursor: pointer;
   appearance: none;
-  transition:
-    background-color 130ms var(--ctl-ease),
-    color 130ms var(--ctl-ease),
-    border-color 130ms var(--ctl-ease);
+  
 }
 
 .ctl-chip:hover {
@@ -146,9 +141,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--tint-strong);
-  transition:
-    background-color 150ms var(--ctl-ease),
-    border-color 150ms var(--ctl-ease);
+  
 }
 
 .ctl-switch-knob {
@@ -162,7 +155,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-1);
   transform: translateY(-50%);
-  transition: left 150ms var(--ctl-ease);
+  
 }
 
 .ctl-switch[aria-checked="true"] .ctl-switch-track {
@@ -204,9 +197,7 @@
   border-radius: var(--ctl-radius-sm);
   background: var(--surface);
   color: var(--accent-ink);
-  transition:
-    background-color 130ms var(--ctl-ease),
-    border-color 130ms var(--ctl-ease);
+  
 }
 
 .ctl-check-box svg {
@@ -214,9 +205,7 @@
   height: 14px;
   opacity: 0;
   transform: scale(0.6);
-  transition:
-    opacity 130ms var(--ctl-ease),
-    transform 130ms var(--ctl-ease);
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1)), opacity var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .ctl-check[aria-checked="true"] .ctl-check-box {
@@ -319,7 +308,7 @@
   height: 12px;
   border-width: 2px;
   opacity: 0;
-  transition: opacity 120ms var(--ctl-ease);
+  transition: opacity var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .ctl-slider.is-line:hover .ctl-slider-thumb,
@@ -351,9 +340,7 @@
   text-align: left;
   cursor: pointer;
   appearance: none;
-  transition:
-    border-color 130ms var(--ctl-ease),
-    background-color 130ms var(--ctl-ease);
+  
 }
 
 .ctl-listbox-button:hover {
@@ -375,7 +362,7 @@
   display: inline-flex;
   color: var(--muted);
   transform: rotate(90deg);
-  transition: transform 150ms var(--ctl-ease);
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .ctl-listbox-chevron svg {
@@ -406,7 +393,7 @@
   border-radius: var(--ctl-radius);
   background: var(--dialog);
   box-shadow: var(--shadow-3);
-  animation: ctl-pop 130ms var(--ctl-ease);
+  animation: ctl-pop var(--motion-panel) var(--motion-ease-panel);
   scrollbar-width: thin;
 }
 
@@ -453,7 +440,7 @@
   border-radius: var(--ctl-radius);
   background: var(--dialog);
   box-shadow: var(--shadow-3);
-  animation: ctl-pop 120ms var(--ctl-ease);
+  animation: ctl-pop var(--motion-exit) var(--motion-ease-exit);
 }
 
 .ctl-menu-item {
@@ -515,7 +502,7 @@
   place-items: center;
   padding: var(--space-lg);
   background: var(--overlay);
-  animation: ctl-fade 140ms var(--ctl-ease);
+  animation: ctl-fade var(--motion-exit) var(--motion-ease-exit);
 }
 
 .ctl-dialog {
@@ -530,7 +517,7 @@
   border-radius: var(--radius-md);
   background: var(--dialog);
   box-shadow: var(--shadow-3);
-  animation: ctl-rise 160ms var(--ctl-ease);
+  animation: ctl-rise var(--motion-enter) var(--motion-ease-enter);
 }
 
 .ctl-dialog-title {
@@ -618,7 +605,7 @@
   font-family: var(--sans);
   font-size: var(--text-label);
   box-shadow: var(--shadow-2);
-  animation: ctl-toast-in 160ms var(--ctl-ease);
+  animation: ctl-toast-in var(--motion-toast-in) var(--motion-ease-enter);
 }
 
 .ctl-toast[data-tone="danger"] {
@@ -629,9 +616,7 @@
 .ctl-toast.is-leaving {
   opacity: 0;
   transform: translateY(4px);
-  transition:
-    opacity 180ms var(--ctl-ease),
-    transform 180ms var(--ctl-ease);
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1)), opacity var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 /* ---------- tooltip ---------- */
@@ -712,22 +697,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ctl-button,
-  .ctl-chip,
-  .ctl-switch-track,
-  .ctl-switch-knob,
-  .ctl-check-box,
-  .ctl-check-box svg,
-  .ctl-slider-thumb,
-  .ctl-listbox-button,
-  .ctl-listbox-chevron,
-  .ctl-option,
   .ctl-menu,
   .ctl-scrim,
   .ctl-dialog,
   .ctl-toast {
-    transition: none;
-    animation: none;
+    animation: motion-fade var(--motion-enter) var(--motion-ease-enter) !important;
   }
 }
 
@@ -748,3 +722,87 @@
     flex: 1 1 auto;
   }
 }
+
+/* ---------- focus, hover, pressed and disabled for every control ---------- */
+
+.ctl-button,
+.ctl-chip,
+.ctl-switch,
+.ctl-check,
+.ctl-listbox-button,
+.ctl-option {
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.ctl-button:focus-visible,
+.ctl-chip:focus-visible,
+.ctl-switch:focus-visible,
+.ctl-check:focus-visible,
+.ctl-listbox-button:focus-visible,
+.ctl-option:focus-visible,
+.ctl-input:focus-visible,
+.ctl-menu:focus-visible,
+.ctl-dialog:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ctl-switch:hover .ctl-switch-track,
+.ctl-check:hover .ctl-check-box {
+  border-color: var(--accent-soft);
+}
+
+.ctl-switch:active .ctl-switch-knob,
+.ctl-check:active .ctl-check-box,
+.ctl-chip:active,
+.ctl-listbox-button:active,
+.ctl-option:active {
+  transform: scale(0.98);
+}
+
+.ctl-input:disabled,
+.ctl-option[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctl-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctl-menu-item:hover:not(:disabled) {
+  background: var(--tint);
+}
+
+.ctl-option.is-active,
+.ctl-option:hover {
+  background: var(--tint);
+}
+
+.ctl-toast:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ctl-menu-item:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ctl-input {
+  appearance: none;
+}
+
+.ctl-input:hover {
+  border-color: var(--accent-soft);
+}
+
+.ctl-input:active {
+  border-color: var(--focus);
+}
+
+.ctl-slider:active .ctl-slider-thumb {
+  transform: translate(-50%, -50%) scale(0.92);
+}
+
+

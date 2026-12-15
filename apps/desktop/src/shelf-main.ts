@@ -6,6 +6,7 @@
 // the sign in page.
 
 import { authLogout, authMe, API_BASE } from "./account/browser";
+import { playMotion } from "./motion";
 import { applyTheme, storedTheme } from "./theme";
 
 applyTheme(storedTheme());
@@ -166,16 +167,23 @@ function drawFailed(main: HTMLElement, sentence: string, retry: () => void): voi
   main.replaceChildren(box);
 }
 
+let paintedCount: number | null = null;
+
 function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement): void {
   main.removeAttribute("aria-busy");
   const box = el("section", "account-card shelf-card");
   const count = books.length;
-  box.append(
-    el("h1", "account-title", "Your shelf"),
-    el("p", "account-line", `${String(count)} ${count === 1 ? "book" : "books"} in your account.`),
+  const countLine = el(
+    "p",
+    "account-line shelf-count",
+    `${String(count)} ${count === 1 ? "book" : "books"} in your account.`,
   );
+  box.append(el("h1", "account-title", "Your shelf"), countLine);
   const list = el("ul", "shelf-list shelf-books");
-  for (const book of books) {
+  const firstPaint = paintedCount === null;
+  const grew = paintedCount !== null && count > paintedCount;
+  let lastItem: HTMLElement | null = null;
+  books.forEach((book, index) => {
     const item = el("li", "shelf-row");
     const words = el("div", "shelf-book-words");
     words.append(
@@ -183,8 +191,21 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement)
       el("span", "shelf-book-meta", [book.author, book.format].filter(Boolean).join(" · ")),
     );
     item.append(el("span", "shelf-spine"), words);
+    // Soft stagger on first paint only, at most 8 rows; a newly added book
+    // settles into place and the count ticks up.
+    if (firstPaint) {
+      playMotion(item, "shelf-row", index);
+    }
+    lastItem = item;
     list.append(item);
+  });
+  if (grew) {
+    if (lastItem) {
+      playMotion(lastItem, "book-added");
+    }
+    playMotion(countLine, "book-count-tick");
   }
+  paintedCount = count;
   box.append(list);
   const actions = el("div", "shelf-actions");
   actions.append(add);

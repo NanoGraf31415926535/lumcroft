@@ -1,7 +1,9 @@
 // Let the Node test runner follow the app's extensionless TypeScript imports.
 // The app is bundled by Vite, which writes ".ts" itself; Node needs the hook.
 
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -19,5 +21,16 @@ registerHooks({
       }
     }
     return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.includes("?raw")) {
+      const file = fileURLToPath(url.split("?")[0]);
+      return {
+        format: "module",
+        shortCircuit: true,
+        source: `export default ${JSON.stringify(readFileSync(file, "utf8"))};`,
+      };
+    }
+    return nextLoad(url, context);
   },
 });

@@ -8,6 +8,7 @@
 
 import { icon, ICON_SIZE } from "./icons";
 import { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
+import { anchorMotion, playMotion } from "./motion";
 
 export { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
 
@@ -420,6 +421,7 @@ export function listBox(options: {
       popup?.append(node);
     });
     document.body.append(popup);
+    playMotion(popup, "panel-open");
     control.setAttribute("aria-expanded", "true");
     active = Math.max(
       0,
@@ -427,6 +429,7 @@ export function listBox(options: {
     );
     paint();
     place();
+    anchorMotion(popup, control);
     markActive();
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", place);
@@ -682,6 +685,8 @@ export function openContextMenu(options: {
   };
 
   document.body.append(menu);
+  playMotion(menu, "panel-open");
+  anchorMotion(menu, previous);
   const rect = menu.getBoundingClientRect();
   menu.style.left = `${clamp(options.x, EDGE, window.innerWidth - rect.width - EDGE)}px`;
   menu.style.top = `${clamp(options.y, EDGE, window.innerHeight - rect.height - EDGE)}px`;
@@ -760,6 +765,7 @@ function sheet(options: {
   dialog.append(actions);
   scrim.append(dialog);
   document.body.append(scrim);
+  playMotion(dialog, "panel-open");
 
   const close = (confirmed: boolean) => {
     scrim.remove();

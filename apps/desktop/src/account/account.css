@@ -188,9 +188,7 @@ body.account-open {
   font-family: var(--sans);
   font-size: var(--text-body);
   outline: none;
-  transition:
-    border-color 130ms ease,
-    box-shadow 130ms ease;
+  
 }
 
 .account-input::placeholder {
@@ -445,4 +443,66 @@ body.account-open {
 }
 .account-forgot[hidden] {
   display: none;
+}
+
+.account-help:focus-visible,
+.account-foot-link:focus-visible,
+.account-link:focus-visible,
+.account-provider:focus-visible,
+.account-input:focus-visible,
+.account-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.account-input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.account-link:active,
+.account-help:active,
+.account-foot-link:active,
+.account-button:active {
+  transform: translateY(1px);
+}
+
+.account-input:disabled,
+.account-link[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.account-input {
+  appearance: none;
+}
+
+.account-input:hover {
+  border-color: var(--accent-soft);
+}
+
+.account-input:active {
+  border-color: var(--focus);
+}
+
+.account-button,
+.account-provider {
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.account-button:hover,
+.account-provider:hover {
+  border-color: var(--accent-soft);
+}
+
+.account-button:active,
+.account-provider:active {
+  transform: scale(0.98);
+}
+
+.account-button:disabled,
+.account-provider:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

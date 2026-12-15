@@ -22,7 +22,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--card);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  
 }
 
 .store-card:hover {

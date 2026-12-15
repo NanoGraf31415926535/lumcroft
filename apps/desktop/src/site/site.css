@@ -155,10 +155,7 @@ body.has-site-frame .rail-brand {
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
-  transition:
-    background 130ms ease,
-    color 130ms ease,
-    border-color 130ms ease;
+  
 }
 
 .site-button:hover {
@@ -690,9 +687,7 @@ body.has-site-frame .rail-brand {
   border-radius: var(--radius-sm);
   background: var(--row);
   box-shadow: var(--shadow-1);
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease;
+  transition: transform var(--motion-hover, 90ms) var(--motion-ease-enter, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .preview-book:hover .preview-cover {
@@ -1130,4 +1125,29 @@ a.detail-value:hover {
   .hero-title {
     font-size: 30px;
   }
+}
+
+.site-button:focus-visible,
+.form-input:focus-visible,
+.site-link:focus-visible,
+.site-foot-link:focus-visible,
+.demo-button:focus-visible,
+.demo-turn:focus-visible,
+.site-button:active,
+.demo-button:active,
+.demo-turn:active {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.site-button:active,
+.demo-button:active,
+.demo-turn:active {
+  transform: translateY(1px);
+}
+
+.site-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
 }

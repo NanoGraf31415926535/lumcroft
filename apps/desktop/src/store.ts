@@ -6,6 +6,7 @@
 // down.
 
 import { api, errorMessage } from "./api";
+import { playMotion } from "./motion";
 import { icon, ICON_SIZE } from "./icons";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
@@ -185,6 +186,8 @@ function cardOf(
           added.add(book.id);
           saved(entry);
           paint();
+          const card = add.closest(".book-card") ?? add;
+          playMotion(card, "book-added");
         })
         .catch((error) => {
           adding.delete(book.id);

@@ -166,7 +166,12 @@ export function readingPage(state: PageState, handlers: PageHandlers): HTMLEleme
   page.append(head);
 
   const body = element("div", "reading-body");
-  const loading = element("p", "reading-loading", "Gathering your reading.");
+  const loading = element("div", "reading-loading reading-skeleton");
+  loading.setAttribute("role", "status");
+  loading.setAttribute("aria-label", "Gathering your reading.");
+  for (let line = 0; line < 4; line += 1) {
+    loading.append(element("span", "skeleton-line"));
+  }
   body.append(loading);
   page.append(body);
 
@@ -207,7 +212,13 @@ export function readingPage(state: PageState, handlers: PageHandlers): HTMLEleme
       if (!page.isConnected) {
         return;
       }
-      body.replaceChildren(element("p", "page-notice", errorMessage(error)));
+      const failed = element("div", "empty-state is-inline reading-failed");
+      failed.append(emptyDrawing("library"));
+      failed.append(
+        element("h2", undefined, "Your reading could not be loaded"),
+        element("p", undefined, errorMessage(error)),
+      );
+      body.replaceChildren(failed);
     });
 
   return page;

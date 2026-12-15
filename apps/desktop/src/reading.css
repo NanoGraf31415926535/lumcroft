@@ -13,9 +13,15 @@
 }
 
 .reading-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
   margin: 0;
-  color: var(--muted);
-  font-size: var(--text-label);
+  max-width: 560px;
+}
+
+.reading-skeleton {
+  padding: var(--space-lg) 0;
 }
 
 .reading-stats {
@@ -293,11 +299,11 @@
 /* ---------- stars fill one by one ---------- */
 
 .stars.is-filling .star-fill {
-  transition: width 140ms ease;
+  
 }
 
 .stars.is-filling .star.is-on {
-  animation: star-in 160ms ease both;
+  animation: star-in var(--motion-hover) var(--motion-ease-enter) both;
 }
 
 @keyframes star-in {
@@ -311,7 +317,7 @@
   }
 }
 
-/* ---------- less motion ---------- */
+/* ---------- less motion: movement becomes a plain fade ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .grid > *,
@@ -320,8 +326,17 @@
   .book-end .book-end-mark,
   .book-end .book-end-moment,
   .stars.is-filling .star.is-on,
+  [data-motion] {
+    animation-name: motion-fade !important;
+    animation-duration: var(--motion-enter) !important;
+    animation-timing-function: var(--motion-ease-enter) !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+  }
+  [data-motion="shelf-row"] {
+    animation-delay: 0ms !important;
+  }
   .stars.is-filling .star-fill {
-    animation: none;
     transition: none;
   }
 }
@@ -331,19 +346,17 @@ html[data-reduce-motion="true"] .list > .list-item,
 html[data-reduce-motion="true"] .row-of-books > .book-card,
 html[data-reduce-motion="true"] .book-end .book-end-mark,
 html[data-reduce-motion="true"] .book-end .book-end-moment,
-html[data-reduce-motion="true"] .stars.is-filling .star.is-on,
-html[data-reduce-motion="true"] .stars.is-filling .star-fill {
+html[data-reduce-motion="true"] .stars.is-filling .star.is-on {
   animation: none !important;
-  transition: none !important;
 }
 
-/* The reader's own switch turns every other short movement off too. */
-html[data-reduce-motion="true"] *,
-html[data-reduce-motion="true"] *::before,
-html[data-reduce-motion="true"] *::after {
-  animation-duration: 0s !important;
-  animation-delay: 0s !important;
-  transition-duration: 0s !important;
+/* The reader's own switch turns motion off: only opacity fades remain. */
+html[data-reduce-motion="true"] [data-motion] {
+  animation-name: motion-fade !important;
+  animation-duration: var(--motion-enter) !important;
+  animation-timing-function: var(--motion-ease-enter) !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0ms !important;
 }
 
 @media (max-width: 760px) {

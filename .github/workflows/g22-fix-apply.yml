@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   apply:
-    if: github.event.head_commit.message == 'Add temporary G22 fix workflow'
+    if: github.event.head_commit.message == 'Embed the G22 fix patch in the workflow'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,13 +17,12 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Apply the patch
-        env:
-          PATCH_URL: https://paste.c-net.org/SeatbeltBuster
-          PATCH_SHA: f1c6813e3bc01c7bc641a21e3bd27d7fbd9d00df203813dea28a98e372d0f6fa
         run: |
           set -euo pipefail
-          curl -fsSL "$PATCH_URL" -o /tmp/g22-fix.patch.b64
-          echo "$PATCH_SHA  /tmp/g22-fix.patch.b64" | sha256sum -c -
+          cat > /tmp/g22-fix.patch.b64 <<'PATCH'
+          /Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4ApZBIxdADIaSQnC/BF9UN4KT0fVpPOShzW7Zc9dWY8JctyakmTRt2EhyZP2X9Q/CFEgRbIyFMaYDGJyoFj9DV9KO4T9LhUiNxOypoTX+ATTIKvAtVu4TvfN14CIuUTW6C75Q8EQupUIw0hPBY/NdNIaHANsYj8oLNbabo9vLsyfbpKDlj3AU4ChNf/uSkYoVbJl5Gv2r4ah2zhexOit/1RqUXJLy/JTYyo0pbJU+hEh926EC1BgpzgC7zPcgpFuVkA8W3rdMp99c7/YqDb3c8bcEK4V0UOnPPoOO9c3IDdRoKvxRAugkd1E1KLle4Y0Ut4oUya0r+RmiqKX4AqzaE+YH2TkBolx9+ylaadqK0qT0TWjVEEE8i3T78YPFuvkyIdKpqGTkQWIawhyjhbDCzxjW9U050Oc1qFNA93/txdIYzKwlDCtt7aZt06uIRfD9exf9N8WAfz32GxeDPD8PiPKKzwQp7lKqMhKSa+2nVBbwOjTQeRVVvlRhLaAwIfQiorTgEK8GEb/q0uM7eQX53wKrLWtZUzMcZ9CipogJs6LFUZ/UmTCL2gl0alHQMYPCR2YBTsEi50tUrraOGNPd68HpxA1+pwIAYTnRjTnwoX/pnozQQXd93Z0zUXS+Nfds+r3S+hvE1+ayKrxpRUJrJcNH7c0DCG43ngpKCcQVQjFNOxbTJ/i51J7+ETrp/EWamPHcw1Nw/8gh20N+ROAgtNxRDlJLcOiSCz1aXeOLjehLqgxw1ZU0Grpd12S+XCjo4nwkLRXYPpGptQEw7cHtctFlui6HwLwXHg7xvT7CfJMypVHWv8fFMK7kr/mN+Gc+gcVVxyguUPf/MUM4Ce+kWn+hzzYBJTq0oBg3X+jZdTqnd0dmr1vsHRgdjS1fOrO+IJ9eeemEVMsUPATxVfLsJzqLWonVGixyXdEN7vLmxiX0CRW+8xYiVSPZLA4Jm2rYdvGs1rV2lVzy55+dSrBxfmx98ubF7PjtiC7FYGwCtPz7+4cfeRmX+cKpIV7Fzm+TzU5mLL8qEaAuCK0FekB7OYrQ21fL4cR2rWsIKJap6204ldzD/UpOhlwUX7vepKyzH6rJDq30ZEndB7PBT2NWK6E8Waxe1NLo63buNSJ+ML6Q/MSz1qlYSGKwFqE7FCfvVTMkn9cYVl9ViqtQPwG1oN6TI9pez59zz7pOQO3SpxxDESbAziKZ4jCRcXqA79ttlipDGeoiX+bOCJj+eeQNBoxTXRxhQgGVjSl/ipRyDfrwSB3tivQ7EXFEA5P58kiWNQEGBmGQcsUHSjxudwZ8LrWP2xEWlSvLmJOJngeL57aJijEtphQRi+NHDwLotNk9Bh8xUBz2+YzZonWdmKrgYUKysQuDfpuo7kS8dnoA0syu6cuS24pwp+wASr5zChKUGvCKlQjqW5AqLbvCf1cUg7rISEwx+WpjArCG+xeoeV882/gqfTEStMuySXQhRPbj0NImBNPWTTrKLOJ9VgQkFX42MjlwUpLrGLW8BQ22PHSKEd9dIneXGRAhw+1wWlPiN7Exdrd+FOFq6khARM6Mkv0kQDQdVXA2vanXgABqAnaFAAAfnfMabHEZ/sCAAAAAARZWg==
+          PATCH
+          echo "f1c6813e3bc01c7bc641a21e3bd27d7fbd9d00df203813dea28a98e372d0f6fa  /tmp/g22-fix.patch.b64" | sha256sum -c -
           base64 -d /tmp/g22-fix.patch.b64 | xz -dc > /tmp/g22-fix.patch
           git apply --index /tmp/g22-fix.patch
           git config user.name "Artem Sakhniuk"

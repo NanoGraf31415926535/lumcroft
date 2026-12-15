@@ -108,20 +108,56 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
 
   const shell = document.createElement("div");
   shell.className = "shell";
+
+  // The compact top bar: menu, page title, and at most one page action.
+  const appTop = document.createElement("header");
+  appTop.className = "app-top";
+  const menuButton = document.createElement("button");
+  menuButton.className = "app-menu-button";
+  menuButton.type = "button";
+  menuButton.setAttribute("aria-label", "Open menu");
+  menuButton.setAttribute("aria-controls", "app-sidebar");
+  menuButton.setAttribute("aria-expanded", "false");
+  menuButton.append(icon("menu", { size: ICON_SIZE.inline }));
+  const topTitle = document.createElement("h1");
+  topTitle.className = "app-top-title";
+  const topAction = document.createElement("div");
+  topAction.className = "app-top-action";
+  appTop.append(menuButton, topTitle, topAction);
+
   const rail = document.createElement("nav");
+  rail.id = "app-sidebar";
   rail.className = "rail";
   rail.setAttribute("aria-label", "Pagefold");
   const main = document.createElement("main");
+  const railHead = document.createElement("div");
+  railHead.className = "rail-head";
   const brand = document.createElement("p");
   brand.className = "rail-brand";
   brand.textContent = "Pagefold";
-  rail.append(brand);
+  const closeButton = document.createElement("button");
+  closeButton.className = "rail-close";
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Close menu");
+  closeButton.append(icon("close", { size: ICON_SIZE.inline }));
+  railHead.append(brand, closeButton);
+  rail.append(railHead);
   const railButtons: { route: Route; button: HTMLButtonElement }[] = [];
+
+  let navOpen = false;
+  const setNavOpen = (open: boolean) => {
+    navOpen = open;
+    shell.classList.toggle("is-nav-open", open);
+    menuButton.setAttribute("aria-expanded", String(open));
+  };
+  menuButton.addEventListener("click", () => setNavOpen(!navOpen));
+  closeButton.addEventListener("click", () => setNavOpen(false));
 
   const addRail = (name: Route, label: string, iconName: IconName) => {
     const button = document.createElement("button");
     button.className = "rail-item";
     button.type = "button";
+    button.dataset.route = name;
     button.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
     button.addEventListener("click", () => go(name));
     if (name === "library" || name === "help") {
@@ -131,8 +167,15 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     railButtons.push({ route: name, button });
   };
 
+  let previousGroup: string | null = null;
   for (const item of RAIL_ITEMS) {
+    if (previousGroup && item.group !== previousGroup) {
+      const groupDivider = document.createElement("div");
+      groupDivider.className = "rail-divider rail-group-divider";
+      rail.append(groupDivider);
+    }
     addRail(item.route, item.label, item.icon);
+    previousGroup = item.group;
   }
 
   const spacer = document.createElement("div");
@@ -140,7 +183,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   rail.append(spacer);
 
   const divider = document.createElement("div");
-  divider.className = "rail-divider";
+  divider.className = "rail-divider rail-end-divider";
   rail.append(divider);
 
   const readButton = document.createElement("button");
@@ -166,7 +209,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   key.textContent = "Cmd K";
   rail.append(key);
 
-  shell.append(rail, main);
+  const scrim = document.createElement("div");
+  scrim.className = "rail-scrim";
+  scrim.addEventListener("click", () => setNavOpen(false));
+
+  shell.append(appTop, rail, scrim, main);
   root.replaceChildren(shell);
 
   /// Open the last book and then the panel that Help asked for. The reader
@@ -349,6 +396,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (next !== "browser") {
       lastRoute = next;
     }
+    setNavOpen(false);
     paint();
   };
 
@@ -579,6 +627,21 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     openGuide(false);
   };
 
+  const routeTitles: Record<Route, string> = {
+    home: "Home",
+    library: "Library",
+    reading: "Reading",
+    stats: "Reading",
+    store: "Store",
+    settings: "Settings",
+    themes: "Themes",
+    folders: "Folder books",
+    help: "Help",
+    account: "Account",
+    browser: "Browser",
+    book: "Book details",
+  };
+
   const paint = () => {
     for (const item of railButtons) {
       if (item.route === route) {
@@ -586,6 +649,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       } else {
         item.button.removeAttribute("aria-current");
       }
+    }
+    topTitle.textContent = routeTitles[route] ?? "Pagefold";
+    topAction.replaceChildren();
+    if (route === "home") {
+      const openTop = document.createElement("button");
+      openTop.type = "button";
+      openTop.className = "button primary app-top-open";
+      openTop.append(icon("plus", { size: ICON_SIZE.inline }), document.createTextNode("Open a file"));
+      openTop.addEventListener("click", () => hooks.openFile());
+      topAction.append(openTop);
     }
     main.replaceChildren(page());
     document.title = `Pagefold - ${route === "themes" ? "Themes" : route.charAt(0).toUpperCase() + route.slice(1)}`;
@@ -694,6 +767,10 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && navOpen) {
+      setNavOpen(false);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       palette();

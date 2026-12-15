@@ -18,19 +18,21 @@ export interface RailItem {
     | "account";
   label: string;
   icon: IconName;
+  group: "main" | "more";
 }
 
-/// The rail entries, in order, for the sidebar and the phone bottom bar.
+/// The rail entries, in order. Home is always first, and the rest are split
+/// into the reading places and the app places.
 export const RAIL_ITEMS: RailItem[] = [
-  { route: "home", label: "Home", icon: "home" },
-  { route: "library", label: "Library", icon: "library" },
-  { route: "browser", label: "Browser", icon: "globe" },
-  { route: "reading", label: "Reading", icon: "chart" },
-  { route: "store", label: "Store", icon: "store" },
-  { route: "settings", label: "Settings", icon: "settings" },
-  { route: "themes", label: "Themes", icon: "themes" },
-  { route: "help", label: "Help", icon: "help" },
-  { route: "account", label: "Account", icon: "person" },
+  { route: "home", label: "Home", icon: "home", group: "main" },
+  { route: "library", label: "Library", icon: "library", group: "main" },
+  { route: "store", label: "Store", icon: "store", group: "main" },
+  { route: "browser", label: "Browser", icon: "globe", group: "main" },
+  { route: "reading", label: "Reading", icon: "chart", group: "main" },
+  { route: "settings", label: "Settings", icon: "settings", group: "more" },
+  { route: "themes", label: "Themes", icon: "themes", group: "more" },
+  { route: "help", label: "Help", icon: "help", group: "more" },
+  { route: "account", label: "Account", icon: "person", group: "more" },
 ];
 
 /// The rail button that opens the last book, or the file picker.

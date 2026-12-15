@@ -228,45 +228,40 @@ const shellNode: FakeNode = { tag: "div", classes: ["shell"] };
 const railNode: FakeNode = { tag: "nav", classes: ["rail"] };
 const browserNode: FakeNode = { tag: "div", classes: ["browser"] };
 
-test("the portal frame keeps the site header and mounts no landing footer", () => {
+test("the portal frame removes the public site header and mounts no landing footer", () => {
   // Paint the landing frame first, as web-main does before authMe answers.
   mountFrame({ active: "home" });
+  assert.equal(document.body.querySelectorAll(".site-top").length, 1);
+  assert.equal(document.body.querySelectorAll(".site-nav").length, 1);
   assert.equal(document.body.querySelectorAll(".site-foot").length, 1);
 
   mountFrame({ portal: true });
   assert.equal(document.body.classList.contains("has-site-frame"), true);
-  assert.equal(document.body.querySelectorAll(".site-top").length, 1);
+  assert.equal(document.body.querySelectorAll(".site-top").length, 0, "no public header inside the app");
+  assert.equal(document.body.querySelectorAll(".site-nav").length, 0, "no public site links inside the app");
   assert.equal(document.body.querySelectorAll(".site-foot").length, 0);
   assert.equal(document.body.querySelectorAll(".skip-link").length, 1);
-
-  const header = document.body.querySelector(".site-top");
-  assert.ok(header);
-  assert.equal(header.querySelectorAll(".site-auth").length, 0);
-  const links = header.querySelectorAll("a");
-  assert.equal(links.find((link) => link.textContent === "Home")?.href, "/");
-  assert.equal(links.find((link) => link.textContent === "Store")?.href, "/?page=store");
 });
 
-test("a non-portal page still mounts the footer with the landing frame", () => {
+test("a non-portal page keeps the public navigation and footer", () => {
   mountFrame({ active: "help" });
   assert.equal(document.body.querySelectorAll(".site-top").length, 1);
   assert.equal(document.body.querySelectorAll(".site-foot").length, 1);
   assert.equal(document.body.querySelectorAll(".site-auth").length, 1);
+  const header = document.body.querySelector(".site-top");
+  assert.ok(header);
+  const links = header.querySelectorAll(".site-link");
+  assert.equal(links.find((link) => link.textContent === "Home")?.href, "/");
+  assert.equal(links.find((link) => link.textContent === "Store")?.href, "/#store");
+  assert.equal(links.find((link) => link.textContent === "Help")?.href, "/help.html");
+  assert.equal(links.find((link) => link.textContent === "Contact")?.href, "/contact.html");
 });
 
 for (const width of [320, 390, 430, 760, 761, 1000, 1280]) {
   test(`the portal layout is right at ${width}px wide`, () => {
-    const body = computed(portalContext(railNode, [appNode, shellNode]), rules, width);
     const bodyStyle = computed([htmlNode, { tag: "body", classes: ["has-site-frame", "is-portal"] }], rules, width);
     assert.equal(bodyStyle.get("height"), "100dvh");
     assert.equal(bodyStyle.get("overflow"), "hidden");
-
-    const header = computed(
-      portalContext({ tag: "header", classes: ["site-top"] }, [appNode]),
-      rules,
-      width,
-    );
-    assert.equal(header.get("flex"), "0 0 auto");
 
     const app = computed(
       portalContext({ tag: "div", id: "app", classes: [] }),
@@ -283,22 +278,39 @@ for (const width of [320, 390, 430, 760, 761, 1000, 1280]) {
       width,
     );
     assert.equal(shell.get("height"), "100%");
-    assert.equal(shell.get("overflow-y"), "auto");
-    assert.equal(shell.get("grid-template-rows"), "minmax(0, 1fr)");
+    assert.equal(shell.get("overflow"), "hidden");
+
+    const top = computed(
+      portalContext({ tag: "header", classes: ["app-top"] }, [appNode, shellNode]),
+      rules,
+      width,
+    );
+    const rail = computed(portalContext(railNode, [appNode, shellNode]), rules, width);
 
     if (width <= 760) {
-      assert.equal(body.get("height"), "auto", "the phone rail keeps its own height");
-      assert.equal(body.get("position"), "fixed");
-      assert.equal(body.get("top"), "auto");
-      assert.equal(body.get("right"), "0");
-      assert.equal(body.get("bottom"), "0");
-      assert.equal(body.get("left"), "0");
-      assert.equal(body.get("flex-direction"), "row");
+      assert.equal(shell.get("grid-template-rows"), "auto minmax(0, 1fr)");
+      assert.equal(top.get("display"), "flex", "the compact top bar is visible on a phone");
+      assert.equal(top.get("grid-row"), "1");
+      assert.equal(rail.get("position"), "fixed", "the phone rail is a slide-in drawer");
+      assert.equal(rail.get("top"), "0");
+      assert.equal(rail.get("left"), "0");
+      assert.equal(rail.get("bottom"), "0");
+      assert.equal(rail.get("height"), "100dvh");
+      assert.equal(rail.get("flex-direction"), "column");
+      assert.equal(rail.get("transform"), "translateX(-105%)");
+      assert.equal(rail.get("visibility"), "hidden");
+
+      const openShell: FakeNode = { tag: "div", classes: ["shell", "is-nav-open"] };
+      const openRail = computed(portalContext(railNode, [appNode, openShell]), rules, width);
+      assert.equal(openRail.get("transform"), "none");
+      assert.equal(openRail.get("visibility"), "visible");
     } else {
-      assert.equal(body.get("height"), "100%", "the desktop rail fills the app height");
-      assert.equal(body.get("position"), "sticky");
-      assert.equal(body.get("top"), "0");
-      assert.equal(body.get("flex-direction"), "column");
+      assert.equal(shell.get("grid-template-rows"), "minmax(0, 1fr)");
+      assert.equal(top.get("display"), "none", "the wide window uses the fixed side column");
+      assert.equal(rail.get("height"), "100%", "the desktop rail fills the app height");
+      assert.equal(rail.get("position"), "sticky");
+      assert.equal(rail.get("top"), "0");
+      assert.equal(rail.get("flex-direction"), "column");
     }
   });
 }
@@ -308,6 +320,7 @@ test("the desktop Tauri window keeps its own layout with no portal frame", () =>
   const shell = computed(nodes.slice(0, -1), rules, 1280);
   const rail = computed(nodes, rules, 1280);
   assert.equal(shell.get("height"), "100dvh");
+  assert.equal(shell.get("overflow"), "hidden");
   assert.equal(rail.get("height"), "100%");
   assert.equal(rail.get("position"), "sticky");
   assert.equal(rail.get("flex-direction"), "column");

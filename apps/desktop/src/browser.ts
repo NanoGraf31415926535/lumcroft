@@ -328,7 +328,7 @@ export class BrowserView {
     const input = document.createElement("input");
     input.className = "browser-url-input";
     input.type = "text";
-    input.placeholder = "Search the web or enter an address";
+    input.placeholder = "Search or enter address";
     input.setAttribute("aria-label", "Search or enter address");
     input.autocomplete = "off";
     input.spellcheck = false;
@@ -392,18 +392,22 @@ export class BrowserView {
     this.closeButton.append(icon("close", { size: ICON_SIZE.inline }));
     this.closeButton.addEventListener("click", () => this.close());
 
+    const navGroup = document.createElement("div");
+    navGroup.className = "browser-nav-group";
+    navGroup.append(this.backButton, this.forwardButton, this.reloadButton);
+    const actions = document.createElement("div");
+    actions.className = "browser-actions";
+    actions.append(this.readerButton, this.saveButton);
+
     row.append(
-      this.backButton,
-      this.forwardButton,
-      this.reloadButton,
+      navGroup,
       this.siteLabel,
       spacer,
-      this.readerButton,
-      this.saveButton,
+      actions,
       this.closeButton,
     );
-    // The phone back arrow lives in the top bar; the address row keeps the
-    // history buttons, reload, site, reader toggle, save and close.
+    // The phone back arrow lives in the top bar. A narrow phone wraps the
+    // history group above Reader mode and Save to shelf so every control fits.
 
     this.saveLine = document.createElement("p");
     this.saveLine.className = "browser-save-note";

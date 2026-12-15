@@ -7,7 +7,7 @@ import { element, greeting, percentOf, coverOf, bookButton } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
 export function homePage(state: PageState, handlers: PageHandlers): HTMLElement {
-  const page = element("div", "page");
+  const page = element("div", "page page-home");
   const head = element("header", "page-head");
   const words = element("div", "page-title");
   const title = element("div", "title-row");
@@ -15,7 +15,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   title.append(element("h1", "greeting", greeting(state.appearance.name)));
   words.append(title, element("p", "subtle", "A quiet place for the book you are reading."));
   const actions = element("div", "pill-row");
-  const open = element("button", "button", "Open a file");
+  const open = element("button", "button primary home-open-action", "Open a file");
   open.type = "button";
   open.dataset.guide = "add";
   open.prepend(icon("plus", { size: ICON_SIZE.inline }));
@@ -60,20 +60,16 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
       element(
         "p",
         undefined,
-        "Open a book from your Mac, or look through the free books in the store. Everything you add stays on this machine.",
+        "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add stays on this machine.",
       ),
     );
     const row = element("div", "pill-row");
     row.style.justifyContent = "center";
-    const file = element("button", "button primary", "Open a file");
-    file.type = "button";
-    file.prepend(icon("plus", { size: ICON_SIZE.inline }));
-    file.addEventListener("click", handlers.openFile);
     const store = element("button", "button", "Browse the store");
     store.type = "button";
     store.prepend(icon("store", { size: ICON_SIZE.inline }));
     store.addEventListener("click", handlers.goStore);
-    row.append(file, store);
+    row.append(store);
     empty.append(row);
     page.append(empty);
     return page;

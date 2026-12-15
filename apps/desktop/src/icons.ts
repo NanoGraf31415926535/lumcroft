@@ -7,6 +7,7 @@
 
 export type IconName =
   | "home"
+  | "menu"
   | "library"
   | "store"
   | "settings"
@@ -41,6 +42,7 @@ export type IconName =
 
 export const ICON_PATHS: Record<IconName, string> = {
   home: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
+  menu: "M4 7h16M4 12h16M4 17h16",
   library: "M3 5h18M3 12.5h18M3 19.5h18M7.5 5v7.5M16.5 12.5v7",
   store: "M5.5 8h13l-1 12h-11zM9 8V6.5a3 3 0 0 1 6 0V8",
   settings: "M4 7.5h5M13 7.5h7M4 16.5h3M11 16.5h9M12 4.5v6M8 14v5",

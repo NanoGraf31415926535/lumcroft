@@ -3,9 +3,8 @@
 // The landing page, the Help page, the Contact page, the Privacy page, the
 // Developer page and the 404 page draw the same two pieces, so the product
 // looks the same from the first screen to the last page of a book. The signed
-// in shelf keeps only the header: its app fills the rest of the window, with
-// no landing footer under it. The header keeps one brand: the shelf hides its
-// rail name while the site header is on screen.
+// in shelf has no public site frame: the app draws its own top bar and
+// sidebar, so public links never sit inside the app.
 //
 // Every colour comes from `themes.json` through `theme.ts`. The site wears the
 // paper palette of the brand.
@@ -84,17 +83,17 @@ export function siteHeader(options: FrameOptions = {}): HTMLElement {
   const header = el("header", "site-top");
   header.append(brand());
 
-  const nav = el("nav", "site-nav");
-  nav.setAttribute("aria-label", "Site");
-  nav.append(
-    navLink("Home", portal ? "/" : "/", active === "home"),
-    navLink("Store", portal ? "/?page=store" : "/#store", active === "store"),
-    navLink("Help", SITE.help, active === "help"),
-    navLink("Contact", SITE.contact, active === "contact"),
-  );
-  header.append(nav);
-
   if (!portal) {
+    const nav = el("nav", "site-nav");
+    nav.setAttribute("aria-label", "Site");
+    nav.append(
+      navLink("Home", "/", active === "home"),
+      navLink("Store", "/#store", active === "store"),
+      navLink("Help", SITE.help, active === "help"),
+      navLink("Contact", SITE.contact, active === "contact"),
+    );
+    header.append(nav);
+
     const auth = el("div", "site-auth");
     const signIn = el("a", "site-button quiet", "Sign in");
     signIn.href = SITE.signIn;
@@ -184,8 +183,10 @@ export function mountFrame(options: FrameOptions = {}): void {
   }
   const skip = el("a", "skip-link", "Skip to content");
   skip.href = "#main";
-  body.prepend(skip, siteHeader(options));
-  if (!options.portal) {
+  if (options.portal) {
+    body.prepend(skip);
+  } else {
+    body.prepend(skip, siteHeader(options));
     body.append(siteFooter(options));
   }
 }

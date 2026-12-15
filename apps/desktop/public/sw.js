@@ -4,7 +4,7 @@
 // The store index is not part of the install. It is fetched when the Store
 // page opens, and this worker keeps that answer for the next visit.
 
-const CACHE = "pagefold-v6";
+const CACHE = "pagefold-v7";
 const SHELL = [
   "/",
   "/index.html",
@@ -73,6 +73,18 @@ self.addEventListener("fetch", (event) => {
   }
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) {
+    return;
+  }
+  // The service worker serves static assets only. Account calls and any
+  // request that carries credentials or an authorization header go straight
+  // to the network, so one account never sees another account's answer.
+  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    return;
+  }
+  if (request.headers.has("authorization")) {
+    return;
+  }
+  if (request.credentials === "include" && request.mode !== "navigate") {
     return;
   }
   if (request.mode === "navigate") {

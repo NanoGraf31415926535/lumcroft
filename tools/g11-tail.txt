@@ -1,0 +1,33 @@
+/// The words of a run of blocks, in reading order, as one text.
+///
+/// A picture and a rule hold no words, so they are left out. A table keeps its
+/// cells, and a list keeps its items, so a chapter of any shape reads whole.
+function blocksText(blocks: Block[]): string {
+  const parts: string[] = [];
+  for (const block of blocks) {
+    switch (block.type) {
+      case "heading":
+      case "paragraph":
+      case "quote":
+      case "footnote":
+        parts.push(block.content.text);
+        break;
+      case "list":
+        parts.push(block.items.map((item) => item.text).join(" "));
+        break;
+      case "code":
+        parts.push(block.text);
+        break;
+      case "table":
+        parts.push([...block.header, ...block.rows.flat()].map((cell) => cell.text).join(" "));
+        break;
+      case "image":
+      case "divider":
+        break;
+    }
+  }
+  return parts
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter((part) => part.length > 0)
+    .join("\n\n");
+}

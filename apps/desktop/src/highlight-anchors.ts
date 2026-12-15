@@ -8,12 +8,15 @@
 import type { Section } from "./contents";
 import type { Block, Chapter, Document, Highlight, Note } from "./types";
 
-/// The five marker colours that every theme has a shade for.
-export const HIGHLIGHT_COLOURS = ["yellow", "green", "blue", "pink", "orange"] as const;
+/// The four marker colours that every theme has a shade for.
+export const HIGHLIGHT_COLOURS = ["yellow", "green", "blue", "pink"] as const;
 export type HighlightColour = (typeof HIGHLIGHT_COLOURS)[number];
 
 /// The CSS variable that draws one colour in the current theme.
 export function colourVariable(colour: string): string {
+  if (colour === "orange") {
+    return "--highlight-5";
+  }
   const index = HIGHLIGHT_COLOURS.indexOf(colour as HighlightColour);
   return `--highlight-${index >= 0 ? index + 1 : 1}`;
 }

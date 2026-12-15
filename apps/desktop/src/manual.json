@@ -210,7 +210,7 @@
         "panel": "contents"
       },
       "steps": [
-        "Select words on the page. In the selection menu choose a colour under Highlight: Highlight yellow, Highlight green, Highlight blue, Highlight pink or Highlight orange. Or choose Note, Copy, Look up or Share.",
+        "Select words on the page. In the selection menu choose a colour under Highlight: Highlight yellow, Highlight green, Highlight blue or Highlight pink. Or choose Note, Copy, Look up or Share.",
         "Choose Note to open the note editor. Type in Your note, then choose Save. Choose Cancel to leave it alone.",
         "Choose an existing highlight to open its menu: Add note, Copy, Share, Delete or Edit colour. In the note editor choose Delete note to remove a note.",
         "The Highlights tab in Contents lists every kept passage. Choose one to jump to it, or choose Copy Markdown to copy them."
@@ -1582,11 +1582,6 @@
     },
     {
       "label": "Highlight pink",
-      "where": "Selection menu",
-      "section": "highlights-notes"
-    },
-    {
-      "label": "Highlight orange",
       "where": "Selection menu",
       "section": "highlights-notes"
     },

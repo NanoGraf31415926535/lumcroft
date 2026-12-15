@@ -91,10 +91,10 @@ function savedHighlight(
   };
 }
 
-test("a selection menu holds Highlight with five colours, Note, Copy, Look up and Share", () => {
+test("a selection menu holds Highlight with four colours, Note, Copy, Look up and Share", () => {
   assert.deepEqual(selectionMenuItems(), ["Highlight", "Note", "Copy", "Look up", "Share"]);
-  assert.equal(HIGHLIGHT_COLOURS.length, 5);
-  assert.deepEqual([...HIGHLIGHT_COLOURS], ["yellow", "green", "blue", "pink", "orange"]);
+  assert.equal(HIGHLIGHT_COLOURS.length, 4);
+  assert.deepEqual([...HIGHLIGHT_COLOURS], ["yellow", "green", "blue", "pink"]);
   const model = selectionMenuModel("some words", { left: 300, top: 260, width: 120, height: 24 }, { width: 800, height: 600 });
   assert.deepEqual(model.items, selectionMenuItems());
   assert.equal(model.colours, HIGHLIGHT_COLOURS);

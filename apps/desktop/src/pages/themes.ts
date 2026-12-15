@@ -51,7 +51,7 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
     preview.append(accent);
 
     const dots = element("span", "theme-dots");
-    for (const colour of theme.highlights) {
+    for (const colour of theme.highlights.slice(0, 4)) {
       const dot = element("i", "theme-dot");
       dot.style.background = colour;
       dots.append(dot);

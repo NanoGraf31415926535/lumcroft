@@ -358,7 +358,7 @@ fn highlight_and_note_can_be_added_listed_and_removed() {
 fn settings_keep_typed_values_and_extra_keys() {
     let (folder, shelf) = scratch("settings");
     let output = run(&shelf, &["shelf", "settings", "--json"]);
-    assert_eq!(ok(&output)["theme"], "paper");
+    assert_eq!(ok(&output)["theme"], "leather");
 
     let output = run(
         &shelf,

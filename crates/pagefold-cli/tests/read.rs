@@ -200,12 +200,12 @@ fn a_highlight_and_a_note_reach_the_shelf() {
 fn a_theme_a_font_and_a_size_are_kept_for_the_app_too() {
     let (folder, shelf, book) = shelf_with_book("theme");
     let mut reader = open(&shelf, &book);
-    assert_eq!(reader.settings.theme, "paper");
+    assert_eq!(reader.settings.theme, "leather");
 
-    // The second theme in the list is the night version of Paper.
+    // The second theme in the list is Paper.
     let frame = feed(&mut reader, &[Key::Char('t'), Key::Char('j'), Key::Enter]);
-    assert!(frame.contains("theme night"), "the status line says so");
-    assert_eq!(shelf.settings().expect("settings").theme, "night");
+    assert!(frame.contains("theme paper"), "the status line says so");
+    assert_eq!(shelf.settings().expect("settings").theme, "paper");
 
     feed(&mut reader, &[Key::Char('f'), Key::Char('j'), Key::Enter]);
     assert_eq!(shelf.settings().expect("settings").font, "sans");

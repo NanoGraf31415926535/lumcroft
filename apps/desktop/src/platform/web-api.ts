@@ -29,7 +29,7 @@ import type {
   SystemVoice,
 } from "../types";
 import type { OpenedBook } from "../desktop-api";
-import { parseEpub } from "./web-parse";
+import { parseEpub, parsePdf } from "./web-parse";
 import {
   entries,
   fileName,
@@ -46,6 +46,13 @@ type Api = typeof Desktop.desktopApi;
 
 const STORE_INDEX = "store-index.json";
 const BOOK_LIMIT = 64 * 1024 * 1024;
+/// PDF bytes of this visit, kept for the original-page view. A PDF is parsed
+/// once, and the original view reads the same bytes without asking for them
+/// again.
+const pdfBytes = new Map<string, Uint8Array>();
+/// Files the picker selected but the reader has not parsed yet. Parsing starts
+/// in `openBook`, so the loading screen is already on the page.
+const pendingFiles = new Map<string, File>();
 
 let catalog: CatalogBook[] | null = null;
 let catalogLoading: Promise<CatalogBook[]> | null = null;
@@ -107,7 +114,18 @@ function normalizeUrl(raw: string): string {
 }
 
 function storePath(book: CatalogBook): string {
-  return `store:${book.id}.epub`;
+  const ending = /\.pdf(?:\?|$)/i.test(book.download_url) ? "pdf" : "epub";
+  return `store:${book.id}.${ending}`;
+}
+
+function isPdfFile(name: string): boolean {
+  return name.toLowerCase().split("?")[0]!.endsWith(".pdf");
+}
+
+function stemOf(name: string): string {
+  const clean = fileName(name);
+  const dot = clean.lastIndexOf(".");
+  return dot > 0 ? clean.slice(0, dot) : clean;
 }
 
 function localPath(file: File): string {
@@ -288,7 +306,7 @@ function chooseFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".epub,application/epub+zip";
+    input.accept = ".epub,application/epub+zip,.pdf,application/pdf";
     input.style.position = "fixed";
     input.style.left = "-10000px";
     input.style.top = "0";
@@ -304,15 +322,7 @@ function chooseFile(): Promise<File | null> {
   });
 }
 
-async function addFile(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const document = await parseEpub(bytes);
-  const path = localPath(file);
-  await updateShelf((state) => {
-    putBook(state, path, document, { open: true });
-  });
-  return path;
-}
+
 
 function opened(path: string, document: Document, position: ReadingPosition): OpenedBook {
   return { path, document, position };
@@ -402,6 +412,18 @@ export const webApi: Api = {
         return openWebBook(path, false);
       }
     }
+    const pending = pendingFiles.get(path);
+    if (pending) {
+      pendingFiles.delete(path);
+      const bytes = new Uint8Array(await pending.arrayBuffer());
+      const pdf = isPdfFile(pending.name);
+      const document = pdf ? await parsePdf(bytes, stemOf(pending.name)) : await parseEpub(bytes);
+      if (pdf) pdfBytes.set(path, bytes.slice());
+      await updateShelf((state) => {
+        putBook(state, path, document, { open: true });
+      });
+      return opened(path, document, { chapter: 0, page: 0, percent: 0 });
+    }
     const state = await shelf();
     const book = state.books[path];
     if (!book) {
@@ -411,6 +433,22 @@ export const webApi: Api = {
       setPosition(next, path, next.books[path]?.entry.position ?? book.entry.position);
     });
     return opened(path, book.document, book.entry.position);
+  },
+
+  readPdf: async (path: string): Promise<ArrayBuffer> => {
+    let bytes = pdfBytes.get(path);
+    if (!bytes && path.startsWith("store:")) {
+      const books = await loadCatalog();
+      const book = books.find((candidate) => storePath(candidate) === path);
+      if (book) {
+        bytes = await fetchBytes(book.download_url, book.id);
+        pdfBytes.set(path, bytes.slice());
+      }
+    }
+    if (!bytes) {
+      throw new Error("Open the PDF file again to show its original pages.");
+    }
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   },
 
   openWeb: (url: string): Promise<OpenedBook> => openWebBook(url, false),
@@ -437,6 +475,8 @@ export const webApi: Api = {
   recentBooks: async (): Promise<LibraryEntry[]> => entries(await shelf()),
 
   removeBook: async (path: string): Promise<LibraryEntry[]> => {
+    pdfBytes.delete(path);
+    pendingFiles.delete(path);
     const state = await updateShelf((next) => {
       delete next.books[path];
       delete next.marks[path];
@@ -840,10 +880,13 @@ export const webApi: Api = {
 
   storeAdd: async (book: CatalogBook): Promise<LibraryEntry> => {
     const bytes = await fetchBytes(book.download_url, book.id);
-    const document = await parseEpub(bytes);
+    const path = storePath(book);
+    const pdf = isPdfFile(book.download_url) || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
+    const document = pdf ? await parsePdf(bytes, book.title) : await parseEpub(bytes);
+    if (pdf) pdfBytes.set(path, bytes.slice());
     let entry: LibraryEntry | null = null;
     await updateShelf((state) => {
-      entry = putBook(state, storePath(book), document);
+      entry = putBook(state, path, document);
     });
     if (!entry) {
       throw new Error("The book was not added.");
@@ -860,10 +903,12 @@ export const webApi: Api = {
     if (!file) {
       return null;
     }
-    if (!file.name.toLowerCase().endsWith(".epub")) {
-      throw new Error("The web version opens EPUB files only. Pick a file that ends in .epub.");
+    if (!file.name.toLowerCase().endsWith(".epub") && !file.name.toLowerCase().endsWith(".pdf")) {
+      throw new Error("The web version opens EPUB and PDF files. Pick a file that ends in .epub or .pdf.");
     }
-    return addFile(file);
+    const path = localPath(file);
+    pendingFiles.set(path, file);
+    return path;
   },
 
   // The account of the browser build. The session is an HttpOnly cookie of the

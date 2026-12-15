@@ -135,6 +135,10 @@ export const desktopApi = {
       }
       throw new Error("The reader needs the window.");
     }),
+  readPdf: (path: string) =>
+    call<ArrayBuffer>("read_pdf", { path }, () => {
+      throw new Error("The reader needs the window to show original PDF pages.");
+    }),
   openWeb: (url: string) =>
     call<OpenedBook>("open_web", { url }, () => {
       throw new Error("The reader needs the window.");

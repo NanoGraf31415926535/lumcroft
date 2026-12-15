@@ -223,6 +223,10 @@ export interface Metadata {
   site?: string | null;
   /// The date the page gives for its publication, when it is present.
   published?: string | null;
+  /// Number of pages in the source PDF, when the source has pages.
+  page_count?: number | null;
+  /// True when a PDF has no text layer and must be read as original pages.
+  pdf_scanned?: boolean | null;
 }
 
 /// One fetched page for the browser screen: the reader document, whether the

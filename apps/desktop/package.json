@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.9.0",
-    "@tauri-apps/plugin-dialog": "^2.4.1"
+    "@tauri-apps/plugin-dialog": "^2.4.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0",

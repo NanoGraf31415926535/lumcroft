@@ -57,6 +57,7 @@ import {
 import { countIsFinal, pageLabelText } from "./page-count";
 import { slider, textField, toast } from "./controls";
 import type { SliderControl, TextFieldControl } from "./controls";
+import type { PdfPages as PdfPagesView } from "./pdf-pages";
 import { aiPanel } from "./ai-panel";
 import type { AiPanelControl } from "./ai-panel";
 import { listenPanel } from "./listen-panel";
@@ -179,6 +180,9 @@ export class BookView {
   private readonly urlField: TextFieldControl;
   private readonly refreshButton: HTMLButtonElement;
   private readonly markButton: HTMLButtonElement;
+  private readonly pdfButton: HTMLButtonElement;
+  private readonly pdfStage: HTMLElement;
+  private readonly bookFooter: HTMLElement;
   private readonly headerCover: HTMLImageElement;
   private readonly scrubber: SliderControl;
   private readonly scrubBubble: HTMLElement;
@@ -307,6 +311,10 @@ export class BookView {
   private searchTimer: number | null = null;
   private searchFlashTimer: number | null = null;
   private positionErrorShown = false;
+  // The original-page view of a PDF and the bytes reader that draws it.
+  private pdfMode = false;
+  private pdfPages: PdfPagesView | null = null;
+  private pdfEndWasOpen = false;
 
   constructor(
     settings: Settings,
@@ -337,6 +345,7 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
           <button class="chrome-button listen-button" type="button" data-action="listen">Listen</button>
           <button class="chrome-button search-button" type="button" data-action="search">Search</button>
+          <button class="chrome-button pdf-view-button" type="button" data-action="pdf-view" hidden>Original pages</button>
           <button class="chrome-button" type="button" data-action="ai">Ask AI</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
         </div>
@@ -345,6 +354,7 @@ export class BookView {
         <div class="book">
           <div class="page-window"><div class="listen-layer" aria-hidden="true"></div><div class="flow"></div></div>
         </div>
+        <div class="pdf-stage" hidden></div>
         <div class="book-end" hidden>
           <p class="book-end-kicker">The end</p>
           <div class="book-end-mark"></div>
@@ -507,6 +517,9 @@ export class BookView {
     must(this.element, ".url-form").prepend(this.urlField.element);
     this.refreshButton = must<HTMLButtonElement>(this.element, '[data-action="refresh"]');
     this.markButton = must<HTMLButtonElement>(this.element, '[data-action="bookmark"]');
+    this.pdfButton = must<HTMLButtonElement>(this.element, ".pdf-view-button");
+    this.pdfStage = must(this.element, ".pdf-stage");
+    this.bookFooter = must(this.element, ".book-footer");
     this.headerCover = must<HTMLImageElement>(this.element, ".header-cover");
     this.scrubber = slider({
       label: "Page in the book",
@@ -651,6 +664,12 @@ export class BookView {
   open(entry: LibraryEntry, book: Document): void {
     // A web book can replace the book in this view. Close the old session
     // before the new book starts its own record.
+    this.leavePdfView(false);
+    if (this.pdfPages) {
+      this.pdfPages.destroy();
+      this.pdfPages = null;
+      this.pdfStage.replaceChildren();
+    }
     this.stopListening();
     this.listenPanelControl.setNotice(null);
     this.finishSession();
@@ -659,6 +678,10 @@ export class BookView {
     this.setNext(null);
     this.bookPath = entry.path;
     this.book = book;
+    const pdf = this.isPdfBook();
+    this.pdfButton.hidden = !pdf;
+    this.pdfButton.textContent = "Original pages";
+    this.pdfButton.setAttribute("aria-label", "Show original PDF pages");
     this.bookTitle.textContent = entry.title;
     this.webUrl = entry.path.startsWith("http") ? entry.path : null;
     this.author = entry.author ?? null;
@@ -919,6 +942,8 @@ export class BookView {
       window.clearTimeout(this.searchFlashTimer);
     }
     void this.audio?.close();
+    this.pdfPages?.destroy();
+    this.pdfPages = null;
     this.element.remove();
   }
 
@@ -1026,6 +1051,14 @@ export class BookView {
       this.flow.replaceChildren(note);
     } else {
       this.flow.replaceChildren(chapterElement(part, false));
+    }
+    if (this.book?.metadata.pdf_scanned && this.isPdfBook()) {
+      const offer = document.createElement("button");
+      offer.type = "button";
+      offer.className = "primary-button pdf-scan-offer";
+      offer.dataset.action = "pdf-view";
+      offer.textContent = "Show original pages";
+      this.flow.append(offer);
     }
     // A chapter that does not start the book gets a quiet rule above its name.
     const section = this.sections[index];
@@ -2754,6 +2787,13 @@ export class BookView {
         this.finishSession();
         this.handlers.onLibrary();
         break;
+      case "pdf-view":
+        if (this.pdfMode) {
+          this.leavePdfView();
+        } else {
+          void this.enterPdfView();
+        }
+        break;
       case "details":
         this.stopListening();
         this.flushRating();
@@ -2805,6 +2845,88 @@ export class BookView {
         this.stopListening();
         this.goToSection(0, 0);
         break;
+    }
+  }
+
+  // ----- Original PDF pages -----
+
+  /// True for a PDF, including a scanned PDF with no text layer.
+  private isPdfBook(): boolean {
+    const clean = (this.bookPath ?? "").toLowerCase().split("?")[0] ?? "";
+    return (
+      clean.endsWith(".pdf") ||
+      this.book?.metadata.pdf_scanned === true ||
+      this.book?.metadata.page_count != null
+    );
+  }
+
+  /// Switch a PDF from reflowed text to the real pages of the file.
+  private async enterPdfView(): Promise<void> {
+    const path = this.bookPath;
+    if (!path || !this.isPdfBook() || this.pdfMode) {
+      return;
+    }
+    this.pdfMode = true;
+    this.element.dataset.pdfView = "true";
+    this.pdfButton.textContent = "Reflowed text";
+    this.pdfButton.setAttribute("aria-label", "Return to the reflowed text");
+    this.closePanels();
+    this.closeToolPopups();
+    this.pdfEndWasOpen = !this.endCard.hidden;
+    this.endCard.hidden = true;
+    this.bookEl.hidden = true;
+    this.bookFooter.hidden = true;
+    this.pdfStage.hidden = false;
+    try {
+      const { PdfPages } = await import("./pdf-pages");
+      if (!this.pdfMode || this.bookPath !== path) {
+        return;
+      }
+      if (!this.pdfPages) {
+        this.pdfPages = new PdfPages(this.pdfStage);
+      }
+      this.pdfPages.visible = true;
+      await this.pdfPages.open(path, 1);
+    } catch {
+      if (!this.pdfMode || this.bookPath !== path) {
+        return;
+      }
+      this.pdfPages?.destroy();
+      this.pdfPages = null;
+      this.pdfStage.replaceChildren();
+      const note = document.createElement("p");
+      note.className = "pdf-status";
+      note.textContent =
+        "Cannot show the original pages. The PDF page reader could not be loaded.";
+      this.pdfStage.append(note);
+    }
+  }
+
+  /// Go back to the reflowed text, keeping the page that was open.
+  private leavePdfView(remeasure = true): void {
+    if (!this.pdfMode) {
+      if (this.pdfPages) {
+        this.pdfPages.visible = false;
+      }
+      return;
+    }
+    this.pdfMode = false;
+    this.element.dataset.pdfView = "false";
+    this.pdfStage.hidden = true;
+    if (this.pdfPages) {
+      this.pdfPages.visible = false;
+    }
+    this.pdfButton.textContent = "Original pages";
+    this.pdfButton.setAttribute("aria-label", "Show original PDF pages");
+    if (!this.bookPath || !this.book) {
+      return;
+    }
+    this.bookEl.hidden = false;
+    this.bookFooter.hidden = false;
+    this.endCard.hidden = !this.pdfEndWasOpen;
+    if (remeasure) {
+      this.flow.style.visibility = "hidden";
+      void this.measureBook();
     }
   }
 
@@ -4274,6 +4396,10 @@ export class BookView {
         this.closePanels();
         return;
       }
+      if (this.pdfMode) {
+        this.leavePdfView();
+        return;
+      }
       this.handlers.onLibrary();
       return;
     }
@@ -4302,6 +4428,21 @@ export class BookView {
       this.flow.contains(selected.anchorNode)
     ) {
       return;
+    }
+    if (this.pdfMode) {
+      switch (event.key) {
+        case "ArrowRight":
+        case "PageDown":
+        case " ":
+          event.preventDefault();
+          void this.pdfPages?.step(1);
+          return;
+        case "ArrowLeft":
+        case "PageUp":
+          event.preventDefault();
+          void this.pdfPages?.step(-1);
+          return;
+      }
     }
     switch (event.key) {
       case "ArrowRight":

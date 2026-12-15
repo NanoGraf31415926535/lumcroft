@@ -35,7 +35,7 @@ Supported now:
 | EPUB | epub | Spine items become chapters, cover image, metadata |
 | DOCX | docx | Headings, lists, tables, hyperlinks and inline pictures |
 | Old Word | doc | Detected and answered with advice to save as DOCX or RTF |
-| PDF | pdf | Text per page, one chapter per page |
+| PDF | pdf | Text layer reflowed into one book, metadata, first-page cover, original pages in the reader |
 | Images | png, jpg, jpeg, gif, webp, bmp, tif, tiff, svg, avif | One page document with the image |
 | Kindle | mobi, prc, azw, azw3 | PalmDOC, MOBI and HUFF/CDIC records, HTML cleaned, pictures |
 | FB2 | fb2 | Sections as chapters, notes at the end, base64 pictures |

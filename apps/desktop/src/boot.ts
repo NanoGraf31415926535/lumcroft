@@ -14,6 +14,7 @@ import { mountShell } from "./shell";
 import type { ShellStart } from "./shell";
 import type { LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
+import { failedScreen, loadingScreen, plainOpenReason } from "./open-state";
 
 /// The few things a shell gives the shared boot.
 export interface BootPlatform {
@@ -35,19 +36,6 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
-}
-
-function loadingScreen(host: string): HTMLElement {
-  const screen = document.createElement("div");
-  screen.className = "loading";
-  const site = document.createElement("p");
-  site.className = "loading-site";
-  site.textContent = host;
-  const note = document.createElement("p");
-  note.className = "loading-note";
-  note.textContent = "Fetching the page and setting the type.";
-  screen.append(site, note);
-  return screen;
 }
 
 function fileName(path: string): string {
@@ -293,7 +281,14 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       }
     }
     const mine = ++session;
-    app.replaceChildren(loadingScreen(fileName(path)));
+    const suffix = extension(path);
+    const pdf = suffix === "pdf" || path.toLowerCase().includes(".pdf");
+    app.replaceChildren(
+      loadingScreen(
+        fileName(path),
+        pdf ? "Opening the PDF and setting the type." : "Opening the book and setting the type.",
+      ),
+    );
     try {
       const book = await api.openBook(path);
       const entry = await entryFor(book);
@@ -309,10 +304,14 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
         await openUrl(path);
         return;
       }
-      showShell();
-      window.setTimeout(() => {
-        void messageDialog("Cannot open the book", errorMessage(error));
-      }, 0);
+      app.replaceChildren(
+        failedScreen(fileName(path), plainOpenReason(error), {
+          back: () => showShell(),
+          another: () => {
+            void openFromDialog();
+          },
+        }),
+      );
     }
   };
 

@@ -84,6 +84,12 @@ pub struct Metadata {
     /// The date the page says it was published, as the page gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<String>,
+    /// Number of pages in the source PDF, when the source has pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<u32>,
+    /// True when a PDF has no text layer and must be read as original pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf_scanned: Option<bool>,
 }
 
 /// Where the document came from.

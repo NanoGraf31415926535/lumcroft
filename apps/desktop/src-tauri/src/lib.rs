@@ -214,6 +214,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_book,
+            read_pdf,
             open_web,
             refresh_web,
             fetch_web_page,
@@ -568,6 +569,27 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         next: None,
         notice: None,
     })
+}
+
+/// Read the bytes of a PDF for the original-page view.
+///
+/// The bytes go back as a raw IPC response, not as a JSON list, so a 40 MB
+/// PDF is not turned into a huge string. Reading runs on a blocking thread.
+#[tauri::command]
+async fn read_pdf(path: String) -> Result<tauri::ipc::Response, String> {
+    let file = PathBuf::from(path);
+    let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        const LIMIT: u64 = 64 * 1024 * 1024;
+        let metadata = std::fs::metadata(&file)
+            .map_err(|_| "The PDF file could not be read.".to_string())?;
+        if metadata.len() > LIMIT {
+            return Err("This PDF is larger than 64 MB, so it was not opened.".to_string());
+        }
+        std::fs::read(&file).map_err(|_| "The PDF file could not be read.".to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// True when a document has no words to read.

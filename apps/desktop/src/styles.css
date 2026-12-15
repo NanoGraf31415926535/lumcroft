@@ -2065,3 +2065,160 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
 .dictionary-definition {
   color: var(--ink);
 }
+
+/* ---------- PDF original pages ---------- */
+
+.chrome-button[hidden],
+.book[hidden],
+.book-footer[hidden],
+.pdf-stage[hidden] {
+  display: none;
+}
+
+.pdf-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--header-bg);
+}
+
+.pdf-page-label,
+.pdf-zoom-label {
+  min-width: 110px;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+  text-align: center;
+}
+
+.pdf-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.pdf-zoom-slider {
+  flex: 0 1 132px;
+  width: 132px;
+}
+
+.pdf-canvas-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+  background: var(--paper);
+}
+
+.pdf-status {
+  margin: auto;
+  max-width: 44ch;
+  padding: 18px 22px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: var(--font-size);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.pdf-canvas {
+  display: block;
+  flex: 0 0 auto;
+  max-width: none;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  box-shadow: 0 14px 34px -20px var(--shadow);
+}
+
+.flow .pdf-scan-offer {
+  display: inline-block;
+  margin-top: 1.4em;
+  text-indent: 0;
+}
+
+@media (max-width: 720px) {
+  .pdf-toolbar {
+    gap: var(--space-xs);
+    padding: 8px 10px;
+  }
+  .pdf-page-label {
+    min-width: 92px;
+  }
+  .pdf-zoom-slider {
+    flex-basis: 88px;
+    width: 88px;
+  }
+}
+
+/* ---------- failed state for a file that cannot open ---------- */
+
+.open-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  height: 100%;
+  padding: var(--space-3xl);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+}
+
+.open-failed-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.open-failed h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+}
+
+.open-failed-file {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.open-failed-reason {
+  max-width: 46ch;
+  margin: var(--space-sm) 0 0;
+  font-size: var(--text-body, 16px);
+  line-height: 1.55;
+}
+
+.open-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}

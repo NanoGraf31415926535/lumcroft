@@ -175,12 +175,16 @@ fn docx_parses_headings_lists_and_tables() {
 }
 
 #[test]
-fn pdf_pages_become_chapters() {
+fn pdf_pages_reflow_into_one_book_with_page_count_and_cover() {
     let document = parse_path(&fixture("sample.pdf")).unwrap();
-    assert_eq!(chapter_titles(&document), vec!["Page 1", "Page 2"]);
+    assert_eq!(document.metadata.title.as_deref(), Some("sample"));
+    assert_eq!(document.metadata.page_count, Some(2));
+    assert!(document.metadata.cover.is_some());
+    assert_eq!(document.chapters.len(), 1);
     let text = document.plain_text();
     assert!(text.contains("Page one"), "text was: {text}");
     assert!(text.contains("Page two"), "text was: {text}");
+    assert!(text.find("Page one").unwrap() < text.find("Page two").unwrap());
 }
 
 #[test]

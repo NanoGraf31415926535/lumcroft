@@ -5,7 +5,7 @@ This Worker does two things:
 - It fetches one web page and returns it as the document that Pagefold opens.
   This is the browser side of the reader, with the same limits and the same
   blocks as the desktop app.
-- It serves the shelf: one Clerk account owns every row in Neon Postgres, and
+- It serves the shelf: one account owns every row in Neon Postgres, and
   row level security keeps each account to its own rows. `docs/accounts.md` has
   the account, database and key steps.
 
@@ -25,22 +25,24 @@ Read link feature says plainly that page fetching is not set up in this build.
 | `PUT /v1/books/:id` | Adds or changes one book of the caller |
 | `DELETE /v1/books/:id` | Removes one book of the caller, or 404 |
 
-Every address except `/health` needs `Authorization: Bearer <Clerk session
-token>`. The user id comes from the signed token, never from the body or the
-query. `src/clerk.ts` checks the signature with the public Clerk keys, then the
-user id goes into the transaction as `request.jwt.claims`, where the policies in
-`db/migrations/0002_rls.sql` read it.
+Sign in, sign out, the session and the emailed code live under `/v1/auth/`:
+`POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/logout`,
+`GET /v1/auth/me`, `POST /v1/auth/code/request`, `POST /v1/auth/code/verify`.
+Every other address except `/health` and `/v1/ai` needs the session cookie
+`pagefold_session`, which `src/auth.ts` hashes and looks up in `auth_sessions`.
+The user id goes into the transaction as `request.jwt.claims`, where the
+policies in `db/migrations/0002_rls.sql` read it.
 
-The Worker reads three names:
+The Worker reads two names:
 
 | Name | How to set it |
 | --- | --- |
 | `DATABASE_URL` | `npx wrangler secret put DATABASE_URL` |
-| `CLERK_ISSUER` | `npx wrangler secret put CLERK_ISSUER` |
-| `CLERK_AUTHORIZED_PARTIES` | plain value in `wrangler.toml`, optional |
+| `PAGEFOLD_ALLOWED_ORIGIN` | plain value in `wrangler.toml`, optional |
 
-There is no `CLERK_SECRET_KEY`. A public key checks the signature, and the
-service never calls Clerk's Backend API.
+There is no provider key: passwords are PBKDF2-SHA256 with 210000 iterations
+and salts, and sessions are rows in Postgres. `docs/accounts.md` has the full
+plan.
 
 ### Run the migrations
 
@@ -150,7 +152,6 @@ From `apps/worker`:
 npx wrangler login
 npx wrangler deploy
 npx wrangler secret put DATABASE_URL
-npx wrangler secret put CLERK_ISSUER
 ```
 
 `wrangler deploy` prints the address, such as

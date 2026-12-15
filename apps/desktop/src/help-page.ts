@@ -75,13 +75,13 @@ function signingInSection(): HTMLElement {
     el(
       "p",
       undefined,
-      "Use your email address and password, or continue with Apple, GitHub or Google. Pagefold keeps your shelf in your account, so the same books open on every device. It keeps no copy on this computer.",
+      "Use your email address and a password of at least 10 characters. Pagefold keeps your shelf in your account, so the same books open on every device. It keeps no copy on this computer.",
     ),
   );
   const steps = el("ol");
   for (const step of [
-    "Choose New here? Create an account to make an account with an email address.",
-    "If Clerk sends a code to your email, type it in the Code from the email field.",
+    "Choose Create an account to make an account with an email address.",
+    "If Pagefold sends a code to your email, type it in the Six digit code field.",
     "To leave, open Account and choose Sign out. To erase the shelf, choose Delete account.",
   ]) {
     steps.append(el("li", undefined, step));

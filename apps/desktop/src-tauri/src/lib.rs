@@ -245,7 +245,7 @@ pub fn run() {
 
 /// Take a sign in that comes back from the system browser.
 ///
-/// Clerk sends the person back to `pagefold://auth`, and the link carries the
+/// The sign in sends the person back to `pagefold://auth`, and the link carries the
 /// session token. It is checked at once and then dropped.
 fn listen_for_sign_in(handle: tauri::AppHandle) {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

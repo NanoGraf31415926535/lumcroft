@@ -86,10 +86,10 @@ fn host_of(url: &str) -> String {
     }
 }
 
-/// The Clerk user id of the account that is signed in on this computer.
+/// The user id of the account that is signed in on this computer.
 ///
 /// This is the owner of every shelf row. The desktop app will take it from the
-/// Clerk session when the sign in screens land; until then it is read from
+/// browser session when the sign in screens land; until then it is read from
 /// `PAGEFOLD_USER_ID`, then from the same name in `.env`. Without it there is no
 /// owner, so the database is not used.
 pub fn owner_id() -> Option<String> {

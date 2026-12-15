@@ -7,8 +7,7 @@
 
 /// The service address of this build, or an empty string.
 export function aiService(): string {
-  const env = (import.meta as { env?: Record<string, string> }).env;
-  return (env?.VITE_PAGEFOLD_API_URL ?? "").trim().replace(/\/+$/, "");
+  return "/api";
 }
 
 /// One question for the AI helper.

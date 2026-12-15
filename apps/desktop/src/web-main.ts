@@ -6,7 +6,7 @@
 // to the last page of a book.
 
 import { bootApp } from "./boot";
-import { accountOf, loadClerk } from "./account/clerk";
+import { authMe } from "./account/browser";
 import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
@@ -22,7 +22,7 @@ const app = document.querySelector<HTMLElement>("#app");
 
 // The frame paints at once, so the first screen is never empty. The account is
 // read behind it: a quick answer keeps a signed in visitor from seeing the
-// landing page at all, and a slow one still gets the page while Clerk loads.
+// landing page at all, and a slow one still gets the page while it loads.
 mountFrame({ active: "home" });
 
 let painted = false;
@@ -35,12 +35,11 @@ const paintLanding = () => {
 };
 const grace = window.setTimeout(paintLanding, 300);
 
-void loadClerk()
-  .catch(() => null)
-  .then(async (clerk) => {
+void authMe()
+  .catch(() => ({ signed_in: false, email: null, user_id: null }))
+  .then(async (account) => {
     window.clearTimeout(grace);
-    const account = clerk?.session ? await accountOf(clerk).catch(() => null) : null;
-    if (!account?.signed_in) {
+    if (!account.signed_in) {
       paintLanding();
       return;
     }

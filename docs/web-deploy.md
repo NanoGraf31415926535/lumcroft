@@ -2,9 +2,9 @@
 
 This page is the plan for putting the Pagefold web build online for free. The deploy is one GitHub Actions workflow. A push to `main`, or the Run workflow button, builds the app, deploys the Worker, deploys the static folder to Cloudflare Pages, then checks both addresses. No token sits on anyone's laptop.
 
-The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with Clerk, and the Worker with Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, the database and the Worker names.
+The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with our own email and password sign in on the Worker, and Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, the database and the Worker names.
 
-The Neon database is made and migrated. The Cloudflare account is made, and the deploy has run: the Worker is live, and the site is at `https://pagefold-23p.pages.dev`. Section 5 lists the five values the workflow reads from GitHub.
+The Neon database is made and migrated. The Cloudflare account is made, and the deploy has run: the Worker is live, and the site is at `https://pagefold-23p.pages.dev`. Section 5 lists the three values the workflow reads from GitHub.
 
 ## 1. What is built
 
@@ -82,11 +82,11 @@ CI runs `npm run build:web`, so the same check runs on every push.
 | Check the token | Stops with a notice when `CLOUDFLARE_API_TOKEN` is missing. Nothing is deployed and the run is green. |
 | Tools | Node 22, Rust stable, the `wasm32-unknown-unknown` target, and the Rust cache |
 | Worker packages | `npm ci` in `apps/worker` |
-| Worker variables | Writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` and `CLERK_AUTHORIZED_PARTIES` in `apps/worker/wrangler.toml` |
+| Worker variables | Writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` in `apps/worker/wrangler.toml` |
 | Worker deploy | `npx wrangler deploy`. The step reads the `workers.dev` address from the deploy output and keeps it. |
-| Worker secrets | `DATABASE_URL` and `CLERK_ISSUER`, from the repository secrets, through `npx wrangler secret put` |
+| Worker secrets | `DATABASE_URL`, from the repository secrets, through `npx wrangler secret put` |
 | Web packages | `npm ci` in `apps/desktop` |
-| Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL`, `VITE_PAGEFOLD_FETCH_URL` and `VITE_CLERK_PUBLISHABLE_KEY` in the environment |
+| Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL` in the environment |
 | Pages project | Makes the `pagefold` project when it is missing |
 | Pages deploy | `npx wrangler pages deploy apps/desktop/dist-web --project-name pagefold --branch main` |
 | Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://pagefold-23p.pages.dev/` must answer the Pagefold page |
@@ -96,10 +96,9 @@ deploy output on every run, so a guessed subdomain cannot go wrong, and the
 address is never in git.
 
 The build reads its two values from the workflow environment:
-`VITE_PAGEFOLD_API_URL` from the address that the Worker deploy printed, and
-`VITE_CLERK_PUBLISHABLE_KEY` from the repository variable.
-`VITE_PAGEFOLD_FETCH_URL` gets the same Worker address, because one Worker
-fetches pages and keeps the shelf.
+`VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL`, both from the address
+that the Worker deploy printed, because one Worker fetches pages and keeps the
+shelf. The shelf calls go through the same origin at `/api`.
 
 The static upload sends the whole folder, including `fonts`, `icons`, `wasm`,
 `store-index.json`, `sw.js` and `manifest.webmanifest`.
@@ -122,25 +121,16 @@ Set these in GitHub: Settings, Secrets and variables, Actions.
 | `CLOUDFLARE_API_TOKEN` | secret | A Cloudflare API token for the account, with Workers Scripts:Edit and Cloudflare Pages:Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | secret | `772a140faed1e5ae7d90de7c25d8bea0` |
 | `DATABASE_URL` | secret | The pooled Neon address for the project `young-lake-48129089` |
-| `CLERK_ISSUER` | secret | The Clerk Frontend API address, `https://<slug>.clerk.accounts.dev` |
-| `CLERK_PUBLISHABLE_KEY` | variable | `pk_test_...`. Public by design, and the build needs it |
 
 No other value is read. The database was migrated once from a laptop; the
 workflow does not run the migrations.
-
-### Clerk needs two addresses
-
-Add both in the Clerk dashboard:
-
-- `https://pagefold-23p.pages.dev`, as an allowed origin and as a redirect address.
-- `pagefold://auth`, as a redirect address. The desktop app comes back on it.
 
 ### When the job fails
 
 It fails, and the job shows red, in these cases:
 
 - the Worker deploy prints no `workers.dev` address
-- `DATABASE_URL` or `CLERK_ISSUER` is empty
+- `DATABASE_URL` is empty
 - the built page does not carry the Worker address
 - `/health` is not ok, the database is down, or sign in is not set
 - `/v1/shelf` answers anything but 401 with no token
@@ -182,38 +172,21 @@ Past 100,000 requests in a day Cloudflare answers with error 1027 until midnight
 
 ## 4. Neon Postgres for the shelf
 
-The shelf lives in Neon Postgres. One Clerk user id owns every row, and Postgres row level security keeps each account to its own rows. The web app and the desktop app use the same shelf.
+The shelf lives in Neon Postgres. One user id owns every row, and Postgres row level security keeps each account to its own rows. The web app and the desktop app use the same shelf.
 
 The database address is a secret of the Worker in `apps/worker`. It never reaches the browser and it is never in git. `docs/accounts.md` has the migration command, the tables and the keys.
 
-The migrations ran once, on 14 December 2026, against the Neon project `young-lake-48129089`. The answer was `12 Pagefold tables, 12 with row level security.` Do not run them again on that database, and do not expect an empty database when you test it.
+The migrations run on every deploy (`npm run migrate` in `apps/worker`), against the Neon project `young-lake-48129089`. The last one, `0005_auth.sql`, adds the sign in tables. Do not expect an empty database when you test it.
 
-The Worker needs two secrets: `DATABASE_URL` and `CLERK_ISSUER`. The deploy workflow sets both on every run with `npx wrangler secret put`, from the repository secrets. The Clerk publishable key is not a secret, and it is the only Clerk value that reaches the browser.
-
-Reading and writing the shelf needs no Clerk secret key: the Worker checks the session token with the public Clerk keys. Two things do need it, and each one is optional:
-
-| What | With `CLERK_SECRET_KEY` | Without it |
-| --- | --- | --- |
-| Delete account | The shelf is erased and the Clerk user is deleted | The shelf is erased, the Clerk user stays, and the app says so |
-| Desktop sign in after a restart | The session id becomes a new token | The app asks for a sign in again |
-
-Set it as a Worker secret only: `npx wrangler secret put CLERK_SECRET_KEY`. It never goes in the Pages build, in `.env`, in git or in a log.
+The Worker needs one secret: `DATABASE_URL`. The deploy workflow sets it on every run with `npx wrangler secret put`, from the repository secret. The sign in is our own: no provider key and no provider secret.
 
 ### Sign in on the web
 
-The Pages build also needs `VITE_CLERK_PUBLISHABLE_KEY` (`pk_...`, not a secret) and `VITE_PAGEFOLD_API_URL`, the Worker's address, so the page can read and write the shelf. Both are baked in at build time, the same way as `VITE_PAGEFOLD_FETCH_URL`:
-
-```sh
-cd apps/desktop
-VITE_PAGEFOLD_FETCH_URL=https://pagefold-fetch.<account-subdomain>.workers.dev \
-VITE_PAGEFOLD_API_URL=https://pagefold-fetch.<account-subdomain>.workers.dev \
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_... \
-npm run build:web
-```
-
-Without `VITE_CLERK_PUBLISHABLE_KEY` the page shows a sign in screen that says the build has no key, and nobody can get in. There is no signed out mode of the app.
-
-In the Clerk dashboard, add `https://pagefold-23p.pages.dev` to the allowed origins, and add both `https://pagefold-23p.pages.dev` and `pagefold://auth` as allowed redirects. Section 2 has the same two addresses.
+The sign in is our own. `signin.html` calls `/api/v1/auth/...` on the same
+origin. `apps/desktop/public/_worker.js` (Pages advanced mode) sends `/api/...`
+to the shelf Worker and passes the `Set-Cookie` back, so the session cookie is
+first party. No provider key is built into the page. `VITE_PAGEFOLD_FETCH_URL`
+stays for the page fetcher.
 
 ### What the free plan gives
 
@@ -239,12 +212,9 @@ The shelf does not keep a copy in the browser. It comes from Neon on every open,
    Custom token. Give it Workers Scripts:Edit and Cloudflare Pages:Edit for the
    one account. Copy the token once; the dashboard never shows it again.
 2. Open the repository in GitHub, then Settings, then Secrets and variables,
-   then Actions. Add the four secrets and the one variable from the table in
-   section 2.
-3. Add the two Clerk redirect addresses: `https://pagefold-23p.pages.dev` and
-   `pagefold://auth`.
-4. Push to `main`, or open Actions, choose Deploy and click Run workflow.
-5. Open `https://pagefold-23p.pages.dev` and sign in.
+   then Actions. Add the three secrets from the table in section 2.
+3. Push to `main`, or open Actions, choose Deploy and click Run workflow.
+4. Open `https://pagefold-23p.pages.dev` and sign in.
 
 Steps 1 and 2 need a browser. After them the deploy repeats on every push, and
 the token stays in GitHub.

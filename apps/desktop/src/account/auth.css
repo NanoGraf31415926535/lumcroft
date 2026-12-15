@@ -1,0 +1,281 @@
+/* The motion of the sign in, and the shelf page.
+
+   Small moves only: the fields fade in one after another on load, the error
+   line slides in and settles, and the button shows its own loading state
+   inside itself. A reader who asks for less motion gets none of it. */
+
+/* ---------- the fields fade in ---------- */
+
+.account-form .account-field {
+  animation: account-field-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.account-form .account-field:nth-of-type(1) {
+  animation-delay: 40ms;
+}
+
+.account-form .account-field:nth-of-type(2) {
+  animation-delay: 110ms;
+}
+
+.account-form .account-field:nth-of-type(3) {
+  animation-delay: 180ms;
+}
+
+@keyframes account-field-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- the error line slides in ---------- */
+
+.account-error {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    max-height 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.account-error.is-in {
+  max-height: 6em;
+  opacity: 1;
+  transform: none;
+}
+
+.account-notice {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.account-notice[hidden] {
+  display: none;
+}
+
+/* ---------- the button shows its loading state inside ---------- */
+
+.account-button {
+  gap: var(--space-sm);
+}
+
+.account-button[aria-busy="true"] {
+  opacity: 0.82;
+  cursor: progress;
+}
+
+.account-button-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: account-dot 700ms ease-in-out infinite;
+}
+
+@keyframes account-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ---------- the shelf page ---------- */
+
+.shelf-gate .account-top {
+  gap: var(--space-md);
+}
+
+.shelf-who {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40vw;
+}
+
+.shelf-main {
+  align-items: flex-start;
+}
+
+.shelf-card {
+  max-width: 560px;
+}
+
+.shelf-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf-books {
+  gap: 0;
+}
+
+.shelf-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.shelf-books .shelf-row:last-child {
+  border-bottom: 0;
+}
+
+.shelf-spine {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 40px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+.shelf-book-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shelf-book-title {
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-book-meta {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.shelf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.shelf-add,
+.shelf-retry {
+  text-decoration: none;
+}
+
+/* ---------- the loading rows: quiet rows, no spinner ---------- */
+
+.shelf-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-md) 0;
+}
+
+.shelf-skel {
+  display: block;
+  border-radius: 4px;
+  background: var(--line);
+  opacity: 0.55;
+  animation: shelf-breathe 1.4s ease-in-out infinite;
+}
+
+.shelf-skel-title {
+  width: 62%;
+  height: 14px;
+}
+
+.shelf-skel-line {
+  width: 38%;
+  height: 10px;
+  animation-delay: 120ms;
+}
+
+@keyframes shelf-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* ---------- the empty shelf ---------- */
+
+.shelf-empty-art {
+  position: relative;
+  height: 64px;
+  margin: var(--space-xs) 0;
+}
+
+.shelf-empty-sheet {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 48px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.shelf-empty-sheet-back {
+  left: 8px;
+  top: 0;
+  background: var(--card);
+}
+
+.shelf-empty-line,
+.shelf-failed-line {
+  margin: 0;
+}
+
+/* ---------- less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .account-form .account-field,
+  .account-button-dot,
+  .shelf-skel {
+    animation: none;
+  }
+
+  .account-error {
+    transition: none;
+  }
+
+  .account-form .account-field {
+    opacity: 1;
+    transform: none;
+  }
+}

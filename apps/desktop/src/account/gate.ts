@@ -1,14 +1,14 @@
 // The door of the app: an account, or the sign in screen and nothing else.
 //
-// The web signs in with Clerk's JavaScript SDK on this page. The window signs
-// in through Clerk's hosted page in the system browser and comes back with a
-// deep link. Both keep the shelf in Neon under the account; neither keeps a
-// copy on the device.
+// The web signs in on `/signin.html` with our own Worker: an email and a
+// password, and an HttpOnly session cookie. The window signs in through the
+// system browser and comes back with a deep link. Both keep the shelf in Neon
+// under the account; neither keeps a copy on the device.
 
 import { api } from "../api";
 import { confirmDialog, messageDialog } from "../controls";
 import { live } from "../platform";
-import { loadClerk, accountOf } from "./clerk";
+import { authMe } from "./browser";
 import { signInScreen } from "./screen";
 import type { AccountView } from "./types";
 import { signedOut } from "./types";
@@ -51,21 +51,20 @@ export async function enterAccount(root: HTMLElement): Promise<AccountView | nul
     return null;
   }
 
-  const clerk = await loadClerk();
-  if (!clerk) {
-    signInScreen(root, {
-      onSignedIn: () => window.location.reload(),
-      notice:
-        "This build has no Clerk key, so nobody can sign in. Set VITE_CLERK_PUBLISHABLE_KEY and build again.",
-    });
-    return null;
+  // The web: the session is a cookie of the shelf service. Without one the
+  // browser goes to the sign in page, never to an empty screen.
+  const me = await authMe().catch(() => null);
+  if (me?.signed_in) {
+    return {
+      signed_in: true,
+      email: me.email,
+      user_id: me.user_id,
+      storage: { mode: "database", place: "Neon Postgres", reason: null },
+      sentence: "Your shelf is in your account.",
+      can_delete_user: true,
+    };
   }
-  if (clerk.session) {
-    return accountOf(clerk);
-  }
-  signInScreen(root, {
-    onSignedIn: () => window.location.reload(),
-  });
+  window.location.assign("/signin.html");
   return null;
 }
 

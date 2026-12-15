@@ -1,11 +1,11 @@
 //! The account of the person using Pagefold on this computer.
 //!
-//! Sign in happens in the system browser, on the Clerk page, and comes back
+//! Sign in happens in the system browser, on the Pagefold sign in page, and comes back
 //! with the `pagefold://auth` deep link. The app checks the token with the
-//! Pagefold service, keeps the Clerk user id and the email, and forgets the
+//! Pagefold service, keeps the user id and the email, and forgets the
 //! token at once. Nothing secret is written to a log, and no session token is
 //! written to disk: the user id and the email go into the OS keychain, and the
-//! Clerk session id does too, because it is the only way to renew a short
+//! session id does too, because it is the only way to renew a short
 //! session token later.
 //!
 //! The shelf itself never opens without an account: `AppState::shelf` answers
@@ -28,13 +28,13 @@ pub const SIGN_IN: &str = "Sign in to use Pagefold. Your books are in your accou
 /// The account that is signed in on this computer.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Account {
-    /// The Clerk user id. It owns every row of the shelf.
+    /// The user id. It owns every row of the shelf.
     pub user_id: String,
-    /// The email Clerk knows, when the session token or the sign in link named
+    /// The email of the account, when the session token or the sign in link named
     /// one. Empty when it is not known.
     #[serde(default)]
     pub email: String,
-    /// The Clerk session. It renews a short session token when the service is
+    /// The browser session id.
     /// asked to erase the shelf or to delete the account.
     #[serde(default)]
     pub session_id: Option<String>,
@@ -50,8 +50,7 @@ pub struct AccountView {
     pub storage: StorageView,
     /// The same place in one sentence.
     pub sentence: String,
-    /// True when the service was built with a Clerk secret key, so it can
-    /// delete the Clerk user itself.
+    /// True when the service deletes the account itself.
     pub can_delete_user: bool,
 }
 
@@ -70,7 +69,7 @@ pub struct StorageView {
 struct Tokens {
     /// The Pagefold service, without a trailing slash.
     api: String,
-    /// A short Clerk session token, good for this request only.
+    /// A short session token, good for this request only.
     token: String,
 }
 
@@ -208,7 +207,7 @@ pub fn account(state: tauri::State<'_, AppState>) -> AccountView {
     view(state.inner())
 }
 
-/// Open the Clerk sign in page in the system browser.
+/// Open the Pagefold sign in page in the system browser.
 ///
 /// The page comes back with `pagefold://auth`. That address carries the token,
 /// and the deep link handler below finishes the sign in.
@@ -216,26 +215,11 @@ pub fn account(state: tauri::State<'_, AppState>) -> AccountView {
 pub fn account_sign_in(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     use tauri_plugin_opener::OpenerExt;
 
-    let issuer = std::env::var("PAGEFOLD_CLERK_SIGN_IN_URL")
+    let issuer = std::env::var("PAGEFOLD_SIGN_IN_URL")
         .ok()
         .map(|value| value.trim().trim_end_matches('/').to_string())
         .filter(|value| !value.is_empty())
-        .or_else(|| {
-            let issuer = std::env::var("CLERK_ISSUER")
-                .unwrap_or_default()
-                .trim()
-                .trim_end_matches('/')
-                .to_string();
-            if issuer.is_empty() {
-                None
-            } else {
-                Some(format!("{issuer}/sign-in"))
-            }
-        })
-        .ok_or_else(|| {
-            "Sign in is not set up on this computer: set CLERK_ISSUER or PAGEFOLD_CLERK_SIGN_IN_URL."
-                .to_string()
-        })?;
+        .unwrap_or_else(|| "https://pagefold-23p.pages.dev/signin.html".to_string());
     let url = format!("{issuer}?redirect_url=pagefold://auth");
     app.opener()
         .open_url(url.clone(), None::<&str>)
@@ -273,10 +257,8 @@ pub async fn account_delete(
     }
     let shelf_erased = reply.status == 200;
 
-    // The Clerk user itself needs the secret key of the Clerk instance, which
-    // lives on the Pagefold service. When it is not set, the service says so and
-    // the account is left for the Clerk dashboard.
-    let mut clerk_user_deleted: Option<bool> = None;
+    // The service erases the account itself; the answer says what it did.
+    let mut user_deleted: Option<bool> = None;
     let mut message = if shelf_erased {
         "Your shelf is erased.".to_string()
     } else {
@@ -291,23 +273,15 @@ pub async fn account_delete(
     .await
     {
         Ok(answer) => {
-            if let Some(deleted) = answer
-                .body
-                .get("clerk_user_deleted")
-                .and_then(|v| v.as_bool())
-            {
-                clerk_user_deleted = Some(deleted);
+            if let Some(deleted) = answer.body.get("user_deleted").and_then(|v| v.as_bool()) {
+                user_deleted = Some(deleted);
             }
             if let Some(text) = answer.body.get("message").and_then(|v| v.as_str()) {
                 message = text.to_string();
-            } else if clerk_user_deleted.is_none() {
-                message = format!(
-                    "{message} Your Pagefold account itself stays; delete it in the Clerk dashboard."
-                );
             }
         }
         Err(_) => {
-            message.push_str(" Your account itself stays; delete it in the Clerk dashboard.");
+            message.push_str(" The account could not be reached; try again.");
         }
     }
 
@@ -316,7 +290,7 @@ pub async fn account_delete(
     }
     Ok(serde_json::json!({
         "shelf_erased": shelf_erased,
-        "clerk_user_deleted": clerk_user_deleted,
+        "user_deleted": user_deleted,
         "message": message,
     }))
 }
@@ -525,7 +499,7 @@ fn forget(app: &tauri::AppHandle, state: &AppState) {
     let _ = app.emit("account-changed", view(state));
 }
 
-/// One short session token, taken from the Clerk session the account kept.
+/// One short session token, taken from the session the account kept.
 async fn tokens(state: &AppState) -> Result<Tokens, String> {
     let api = api_base()?;
     let account = state.account().ok_or_else(|| SIGN_IN.to_string())?;
@@ -628,7 +602,7 @@ fn sentence_of(reply: &Reply, fallback: &str) -> String {
 
 /// Finish a sign in that came back from the browser.
 ///
-/// The token is checked with the Pagefold service, which checks the Clerk
+/// The token is checked with the Pagefold service, which checks the
 /// signature. The user id and the email are kept; the token is dropped here.
 pub async fn accept_link(app: tauri::AppHandle, url: String) {
     let link = match tauri::Url::parse(&url) {

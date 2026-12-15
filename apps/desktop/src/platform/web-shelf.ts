@@ -1,7 +1,7 @@
 // The shelf of the signed in account, in the browser.
 //
 // The web app keeps no shelf of its own: no IndexedDB, no file. Every read and
-// every write goes to the Worker with the Clerk session token, and the Worker
+// every write goes to the Worker with the session cookie, and the Worker
 // keeps the rows in Neon under the account's user id.
 //
 // The pages call the same functions as before, so they do not know where the
@@ -138,36 +138,21 @@ function emptyShelf(): WebShelf {
   };
 }
 
+// The same origin as the page. The Pages worker passes `/api/...` to the
+// shelf Worker, so the session cookie is first party and travels with the call.
 function serviceAddress(): string {
-  const env = (import.meta as { env?: Record<string, string> }).env;
-  return (env?.VITE_PAGEFOLD_API_URL ?? "").trim().replace(/\/+$/, "");
-}
-
-async function token(): Promise<string> {
-  const { sessionToken } = await import("../account/clerk");
-  const held = await sessionToken();
-  if (!held) {
-    throw new Error("Sign in to use Pagefold. The shelf belongs to your account.");
-  }
-  return held;
+  return "/api";
 }
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const service = serviceAddress();
-  if (!service) {
-    throw new Error(
-      "This build has no shelf service address, so the shelf cannot be reached. Set VITE_PAGEFOLD_API_URL and build again.",
-    );
-  }
-  const bearer = await token();
   const headers = new Headers(init.headers);
-  headers.set("authorization", `Bearer ${bearer}`);
   if (init.body) {
     headers.set("content-type", "application/json");
   }
   let response: Response;
   try {
-    response = await fetch(`${service}${path}`, { ...init, headers });
+    response = await fetch(`${service}${path}`, { ...init, headers, credentials: "include" });
   } catch {
     throw new Error(
       "The shelf service cannot be reached. Check your connection; Pagefold keeps no copy on this device.",

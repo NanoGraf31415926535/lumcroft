@@ -1,7 +1,7 @@
 // The Privacy page: what Pagefold stores, who processes it, and how to erase it.
 //
 // Every sentence here matches what the code does: the shelf lives in Neon
-// Postgres behind the Worker, the session belongs to Clerk, and the site is
+// Postgres behind the Worker, the session belongs to our own sign in, and the site is
 // served by Cloudflare Pages. There are no adverts and no trackers.
 
 import { SITE } from "./frame";
@@ -31,14 +31,14 @@ const PARTS: Part[] = [
     title: "What Pagefold stores",
     lines: [
       "Your shelf, in a database: the books you added, their title and author, where you stopped, your reading sessions, your collections, your ratings and your reader settings. The shelf is kept in Neon Postgres, not on your computer.",
-      "Your sign-in session, kept by Clerk. Pagefold never sees your password, and it does not keep a copy of the session on your device.",
+      "Your sign-in session, kept as a hashed token in our own database. Your password is stored only as a slow hash with a salt, and the session cookie is not readable by scripts on the page.",
       "A theme choice and a few interface choices, kept in your browser. These stay on your device.",
     ],
   },
   {
     title: "Who processes it",
     lines: [
-      "Clerk signs you in, with your email address or with Apple, GitHub or Google. Clerk keeps the account.",
+      "Pagefold signs you in itself, with your email address and a password. The account and its hashed password live in the same database.",
       "Neon keeps the shelf database, with one row set for each account, separated by row level security.",
       "Cloudflare serves the site and runs the small service that reads and writes the shelf.",
       "No other company receives your books or your reading.",
@@ -55,8 +55,8 @@ const PARTS: Part[] = [
   {
     title: "How to erase it",
     lines: [
-      "Open Account in the app and choose Delete account. It calls DELETE /v1/me, which erases your shelf from the database and asks Clerk to delete the account.",
-      "If Clerk cannot delete the account, the page says so and the shelf is still erased. Write to the address below and the account is removed by hand.",
+      "Open Account in the app and choose Delete account. It calls DELETE /v1/me, which erases your shelf, your sign in and every session from the database.",
+      "Signing out deletes the session at once and clears the cookie.",
       "Signing out ends the session at once. The shelf stays until you delete the account.",
     ],
   },

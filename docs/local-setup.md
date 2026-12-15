@@ -1,7 +1,7 @@
 # Pagefold on your MacBook
 
 This guide sets up Pagefold on one MacBook for one person. It uses free tools.
-The shelf lives in Neon Postgres, and a Clerk account owns it. `docs/accounts.md`
+The shelf lives in Neon Postgres, and an account with our own sign in owns it. `docs/accounts.md`
 has the account, database and Worker steps. The rest of this guide covers the
 build and the connectors.
 
@@ -225,13 +225,14 @@ cargo run -p pagefold-cli -- read
 
 ## Where the shelf lives
 
-The shelf lives in Neon Postgres, in one account. One Clerk user id owns every
+The shelf lives in Neon Postgres, in one account. One user id owns every
 row: books, collections, reading positions, highlights, notes, bookmarks,
 ratings, reading sessions, saved pages and settings. The measures are in
 `docs/accounts.md`.
 
-The desktop app signs in with Clerk, and after that the account is the Clerk user
-id of the session. The terminal has no sign in of its own: it acts for the
+The web app signs in with an email and a password, and from then on the account
+is the user id of the session cookie. The desktop window still opens the old
+sign in link until its own piece lands. The terminal has no sign in of its own: it acts for the
 account named in `PAGEFOLD_USER_ID`.
 
 There is no local fallback any more. With no account the app shows the sign in
@@ -386,15 +387,15 @@ This connector is macOS only. A Windows or Linux build cannot use this path.
 
 ### Neon Postgres
 
-**What it is for.** The shelf. It is the only shared place, and it needs a Clerk
-account that owns the rows.
+**What it is for.** The shelf and the sign in. It is the only shared place, and
+it needs an account that owns the rows.
 
-**What it needs on your machine.** A Neon account, a Clerk account and a
-browser. `docs/accounts.md` has both setups in full.
+**What it needs on your machine.** A Neon account and a browser.
+`docs/accounts.md` has the setup in full.
 
-**The environment names it reads.** The Worker reads `DATABASE_URL`,
-`CLERK_ISSUER` and, when the sign in needs it, `CLERK_AUTHORIZED_PARTIES`. The
-browser build reads `VITE_PAGEFOLD_API_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
+**The environment names it reads.** The Worker reads `DATABASE_URL` and,
+when it is set, `PAGEFOLD_ALLOWED_ORIGIN`. The browser build reads
+`VITE_PAGEFOLD_FETCH_URL`.
 
 **Steps.**
 
@@ -404,9 +405,8 @@ browser build reads `VITE_PAGEFOLD_API_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
 4. Copy the pooled connection string. Its host contains `-pooler`.
 5. Run the migrations once from `apps/worker`:
    `DATABASE_URL="..." npm run migrate`.
-6. Put the same address in the Worker as the secret `DATABASE_URL`, and your
-   Clerk instance as the secret `CLERK_ISSUER`. For local runs the same names go
-   in `apps/worker/.env`.
+6. Put the same address in the Worker as the secret `DATABASE_URL`. For local
+   runs the same name goes in `apps/worker/.env`.
 7. If your client reads a separate flag, set `DATABASE_SSL=require`. The string
    itself usually ends with `sslmode=require`, which is enough.
 
@@ -433,7 +433,7 @@ names:
 
 - `DATABASE_URL`: the Neon address, on the Worker; locally in
   `apps/worker/.env`.
-- the account: the Clerk user id of the signed in session, or
+- the account: the user id of the signed in session, or
   `PAGEFOLD_USER_ID` for the command line.
 
 When both are set and the database answers, the shelf lives in Neon. When one is
@@ -449,7 +449,7 @@ keeps it as 12 tables, one owner per table:
 
 | Table | What it holds |
 | --- | --- |
-| `pagefold_users` | One row per Clerk user id |
+| `pagefold_users` | One row per user id |
 | `pagefold_shelf_state` | The shelf document version |
 | `pagefold_books` | Books, with their source and collections |
 | `pagefold_collections` | Collections and their names |

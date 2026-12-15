@@ -6,7 +6,7 @@
 //! `pagefold_shelf_replace()`, both inside Postgres, so this side keeps one
 //! document in memory and one round trip on the way in and out.
 //!
-//! The owner is the Clerk user id of the signed in account. The sign in
+//! The owner is the user id of the signed in account. The sign in
 //! screens pass it in; a command line run reads it from `PAGEFOLD_USER_ID`.
 
 use std::future::Future;

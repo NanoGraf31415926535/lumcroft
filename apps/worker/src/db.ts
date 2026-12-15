@@ -1,6 +1,6 @@
 // The one place the shelf service reaches Postgres.
 //
-// A request becomes one transaction. The first statement puts the Clerk user id
+// A request becomes one transaction. The first statement puts the user id
 // in the transaction as the JWT claims, so the row level security policies of
 // db/migrations/0002_rls.sql decide what the statements may read and write.
 // Nothing else in this service ever names a user id.

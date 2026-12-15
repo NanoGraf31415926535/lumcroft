@@ -214,7 +214,7 @@ export function landingPage(): HTMLElement {
   const call = el("section", "site-call");
   call.append(
     el("h2", "site-call-title", "Your shelf is one click away"),
-    el("p", "site-call-line", "Sign in with an email address, Apple, GitHub or Google. The same books open on every device."),
+    el("p", "site-call-line", "Sign in with an email address and a password. The same books open on every device."),
   );
   const callActions = el("div", "hero-actions");
   callActions.append(action("Create account", SITE.create), action("Sign in", SITE.signIn, "quiet"));

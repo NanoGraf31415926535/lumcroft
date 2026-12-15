@@ -48,7 +48,7 @@ fn database() -> Option<String> {
     }
 }
 
-/// A Clerk user id that is fresh for this run of the test.
+/// A user id that is fresh for this run of the test.
 fn owner(name: &str) -> String {
     format!("user_test_{}_{name}", std::process::id())
 }

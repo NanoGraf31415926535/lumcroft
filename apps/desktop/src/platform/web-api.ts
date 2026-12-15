@@ -1,8 +1,7 @@
 // The web shell behind `api`: IndexedDB, the file picker, the bundled store
 // and the browser voice. The pages call the same methods as in the window.
 
-import { deleteWebAccount, signOutOfClerk } from "../account/clerk";
-import { webAccount } from "../account/screen";
+import { authDelete, authLogout, authMe } from "../account/browser";
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
 import { defaultSettings } from "../settings-defaults";
@@ -656,18 +655,34 @@ export const webApi: Api = {
     return addFile(file);
   },
 
-  // The account of the browser build. Clerk holds the session; the Worker
-  // holds the shelf.
-  account: (): Promise<AccountView> => webAccount(),
+  // The account of the browser build. The session is an HttpOnly cookie of the
+  // shelf Worker; the shelf itself lives in Neon under the account.
+  account: async (): Promise<AccountView> => {
+    const me = await authMe();
+    return {
+      signed_in: me.signed_in,
+      email: me.email,
+      user_id: me.user_id,
+      storage: { mode: "database", place: "Neon Postgres", reason: null },
+      sentence: me.signed_in
+        ? "Your shelf is in your account."
+        : "Sign in to use Pagefold. The shelf belongs to your account.",
+      can_delete_user: true,
+    };
+  },
   accountSignIn: async (): Promise<{ url: string }> => {
-    throw new Error("Sign in on this page.");
+    return { url: "/signin.html" };
   },
   accountSignOut: async (): Promise<Record<string, never>> => {
-    await signOutOfClerk();
+    await authLogout();
     forgetShelf();
     return {};
   },
-  accountDelete: () => deleteWebAccount(),
+  accountDelete: async () => {
+    const message = await authDelete();
+    forgetShelf();
+    return { shelf_erased: true, removed: 0, user_deleted: true, message };
+  },
   accountImportCheck: async () => ({
     found: false,
     before: 0,

@@ -1,0 +1,138 @@
+// The sign in of the web build, from the browser side.
+//
+// The session is an HttpOnly cookie that the page cannot read. Every call
+// sends it with `credentials: "include"`, and every failure comes back as one
+// plain sentence.
+
+/// The account as the sign in routes describe it.
+export interface WebAccount {
+  signed_in: boolean;
+  email: string | null;
+  user_id: string | null;
+}
+
+/// The address of the service on this site. The Pages worker on the same
+/// origin passes `/api/...` to the Worker, so the cookie is first party.
+export const API_BASE = "/api";
+
+const NOT_REACHED = "Pagefold cannot be reached. Check your connection and try again.";
+
+async function call(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ status: number; body: Record<string, unknown> | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      ...init,
+      headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new Error(NOT_REACHED);
+  }
+  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  return { status: response.status, body };
+}
+
+function sentenceOf(body: Record<string, unknown> | null, status: number): string {
+  const error = body?.error;
+  if (typeof error === "string" && error.trim()) {
+    return error.trim();
+  }
+  return `The sign in answered ${String(status)}. Try again in a moment.`;
+}
+
+/// Who is signed in on this browser, if anyone.
+export async function authMe(): Promise<WebAccount> {
+  const answer = await call("/v1/auth/me");
+  if (answer.status === 401) {
+    return { signed_in: false, email: null, user_id: null };
+  }
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown };
+  return {
+    signed_in: answer.body?.signed_in === true,
+    email: typeof user.email === "string" ? user.email : null,
+    user_id: typeof user.id === "string" ? user.id : null,
+  };
+}
+
+/// Make an account. Answers the sentence to show.
+export async function authRegister(email: string, password: string): Promise<string> {
+  const answer = await call("/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "If that email is new, the account is ready. Sign in with your password.";
+}
+
+/// Sign in, and keep the cookie the Worker sets.
+export async function authLogin(email: string, password: string): Promise<void> {
+  const answer = await call("/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+}
+
+/// Sign out: the Worker deletes the session row and clears the cookie.
+export async function authLogout(): Promise<void> {
+  await call("/v1/auth/logout", { method: "POST" }).catch(() => null);
+}
+
+/// Delete the account, its shelf and every session.
+export async function authDelete(): Promise<string> {
+  const answer = await call("/v1/me", { method: "DELETE" });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "Your account and your shelf are erased.";
+}
+
+/// Ask for a six digit code by email. Only offered when mail is ready.
+export async function authRequestCode(email: string): Promise<string> {
+  const answer = await call("/v1/auth/code/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "We sent a six digit code to your email.";
+}
+
+/// Finish a code sign in.
+export async function authVerifyCode(email: string, code: string): Promise<void> {
+  const answer = await call("/v1/auth/code/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+}
+
+/// True when the Worker has a mail provider, so the code option can show.
+export async function mailReady(): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE}/health`, { credentials: "include" });
+    const body = (await response.json()) as { mail?: unknown };
+    return body.mail === "on";
+  } catch {
+    return false;
+  }
+}

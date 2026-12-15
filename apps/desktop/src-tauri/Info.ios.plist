@@ -7,7 +7,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 
-	<!-- Clerk sends the person back to Pagefold with this scheme after the
+	<!-- Sign in sends the person back to Pagefold with this scheme after the
 	     sign in page in the browser. -->
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -11,28 +11,19 @@ compatibility_date = "2025-09-01"
 # subdomain.
 workers_dev = true
 
-# Secrets. These are never in this file. The deploy workflow sets both of them
-# from the repository secrets on every run:
+# Secrets. These are never in this file. The deploy workflow sets the first
+# one from the repository secret on every run:
 #   npx wrangler secret put DATABASE_URL      the Neon Postgres address
-#   npx wrangler secret put CLERK_ISSUER      https://your-app.clerk.accounts.dev
 #   npx wrangler secret put PAGEFOLD_FETCH_TOKEN   optional page fetch token
 #
-# There is no CLERK_SECRET_KEY: the Worker checks the session token with the
-# public Clerk keys, so a secret key is not needed.
+# The sign in is our own: the passwords are hashed here and the sessions are
+# rows in Postgres, so there is no sign in provider and no provider secret.
 
 [vars]
 # The origins that may call this Worker. The deploy workflow writes the site
 # address here before each deploy. An empty value allows any origin, which is
 # fine for testing.
 PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev"
-
-# The origins that may use a Clerk session token, comma separated. The deploy
-# workflow writes the site address here before each deploy.
-CLERK_AUTHORIZED_PARTIES = "https://pagefold-23p.pages.dev"
-
-# Only set this when Clerk publishes its keys at another address. Empty means
-# "$CLERK_ISSUER/.well-known/jwks.json", which is the default.
-CLERK_JWKS_URL = ""
 
 # The AI helper. The browser never sees the key of the AI service: this Worker
 # calls the service, and the service holds the key. Change AI_BASE_URL and

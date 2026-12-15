@@ -1,21 +1,17 @@
 # Headers of the Pages project. Cloudflare Pages reads this file from the
 # uploaded folder, so these rules are part of the build.
 #
-# The policy names every place the page talks to: Clerk for the session, Clerk
-# Protect for the check it runs before a new account, the shelf Worker for the
-# books, Formspree for the contact form, and nothing else. Images may come from
-# any public book source, because a store cover is a link.
-#
-# The Protect script is not optional: when the browser cannot load it, Clerk
-# reads the sign up as suspicious and refuses it. It also probes its own host
-# on a few ports of its own choosing, so that host is allowed on any port.
+# The policy names every place the page talks to: its own origin, where the
+# `/api` worker passes calls to the shelf Worker, Formspree for the contact
+# form, and nothing else. Images may come from any public book source, because
+# a store cover is a link.
 
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formspree.io; script-src 'self' https://static.cloudflareinsights.com https://cdn.protect.clerk.com https://*.protect.clerk.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com https://*.protect.clerk.com:* https://pagefold-fetch.artemsakhnyuk33.workers.dev https://formspree.io https://cloudflareinsights.com; frame-src https://*.clerk.accounts.dev https://*.protect.clerk.com https://challenges.cloudflare.com; manifest-src 'self'; worker-src 'self' blob: https://cdn.protect.clerk.com; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formspree.io; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://pagefold-fetch.artemsakhnyuk33.workers.dev https://formspree.io https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests
 
 # A built file has a new name when it changes, so it never needs a second check.
 /assets/*

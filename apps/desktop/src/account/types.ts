@@ -1,6 +1,6 @@
 // The account, in the words that a page shows.
 //
-// The desktop answers from the Rust side. The web answers from Clerk directly.
+// The desktop answers from the Rust side. The web answers from our own sign in.
 // Both give the same shape, so one screen draws both.
 
 /// The signed in account, or the fact that there is none.
@@ -12,16 +12,16 @@ export interface AccountView {
   storage: { mode: string; place: string; reason: string | null };
   /// One sentence about the shelf.
   sentence: string;
-  /// True when the Worker can delete the Clerk user too.
+  /// True when the Worker deletes the account itself.
   can_delete_user: boolean | null;
 }
 
 /// What deleting the account did.
 export interface DeleteReport {
   shelf_erased: boolean;
-  /// True when Clerk deleted the user, false when Clerk refused, null when the
-  /// Worker has no secret key to ask Clerk with.
-  clerk_user_deleted: boolean | null;
+  /// True when the account itself was deleted, false when it was not, null
+  /// when the answer did not say.
+  user_deleted: boolean | null;
   message: string;
 }
 

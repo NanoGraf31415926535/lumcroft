@@ -7,10 +7,12 @@ import test from "node:test";
 import {
   entries,
   fileName,
+  packShelfDocument,
   putBook,
   setPosition,
   shelfDocumentOf,
   shelfOfDocument,
+  unpackShelfDocument,
 } from "../src/platform/web-shelf.ts";
 import type { Document } from "../src/types.ts";
 
@@ -124,6 +126,45 @@ test("a saved web page comes back as a readable book", () => {
   assert.equal(kept.saved_pages.length, 1);
   const back = shelfOfDocument(kept);
   assert.equal(back.books["https://example.com/story"]?.document.chapters.length, 1);
+});
+
+test("saved book text travels to the Worker gzipped and comes back whole", async () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  const document = documentOf("Long Book");
+  const longParagraph = "The rain touched the windows and the quiet room stayed warm. ".repeat(20000);
+  document.chapters = [
+    {
+      title: "One",
+      blocks: [{ type: "paragraph", content: { text: longParagraph, spans: [] } }],
+    },
+  ];
+  putBook(state, "/store-book/long.epub", document);
+  const raw = shelfDocumentOf(state);
+  const packed = await packShelfDocument(raw);
+  assert.ok(JSON.stringify(packed).length < JSON.stringify(raw).length / 4);
+  assert.equal(Array.isArray(packed.saved_pages[0]?.chapters), false);
+  const back = shelfOfDocument(await unpackShelfDocument(packed));
+  assert.equal(back.books["/store-book/long.epub"]?.document.chapters[0]?.blocks.length, 1);
+  assert.equal(
+    (back.books["/store-book/long.epub"]?.document.chapters[0]?.blocks[0] as { content: { text: string } })
+      .content.text.length,
+    longParagraph.length,
+  );
+  assert.equal(back.books["/store-book/long.epub"]?.entry.missing, false);
+  // A shelf written by an older build keeps its plain chapter array.
+  const plain = await unpackShelfDocument(raw);
+  assert.equal(plain.saved_pages[0]?.chapters.length, 1);
 });
 
 test("a file name is the last part of a path", () => {

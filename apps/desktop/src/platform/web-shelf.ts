@@ -545,11 +545,98 @@ function fromDocument(document: ShelfDocument): WebShelf {
   return state;
 }
 
+const GZIP_CHAPTERS = "pagefold_gzip_chapters";
+
+function base64OfBytes(bytes: Uint8Array): string {
+  let binary = "";
+  const step = 0x8000;
+  for (let index = 0; index < bytes.length; index += step) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + step));
+  }
+  return btoa(binary);
+}
+
+function bytesOfBase64(text: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(text);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+async function gzipBase64(text: string): Promise<string> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  const buffer = await new Response(stream).arrayBuffer();
+  return base64OfBytes(new Uint8Array(buffer));
+}
+
+async function gunzipBase64(data: string): Promise<string> {
+  const stream = new Blob([bytesOfBase64(data)])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(stream).text();
+}
+
+/// The Worker pays for every byte it reads, writes and serialises, so the full
+/// chapter text of a book travels gzipped in a single string in `chapters`.
+/// Older shelves carry a plain array and are read as they are.
+export async function packShelfDocument(document: ShelfDocument): Promise<ShelfDocument> {
+  if (typeof CompressionStream === "undefined") {
+    return document;
+  }
+  const saved_pages = await Promise.all(
+    (document.saved_pages ?? []).map(async (page) => {
+      if (!Array.isArray(page.chapters) || page.chapters.length === 0) {
+        return page;
+      }
+      return {
+        ...page,
+        blocks: [],
+        chapters: {
+          [GZIP_CHAPTERS]: await gzipBase64(JSON.stringify(page.chapters)),
+        } as unknown as Document["chapters"],
+      };
+    }),
+  );
+  return { ...document, saved_pages };
+}
+
+/// Restore chapter text packed by this build; a packed value this build
+/// cannot read is left empty instead of crashing the shelf.
+export async function unpackShelfDocument(document: ShelfDocument): Promise<ShelfDocument> {
+  if (typeof DecompressionStream === "undefined") {
+    return document;
+  }
+  const saved_pages = await Promise.all(
+    (document.saved_pages ?? []).map(async (page) => {
+      const packed = page.chapters as unknown;
+      const data =
+        packed && !Array.isArray(packed) && typeof packed === "object"
+          ? (packed as Record<string, unknown>)[GZIP_CHAPTERS]
+          : null;
+      if (typeof data !== "string") {
+        return page;
+      }
+      try {
+        const chapters = JSON.parse(await gunzipBase64(data)) as Document["chapters"];
+        if (!Array.isArray(chapters)) {
+          return { ...page, chapters: [] };
+        }
+        return { ...page, chapters, blocks: chapters[0]?.blocks ?? [] };
+      } catch {
+        return { ...page, chapters: [] };
+      }
+    }),
+  );
+  return { ...document, saved_pages };
+}
+
 /// Read the shelf of the account once.
 async function read(): Promise<WebShelf> {
   const response = await call("/v1/shelf");
   const document = (await response.json()) as ShelfDocument;
-  return fromDocument(document);
+  return fromDocument(await unpackShelfDocument(document));
 }
 
 /** The shelf as it is now. The first call reads the account. */
@@ -574,9 +661,10 @@ export function webShelfIsMemoryOnly(): boolean {
 }
 
 async function save(state: WebShelf): Promise<void> {
+  const document = await packShelfDocument(toDocument(state));
   await call("/v1/shelf", {
     method: "PUT",
-    body: JSON.stringify(toDocument(state)),
+    body: JSON.stringify(document),
   });
 }
 
@@ -584,9 +672,18 @@ async function save(state: WebShelf): Promise<void> {
 export function updateShelf(change: (state: WebShelf) => void): Promise<WebShelf> {
   const job = writing.then(async () => {
     const state = await shelf();
-    change(state);
-    await save(state);
-    return state;
+    try {
+      change(state);
+      await save(state);
+      return state;
+    } catch (error) {
+      // A refused save must not leave the change in this visit's cache: the
+      // account is the copy of record.
+      cache = null;
+      loading = null;
+      documents.clear();
+      throw error;
+    }
   });
   writing = job.catch(() => undefined);
   return job;

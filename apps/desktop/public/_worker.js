@@ -9,6 +9,17 @@ const WORKER = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Pages answers 308 when a page is asked for at its .html address. Serve
+    // the page itself there, so /signin.html and /shelf.html are 200 HTML.
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      url.pathname.endsWith(".html") &&
+      url.pathname !== "/404.html"
+    ) {
+      const inner = new URL(url.toString());
+      inner.pathname = url.pathname.slice(0, -5) || "/";
+      return env.ASSETS.fetch(new Request(inner.toString(), request));
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       const path = url.pathname.slice(4) || "/";
       const target = new URL(path, WORKER);

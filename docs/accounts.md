@@ -23,7 +23,9 @@ match. Try again."
 ## Passwords
 
 PBKDF2-SHA256 with the Web Crypto API, 210000 iterations and a random 16 byte
-salt for each account. The salt and the hash are stored as hex in
+salt for each account. The Workers runtime caps one PBKDF2 call at 100000
+rounds, so 210000 runs as 100000 + 100000 + 10000, each stage feeding the last
+output back in with the salt and the stage number. The salt and the hash are stored as hex in
 `auth_credentials`. The compare is constant time. A password needs at least 10
 characters:
 

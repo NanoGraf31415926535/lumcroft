@@ -71,25 +71,41 @@ export async function sha256Hex(text: string): Promise<string> {
   return hex(digest);
 }
 
+/// The most rounds one PBKDF2 call may ask for in the Workers runtime.
+export const MAX_ROUNDS = 100_000;
+
 /// Round keys of a password, with one salt and a number of rounds.
+///
+/// The Workers runtime refuses a single PBKDF2 call above 100000 rounds, so a
+/// count such as 210000 runs in stages of at most 100000: each stage feeds the
+/// last output back in as the password, with the salt and the stage number.
+/// The work is the same PBKDF2-SHA256, the same 210000 rounds in total.
 async function rounds(
   password: string,
   salt: Uint8Array<ArrayBuffer>,
   iterations: number,
 ): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
-  return new Uint8Array(bits);
+  let material: Uint8Array<ArrayBuffer> = new TextEncoder().encode(password);
+  let remaining = Math.max(1, iterations);
+  let stage = 0;
+  let out: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+  while (remaining > 0) {
+    const count = Math.min(remaining, MAX_ROUNDS);
+    const stageSalt = new Uint8Array(new ArrayBuffer(salt.length + 1));
+    stageSalt.set(salt, 0);
+    stageSalt[salt.length] = stage;
+    const key = await crypto.subtle.importKey("raw", material, "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: stageSalt, iterations: count },
+      key,
+      256,
+    );
+    out = new Uint8Array(bits);
+    material = out;
+    remaining -= count;
+    stage += 1;
+  }
+  return out;
 }
 
 /// The stored secret of a new password: a fresh 16 byte salt and its hash.

@@ -8,6 +8,8 @@
 // The desktop window does not load this file. It signs in through Clerk's
 // hosted page in the system browser and the Rust side keeps the account.
 
+import { protectProof } from "./protect";
+import type { ProtectCheck } from "./protect";
 import { signedOut } from "./types";
 import type { AccountView, DeleteReport } from "./types";
 
@@ -62,6 +64,8 @@ export interface ClerkSignUp extends ClerkAttempt {
   update: (input: SignUpInput) => Promise<ClerkSignUp>;
   prepareEmailAddressVerification: (input: { strategy: "email_code" }) => Promise<ClerkSignUp>;
   attemptEmailAddressVerification: (input: { code: string }) => Promise<ClerkSignUp>;
+  protectCheck?: ProtectCheck | null;
+  submitProtectCheck?: (input: { proofToken: string }) => Promise<ClerkSignUp>;
 }
 
 /// One attribute of the account in the settings of the Clerk instance.
@@ -222,7 +226,11 @@ export function usernameLooksRight(name: string): boolean {
 }
 
 /// Read the answer of a sign up and do the next thing it asks for.
-async function afterSignUp(clerk: ClerkInstance, signUp: ClerkAttempt): Promise<SignUpOutcome> {
+async function afterSignUp(
+  clerk: ClerkInstance,
+  signUp: ClerkAttempt,
+  answered = false,
+): Promise<SignUpOutcome> {
   if (signUp.status === "complete") {
     if (!signUp.createdSessionId) {
       throw new Error("Clerk made the account but gave no session. Sign in with the same details.");
@@ -232,6 +240,21 @@ async function afterSignUp(clerk: ClerkInstance, signUp: ClerkAttempt): Promise<
   }
   const missing = signUp.missingFields ?? [];
   const unverified = signUp.unverifiedFields ?? [];
+  // Clerk Protect asks the browser a question before it makes a new account.
+  // Carry its answer back once; if there is no answer, say why the door stops
+  // instead of leaving the person on a card that does nothing.
+  if (missing.includes("protect_check") && !answered) {
+    const check = (signUp as ClerkSignUp).protectCheck;
+    const submit = (signUp as ClerkSignUp).submitProtectCheck;
+    const proof = await protectProof(check);
+    if (proof && submit) {
+      const next = await submit({ proofToken: proof });
+      return afterSignUp(clerk, next, true);
+    }
+    throw new Error(
+      "Clerk wants a security check before it makes the account, and its answer did not arrive. Reload this page and try once more.",
+    );
+  }
   // A username comes first: Clerk keeps the rest of the account until it has
   // the name, and a code sent before that is wasted.
   if (missing.length > 0) {

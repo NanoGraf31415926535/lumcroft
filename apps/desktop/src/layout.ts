@@ -1,9 +1,10 @@
 // How the reading area becomes one page or two.
 //
-// The window decides, not the name of a screen. The width of one character is
-// measured in the real font, so the number of characters on a line is known
-// before the text is set. Two pages appear only when two columns of a
-// comfortable width fit next to each other. A narrow window keeps one page.
+// The window and the Two-page spread switch decide, not the name of a screen.
+// The width of one character is measured in the real font, so the number of
+// characters on a line is known before the text is set. Two pages appear only
+// when the switch is on and two columns of a comfortable width fit next to
+// each other. A narrow window keeps one page.
 //
 // Every rule here is a plain function, so a test can check the decision
 // without a window.
@@ -61,8 +62,9 @@ export function layoutPages(metrics: PageMetrics): PageLayout {
   const minColumn = Math.ceil(MIN_CHARS * advance);
   const maxColumn = Math.floor(MAX_CHARS * advance);
   const preferred = clamp(metrics.preferred, minColumn, maxColumn);
-  // Two pages need two columns and one gutter. Below that the reader keeps
-  // one page, even on a window that is wide: a narrow column is not a page.
+  // Two pages need the switch on, two columns and one gutter. Below that the
+  // reader keeps one page, even on a window that is wide: a narrow column is
+  // not a page.
   const twoPages =
     metrics.spread !== false && !metrics.compact && width >= minColumn * 2 + GUTTER;
   const column = twoPages

@@ -1,0 +1,116 @@
+/* The first-run guide. Every colour comes from the theme tokens.
+   Motion follows the app table: enter 180 ms, exit 120 ms, plain fade when
+   less motion is requested. */
+
+.first-run-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--overlay);
+}
+
+.first-run-guide[data-motion-state="enter"] {
+  animation: motion-row-in var(--motion-enter) var(--motion-ease-enter) both;
+}
+
+.first-run-guide[data-motion-state="exit"] {
+  animation: motion-fade-out var(--motion-exit) var(--motion-ease-exit) both;
+}
+
+.first-run-guide[data-motion-state="enter"] .guide-card {
+  animation: motion-panel-in var(--motion-enter) var(--motion-ease-enter) both;
+}
+
+/* A system request for less motion keeps the same timing, with a plain fade. */
+.first-run-guide[data-motion-state="enter"][data-motion-variant="fade"] {
+  animation-name: motion-fade !important;
+  animation-duration: var(--motion-enter) !important;
+  animation-timing-function: var(--motion-ease-enter) !important;
+}
+
+.first-run-guide[data-motion-state="exit"][data-motion-variant="fade"] {
+  animation-name: motion-fade-out !important;
+  animation-duration: var(--motion-exit) !important;
+  animation-timing-function: var(--motion-ease-exit) !important;
+}
+
+.first-run-guide[data-motion-state="enter"][data-motion-variant="fade"] .guide-card {
+  animation-name: motion-fade !important;
+  animation-duration: var(--motion-enter) !important;
+  animation-timing-function: var(--motion-ease-enter) !important;
+}
+
+.first-run-guide[data-motion-variant="off"],
+.first-run-guide[data-motion-variant="off"] .guide-card {
+  animation: none !important;
+}
+
+.guide-spotlight {
+  position: fixed;
+  border: 2px solid var(--focus);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-3);
+  pointer-events: none;
+}
+
+.guide-card {
+  position: fixed;
+  right: var(--space-xl);
+  bottom: var(--space-xl);
+  left: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 520px;
+  margin-left: auto;
+  padding: var(--space-xl);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-3);
+}
+
+.guide-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guide-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+}
+
+.guide-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-body-lh);
+}
+
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.guide-skip {
+  margin-right: auto;
+}
+
+@media (max-width: 760px) {
+  .guide-card {
+    right: var(--space-md);
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    left: var(--space-md);
+    padding: var(--space-lg);
+  }
+}

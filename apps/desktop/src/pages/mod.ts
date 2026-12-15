@@ -17,7 +17,11 @@ export type HelpPage =
   | "reading"
   | "store"
   | "settings"
-  | "themes";
+  | "themes"
+  | "folders"
+  | "browser"
+  | "account"
+  | "help";
 
 export interface PageHandlers {
   openFile: () => void;
@@ -41,7 +45,11 @@ export interface PageHandlers {
   /// Go to a page from Help. The reader is opened by `openReaderPanel`.
   goPage: (page: HelpPage) => void;
   /// Open the last book, and the named reader panel when there is one.
-  openReaderPanel: (panel?: "type" | "contents" | "listen") => void;
+  openReaderPanel: (panel?: "type" | "contents" | "listen" | "ai" | "search") => void;
+  /// Open Help from the Library menu.
+  goHelp: () => void;
+  /// Show the first-run guide again from Help.
+  replayGuide: () => void;
   /// A book that came from the store is now on the shelf.
   storeAdded: (entry: LibraryEntry) => void;
 }

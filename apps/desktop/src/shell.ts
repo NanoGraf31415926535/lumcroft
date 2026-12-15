@@ -19,7 +19,6 @@ import {
 } from "./settings-store";
 import { applyTheme as paintTheme } from "./theme";
 import { foldersPage } from "./pages/folders";
-import { helpPage } from "./pages/help";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
 import { readingPage } from "./pages/reading";
@@ -30,6 +29,7 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
+import { RAIL_ITEMS, RAIL_READ } from "./navigation";
 
 export type Route =
   | "home"
@@ -87,6 +87,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let browserView: BrowserView | null = null;
   let selected: LibraryEntry | null = start?.entry ?? null;
   let accountView: AccountView = signedOut();
+  let helpModule: typeof import("./pages/help").helpPage | null = null;
+  let helpLoading = false;
+  let helpError: string | null = null;
+  let guideHandle: { destroy(): void } | null = null;
+  let guideStarted = false;
   void api
     .account()
     .then((next) => {
@@ -115,19 +120,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     button.type = "button";
     button.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
     button.addEventListener("click", () => go(name));
+    if (name === "library" || name === "help") {
+      button.dataset.guide = name;
+    }
     rail.append(button);
     railButtons.push({ route: name, button });
   };
 
-  addRail("home", "Home", "home");
-  addRail("library", "Library", "library");
-  addRail("browser", "Browser", "globe");
-  addRail("reading", "Reading", "chart");
-  addRail("store", "Store", "store");
-  addRail("settings", "Settings", "settings");
-  addRail("themes", "Themes", "themes");
-  addRail("help", "Help", "help");
-  addRail("account", "Account", "person");
+  for (const item of RAIL_ITEMS) {
+    addRail(item.route, item.label, item.icon);
+  }
 
   const spacer = document.createElement("div");
   spacer.className = "rail-spacer";
@@ -140,8 +142,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const readButton = document.createElement("button");
   readButton.className = "rail-item rail-read";
   readButton.type = "button";
-  readButton.append(icon("read", { size: ICON_SIZE.rail }), document.createTextNode("Read"));
-  readButton.title = "Open the book you read last";
+  readButton.dataset.guide = "reader";
+  readButton.append(icon("read", { size: ICON_SIZE.rail }), document.createTextNode(RAIL_READ.label));
+  readButton.title = RAIL_READ.title;
   readButton.addEventListener("click", () => {
     const last = [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0];
     if (last) {
@@ -164,7 +167,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
 
   /// Open the last book and then the panel that Help asked for. The reader
   /// keeps its own header, so Help presses the same button a reader would.
-  function openReaderPanel(panel?: "type" | "contents" | "listen"): void {
+  function openReaderPanel(panel?: "type" | "contents" | "listen" | "ai" | "search"): void {
     const last =
       [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0] ?? state.books[0];
     if (!last) {
@@ -175,8 +178,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (!panel) {
       return;
     }
-    const panelClass =
-      panel === "contents" ? "chapter-panel" : panel === "type" ? "type-panel" : "listen-panel";
+    const panelClass = panel === "contents" ? "chapter-panel" : `${panel}-panel`;
     const action = panel === "type" ? "settings" : panel;
     let tries = 0;
     const timer = window.setInterval(() => {
@@ -309,6 +311,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
     goPage: (page) => go(page),
     openReaderPanel,
+    goHelp: () => go("help"),
+    replayGuide: () => {
+      go("home");
+      openGuide(true);
+    },
     storeAdded: (entry) => {
       // Keep the list in step at once. The Store page stays as it is, and the
       // Library shows the new book when the reader goes there.
@@ -421,7 +428,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       return themesPage(state, handlers);
     }
     if (route === "help") {
-      return helpPage(state, handlers);
+      return helpView();
     }
     if (route === "store") {
       return storePage(state, handlers);
@@ -444,6 +451,78 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       });
     }
     return homePage(state, handlers);
+  };
+
+  const helpView = (): HTMLElement => {
+    if (helpError) {
+      const host = document.createElement("div");
+      host.className = "page";
+      const head = document.createElement("header");
+      head.className = "page-head";
+      const words = document.createElement("div");
+      words.className = "page-title";
+      const title = document.createElement("h1");
+      title.className = "greeting";
+      title.textContent = "Help";
+      words.append(title);
+      head.append(words);
+      const notice = document.createElement("p");
+      notice.className = "page-notice";
+      notice.textContent = `Help could not load. ${helpError}`;
+      const retry = document.createElement("button");
+      retry.className = "button";
+      retry.type = "button";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => {
+        helpError = null;
+        helpLoading = false;
+        paint();
+      });
+      host.append(head, notice, retry);
+      return host;
+    }
+    if (!helpModule) {
+      const host = document.createElement("div");
+      host.className = "page";
+      host.textContent = "Opening Help.";
+      if (!helpLoading) {
+        helpLoading = true;
+        void import("./pages/help")
+          .then((module) => {
+            helpModule = module.helpPage;
+            helpLoading = false;
+            if (route === "help") {
+              paint();
+            }
+          })
+          .catch((error) => {
+            helpLoading = false;
+            helpError = errorMessage(error);
+            if (route === "help") {
+              paint();
+            }
+          });
+      }
+      return host;
+    }
+    return helpModule(state, handlers);
+  };
+
+  const openGuide = (replay: boolean) => {
+    void import("./guide")
+      .then(({ showGuide, startFirstRunGuide }) => {
+        guideHandle?.destroy();
+        guideHandle = replay ? showGuide() : startFirstRunGuide();
+      })
+      .catch(() => undefined);
+  };
+
+  const startGuideOnce = () => {
+    if (guideStarted) {
+      return;
+    }
+    guideStarted = true;
+    openGuide(false);
   };
 
   const paint = () => {
@@ -590,6 +669,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       state.notice = errorMessage(error);
       paint();
     }
+    startGuideOnce();
     // On app start, refresh every watched folder away from the window. The
     // first page is already drawn, and a scan changes the shelf when it ends.
     try {

@@ -1,478 +1,1909 @@
 {
   "version": 1,
+  "title": "Help",
+  "intro": "A short manual for Pagefold, written for a reader. Pick a topic, read a few steps, then try it.",
   "topics": [
     {
-      "id": "getting-started",
-      "title": "Getting started",
-      "why": "Pagefold is a quiet reader for books on your computer. It keeps your place, your marks and your settings on this machine.",
-      "steps": [
-        "Open Pagefold. Home shows the book you read last. On the first run the shelf is empty.",
-        "Add a book from the Store, or open a file you already have. The book joins your shelf.",
-        "Choose the book to open it. Pagefold returns to the place you stopped.",
-        "Open Help from the rail, or from the bottom bar on a phone, when you want to look something up."
-      ],
+      "id": "signing-in-out",
+      "title": "Signing in and out",
+      "why": "Your shelf lives in your account, so the same books open on every device.",
       "go": {
-        "page": "home",
-        "label": "Go to Home"
-      }
+        "label": "Open Account",
+        "page": "account"
+      },
+      "steps": [
+        "Type your Email and Password on the sign in screen, then choose Sign in.",
+        "New here? Choose Create an account, then Create account. Or choose Email me a code instead, type the Six digit code, then choose Verify code.",
+        "Forgot your password? shows a note that email reset is not ready; use the contact link on the sign in page. In Account, type Current password and New password, then choose Change password.",
+        "In Account choose Sign out to leave. Choose Delete account and then Delete to erase the account and shelf for good."
+      ]
     },
     {
-      "id": "add-a-book",
-      "title": "Add a book",
-      "why": "Pagefold reads books you already have and free books from the Store. A book stays on this machine.",
-      "steps": [
-        "Open Store. Search by title or author, look at the cover, and choose Add. The book downloads to your shelf.",
-        "To open a file, choose Open a file on Home or Library, then pick the file.",
-        "The picker accepts these endings: txt, text, log, out, err, md, markdown, mdown, mkd, html, htm, xhtml, epub, docx, pdf, png, jpg, jpeg, gif, webp, bmp, tif, tiff, svg, avif, mobi, prc, azw3, azw, fb2, rtf, odt, ott, ods, ots, cbz, csv, tsv, xlsx, xlsm, json, yaml, yml, pptx, srt, vtt and lrc.",
-        "Pagefold refuses old Word .doc, old Excel .xls, old PowerPoint .ppt and RAR comic .cbr files. Save the file in a newer format, or unpack the comic and open the pictures as a CBZ.",
-        "If a file is refused, Pagefold says why in one line. The shelf does not change."
-      ],
+      "id": "add-file",
+      "title": "Add a book from a file",
+      "why": "Books on this Mac stay on this Mac; Pagefold reads the file where it is.",
       "go": {
-        "page": "store",
-        "label": "Go to Store"
-      }
+        "label": "Open Library",
+        "page": "library"
+      },
+      "steps": [
+        "Choose Open a file on Home or in Library.",
+        "Pick an EPUB or a PDF file from the file picker.",
+        "Wait while Pagefold sets the type. The book opens at its first page.",
+        "To read it again, choose its card in Library or Continue on Home."
+      ]
     },
     {
-      "id": "reading",
-      "title": "Reading",
-      "why": "The page holds the book. The controls stay out of the way until you need them.",
-      "steps": [
-        "Tap the middle of the page, or move the pointer, to show the header and footer. They hide again after a moment.",
-        "Turn the page with the left and right edges, a swipe, the left and right arrow keys, Page Up and Page Down, or the space bar.",
-        "Use [ for the chapter before and ] for the chapter after.",
-        "Open Type and choose Slide, Fade or Off under Page turn. Reduce motion turns the page without movement.",
-        "The page turn sound is in the same panel. It is off until you turn it on."
-      ],
+      "id": "folders",
+      "title": "Folder books",
+      "why": "Watch a folder on your Mac and Pagefold adds the books inside it, without moving your files.",
       "go": {
-        "page": "library",
-        "label": "Go to Library"
-      }
+        "label": "Open Folder books",
+        "page": "folders"
+      },
+      "steps": [
+        "Open Folder books from Library, then choose Add a folder.",
+        "In Choose a folder, pick a place chip or open folder rows. Use Up one folder to go back, then choose Use this folder.",
+        "Wait for Scan result: X added, Y updated, Z missing. Choose Refresh to scan again, Remove to stop watching the folder, or Cancel to close the picker.",
+        "Pagefold reads up to 4 subfolders deep and never moves or changes your files."
+      ]
     },
     {
-      "id": "chapters-and-progress",
-      "title": "Chapters and progress",
-      "why": "The footer and the Contents panel show where you are and how much is left.",
-      "steps": [
-        "Read the footer for the page and the total, the chapter name, the chapter length and the percent of the book.",
-        "Open Contents in the header, or press C, to see the chapter list. Choose a chapter to jump to its first page.",
-        "Drag the line above the footer to move through the book. The bubble shows the page under your hand.",
-        "Open the Marks tab in Contents to see your bookmarks."
-      ],
+      "id": "add-store",
+      "title": "Add a book from the store",
+      "why": "The store lists free books from public domain sources and puts them on your shelf.",
       "go": {
+        "label": "Open Store",
+        "page": "store"
+      },
+      "steps": [
+        "Open Store from the rail.",
+        "Type a title or an author in Search the store, or choose a subject chip.",
+        "Choose Add on a book. The button shows Adding while it downloads, then In your library.",
+        "Open Library to read it. If an add fails, choose Retry on that card."
+      ]
+    },
+    {
+      "id": "add-browser",
+      "title": "Add a book from the browser",
+      "why": "The in-app browser keeps a web page as a book so you can read it again without a connection.",
+      "go": {
+        "label": "Open Browser",
+        "page": "browser"
+      },
+      "steps": [
+        "Open Browser from the rail, or type a Web address on Home and choose Open link.",
+        "Type an address in Search or enter address and choose Go, or choose Search on the start page.",
+        "Reader mode shows the main text without menus and adverts.",
+        "Choose Save to shelf to keep the page. Use Back, Forward and Reload to move around, and Close browser to leave."
+      ]
+    },
+    {
+      "id": "turn-pages",
+      "title": "Turning pages",
+      "why": "Move through a book a page at a time, a chapter at a time, or jump to a place.",
+      "go": {
+        "label": "Open your last book",
+        "page": "reading"
+      },
+      "steps": [
+        "Tap or click the right side of the page for the next page, or the left side for the page before.",
+        "Use the right and left arrow keys, Page Down and Page Up, or the space bar.",
+        "Choose Next chapter at the foot of the page when there is another part.",
+        "At the end of the book choose Read again, or Back to the library."
+      ]
+    },
+    {
+      "id": "tap-swipe",
+      "title": "Tap and swipe",
+      "why": "The reader works the same way on a phone, a tablet and a trackpad.",
+      "go": {
+        "label": "Open your last book",
+        "page": "reading"
+      },
+      "steps": [
+        "Tap the right side of the page to go forward, or the left side to go back.",
+        "Swipe left on the page for the next page, or swipe right for the one before.",
+        "On a computer, click the same left or right side, or drag the page with the trackpad."
+      ]
+    },
+    {
+      "id": "scrubber",
+      "title": "The scrubber",
+      "why": "The line at the foot of the reader shows where you are and moves you anywhere in the book.",
+      "go": {
+        "label": "Open your last book",
+        "page": "reading"
+      },
+      "steps": [
+        "Drag the line at the foot of the reader. The bubble shows Page X of Y while you drag.",
+        "Tap or click a point on the line to jump to that page.",
+        "With the line focused, use the arrow keys for one page, Page Up or Page Down for a bigger step, and Home or End for the ends."
+      ]
+    },
+    {
+      "id": "contents",
+      "title": "The Contents panel",
+      "why": "One panel holds the chapters, your rating note, saved bookmark pages and kept highlights.",
+      "go": {
+        "label": "Open Contents",
         "page": "reader",
-        "panel": "contents",
-        "label": "Go to the Contents panel"
-      }
+        "panel": "contents"
+      },
+      "steps": [
+        "Choose Contents in the reader header. The panel opens on the Chapters tab.",
+        "Choose a chapter to jump to it. Choose Close to put the panel away.",
+        "Choose Marks to see saved bookmark pages, or Highlights to see your kept passages.",
+        "Choose Book details for facts and the page count. On Highlights choose Copy Markdown to copy all your highlights."
+      ]
     },
     {
-      "id": "type-and-themes",
-      "title": "Type and themes",
-      "why": "The Type panel changes the page without changing the book. Themes change the look of the whole app.",
-      "steps": [
-        "Open Type in the reader header. Choose a face, size, weight, line height, paragraph space, first line indent, alignment, margins, text width and hyphenation.",
-        "Set the page turn, its speed, reduce motion and the page turn sound in the same panel.",
-        "Choose Reset the type to return the type to its first settings. The theme and the page turn stay as they are.",
-        "Open Themes in the rail. Paper and Night are the first pair. Sepia, Ember, Nord, Ink, Forest, Pine, Ocean, Abyss, Sand, Dusk, Rose, Plum and High contrast are also there.",
-        "The reading line colour comes from the theme. It is the line above the footer and the edge of the page."
-      ],
+      "id": "themes-fonts",
+      "title": "Themes and fonts",
+      "why": "Pick a look for the whole app, and set the type for the book you are reading.",
       "go": {
+        "label": "Open Themes",
+        "page": "themes"
+      },
+      "steps": [
+        "Open Themes from the rail and choose a theme card. The whole app repaints at once.",
+        "In the reader choose Type to open the type panel. Pick a face under Typeface.",
+        "Set Size, Weight, Line height, Paragraph space and First line indent under Text.",
+        "Under Page set Alignment to Left or Justified and set Hyphenation. Under Page turn use Slide, Fade or Off, set Speed, Reduce motion and Page turn sound. Choose Reset the type to go back to the starting look."
+      ]
+    },
+    {
+      "id": "two-page-spread",
+      "title": "Two page spread",
+      "why": "When the window is wide enough for two comfortable columns, the reader shows two pages side by side.",
+      "go": {
+        "label": "Open Type",
         "page": "reader",
-        "panel": "type",
-        "label": "Go to the Type panel"
-      }
+        "panel": "type"
+      },
+      "steps": [
+        "Open Type in the reader and find Margins and Text width under Page.",
+        "Make the window wider, or lower Text width, until two pages fit side by side.",
+        "The scrubber and the page label count the two pages together.",
+        "Make the window narrow again for one page at a time."
+      ]
     },
     {
       "id": "read-aloud",
       "title": "Read aloud",
-      "why": "The Listen panel reads the page with a voice that is already on your computer. It does not send the book anywhere.",
-      "steps": [
-        "Open Listen in the reader header, or press L.",
-        "Choose a voice, a speed from 0.5 to 3.0 and a pitch from 0.5 to 2.0. Pagefold keeps these choices.",
-        "Press Play. The sentence being read is marked, and the page follows the voice.",
-        "Use Back 10 and Forward 10 to move by whole sentences. Use Replay page to start at the first sentence on the page.",
-        "Use Previous and Next for the chapter before or after. Drag the chapter line to move to another sentence.",
-        "If the computer has no voices, the panel says so in one line. The book still opens and reads with your eyes."
-      ],
+      "why": "Listen reads the book with a voice on your device and follows the words on the page.",
       "go": {
+        "label": "Open Listen",
         "page": "reader",
-        "panel": "listen",
-        "label": "Go to the Listen panel"
-      }
+        "panel": "listen"
+      },
+      "steps": [
+        "Choose Listen in the reader header. Pick a voice in Voice (or leave System voice) and choose Close to hide the panel.",
+        "Choose Play to start. Choose Pause to stop, then Play to go on.",
+        "Use Previous, Back 10, Forward 10, Next and Replay page to move. Set Slower, Faster, Speed and Pitch to your liking.",
+        "Drag Sentence in this chapter to jump within the chapter. The panel shows Ready, Reading or Paused."
+      ]
     },
     {
-      "id": "bookmarks-position-details",
-      "title": "Bookmarks, position and details",
-      "why": "Pagefold remembers where you stopped and lets you mark a page. The details screen keeps your stars and your note.",
-      "steps": [
-        "Press B or choose Bookmark in the reader header to mark the page. The mark is kept in the shelf file.",
-        "Close the book and open it again. Pagefold returns to the page you stopped on.",
-        "Open Book details from Contents or from a book card. Give the book half a star to five stars and write a private note.",
-        "Sort the Library by Last read, Rating, Recently added, Title or Author.",
-        "Choose Remove on the details screen to take the book off the shelf. Choose Remove this book to confirm."
-      ],
+      "id": "search",
+      "title": "Search a book",
+      "why": "Find a word or phrase in the open book and jump between every hit.",
       "go": {
-        "page": "library",
-        "label": "Go to Library"
-      }
+        "label": "Open Search",
+        "page": "reader",
+        "panel": "search"
+      },
+      "steps": [
+        "Choose Search in the reader header.",
+        "Type a word or phrase in Search this book. The count and the list show under the field.",
+        "Choose Previous or Next to move between hits, or choose a result to jump to it.",
+        "Choose Close to go back to the page. If there are no hits the panel says No matches."
+      ]
     },
     {
-      "id": "reading-stats",
-      "title": "Reading stats",
-      "why": "The Reading page shows the time you spent in books and the pace you read at. The numbers come from your own sessions.",
-      "steps": [
-        "Open Reading in the rail. Today, This week, Books finished and Streak are at the top.",
-        "The last 14 days show one bar for each day. All time shows time, pages, sessions and pages a minute.",
-        "A session ends after 3 minutes with no page turn. The idle time is not counted.",
-        "The numbers stay on this machine in the shelf file. Nothing leaves it."
-      ],
+      "id": "highlights-notes",
+      "title": "Highlights and notes",
+      "why": "Keep a passage in a colour and write a private note beside it.",
       "go": {
-        "page": "reading",
-        "label": "Go to Reading"
-      }
+        "label": "Open Contents",
+        "page": "reader",
+        "panel": "contents"
+      },
+      "steps": [
+        "Select words on the page. In the selection menu choose a colour under Highlight: Highlight yellow, Highlight green, Highlight blue, Highlight pink or Highlight orange. Or choose Note, Copy, Look up or Share.",
+        "Choose Note to open the note editor. Type in Your note, then choose Save. Choose Cancel to leave it alone.",
+        "Choose an existing highlight to open its menu: Add note, Copy, Share, Delete or Edit colour. In the note editor choose Delete note to remove a note.",
+        "The Highlights tab in Contents lists every kept passage. Choose one to jump to it, or choose Copy Markdown to copy them."
+      ]
+    },
+    {
+      "id": "bookmarks",
+      "title": "Bookmarks",
+      "why": "Keep the page you want to come back to without folding a corner.",
+      "go": {
+        "label": "Open your last book",
+        "page": "reading"
+      },
+      "steps": [
+        "In the reader choose Bookmark to keep the current page. Choose Bookmark again to remove the mark.",
+        "Open Contents and choose Marks to see your saved pages.",
+        "Choose a saved page in Marks to jump there. Use the small x button on its row to remove that bookmark.",
+        "In Library the book menu shows Add a bookmark greyed until a book is open; open the book and use Bookmark."
+      ]
+    },
+    {
+      "id": "ai-panel",
+      "title": "Ask AI",
+      "why": "The AI panel can sum up a chapter, explain selected words and find a passage.",
+      "go": {
+        "label": "Open Ask AI",
+        "page": "reader",
+        "panel": "ai"
+      },
+      "steps": [
+        "Open a book and choose Ask AI in the reader header.",
+        "Under This chapter choose Summarise this chapter or Recap where I stopped.",
+        "Select words on the page, choose Language, then choose Explain the selection or Translate the selection. Choose Translate this chapter to translate the whole chapter.",
+        "Type what you remember in What the passage is about and choose Find the passage. The panel marks answers with The AI wrote this. Choose Try again when an answer fails."
+      ]
+    },
+    {
+      "id": "library",
+      "title": "The library",
+      "why": "Every book you have opened or added sits in one place, with a menu for each book.",
+      "go": {
+        "label": "Open Library",
+        "page": "library"
+      },
+      "steps": [
+        "Open Library from the rail. Type in Search the library, choose Sort, and switch Grid or List.",
+        "Choose a book card to open Book details. Change the rating and Your note about this book, or choose Read, Continue or Read again.",
+        "Right-click a book or press and hold it on a phone for its menu: Open, Read, Book details, Add a bookmark, Rate and Remove. Open starts at page one; Read goes back to your saved page.",
+        "Choose Library menu for Help or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+      ]
+    },
+    {
+      "id": "collections",
+      "title": "Collections",
+      "why": "Collections group books on your shelf so you can choose one group at a time.",
+      "go": {
+        "label": "Open Library",
+        "page": "library"
+      },
+      "steps": [
+        "In Library the collection chips sit above the shelf and are labelled Filter by collection. The row stays hidden when your account has no collections.",
+        "Choose a collection chip to show only the books in that collection.",
+        "Choose All books to show the whole shelf again."
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "The first-run guide",
+      "why": "A short walk shows where Library, the add button and the reader are on the first start.",
+      "go": {
+        "label": "Open Help",
+        "page": "help"
+      },
+      "steps": [
+        "On the very first start the guide points at Library, Open a file, Read and Help in four steps.",
+        "Choose Next or Back to move. Choose Skip to close it at any step.",
+        "On the last step choose Finish. The guide remembers it was shown and does not open by itself again.",
+        "To see it again, open Help from the Library menu or the rail, then choose See the guide again. In Help, type in Search help to filter topics, and choose Clear to show all of them."
+      ]
     },
     {
       "id": "keyboard",
       "title": "Keyboard shortcuts",
-      "why": "Every key below is handled by Pagefold. The table is read from the same list that the app uses.",
-      "steps": [
-        "Use the reader keys while a book is open. Use the menu keys after a right click or a long press on a book.",
-        "Escape closes a panel or a menu first. In the reader it leaves the book when no panel is open.",
-        "The table lists the keys and what they do."
-      ],
+      "why": "The whole app works from the keyboard, from reading to menus and dialogs.",
       "go": {
-        "page": "library",
-        "label": "Go to Library"
-      }
+        "label": "Open Help",
+        "page": "help"
+      },
+      "steps": [
+        "Use these keys while the app window is focused. The table lists the reader, menus, lists, sliders, dialogs and stars.",
+        "In the reader Right arrow, Page Down or Space turns forward; Left arrow or Page Up turns back; B keeps a bookmark; C opens Contents.",
+        "Press Cmd K or Ctrl K to open the command palette. Type to filter, move with Up arrow and Down arrow, then press Enter to run the command.",
+        "Press Escape to close a menu, panel or dialog. Use Tab to move between fields and buttons."
+      ]
     },
     {
       "id": "book-wont-open",
-      "title": "When a book will not open",
-      "why": "A book can fail for a clear reason. Pagefold says which reason, and the limits below are the real ones.",
+      "title": "Book and page limits",
+      "why": "Some files stop at a clear limit. The table lists the real limits of the readers and the page fetcher.",
+      "go": {
+        "label": "Open Library",
+        "page": "library"
+      },
       "steps": [
-        "If the file is too large, save a smaller copy or split the book into parts. The largest file is 64 MB.",
-        "If a zip has too many parts, or a part is too large, unpack it and open the main file again. A zip may hold 512 parts, one part may be 8 MB, and all parts together may be 32 MB.",
-        "If the XML is broken or too deep, open the book in a reader that can repair it, then save a new copy. XML may nest 256 levels and hold 1,000,000 nodes.",
-        "If a picture is too large, save it at a smaller size. A web picture may be 4 MB, and a comic picture may be 64 MB.",
-        "If Pagefold refuses the format, save it as EPUB, PDF, DOCX or RTF. Old .doc, .xls, .ppt and .cbr files are refused.",
-        "A web page may be 10 MB. One web book may hold 5 pages and 40 pictures, and a request may follow 5 redirects.",
-        "A CSV or TSV file stops at 20,000 rows and 200 columns. An ODT file stops at 200,000 blocks, and a table stops at 20,000 rows and 200 columns. JSON and YAML text stops at 8 MB. MOBI text stops at 64 MB. The rest is left out, and the book still opens."
+        "If a book or a page will not open, check its size and format first.",
+        "Save a smaller copy, or split a large book into parts. The table shows the largest file and the largest part inside a zip.",
+        "If XML is broken or too deep, or a picture is too large, open a repaired copy or save a smaller picture.",
+        "If Pagefold refuses the format, save it as an EPUB or PDF. A long table or text file is cut short at its limit, and the book still opens."
       ],
       "limits": [
-        { "key": "max_input", "label": "Largest file", "value": "64 MB" },
-        { "key": "max_entry", "label": "Largest part inside a zip", "value": "8 MB" },
-        { "key": "max_total", "label": "All parts of a zip together", "value": "32 MB" },
-        { "key": "max_entries", "label": "Parts in one zip", "value": "512" },
-        { "key": "max_xml_nodes", "label": "XML nodes", "value": "1,000,000" },
-        { "key": "max_xml_depth", "label": "XML nesting", "value": "256 levels" },
-        { "key": "max_page", "label": "Web page", "value": "10 MB" },
-        { "key": "max_image", "label": "Web image", "value": "4 MB" },
-        { "key": "max_pages", "label": "Pages in one web book", "value": "5" },
-        { "key": "max_images", "label": "Images from one web page", "value": "40" },
-        { "key": "max_redirects", "label": "Redirects", "value": "5" },
-        { "key": "max_comic_entry", "label": "Comic picture", "value": "64 MB" },
-        { "key": "max_rows", "label": "CSV or TSV rows", "value": "20,000" },
-        { "key": "max_columns", "label": "CSV or TSV columns", "value": "200" },
-        { "key": "max_odt_blocks", "label": "ODT blocks", "value": "200,000" },
-        { "key": "max_odt_rows", "label": "ODT table rows", "value": "20,000" },
-        { "key": "max_odt_columns", "label": "ODT table columns", "value": "200" },
-        { "key": "max_data", "label": "JSON or YAML text", "value": "8 MB" },
-        { "key": "max_mobi", "label": "MOBI text", "value": "64 MB" }
-      ],
-      "go": {
-        "page": "library",
-        "label": "Go to Library"
-      }
+        {
+          "key": "max_input",
+          "label": "Largest file",
+          "value": "64 MB"
+        },
+        {
+          "key": "max_entry",
+          "label": "Largest part inside a zip",
+          "value": "8 MB"
+        },
+        {
+          "key": "max_total",
+          "label": "All parts of a zip together",
+          "value": "32 MB"
+        },
+        {
+          "key": "max_entries",
+          "label": "Parts in one zip",
+          "value": "512"
+        },
+        {
+          "key": "max_xml_nodes",
+          "label": "XML nodes",
+          "value": "1,000,000"
+        },
+        {
+          "key": "max_xml_depth",
+          "label": "XML nesting",
+          "value": "256 levels"
+        },
+        {
+          "key": "max_page",
+          "label": "Web page",
+          "value": "10 MB"
+        },
+        {
+          "key": "max_image",
+          "label": "Web image",
+          "value": "4 MB"
+        },
+        {
+          "key": "max_pages",
+          "label": "Pages in one web book",
+          "value": "5"
+        },
+        {
+          "key": "max_images",
+          "label": "Images from one web page",
+          "value": "40"
+        },
+        {
+          "key": "max_redirects",
+          "label": "Redirects",
+          "value": "5"
+        },
+        {
+          "key": "max_comic_entry",
+          "label": "Comic picture",
+          "value": "64 MB"
+        },
+        {
+          "key": "max_rows",
+          "label": "CSV or TSV rows",
+          "value": "20,000"
+        },
+        {
+          "key": "max_columns",
+          "label": "CSV or TSV columns",
+          "value": "200"
+        },
+        {
+          "key": "max_odt_blocks",
+          "label": "ODT blocks",
+          "value": "200,000"
+        },
+        {
+          "key": "max_odt_rows",
+          "label": "ODT table rows",
+          "value": "20,000"
+        },
+        {
+          "key": "max_odt_columns",
+          "label": "ODT table columns",
+          "value": "200"
+        },
+        {
+          "key": "max_data",
+          "label": "JSON or YAML text",
+          "value": "8 MB"
+        },
+        {
+          "key": "max_mobi",
+          "label": "MOBI text",
+          "value": "64 MB"
+        }
+      ]
     },
     {
-      "id": "your-data",
-      "title": "Your data",
-      "why": "Pagefold is local first. Your books, your place and your marks stay on this machine.",
-      "steps": [
-        "The shelf file holds your books, your place, your bookmarks, your stars, your notes and your reading sessions. Settings shows its exact path. On a Mac it is ~/Library/Application Support/Pagefold/shelf.json.",
-        "A book from the Store is downloaded to this machine. A file you open stays where it is.",
-        "Store search and download use the network. A web page is fetched when you open its address. Nothing else leaves the machine.",
-        "Pagefold has no account and no analytics. Read aloud uses the voices on this computer.",
-        "Remove a book from its details screen to take it off the shelf. The file on the disk is not deleted."
-      ],
+      "id": "when-something-fails",
+      "title": "When something fails",
+      "why": "Most errors come with one clear button that puts things right. Read the sentence, then choose it.",
       "go": {
-        "page": "settings",
-        "label": "Go to Settings"
-      }
+        "label": "Open Home",
+        "page": "home"
+      },
+      "steps": [
+        "Read the sentence on the screen first. Most failed states say what happened and offer one button.",
+        "Choose the button in that sentence. Try again repeats the last request; Retry adds a store book again; Refresh scans a folder again.",
+        "If a book cannot open, choose Back to the library or Open another file, then pick an EPUB or PDF that opens.",
+        "If a browser page has no main text, choose Show plain page; choose Hide plain page to go back. For a folder book, check the folder is still on this Mac and choose Refresh."
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "state": "Sign in failed or Pagefold cannot be reached",
+      "fix": "Check your email, password and connection, then choose Sign in again."
+    },
+    {
+      "state": "The shelf could not be loaded",
+      "fix": "Choose Try again on the shelf card."
+    },
+    {
+      "state": "Pagefold lost the page",
+      "fix": "Choose Try again to open Pagefold again."
+    },
+    {
+      "state": "The account could not be read",
+      "fix": "Sign in again with your email and password."
+    },
+    {
+      "state": "Cannot open this book",
+      "fix": "Choose Back to the library, then open another EPUB or PDF file."
+    },
+    {
+      "state": "Cannot open this file",
+      "fix": "Choose an EPUB or a PDF file instead."
+    },
+    {
+      "state": "Cannot open the page",
+      "fix": "Check the web address and your connection, then open the link again."
+    },
+    {
+      "state": "Cannot refresh the page",
+      "fix": "Check your connection and choose Refresh in the Website panel again."
+    },
+    {
+      "state": "Cannot open the next chapter",
+      "fix": "Check your connection and choose Next chapter again."
+    },
+    {
+      "state": "This PDF is damaged or incomplete",
+      "fix": "Open another file, or another copy of the PDF."
+    },
+    {
+      "state": "Cannot show the original pages",
+      "fix": "Choose Reflowed text to read the book, then choose Original pages again."
+    },
+    {
+      "state": "This part of the book has no text to show",
+      "fix": "For a scanned PDF choose Show original pages, or open another book."
+    },
+    {
+      "state": "This page could not be opened in Browser",
+      "fix": "Choose Try again in the browser."
+    },
+    {
+      "state": "No main text was found on this page",
+      "fix": "Choose Show plain page."
+    },
+    {
+      "state": "This page has no text to show",
+      "fix": "Type another address in Search or enter address and choose Go."
+    },
+    {
+      "state": "The store list could not be loaded",
+      "fix": "Check your connection and open Store again."
+    },
+    {
+      "state": "Could not add this book from the store",
+      "fix": "Choose Retry on that book card."
+    },
+    {
+      "state": "Folder books are on the Mac or in the app folder",
+      "fix": "Open Folder books in the Mac app or the app folder."
+    },
+    {
+      "state": "The folder could not be found",
+      "fix": "Choose Remove, then choose Add a folder and pick the folder again."
+    },
+    {
+      "state": "The folder could not be read",
+      "fix": "Check the folder permissions, then choose Refresh."
+    },
+    {
+      "state": "The file is empty or still being written",
+      "fix": "Wait until the copy finishes, then choose Refresh."
+    },
+    {
+      "state": "The file is damaged or incomplete in a folder scan",
+      "fix": "Replace or remove that file, then choose Refresh."
+    },
+    {
+      "state": "The bookmark could not be saved or removed",
+      "fix": "Check your connection and choose Bookmark again."
+    },
+    {
+      "state": "Your place could not be saved",
+      "fix": "Check your connection and turn a page to save it again."
+    },
+    {
+      "state": "The rating could not be saved",
+      "fix": "Check your connection and choose the star again."
+    },
+    {
+      "state": "Highlights could not be loaded",
+      "fix": "Check your connection and reopen the book."
+    },
+    {
+      "state": "A highlight or colour could not be saved",
+      "fix": "Check your connection and try the highlight action again."
+    },
+    {
+      "state": "The note could not be saved or deleted",
+      "fix": "Check your connection and choose Save again."
+    },
+    {
+      "state": "No system voices in Listen",
+      "fix": "Turn on a system voice in the device settings, then reopen Listen."
+    },
+    {
+      "state": "The AI helper failed, took too long or wrote nothing",
+      "fix": "Choose Try again in the Ask AI panel."
+    },
+    {
+      "state": "Nothing matches in Help search",
+      "fix": "Choose Clear or type a shorter word."
+    },
+    {
+      "state": "Help could not load",
+      "fix": "Check your connection and choose Try again."
+    }
+  ],
+  "limits": [
+    {
+      "label": "Shelf",
+      "value": "Kept in your account; no local copy on this device."
+    },
+    {
+      "label": "Folder books",
+      "value": "Read up to 4 subfolders deep on the Mac or in the app folder; books are never moved or changed."
+    },
+    {
+      "label": "Book files",
+      "value": "EPUB and PDF."
+    },
+    {
+      "label": "Store",
+      "value": "Free public domain books; an add needs a connection."
+    },
+    {
+      "label": "Browser",
+      "value": "Keeps a copy of a saved page; Refresh needs a connection."
+    },
+    {
+      "label": "Highlights and notes",
+      "value": "Saved to your account; a connection is needed to change them."
+    },
+    {
+      "label": "Read aloud",
+      "value": "Uses a system voice on this device."
+    },
+    {
+      "label": "AI panel",
+      "value": "Needs a connection; answers are marked The AI wrote this."
+    },
+    {
+      "label": "Page turn",
+      "value": "Slide, Fade or Off; Reduce motion follows the system setting."
     }
   ],
   "shortcuts": [
     {
       "keys": "Right arrow, Page Down, Space",
-      "codes": ["ArrowRight", "PageDown", " "],
+      "codes": [
+        "ArrowRight",
+        "PageDown",
+        " "
+      ],
       "action": "Next page",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "Left arrow, Page Up",
-      "codes": ["ArrowLeft", "PageUp"],
+      "codes": [
+        "ArrowLeft",
+        "PageUp"
+      ],
       "action": "Previous page",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "[",
-      "codes": ["["],
+      "codes": [
+        "["
+      ],
       "action": "Previous chapter",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "]",
-      "codes": ["]"],
+      "codes": [
+        "]"
+      ],
       "action": "Next chapter",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "B",
-      "codes": ["b", "B"],
+      "codes": [
+        "b",
+        "B"
+      ],
       "action": "Add or remove a bookmark",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "C",
-      "codes": ["c", "C"],
+      "codes": [
+        "c",
+        "C"
+      ],
       "action": "Open Contents",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "L",
-      "codes": ["l", "L"],
+      "codes": [
+        "l",
+        "L"
+      ],
       "action": "Open Listen",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "Escape",
-      "codes": ["Escape"],
+      "codes": [
+        "Escape"
+      ],
       "action": "Close Listen, then leave the reader",
       "where": "Reader",
-      "sources": ["reader.ts"]
+      "sources": [
+        "reader.ts"
+      ]
     },
     {
       "keys": "Cmd K or Ctrl K",
-      "codes": ["metaKey", "ctrlKey", "k"],
+      "codes": [
+        "metaKey",
+        "ctrlKey",
+        "k"
+      ],
       "action": "Open the command palette",
       "where": "App",
-      "sources": ["shell.ts"]
+      "sources": [
+        "shell.ts"
+      ]
     },
     {
       "keys": "F11",
-      "codes": ["F11"],
+      "codes": [
+        "F11"
+      ],
       "action": "Full screen on desktop",
       "where": "App",
-      "sources": ["boot.ts"]
+      "sources": [
+        "boot.ts"
+      ]
     },
     {
       "keys": "O",
-      "codes": ["O"],
+      "codes": [
+        "O"
+      ],
       "action": "Open the book at the first page",
       "where": "Book menu",
-      "sources": ["book-menu.ts"]
+      "sources": [
+        "book-menu.ts"
+      ]
     },
     {
       "keys": "R",
-      "codes": ["R"],
+      "codes": [
+        "R"
+      ],
       "action": "Read the book at the saved page",
       "where": "Book menu",
-      "sources": ["book-menu.ts"]
+      "sources": [
+        "book-menu.ts"
+      ]
     },
     {
       "keys": "D",
-      "codes": ["D"],
+      "codes": [
+        "D"
+      ],
       "action": "Open book details",
       "where": "Book menu",
-      "sources": ["book-menu.ts"]
+      "sources": [
+        "book-menu.ts"
+      ]
     },
     {
       "keys": "B",
-      "codes": ["B"],
+      "codes": [
+        "B"
+      ],
       "action": "Add a bookmark when a book is open",
       "where": "Book menu",
-      "sources": ["book-menu.ts"]
+      "sources": [
+        "book-menu.ts"
+      ]
     },
     {
       "keys": "T",
-      "codes": ["T"],
+      "codes": [
+        "T"
+      ],
       "action": "Rate the book",
       "where": "Book menu",
-      "sources": ["book-menu.ts"]
+      "sources": [
+        "book-menu.ts"
+      ]
     },
     {
       "keys": "Delete or Backspace",
-      "codes": ["Del", "Delete", "Backspace"],
+      "codes": [
+        "Del",
+        "Delete",
+        "Backspace"
+      ],
       "action": "Remove the book",
       "where": "Book menu",
-      "sources": ["book-menu.ts", "controls.ts"]
+      "sources": [
+        "book-menu.ts",
+        "controls.ts"
+      ]
     },
     {
       "keys": "Up arrow, Down arrow",
-      "codes": ["ArrowDown", "ArrowUp"],
+      "codes": [
+        "ArrowDown",
+        "ArrowUp"
+      ],
       "action": "Move through menu rows",
       "where": "Book menu",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Home, End",
-      "codes": ["Home", "End"],
+      "codes": [
+        "Home",
+        "End"
+      ],
       "action": "First or last menu row",
       "where": "Book menu",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Enter or Space",
-      "codes": ["Enter", " "],
+      "codes": [
+        "Enter",
+        " "
+      ],
       "action": "Choose the menu row",
       "where": "Book menu",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Escape",
-      "codes": ["Escape"],
+      "codes": [
+        "Escape"
+      ],
       "action": "Close the menu",
       "where": "Book menu",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Tab",
-      "codes": ["Tab"],
+      "codes": [
+        "Tab"
+      ],
       "action": "Close the menu",
       "where": "Book menu",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Up arrow, Down arrow",
-      "codes": ["ArrowDown", "ArrowUp"],
+      "codes": [
+        "ArrowDown",
+        "ArrowUp"
+      ],
       "action": "Move through a list",
       "where": "List",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Home, End",
-      "codes": ["Home", "End"],
+      "codes": [
+        "Home",
+        "End"
+      ],
       "action": "First or last item in a list",
       "where": "List",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Enter or Space",
-      "codes": ["Enter", " "],
+      "codes": [
+        "Enter",
+        " "
+      ],
       "action": "Choose an item in a list",
       "where": "List",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Escape",
-      "codes": ["Escape"],
+      "codes": [
+        "Escape"
+      ],
       "action": "Close a list",
       "where": "List",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Tab",
-      "codes": ["Tab"],
+      "codes": [
+        "Tab"
+      ],
       "action": "Close a list",
       "where": "List",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Right arrow, Up arrow",
-      "codes": ["ArrowRight", "ArrowUp"],
+      "codes": [
+        "ArrowRight",
+        "ArrowUp"
+      ],
       "action": "Increase a slider",
       "where": "Slider",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Left arrow, Down arrow",
-      "codes": ["ArrowLeft", "ArrowDown"],
+      "codes": [
+        "ArrowLeft",
+        "ArrowDown"
+      ],
       "action": "Decrease a slider",
       "where": "Slider",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Page Up, Page Down",
-      "codes": ["PageUp", "PageDown"],
+      "codes": [
+        "PageUp",
+        "PageDown"
+      ],
       "action": "Move a slider by a page",
       "where": "Slider",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Home, End",
-      "codes": ["Home", "End"],
+      "codes": [
+        "Home",
+        "End"
+      ],
       "action": "First or last value of a slider",
       "where": "Slider",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Up arrow, Down arrow",
-      "codes": ["ArrowDown", "ArrowUp"],
+      "codes": [
+        "ArrowDown",
+        "ArrowUp"
+      ],
       "action": "Move through the command palette",
       "where": "Command palette",
-      "sources": ["shell.ts"]
+      "sources": [
+        "shell.ts"
+      ]
     },
     {
       "keys": "Enter",
-      "codes": ["Enter"],
+      "codes": [
+        "Enter"
+      ],
       "action": "Run the chosen command",
       "where": "Command palette",
-      "sources": ["shell.ts"]
+      "sources": [
+        "shell.ts"
+      ]
     },
     {
       "keys": "Escape",
-      "codes": ["Escape"],
+      "codes": [
+        "Escape"
+      ],
       "action": "Close the command palette",
       "where": "Command palette",
-      "sources": ["shell.ts"]
+      "sources": [
+        "shell.ts"
+      ]
     },
     {
       "keys": "Escape",
-      "codes": ["Escape"],
+      "codes": [
+        "Escape"
+      ],
       "action": "Close a dialog",
       "where": "Dialog",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Enter",
-      "codes": ["Enter"],
+      "codes": [
+        "Enter"
+      ],
       "action": "Confirm a dialog",
       "where": "Dialog",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Tab, Shift Tab",
-      "codes": ["Tab", "shiftKey"],
+      "codes": [
+        "Tab",
+        "shiftKey"
+      ],
       "action": "Move between dialog buttons",
       "where": "Dialog",
-      "sources": ["controls.ts"]
+      "sources": [
+        "controls.ts"
+      ]
     },
     {
       "keys": "Right arrow, Up arrow",
-      "codes": ["ArrowRight", "ArrowUp"],
+      "codes": [
+        "ArrowRight",
+        "ArrowUp"
+      ],
       "action": "Increase a star rating",
       "where": "Stars",
-      "sources": ["stars.ts"]
+      "sources": [
+        "stars.ts"
+      ]
     },
     {
       "keys": "Left arrow, Down arrow",
-      "codes": ["ArrowLeft", "ArrowDown"],
+      "codes": [
+        "ArrowLeft",
+        "ArrowDown"
+      ],
       "action": "Decrease a star rating",
       "where": "Stars",
-      "sources": ["stars.ts"]
+      "sources": [
+        "stars.ts"
+      ]
     },
     {
       "keys": "Home, End",
-      "codes": ["Home", "End"],
+      "codes": [
+        "Home",
+        "End"
+      ],
       "action": "First or last star rating",
       "where": "Stars",
-      "sources": ["stars.ts"]
+      "sources": [
+        "stars.ts"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "label": "Email",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Password",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Sign in",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Create an account",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Create account",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Email me a code instead",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Six digit code",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Verify code",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Forgot your password?",
+      "where": "Sign in screen",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Sign out",
+      "where": "Account page",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Delete account",
+      "where": "Account page",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Delete",
+      "where": "Dialogs",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Current password",
+      "where": "Account page",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "New password",
+      "where": "Account page",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Change password",
+      "where": "Account page",
+      "section": "signing-in-out"
+    },
+    {
+      "label": "Open a file",
+      "where": "Home",
+      "section": "add-file"
+    },
+    {
+      "label": "Open a file",
+      "where": "Library",
+      "section": "add-file"
+    },
+    {
+      "label": "Continue",
+      "where": "Book details",
+      "section": "library"
+    },
+    {
+      "label": "Web address",
+      "where": "Home",
+      "section": "add-browser"
+    },
+    {
+      "label": "Open link",
+      "where": "Home",
+      "section": "add-browser"
+    },
+    {
+      "label": "Browse the store",
+      "where": "Home",
+      "section": "library"
+    },
+    {
+      "label": "Browse the store",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Folder books",
+      "where": "Library",
+      "section": "folders"
+    },
+    {
+      "label": "Add a folder",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Choose a folder",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Cancel",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Up one folder",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Use this folder",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Refresh",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Remove",
+      "where": "Folder books",
+      "section": "folders"
+    },
+    {
+      "label": "Store",
+      "where": "Rail",
+      "section": "add-store"
+    },
+    {
+      "label": "Search the store",
+      "where": "Store",
+      "section": "add-store"
+    },
+    {
+      "label": "Add",
+      "where": "Store",
+      "section": "add-store"
+    },
+    {
+      "label": "Adding",
+      "where": "Store",
+      "section": "add-store"
+    },
+    {
+      "label": "In your library",
+      "where": "Store",
+      "section": "add-store"
+    },
+    {
+      "label": "Retry",
+      "where": "Store",
+      "section": "add-store"
+    },
+    {
+      "label": "Browser",
+      "where": "Rail",
+      "section": "add-browser"
+    },
+    {
+      "label": "Search or enter address",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Go",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Search",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Reader mode",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Save to shelf",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Back",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Forward",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Reload",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Close browser",
+      "where": "Browser",
+      "section": "add-browser"
+    },
+    {
+      "label": "Next chapter",
+      "where": "Reader footer",
+      "section": "turn-pages"
+    },
+    {
+      "label": "Read again",
+      "where": "Reader",
+      "section": "turn-pages"
+    },
+    {
+      "label": "Back to the library",
+      "where": "Reader",
+      "section": "turn-pages"
+    },
+    {
+      "label": "Page in the book",
+      "where": "Reader footer",
+      "section": "scrubber"
+    },
+    {
+      "label": "Contents",
+      "where": "Reader header",
+      "section": "contents"
+    },
+    {
+      "label": "Close",
+      "where": "Reader panels",
+      "section": "contents"
+    },
+    {
+      "label": "Chapters",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Marks",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Highlights",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Book details",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Copy Markdown",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Your note about this book",
+      "where": "Contents panel",
+      "section": "contents"
+    },
+    {
+      "label": "Themes",
+      "where": "Rail",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Type",
+      "where": "Reader header",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Size",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Weight",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Line height",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Paragraph space",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "First line indent",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Alignment",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Left",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Justified",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Hyphenation",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Page turn",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Slide",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Fade",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Off",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Speed",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Reduce motion",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Page turn sound",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Reset the type",
+      "where": "Type panel",
+      "section": "themes-fonts"
+    },
+    {
+      "label": "Margins",
+      "where": "Type panel",
+      "section": "two-page-spread"
+    },
+    {
+      "label": "Text width",
+      "where": "Type panel",
+      "section": "two-page-spread"
+    },
+    {
+      "label": "Listen",
+      "where": "Reader header",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Voice",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "System voice",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Play",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Pause",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Previous",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Back 10",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Forward 10",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Next",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Replay page",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Slower",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Faster",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Speed",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Pitch",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Sentence in this chapter",
+      "where": "Listen panel",
+      "section": "read-aloud"
+    },
+    {
+      "label": "Search",
+      "where": "Reader header",
+      "section": "search"
+    },
+    {
+      "label": "Search this book",
+      "where": "Search panel",
+      "section": "search"
+    },
+    {
+      "label": "Previous",
+      "where": "Search panel",
+      "section": "search"
+    },
+    {
+      "label": "Next",
+      "where": "Search panel",
+      "section": "search"
+    },
+    {
+      "label": "Highlight yellow",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Highlight green",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Highlight blue",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Highlight pink",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Highlight orange",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Note",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Copy",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Look up",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Share",
+      "where": "Selection menu",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Add note",
+      "where": "Highlight popup",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Copy",
+      "where": "Highlight popup",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Share",
+      "where": "Highlight popup",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Delete",
+      "where": "Highlight popup",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Edit colour",
+      "where": "Highlight popup",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Your note",
+      "where": "Note editor",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Save",
+      "where": "Note editor",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Cancel",
+      "where": "Note editor",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Delete note",
+      "where": "Note editor",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Edit note",
+      "where": "Note editor",
+      "section": "highlights-notes"
+    },
+    {
+      "label": "Bookmark",
+      "where": "Reader header",
+      "section": "bookmarks"
+    },
+    {
+      "label": "Marks",
+      "where": "Contents panel",
+      "section": "bookmarks"
+    },
+    {
+      "label": "Add a bookmark",
+      "where": "Library",
+      "section": "bookmarks"
+    },
+    {
+      "label": "Ask AI",
+      "where": "Reader header",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Summarise this chapter",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Recap where I stopped",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Explain the selection",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Translate the selection",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Translate this chapter",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Find the passage",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Try again",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Language",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "What the passage is about",
+      "where": "Ask AI panel",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Library",
+      "where": "Rail",
+      "section": "library"
+    },
+    {
+      "label": "Search the library",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Sort",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Grid",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "List",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Library menu",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Help",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "See the guide again",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Open",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Read",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Rate",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Remove",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Read again",
+      "where": "Book details",
+      "section": "library"
+    },
+    {
+      "label": "Remove this book",
+      "where": "Book details",
+      "section": "library"
+    },
+    {
+      "label": "Keep",
+      "where": "Book details",
+      "section": "library"
+    },
+    {
+      "label": "All books",
+      "where": "Library",
+      "section": "collections"
+    },
+    {
+      "label": "Next",
+      "where": "First-run guide",
+      "section": "guide"
+    },
+    {
+      "label": "Back",
+      "where": "First-run guide",
+      "section": "guide"
+    },
+    {
+      "label": "Skip",
+      "where": "First-run guide",
+      "section": "guide"
+    },
+    {
+      "label": "Finish",
+      "where": "First-run guide",
+      "section": "guide"
+    },
+    {
+      "label": "Search help",
+      "where": "Help",
+      "section": "guide"
+    },
+    {
+      "label": "Clear",
+      "where": "Help",
+      "section": "guide"
+    },
+    {
+      "label": "See the guide again",
+      "where": "Help",
+      "section": "guide"
+    },
+    {
+      "label": "Try again",
+      "where": "Sign in screen",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Try again",
+      "where": "Browser",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Try again",
+      "where": "Ask AI panel",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Try again",
+      "where": "Help",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Try again",
+      "where": "Account help overlay",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Back to the library",
+      "where": "Failed states",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Open another file",
+      "where": "Failed states",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Show plain page",
+      "where": "Browser",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Hide plain page",
+      "where": "Browser",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Retry",
+      "where": "Store",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Refresh",
+      "where": "Folder books",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Clear",
+      "where": "Help",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Close help",
+      "where": "Account help overlay",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Reflowed text",
+      "where": "Reader header",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Original pages",
+      "where": "Reader header",
+      "section": "when-something-fails"
+    },
+    {
+      "label": "Show original pages",
+      "where": "Reader",
+      "section": "when-something-fails"
     }
   ]
 }

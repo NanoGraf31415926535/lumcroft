@@ -8,6 +8,7 @@ import { confirmDialog } from "../controls";
 import { live } from "../platform";
 import { playMotion } from "../motion";
 import type * as Desktop from "../desktop-api";
+import type { PageHandlers, PageState } from "../pages/mod";
 import {
   authChangePassword,
   authLogin,
@@ -57,6 +58,75 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const noop = () => undefined;
+
+/// Open the full manual over the sign in screen, loaded only when asked.
+async function openHelpOverlay(): Promise<void> {
+  if (document.querySelector(".account-help-overlay")) {
+    return;
+  }
+  const overlay = el("div", "account-help-overlay");
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", "Help");
+  const top = el("div", "account-help-bar");
+  const back = el("button", "button account-help-back", "Close help");
+  back.type = "button";
+  back.addEventListener("click", () => overlay.remove());
+  top.append(back);
+  const host = el("div", "account-help-host");
+  host.textContent = "Opening Help.";
+  overlay.append(top, host);
+  document.body.append(overlay);
+  try {
+    const { helpPage } = await import("../pages/help");
+    const handlers: PageHandlers = {
+      openFile: noop,
+      openEntry: noop,
+      openDetails: noop,
+      openUrl: noop,
+      ratingChanged: noop,
+      removeBook: noop,
+      addToCollection: noop,
+      saveSettings: noop,
+      setTheme: noop,
+      setName: noop,
+      goStore: noop,
+      goLibrary: noop,
+      goFolders: noop,
+      foldersChanged: noop,
+      goPage: noop,
+      openReaderPanel: noop,
+      goHelp: noop,
+      replayGuide: noop,
+      storeAdded: noop,
+    };
+    host.replaceChildren(helpPage({} as PageState, handlers, { signedOut: true }));
+  } catch {
+    host.replaceChildren();
+    const line = el("p", "account-line", "Help could not load. Check the connection and try again.");
+    const retry = el("button", "ctl-button account-button", "Try again");
+    retry.type = "button";
+    retry.dataset.tone = "primary";
+    retry.addEventListener("click", () => {
+      overlay.remove();
+      void openHelpOverlay();
+    });
+    host.append(line, retry);
+  }
+}
+
+/// The Help link stays a real link, and opens the manual in the app instead.
+function wireHelpLink(link: HTMLAnchorElement): void {
+  link.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button === 1) {
+      return;
+    }
+    event.preventDefault();
+    void openHelpOverlay();
+  });
+}
+
 function brandMark(): HTMLElement {
   const mark = document.createElement("img");
   mark.className = "account-brand-mark";
@@ -81,6 +151,7 @@ export function signInStatus(
   brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
   const help = el("a", "account-help", "Help");
   help.href = "/help.html";
+  wireHelpLink(help);
   top.append(brand, help);
 
   const main = el("main", "account-main");
@@ -118,6 +189,9 @@ export function signInStatus(
   ] as const) {
     const link = el("a", "account-foot-link", label);
     link.href = href;
+    if (label === "Help") {
+      wireHelpLink(link);
+    }
     footRow.append(link);
   }
   foot.append(footRow);
@@ -136,6 +210,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
   const help = el("a", "account-help", "Help");
   help.href = "/help.html";
+  wireHelpLink(help);
   top.append(brand, help);
 
   const main = el("main", "account-main");
@@ -238,6 +313,9 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   ] as const) {
     const link = el("a", "account-foot-link", label);
     link.href = href;
+    if (label === "Help") {
+      wireHelpLink(link);
+    }
     footRow.append(link);
   }
   foot.append(footRow);

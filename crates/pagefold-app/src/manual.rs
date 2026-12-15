@@ -101,17 +101,28 @@ mod tests {
     fn the_reader_topics_are_present() {
         let manual = manual();
         for id in [
-            "getting-started",
-            "add-a-book",
-            "reading",
-            "chapters-and-progress",
-            "type-and-themes",
+            "signing-in-out",
+            "add-file",
+            "folders",
+            "add-store",
+            "add-browser",
+            "turn-pages",
+            "tap-swipe",
+            "scrubber",
+            "contents",
+            "themes-fonts",
+            "two-page-spread",
             "read-aloud",
-            "bookmarks-position-details",
-            "reading-stats",
+            "search",
+            "highlights-notes",
+            "bookmarks",
+            "ai-panel",
+            "library",
+            "collections",
+            "guide",
             "keyboard",
             "book-wont-open",
-            "your-data",
+            "when-something-fails",
         ] {
             assert!(manual.topic(id).is_some(), "missing topic {id}");
         }

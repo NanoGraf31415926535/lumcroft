@@ -17,6 +17,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   const actions = element("div", "pill-row");
   const open = element("button", "button", "Open a file");
   open.type = "button";
+  open.dataset.guide = "add";
   open.prepend(icon("plus", { size: ICON_SIZE.inline }));
   open.addEventListener("click", handlers.openFile);
   actions.append(open);

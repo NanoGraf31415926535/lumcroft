@@ -14,6 +14,7 @@ import { listBox, openContextMenu } from "../controls";
 import type { MenuItem } from "../controls";
 import { bookMenuRows } from "../book-menu";
 import type { BookAction } from "../book-menu";
+import { LIBRARY_MENU_ITEMS, LIBRARY_MENU_LABEL } from "../navigation";
 
 /** The one menu that a book opens, from a card or from a row. */
 function bookMenu(x: number, y: number, entry: LibraryEntry, handlers: PageHandlers): void {
@@ -103,7 +104,28 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   foldersButton.append(icon("library", { size: ICON_SIZE.inline }));
   foldersButton.append(element("span", "button-label", "Folder books"));
   foldersButton.addEventListener("click", handlers.goFolders);
-  headActions.append(foldersButton);
+  const menuButton = element("button", "button");
+  menuButton.type = "button";
+  menuButton.textContent = LIBRARY_MENU_LABEL;
+  menuButton.addEventListener("click", () => {
+    const rect = menuButton.getBoundingClientRect();
+    openContextMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
+      label: LIBRARY_MENU_LABEL,
+      items: LIBRARY_MENU_ITEMS.map((item) => ({
+        label: item.label,
+        action: () => {
+          if (item.id === "help") {
+            handlers.goHelp();
+          } else {
+            handlers.replayGuide();
+          }
+        },
+      })),
+    });
+  });
+  headActions.append(foldersButton, menuButton);
   head.append(words, headActions);
   page.append(head);
 
@@ -146,6 +168,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   const add = element("button", "button");
   add.type = "button";
   add.setAttribute("aria-label", "Open a file");
+  add.dataset.guide = "add";
   add.append(icon("plus", { size: ICON_SIZE.inline }));
   add.append(element("span", "button-label", "Open a file"));
   add.addEventListener("click", handlers.openFile);

@@ -132,6 +132,8 @@ export interface ReaderHandlers {
   onPaste: () => Promise<string>;
   /// Open the details screen of the book that is open.
   onDetails: (entry: LibraryEntry) => void;
+  /// Open Help from the ? in the reader header.
+  onHelp?: () => void;
 }
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -348,6 +350,7 @@ export class BookView {
           <button class="chrome-button pdf-view-button" type="button" data-action="pdf-view" hidden>Original pages</button>
           <button class="chrome-button" type="button" data-action="ai">Ask AI</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
+          <button class="chrome-button help-button" type="button" data-action="help" aria-label="Help" title="Help">?</button>
         </div>
       </header>
       <main class="stage">
@@ -2840,6 +2843,12 @@ export class BookView {
         break;
       case "bookmark":
         void this.toggleMark();
+        break;
+      case "help":
+        this.stopListening();
+        this.flushRating();
+        this.finishSession();
+        this.handlers.onHelp?.();
         break;
       case "again":
         this.stopListening();

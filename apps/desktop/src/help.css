@@ -1,5 +1,99 @@
 /* Help: the manual, in the app's own look. */
 
+.help-count {
+  margin: calc(-1 * var(--space-sm)) 0 var(--space-lg);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.help-web-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-width: 520px;
+  margin: 0 0 var(--space-sm);
+}
+
+.help-web-search-label {
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.help-web-search input {
+  min-height: var(--control-h);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.help-web-count {
+  margin: 0 0 var(--space-xl);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.help-topics-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.help-topics-list .help-topic {
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--line);
+}
+
+.help-topics-list .help-topic[hidden] {
+  display: none;
+}
+
+/* Help opened over the sign in screen, before an account exists. */
+.account-help-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.account-help-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: var(--space-md) var(--space-xl);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.account-help-host {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-xl) var(--space-3xl);
+}
+
+.account-help-host .help-page {
+  max-width: none;
+}
+
+@media (max-width: 760px) {
+  .account-help-bar {
+    padding: var(--space-sm) var(--space-md);
+  }
+
+  .account-help-host {
+    padding: var(--space-lg) var(--space-md) var(--space-3xl);
+  }
+}
+
 .help-page {
   max-width: 1120px;
 }

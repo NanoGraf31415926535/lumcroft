@@ -180,6 +180,9 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
           }
           showShell({ route: "book", entry, fromReader: true });
         },
+        onHelp: () => {
+          showShell({ route: "help" });
+        },
       },
       { compact: isPhone },
     );

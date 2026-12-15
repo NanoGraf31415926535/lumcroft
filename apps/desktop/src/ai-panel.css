@@ -1,0 +1,133 @@
+/* The AI panel: the five questions, the answers and the label that says the
+   AI wrote them. The panel itself takes the shape of the Type panel. */
+
+
+/* The panel sits over the page like Type. Every answer carries the line that
+   says an AI wrote it, so a reader is never in doubt about the author. */
+.ai-panel {
+  left: auto;
+  right: 0;
+  font-family: var(--sans);
+  border-right: 0;
+  border-left: 1px solid var(--edge);
+  width: min(400px, 94vw);
+  box-shadow: -12px 0 32px -24px var(--shadow);
+}
+
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.ai-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.ai-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--edge);
+}
+
+.ai-group h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ai-selection {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ai-selection[data-empty="true"] {
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.ai-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.ai-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.ai-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.ai-label {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ai-lead {
+  margin: 0 0 var(--space-xs);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.ai-text p {
+  margin: 0 0 var(--space-sm);
+  line-height: 1.5;
+}
+
+.ai-text p:last-child {
+  margin-bottom: 0;
+}
+
+.ai-text ul {
+  margin: 0;
+  padding-left: 1.1em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.ai-text li {
+  line-height: 1.5;
+}
+
+.ai-kept {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ai-note {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+  padding: var(--space-sm) var(--space-md);
+  border-left: 2px solid var(--edge);
+}

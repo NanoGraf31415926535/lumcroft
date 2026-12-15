@@ -18,7 +18,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod account;
 
 use pagefold_account::Account;
-use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
+use pagefold_app::{
+    Collection, FolderBrowse, FolderScanResult, FolderState, Highlight, LibraryEntry, Note,
+    ReadingPosition, Settings, Shelf,
+};
 use pagefold_core::Document;
 use serde::Serialize;
 #[cfg(target_os = "macos")]
@@ -251,6 +254,11 @@ pub fn run() {
             set_book_rating,
             collections,
             add_to_collection,
+            folder_state,
+            browse_folder,
+            add_folder,
+            remove_folder,
+            refresh_folders,
             store_search,
             store_add,
             appearance,
@@ -1045,6 +1053,77 @@ fn add_to_collection(
         .shelf()?
         .add_to_collection(&book.id, &group.id)
         .map_err(|error| error.to_string())
+}
+
+/// True on a desktop, where a folder on this computer can be watched.
+fn folders_supported() -> bool {
+    !cfg!(any(target_os = "ios", target_os = "android"))
+}
+
+/// The folder page: watched folders, places to start from, and whether this
+/// device can watch a folder at all.
+#[tauri::command]
+async fn folder_state(state: tauri::State<'_, AppState>) -> Result<FolderState, String> {
+    if !folders_supported() {
+        return Ok(pagefold_app::folders_unsupported_state());
+    }
+    let shelf = state.shelf()?;
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::folder_state(&shelf))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// List the subfolders of one folder for the app's own browse list.
+#[tauri::command]
+async fn browse_folder(path: Option<String>) -> Result<FolderBrowse, String> {
+    if !folders_supported() {
+        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::browse_folder(path.as_deref()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Remember one folder and scan it, away from the window thread.
+#[tauri::command]
+async fn add_folder(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<FolderScanResult, String> {
+    if !folders_supported() {
+        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+    }
+    let shelf = state.shelf()?;
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::add_watched_folder(&shelf, &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Take one folder off the watch list and its books off the shelf.
+#[tauri::command]
+async fn remove_folder(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<FolderScanResult, String> {
+    if !folders_supported() {
+        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+    }
+    let shelf = state.shelf()?;
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::remove_watched_folder(&shelf, &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Scan every watched folder now, away from the window thread.
+#[tauri::command]
+async fn refresh_folders(state: tauri::State<'_, AppState>) -> Result<FolderScanResult, String> {
+    if !folders_supported() {
+        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+    }
+    let shelf = state.shelf()?;
+    tauri::async_runtime::spawn_blocking(move || pagefold_app::refresh_folders(&shelf))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 /// The folder that holds the store cache and the books it adds.

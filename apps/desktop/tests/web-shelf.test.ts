@@ -44,7 +44,7 @@ test("a shelf goes to the account document and comes back", () => {
     theme: "paper",
     name: "",
     collections: [{ id: "c-1", name: "Evening", order: 0 }],
-    members: { Evening: ["/books/First.epub"] },
+    members: { "c-1": ["/books/First.epub"] },
   };
   putBook(state, "/books/First.epub", documentOf("First"), { open: true });
   putBook(state, "/books/Second.epub", documentOf("Second"));
@@ -83,7 +83,9 @@ test("a shelf goes to the account document and comes back", () => {
   assert.equal(back.books["/books/Second.epub"]?.entry.rating, 4);
   assert.equal(back.marks["/books/First.epub"]?.[0]?.label, "A place");
   assert.equal(back.sessions[0]?.pages, 12);
-  assert.deepEqual(back.members["Evening"], ["/books/First.epub"]);
+  assert.deepEqual(back.members["c-1"], ["/books/First.epub"]);
+  assert.equal(back.books["/books/First.epub"]?.entry.collections.includes("c-1"), true);
+  assert.equal(document.books.find((book) => book.id === "/books/First.epub")?.collections[0], "c-1");
 });
 
 test("an account with no rows has no books", () => {

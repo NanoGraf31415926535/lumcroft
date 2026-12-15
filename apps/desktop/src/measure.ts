@@ -83,6 +83,7 @@ export async function measurePages(
     document.body.append(host);
     view.open(
       {
+        id: path,
         path,
         title: book.document.metadata.title ?? path,
         author: book.document.metadata.author,
@@ -91,6 +92,9 @@ export async function measurePages(
         added_at: 0,
         last_opened: 0,
         rating: null,
+        collections: [],
+        from_folder: false,
+        missing: false,
       },
       book.document,
     );

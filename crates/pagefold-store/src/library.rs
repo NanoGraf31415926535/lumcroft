@@ -50,6 +50,9 @@ impl ReadingPosition {
 /// One file on the start screen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LibraryEntry {
+    /// Stable id of the book on the shelf. Empty when it is not on a shelf.
+    #[serde(default)]
+    pub id: String,
     pub path: String,
     pub title: String,
     pub author: Option<String>,
@@ -64,11 +67,22 @@ pub struct LibraryEntry {
     /// Stars the reader gave the book, from 0.5 to 5, or nothing.
     #[serde(default)]
     pub rating: Option<f32>,
+    /// Ids of the collections that hold this book.
+    #[serde(default)]
+    pub collections: Vec<String>,
+    /// True for a book that came from a watched folder.
+    #[serde(default)]
+    pub from_folder: bool,
+    /// True when a watched folder file is no longer there. The book and its
+    /// reading position stay.
+    #[serde(default)]
+    pub missing: bool,
 }
 
 impl LibraryEntry {
     pub fn new(path: impl Into<String>, title: impl Into<String>) -> Self {
         Self {
+            id: String::new(),
             path: path.into(),
             title: title.into(),
             author: None,
@@ -77,6 +91,9 @@ impl LibraryEntry {
             added_at: 0,
             last_opened: 0,
             rating: None,
+            collections: Vec::new(),
+            from_folder: false,
+            missing: false,
         }
     }
 }

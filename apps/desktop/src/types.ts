@@ -77,6 +77,8 @@ export interface PageMark {
 }
 
 export interface LibraryEntry {
+  /// Stable id of the book on the shelf.
+  id: string;
   path: string;
   title: string;
   author: string | null;
@@ -86,6 +88,60 @@ export interface LibraryEntry {
   last_opened: number;
   /// Stars the reader gave the book, from 0.5 to 5, or nothing.
   rating: number | null;
+  /// Ids of the collections that hold the book.
+  collections: string[];
+  /// True for a book that came from a watched folder.
+  from_folder: boolean;
+  /// True when the file in the watched folder is gone. The book stays.
+  missing: boolean;
+}
+
+/// One folder shortcut in the app's own folder picker.
+export interface FolderPlace {
+  name: string;
+  path: string;
+}
+
+/// One watched folder and what the shelf found in it.
+export interface WatchedFolderView {
+  path: string;
+  added_at: number;
+  book_count: number;
+  missing_count: number;
+  file_types: string[];
+}
+
+/// One file a folder scan left out, with a plain reason.
+export interface FolderSkip {
+  path: string;
+  name: string;
+  reason: string;
+}
+
+/// The answer after a folder scan.
+export interface FolderScanResult {
+  added: number;
+  updated: number;
+  missing: number;
+  skipped: FolderSkip[];
+  watched: WatchedFolderView[];
+  books: LibraryEntry[];
+}
+
+/// The folder page: whether this device can watch folders, its places and
+/// the folders that are already watched.
+export interface FolderState {
+  supported: boolean;
+  message: string;
+  places: FolderPlace[];
+  watched: WatchedFolderView[];
+}
+
+/// One folder in the app's own browse list.
+export interface FolderBrowse {
+  path: string;
+  parent: string | null;
+  folders: FolderPlace[];
 }
 
 /// One marked range of text in a book.

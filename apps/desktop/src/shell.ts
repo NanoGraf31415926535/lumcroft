@@ -5,6 +5,7 @@ import type { AccountView } from "./account/types";
 import { signedOut } from "./account/types";
 import { api, errorMessage } from "./api";
 import { BrowserView } from "./browser";
+import { folderOutcomeLine } from "./folder-watch";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { countKey, knownPages, measurePages } from "./measure";
@@ -17,6 +18,7 @@ import {
   saveSettings as saveReaderSettings,
 } from "./settings-store";
 import { applyTheme as paintTheme } from "./theme";
+import { foldersPage } from "./pages/folders";
 import { helpPage } from "./pages/help";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
@@ -36,6 +38,7 @@ export type Route =
   | "store"
   | "settings"
   | "themes"
+  | "folders"
   | "help"
   | "account"
   | "browser"
@@ -74,10 +77,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       storage_sentence: "Local file on this computer",
     },
     notice: start?.notice ?? null,
+    folderOutcome: null,
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "help", "browser"];
+  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "folders", "help", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
@@ -262,8 +266,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     addToCollection: (path, collection) => {
       void api
         .addToCollection(path, collection)
-        .then(() => {
-          state.notice = `Added to ${collection}.`;
+        .then(async () => {
+          const name =
+            state.collections.find((item) => item.id === collection)?.name ?? collection;
+          state.books = await api.recentBooks().catch(() => state.books);
+          state.notice = `Added to ${name}.`;
           paint();
         })
         .catch((error) => {
@@ -295,6 +302,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
     goStore: () => go("store"),
     goLibrary: () => go("library"),
+    goFolders: () => go("folders"),
+    foldersChanged: (books, outcome) => {
+      state.books = books;
+      state.folderOutcome = outcome;
+    },
     goPage: (page) => go(page),
     openReaderPanel,
     storeAdded: (entry) => {
@@ -396,6 +408,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "library") {
       return libraryPage(state, handlers);
     }
+    if (route === "folders") {
+      return foldersPage(state, handlers);
+    }
     if (route === "reading") {
       return readingPage(state, handlers);
     }
@@ -460,6 +475,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     const actions: Action[] = [
       { label: "Go to Home", hint: "G H", icon: "home", run: () => go("home") },
       { label: "Go to Library", hint: "G L", icon: "library", run: () => go("library") },
+      { label: "Go to Folder books", hint: "G F", icon: "library", run: () => go("folders") },
       { label: "Go to Browser", hint: "G B", icon: "globe", run: () => go("browser") },
       { label: "Go to Reading", hint: "G R", icon: "chart", run: () => go("reading") },
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
@@ -573,6 +589,31 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     } catch (error) {
       state.notice = errorMessage(error);
       paint();
+    }
+    // On app start, refresh every watched folder away from the window. The
+    // first page is already drawn, and a scan changes the shelf when it ends.
+    try {
+      const folders = await api.folders();
+      if (!folders.supported || folders.watched.length === 0) {
+        return;
+      }
+      const result = await api.refreshFolders();
+      state.books = result.books;
+      state.folderOutcome = folderOutcomeLine(result);
+      if (
+        route === "home" ||
+        route === "library" ||
+        route === "reading" ||
+        route === "folders"
+      ) {
+        paint();
+      }
+    } catch (error) {
+      // A folder that cannot be read must not stop the app or hide the shelf.
+      state.folderOutcome = errorMessage(error);
+      if (route === "library" || route === "folders") {
+        paint();
+      }
     }
   })();
 }

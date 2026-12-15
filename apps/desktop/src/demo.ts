@@ -17,8 +17,10 @@ function book(
   percent: number,
   added: number,
   read: number,
+  collections: string[] = [],
 ): LibraryEntry {
   return {
+    id: path,
     path,
     title,
     author,
@@ -27,6 +29,9 @@ function book(
     added_at: added,
     last_opened: read,
     rating: null,
+    collections,
+    from_folder: false,
+    missing: false,
   };
 }
 
@@ -38,10 +43,10 @@ export function demoBooks(): LibraryEntry[] {
     return preset;
   }
   return [
-    book("The Long Winter", "Ada Example", "/books/the-long-winter.epub", 0.42, now - 900, now - 60),
-    book("Notes from the Coast", "Mira Sol", "/books/coast.md", 0.12, now - 8_000, now - 7_000),
-    book("A Field Guide to Rivers", "Elias Thorne", "/books/rivers.pdf", 0.68, now - 26_000, now - 20_000),
-    book("The Quiet Hours", "Nora Vale", "/books/quiet-hours.epub", 0, now - 40_000, 0),
+    book("The Long Winter", "Ada Example", "/books/the-long-winter.epub", 0.42, now - 900, now - 60, ["c-evening"]),
+    book("Notes from the Coast", "Mira Sol", "/books/coast.md", 0.12, now - 8_000, now - 7_000, ["c-travel"]),
+    book("A Field Guide to Rivers", "Elias Thorne", "/books/rivers.pdf", 0.68, now - 26_000, now - 20_000, ["c-evening", "c-travel"]),
+    book("The Quiet Hours", "Nora Vale", "/books/quiet-hours.epub", 0, now - 40_000, 0, ["c-evening"]),
     book("Letters on Typography", "Jan Rehl", "/books/typography.epub", 1, now - 60_000, now - 50_000),
     book("The Orchard Year", "Tomas Berg", "/books/orchard.fb2", 0.05, now - 90_000, now - 80_000),
     book("Stone and Salt", "Ruth Alder", "/books/stone.docx", 0.33, now - 120_000, now - 100_000),

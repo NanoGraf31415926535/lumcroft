@@ -233,8 +233,8 @@ function toDocument(state: WebShelf): ShelfDocument {
       last_read: entry.last_opened || null,
       cover_path: null,
       collections: state.collections
-        .filter((item) => (state.members[item.name] ?? []).includes(path))
-        .map((item) => item.name),
+        .filter((item) => (state.members[item.id] ?? []).includes(path))
+        .map((item) => item.id),
       from_store: null,
     });
     positions.push({
@@ -415,7 +415,18 @@ function fromDocument(document: ShelfDocument): WebShelf {
     const page = pages.get(book.id);
     const known = documents.get(book.id);
     const kept = known ?? (page ? documentOf(page, book.author ?? null) : null);
+    const rawCollections = book.collections ?? [];
+    const membership: string[] = [];
+    for (const collection of state.collections) {
+      // The id is the membership key. An older shelf wrote the collection
+      // name; it is brought over to the id once and saved as the id.
+      if (rawCollections.includes(collection.id) || rawCollections.includes(collection.name)) {
+        membership.push(collection.id);
+        state.members[collection.id] = [...(state.members[collection.id] ?? []), book.id];
+      }
+    }
     const entry: LibraryEntry = {
+      id: book.id,
       path: book.id,
       title: book.title,
       author: book.author ?? null,
@@ -428,14 +439,12 @@ function fromDocument(document: ShelfDocument): WebShelf {
       added_at: book.added_at ?? 0,
       last_opened: book.last_read ?? book.added_at ?? 0,
       rating: rating && rating.stars > 0 ? rating.stars : null,
+      collections: membership,
+      from_folder: false,
+      missing: false,
     };
     if (rating) {
       state.ratings[book.id] = { stars: rating.stars, note: rating.note ?? "" };
-    }
-    for (const collection of state.collections) {
-      if ((book.collections ?? []).includes(collection.name)) {
-        state.members[collection.name] = [...(state.members[collection.name] ?? []), book.id];
-      }
     }
     state.marks[book.id] = bookmarks
       .filter((mark) => mark.book === book.id)
@@ -545,6 +554,7 @@ export function newEntry(
   at = Math.floor(Date.now() / 1000),
 ): LibraryEntry {
   return {
+    id: path,
     path,
     title: document.metadata.title ?? fileName(path),
     author: document.metadata.author,
@@ -553,6 +563,9 @@ export function newEntry(
     added_at: at,
     last_opened: at,
     rating: null,
+    collections: [],
+    from_folder: false,
+    missing: false,
   };
 }
 

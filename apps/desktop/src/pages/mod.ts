@@ -35,6 +35,9 @@ export interface PageHandlers {
   setName: (name: string) => void;
   goStore: () => void;
   goLibrary: () => void;
+  goFolders: () => void;
+  /// The folder scan changed the shelf. `outcome` is its one line, or null.
+  foldersChanged: (books: LibraryEntry[], outcome: string | null) => void;
   /// Go to a page from Help. The reader is opened by `openReaderPanel`.
   goPage: (page: HelpPage) => void;
   /// Open the last book, and the named reader panel when there is one.
@@ -49,6 +52,8 @@ export interface PageState {
   settings: Settings;
   appearance: Appearance;
   notice: string | null;
+  /// The latest folder scan line, shown on the folder books screen.
+  folderOutcome: string | null;
 }
 
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -112,6 +117,23 @@ export function greeting(name: string): string {
   return trimmed ? `${part}, ${trimmed}` : part;
 }
 
+/// A small mark on a book row: it came from a folder, or its file is missing.
+export function sourceMark(entry: LibraryEntry): HTMLElement | null {
+  const hasFolder = entry.from_folder === true;
+  const isMissing = entry.missing === true;
+  if (!hasFolder && !isMissing) {
+    return null;
+  }
+  const marks = element("span", "book-marks");
+  if (hasFolder) {
+    marks.append(element("span", "book-mark", "Folder"));
+  }
+  if (isMissing) {
+    marks.append(element("span", "book-mark is-missing", "Missing"));
+  }
+  return marks;
+}
+
 export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLElement {
   const button = element("button", "book-card");
   button.type = "button";
@@ -119,6 +141,10 @@ export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLEle
   const text = element("span", "book-text");
   text.append(element("span", "card-title", entry.title));
   text.append(element("span", "card-author", entry.author ?? "Unknown author"));
+  const mark = sourceMark(entry);
+  if (mark) {
+    text.append(mark);
+  }
   if (entry.rating && entry.rating > 0) {
     const rating = element("span", "card-rating");
     rating.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));

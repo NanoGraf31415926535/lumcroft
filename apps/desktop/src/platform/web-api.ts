@@ -6,6 +6,7 @@ import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
 import { fetchedPageOf, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
+import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
 import type {
   Appearance,
   Block,
@@ -16,6 +17,9 @@ import type {
   Collection,
   Document,
   FetchedPage,
+  FolderBrowse,
+  FolderScanResult,
+  FolderState,
   Highlight,
   LibraryEntry,
   Note,
@@ -824,13 +828,47 @@ export const webApi: Api = {
   },
 
   addToCollection: async (path: string, collection: string): Promise<void> => {
-    await updateShelf((state) => {
-      const members = state.members[collection] ?? [];
+    const state = await shelf();
+    const chosen = state.collections.find(
+      (item) => item.id === collection || item.name === collection,
+    );
+    if (!chosen) {
+      throw new Error("There is no such collection.");
+    }
+    await updateShelf((next) => {
+      const members = next.members[chosen.id] ?? [];
       if (!members.includes(path)) {
-        state.members[collection] = [...members, path];
+        next.members[chosen.id] = [...members, path];
+      }
+      const book = next.books[path];
+      if (book && !book.entry.collections.includes(chosen.id)) {
+        book.entry.collections = [...book.entry.collections, chosen.id];
       }
     });
   },
+
+  folders: async (): Promise<FolderState> => unsupportedFolderState(),
+
+  browseFolder: async (): Promise<FolderBrowse> => {
+    throw new Error(FOLDER_UNSUPPORTED_MESSAGE);
+  },
+
+  addFolder: async (): Promise<FolderScanResult> => {
+    throw new Error(FOLDER_UNSUPPORTED_MESSAGE);
+  },
+
+  removeFolder: async (): Promise<FolderScanResult> => {
+    throw new Error(FOLDER_UNSUPPORTED_MESSAGE);
+  },
+
+  refreshFolders: async (): Promise<FolderScanResult> => ({
+    added: 0,
+    updated: 0,
+    missing: 0,
+    skipped: [],
+    watched: [],
+    books: entries(await shelf()),
+  }),
 
   appearance: async (): Promise<Appearance> => appearanceOf(await shelf()),
 

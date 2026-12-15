@@ -12,12 +12,18 @@
 //! read once each, and a key in the shelf settings says when that is done.
 
 mod details;
+mod folders;
 pub mod manual;
 
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
 pub use details::{file_notes, notes_from_opf, FileNotes};
+pub use folders::{
+    add_watched_folder, browse_folder, folder_places, folder_state, folders_unsupported_state,
+    refresh_folders, remove_watched_folder, FolderBrowse, FolderPlace, FolderScanResult,
+    FolderSkip, FolderState, WatchedFolderView, FOLDER_MAX_DEPTH, FOLDER_UNSUPPORTED_MESSAGE,
+};
 use pagefold_core::{Block, Chapter, Document, Metadata, Source};
 pub use pagefold_shelf::{
     Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession,
@@ -80,9 +86,32 @@ pub fn prepare(shelf: &Shelf, folder: &Path) -> Result<(usize, usize), String> {
 /// Books in the library, the book opened last first.
 pub fn library(shelf: &Shelf) -> Result<Vec<LibraryEntry>, String> {
     let books = shelf.books().map_err(message)?;
+    let marks = folders::folder_marks(shelf);
+    let ratings: std::collections::BTreeMap<String, f32> = shelf
+        .ratings()
+        .map_err(message)?
+        .into_iter()
+        .map(|rating| (rating.book, rating.stars))
+        .collect();
+    let positions: std::collections::BTreeMap<String, Position> = shelf
+        .positions()
+        .map_err(message)?
+        .into_iter()
+        .map(|position| (position.book.clone(), position))
+        .collect();
     let mut entries = Vec::with_capacity(books.len());
     for book in &books {
-        entries.push(entry_of(shelf, book));
+        let position = positions
+            .get(&book.id)
+            .map(|place| ReadingPosition::new(place.chapter, place.block, place.percent / 100.0))
+            .unwrap_or_default();
+        entries.push(entry_with(
+            shelf,
+            book,
+            &marks,
+            ratings.get(&book.id).copied(),
+            position,
+        ));
     }
     entries.sort_by_key(|entry: &LibraryEntry| std::cmp::Reverse(entry.last_opened));
     Ok(entries)
@@ -755,15 +784,21 @@ pub fn settings(shelf: &Shelf) -> Result<Settings, String> {
 pub fn save_settings(shelf: &Shelf, settings: Settings) -> Result<Settings, String> {
     let mut wanted = settings;
     wanted.clamp();
+    let existing = shelf.settings().map_err(message)?;
     let mut stored = want_on_shelf(&wanted)?;
     // The theme name on the shelf is the name of the app theme, and one name
     // paints the whole app. A change of type must not put the old reading mode
     // there, because that would change the look of the app.
-    stored.theme = shelf.settings().map_err(message)?.theme;
+    stored.theme = existing.theme.clone();
+    // Keep the other keys in the shelf settings: the watched folders and the
+    // one-time import marks live there too.
+    for (key, value) in existing.extra {
+        if key != APP_SETTINGS_KEY {
+            stored.extra.insert(key, value);
+        }
+    }
     shelf.set_settings(stored).map_err(message)?;
-    let mut kept = wanted;
-    kept.clamp();
-    Ok(kept)
+    Ok(wanted)
 }
 
 /// Remove one book and its marks, then answer the new library.
@@ -1272,20 +1307,34 @@ fn keep_cover(shelf: &Shelf, book: &Book, document: &Document) -> Result<Book, S
 
 /// Write one cover into the covers folder and point the book at it.
 fn keep_cover_image(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Book, String> {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&cover.data_base64) else {
+    let Some(path) = write_cover_file(shelf, book, cover)? else {
         return Ok(book.clone());
     };
-    if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
-        return Ok(book.clone());
-    }
-    let folder = cover_folder(shelf)?;
-    let path = folder.join(format!("{}.{}", book.id, extension_of(&cover.media_type)));
-    std::fs::write(&path, &bytes)
-        .map_err(|error| format!("cannot write the cover {}: {error}", path.display()))?;
     let mut saved = book.clone();
-    saved.cover_path = Some(path.to_string_lossy().to_string());
+    saved.cover_path = Some(path);
     shelf.update_book(&saved).map_err(message)?;
     Ok(saved)
+}
+
+/// Write one cover image into the covers folder. The path is relative to the
+/// shelf folder, or nothing when the image is empty or too large.
+fn write_cover_file(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Option<String>, String> {
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&cover.data_base64) else {
+        return Ok(None);
+    };
+    if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
+        return Ok(None);
+    }
+    let folder = cover_folder(shelf)?;
+    let name = if book.id.is_empty() {
+        "folder-cover".to_string()
+    } else {
+        book.id.clone()
+    };
+    let path = folder.join(format!("{}.{}", name, extension_of(&cover.media_type)));
+    std::fs::write(&path, &bytes)
+        .map_err(|error| format!("cannot write the cover {}: {error}", path.display()))?;
+    Ok(Some(path.to_string_lossy().to_string()))
 }
 
 /// The folder of the shelf that holds its covers. It is always absolute so a
@@ -1347,18 +1396,36 @@ fn extension_of(media_type: &str) -> &'static str {
 
 /// One library entry, the way the start screen expects it.
 fn entry_of(shelf: &Shelf, book: &Book) -> LibraryEntry {
-    let mut entry = LibraryEntry::new(book.location.clone(), book.title.clone());
-    entry.author = book.author.clone();
-    entry.cover = cover_of(shelf, book);
-    entry.position = position_of(shelf, book);
-    entry.added_at = book.added_at;
-    entry.last_opened = book.last_read.unwrap_or(0);
-    entry.rating = shelf
+    let marks = folders::folder_marks(shelf);
+    let rating = shelf
         .rating(&book.id)
         .ok()
         .flatten()
-        .map(|rating| rating.stars)
-        .filter(|stars| *stars > 0.0);
+        .map(|rating| rating.stars);
+    entry_with(shelf, book, &marks, rating, position_of(shelf, book))
+}
+
+/// One library entry with the folder marks and rating already read for the
+/// shelf. A whole library reads both once, not once per book.
+fn entry_with(
+    shelf: &Shelf,
+    book: &Book,
+    marks: &folders::FolderMarks,
+    rating: Option<f32>,
+    position: ReadingPosition,
+) -> LibraryEntry {
+    let mut entry = LibraryEntry::new(book.location.clone(), book.title.clone());
+    entry.id = book.id.clone();
+    entry.author = book.author.clone();
+    entry.cover = cover_of(shelf, book);
+    entry.position = position;
+    entry.added_at = book.added_at;
+    entry.last_opened = book.last_read.unwrap_or(0);
+    entry.rating = rating.filter(|stars| *stars > 0.0);
+    entry.collections = book.collections.clone();
+    let folder = marks.mark(&book.location);
+    entry.from_folder = folder.0;
+    entry.missing = folder.1;
     entry
 }
 

@@ -107,6 +107,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     const entries = await api.recentBooks();
     const found = entries.find((candidate) => candidate.path === book.path);
     const entry: LibraryEntry = found ?? {
+      id: book.path,
       path: book.path,
       title: book.document.metadata.title ?? book.path,
       author: book.document.metadata.author,
@@ -115,6 +116,9 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       added_at: 0,
       last_opened: 0,
       rating: null,
+      collections: [],
+      from_folder: false,
+      missing: false,
     };
     return { ...entry, position: book.position };
   };

@@ -4,9 +4,10 @@ import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
 import type { LibraryEntry } from "../types";
+import { filterBooks } from "../collection-filter";
 import { sortBooks } from "../shelf-order";
 import { starRow } from "../stars";
-import { element, bookButton, coverOf, percentOf } from "./mod";
+import { element, bookButton, coverOf, percentOf, sourceMark } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
 import { listBox, openContextMenu } from "../controls";
@@ -85,6 +86,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   let view: "grid" | "list" = "grid";
   let query = "";
   let sort: Sort = "last";
+  let collectionId: string | null = null;
 
   const head = element("header", "page-head");
   const words = element("div", "page-title");
@@ -95,7 +97,14 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     title,
     element("p", "subtle", "Every book you have opened or added."),
   );
-  head.append(words);
+  const headActions = element("div", "pill-row");
+  const foldersButton = element("button", "button");
+  foldersButton.type = "button";
+  foldersButton.append(icon("library", { size: ICON_SIZE.inline }));
+  foldersButton.append(element("span", "button-label", "Folder books"));
+  foldersButton.addEventListener("click", handlers.goFolders);
+  headActions.append(foldersButton);
+  head.append(words, headActions);
   page.append(head);
 
   if (state.notice) {
@@ -145,6 +154,11 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   toolbar.append(search, sorter.element, segmented, count, add);
   page.append(toolbar);
 
+  const collectionBar = element("div", "chips collection-filter");
+  collectionBar.setAttribute("role", "group");
+  collectionBar.setAttribute("aria-label", "Filter by collection");
+  page.append(collectionBar);
+
   const results = element("div", "grid");
   page.append(results);
 
@@ -152,14 +166,37 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     gridButton.setAttribute("aria-pressed", String(view === "grid"));
     listButton.setAttribute("aria-pressed", String(view === "list"));
     const needle = query.trim().toLowerCase();
+    const collections = [...state.collections].sort(
+      (first, second) => first.order - second.order,
+    );
+    if (collectionId && !collections.some((item) => item.id === collectionId)) {
+      collectionId = null;
+    }
+    collectionBar.hidden = collections.length === 0;
+    collectionBar.replaceChildren();
+    if (collections.length > 0) {
+      const all = element("button", "chip", "All books");
+      all.type = "button";
+      all.setAttribute("aria-pressed", String(collectionId === null));
+      all.addEventListener("click", () => {
+        collectionId = null;
+        paint();
+      });
+      collectionBar.append(all);
+      for (const collection of collections) {
+        const chip = element("button", "chip", collection.name);
+        chip.type = "button";
+        chip.dataset.collectionId = collection.id;
+        chip.setAttribute("aria-pressed", String(collectionId === collection.id));
+        chip.addEventListener("click", () => {
+          collectionId = collection.id;
+          paint();
+        });
+        collectionBar.append(chip);
+      }
+    }
     const books = sortBooks(
-      state.books.filter((entry) => {
-        const matches =
-          !needle ||
-          entry.title.toLowerCase().includes(needle) ||
-          (entry.author ?? "").toLowerCase().includes(needle);
-        return matches;
-      }),
+      filterBooks(state.books, { query, collectionId }),
       sort,
     );
     results.className = view === "grid" ? "grid" : "list";
@@ -175,6 +212,16 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
             "p",
             undefined,
             "Try a shorter word, or clear the search to see every book.",
+          ),
+        );
+      } else if (collectionId) {
+        empty.append(emptyDrawing("library"));
+        empty.append(
+          element("h2", undefined, "No books in this collection"),
+          element(
+            "p",
+            undefined,
+            "Choose All books to see the whole shelf, or add a book to this collection.",
           ),
         );
       } else {
@@ -216,7 +263,12 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         const row = element("button", "list-item");
         row.type = "button";
         row.append(coverOf(entry), element("span", "card-title", entry.title));
-        row.append(element("span", "card-author", entry.author ?? "Unknown author"));
+        const author = element("span", "card-author", entry.author ?? "Unknown author");
+        const mark = sourceMark(entry);
+        if (mark) {
+          author.append(mark);
+        }
+        row.append(author);
         const rated = element("span", "list-rating");
         if (entry.rating && entry.rating > 0) {
           rated.append(starRow({ value: entry.rating, size: 12, label: "Your rating" }));

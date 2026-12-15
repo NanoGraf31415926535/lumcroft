@@ -28,6 +28,9 @@ import type {
   CatalogBook,
   Collection,
   Document,
+  FolderBrowse,
+  FolderScanResult,
+  FolderState,
   Highlight,
   LibraryEntry,
   Note,
@@ -388,6 +391,34 @@ export const desktopApi = {
   collections: () => call<Collection[]>("collections", undefined, demoCollections),
   addToCollection: (path: string, collection: string) =>
     call<void>("add_to_collection", { path, collection }, () => undefined),
+  folders: () =>
+    call<FolderState>("folder_state", undefined, () => ({
+      supported: false,
+      message: "Folder books are on the Mac or in the app folder.",
+      places: [],
+      watched: [],
+    })),
+  browseFolder: (path?: string | null) =>
+    call<FolderBrowse>("browse_folder", { path: path ?? null }, () => {
+      throw new Error("Folder books are on the Mac or in the app folder.");
+    }),
+  addFolder: (path: string) =>
+    call<FolderScanResult>("add_folder", { path }, () => {
+      throw new Error("Folder books are on the Mac or in the app folder.");
+    }),
+  removeFolder: (path: string) =>
+    call<FolderScanResult>("remove_folder", { path }, () => {
+      throw new Error("Folder books are on the Mac or in the app folder.");
+    }),
+  refreshFolders: () =>
+    call<FolderScanResult>("refresh_folders", undefined, () => ({
+      added: 0,
+      updated: 0,
+      missing: 0,
+      skipped: [],
+      watched: [],
+      books: demoLibrary(),
+    })),
   appearance: () =>
     call<Appearance>("appearance", undefined, () => ({
       theme: "paper",

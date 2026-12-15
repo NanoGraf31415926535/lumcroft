@@ -29,6 +29,29 @@ impl Shelf {
         })
     }
 
+    /// Add or replace several books in one write.
+    ///
+    /// A new book gets an id and the current time, the way `add_book` gives
+    /// them. The scan of a folder uses this so a large folder is not one shelf
+    /// write per file.
+    pub fn save_books(&self, books: &mut [Book]) -> Result<()> {
+        self.write(|database| {
+            for book in books.iter_mut() {
+                if book.id.is_empty() {
+                    book.id = new_id("book");
+                }
+                if book.added_at == 0 {
+                    book.added_at = now_seconds();
+                }
+                match database.books.iter_mut().find(|known| known.id == book.id) {
+                    Some(known) => *known = book.clone(),
+                    None => database.books.push(book.clone()),
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// Change a book that is already on the shelf.
     pub fn update_book(&self, book: &Book) -> Result<()> {
         self.write(|database| {
@@ -41,6 +64,43 @@ impl Shelf {
                 })?;
             *known = book.clone();
             Ok(())
+        })
+    }
+
+    /// Remove several books and everything that points at them in one write.
+    pub fn remove_books(&self, ids: &[String]) -> Result<usize> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let wanted: std::collections::BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+        self.write(|database| {
+            let before = database.books.len();
+            database
+                .books
+                .retain(|book| !wanted.contains(book.id.as_str()));
+            let removed = before - database.books.len();
+            if removed == 0 {
+                return Ok(0);
+            }
+            database
+                .positions
+                .retain(|position| !wanted.contains(position.book.as_str()));
+            database
+                .highlights
+                .retain(|highlight| !wanted.contains(highlight.book.as_str()));
+            database
+                .notes
+                .retain(|note| !wanted.contains(note.book.as_str()));
+            database
+                .bookmarks
+                .retain(|bookmark| !wanted.contains(bookmark.book.as_str()));
+            database
+                .ratings
+                .retain(|rating| !wanted.contains(rating.book.as_str()));
+            database
+                .sessions
+                .retain(|session| !wanted.contains(session.book.as_str()));
+            Ok(removed)
         })
     }
 

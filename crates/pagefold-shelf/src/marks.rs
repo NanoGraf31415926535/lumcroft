@@ -6,6 +6,11 @@ use crate::{Bookmark, Highlight, Note, Position, Result, SavedPage, Settings, Sh
 impl Shelf {
     // Position.
 
+    /// Every saved reading place on the shelf, in one read.
+    pub fn positions(&self) -> Result<Vec<Position>> {
+        Ok(self.read()?.positions)
+    }
+
     pub fn position(&self, book: &str) -> Result<Option<Position>> {
         Ok(self
             .read()?

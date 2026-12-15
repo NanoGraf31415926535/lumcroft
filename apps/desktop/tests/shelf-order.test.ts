@@ -6,6 +6,7 @@ import type { LibraryEntry } from "../src/types.ts";
 
 function book(title: string, author: string, rating: number | null): LibraryEntry {
   return {
+    id: `/books/${title}.epub`,
     path: `/books/${title}.epub`,
     title,
     author,
@@ -14,6 +15,9 @@ function book(title: string, author: string, rating: number | null): LibraryEntr
     added_at: 0,
     last_opened: 0,
     rating,
+    collections: [],
+    from_folder: false,
+    missing: false,
   };
 }
 

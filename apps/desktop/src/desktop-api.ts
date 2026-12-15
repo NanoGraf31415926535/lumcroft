@@ -15,8 +15,10 @@ import {
   demoCatalog,
   demoCollections,
   demoReadingSessions,
+  demoReadingStats,
   demoSettings,
   rememberDemoSession,
+  rememberDemoStats,
 } from "./demo";
 import { OPENABLE_EXTENSIONS } from "./openable";
 import { live } from "./platform";
@@ -38,6 +40,7 @@ import type {
   PhoneFile,
   ReadingPosition,
   ReadingSession,
+  ReadingStatsDay,
   SavedWebPage,
   Settings,
   SystemVoice,
@@ -201,6 +204,13 @@ export const desktopApi = {
     call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
   readingSessions: () =>
     call<ReadingSession[]>("reading_sessions", undefined, demoReadingSessions),
+  readingStats: () => call<ReadingStatsDay[]>("reading_stats", undefined, demoReadingStats),
+  saveReadingStats: (date: string, seconds: number, pages: number, booksFinished: number) =>
+    call<ReadingStatsDay>(
+      "save_reading_stats",
+      { date, seconds, pages, booksFinished },
+      () => rememberDemoStats({ date, seconds, pages, books_finished: booksFinished }),
+    ),
   saveReadingSession: (
     path: string,
     start: number,

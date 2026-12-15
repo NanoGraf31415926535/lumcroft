@@ -118,6 +118,7 @@ mod tests {
             "bookmarks",
             "ai-panel",
             "library",
+            "reading-stats",
             "collections",
             "guide",
             "keyboard",

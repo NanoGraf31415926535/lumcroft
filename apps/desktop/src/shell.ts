@@ -35,6 +35,7 @@ export type Route =
   | "home"
   | "library"
   | "reading"
+  | "stats"
   | "store"
   | "settings"
   | "themes"
@@ -81,7 +82,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "folders", "help", "browser"];
+  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
@@ -90,6 +91,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let helpModule: typeof import("./pages/help").helpPage | null = null;
   let helpLoading = false;
   let helpError: string | null = null;
+  let statsModule: typeof import("./pages/stats").statsPage | null = null;
+  let statsLoading = false;
+  let statsError: string | null = null;
   let guideHandle: { destroy(): void } | null = null;
   let guideStarted = false;
   void api
@@ -312,6 +316,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     goPage: (page) => go(page),
     openReaderPanel,
     goHelp: () => go("help"),
+    goStats: () => go("stats"),
     replayGuide: () => {
       go("home");
       openGuide(true);
@@ -430,6 +435,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "help") {
       return helpView();
     }
+    if (route === "stats") {
+      return statsView();
+    }
     if (route === "store") {
       return storePage(state, handlers);
     }
@@ -506,6 +514,52 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       return host;
     }
     return helpModule(state, handlers);
+  };
+
+  const statsView = (): HTMLElement => {
+    if (statsError) {
+      const host = document.createElement("div");
+      host.className = "page";
+      const notice = document.createElement("p");
+      notice.className = "page-notice";
+      notice.textContent = `Stats could not load. ${statsError}`;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "button";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => {
+        statsError = null;
+        statsLoading = false;
+        paint();
+      });
+      host.append(notice, retry);
+      return host;
+    }
+    if (!statsModule) {
+      const host = document.createElement("div");
+      host.className = "page";
+      host.textContent = "Opening Stats.";
+      if (!statsLoading) {
+        statsLoading = true;
+        void import("./pages/stats")
+          .then((module) => {
+            statsModule = module.statsPage;
+            statsLoading = false;
+            if (route === "stats") {
+              paint();
+            }
+          })
+          .catch((error) => {
+            statsLoading = false;
+            statsError = errorMessage(error);
+            if (route === "stats") {
+              paint();
+            }
+          });
+      }
+      return host;
+    }
+    return statsModule(state, handlers);
   };
 
   const openGuide = (replay: boolean) => {

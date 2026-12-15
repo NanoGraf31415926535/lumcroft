@@ -96,8 +96,19 @@ impl AppState {
         let account = self
             .account()
             .ok_or_else(|| pagefold_account::SIGN_IN.to_string())?;
-        std::env::set_var("PAGEFOLD_USER_ID", account.user_id.trim());
-        let shelf = Shelf::open_default().map_err(|error| error.to_string())?;
+        let token = account.token()?;
+        let folder = pagefold_shelf::data_dir().ok_or_else(|| {
+            "Pagefold cannot find the folder for your shelf on this computer.".to_string()
+        })?;
+        // The shelf is the Neon account shelf, reached through the service
+        // with the session token that is already in the keychain. The browser
+        // reads the same rows after signing in with the same email and password.
+        let shelf = Shelf::remote(
+            &pagefold_account::api_url(),
+            token,
+            folder.join(pagefold_shelf::SHELF_FILE),
+        )
+        .map_err(|error| error.to_string())?;
         self.set_shelf(shelf.clone());
         Ok(shelf)
     }
@@ -236,6 +247,8 @@ pub fn run() {
             save_position,
             reading_sessions,
             save_reading_session,
+            account::reading_stats,
+            account::save_reading_stats,
             highlights,
             save_highlight,
             update_highlight,

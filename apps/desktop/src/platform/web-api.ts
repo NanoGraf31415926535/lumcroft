@@ -4,7 +4,7 @@
 import { authDelete, authLogin, authLogout, authMe, authRegister } from "../account/browser";
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
-import { fetchedPageOf, workerEndpoint } from "../fetch-service";
+import { fetchedPageOf, needsWorkerBookFetch, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
 import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
 import type {
@@ -27,6 +27,7 @@ import type {
   PhoneFile,
   ReadingPosition,
   ReadingSession,
+  ReadingStatsDay,
   SavedWebPage,
   Settings,
   StyledText,
@@ -220,9 +221,22 @@ async function readBookBytes(
   id: string | undefined,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  const response = await fetch(url, { signal, redirect: "follow" });
+  // Project Gutenberg and the Internet Archive do not send CORS headers, so
+  // their book files come through the same fetch Worker as web pages.
+  const throughWorker = needsWorkerBookFetch(url);
+  const target = throughWorker
+    ? `${workerUrl()}/v1/fetch?url=${encodeURIComponent(url)}`
+    : url;
+  const response = await fetch(target, {
+    signal,
+    redirect: "follow",
+    headers: throughWorker
+      ? { accept: "application/epub+zip,application/pdf,application/octet-stream,*/*;q=0.8" }
+      : undefined,
+  });
   if (!response.ok) {
-    throw new Error(`The book source answered ${response.status}.`);
+    const words = (await response.text().catch(() => "")).trim();
+    throw new Error(words || `The book source answered ${response.status}.`);
   }
   const stated = Number(response.headers.get("content-length") ?? "0");
   if (stated > BOOK_LIMIT) {
@@ -332,6 +346,29 @@ function opened(path: string, document: Document, position: ReadingPosition): Op
   return { path, document, position };
 }
 
+async function webStatsRequest(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  const headers = new Headers(init.headers);
+  if (init.body) {
+    headers.set("content-type", "application/json");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { ...init, headers, credentials: "include" });
+  } catch {
+    throw new Error("The stats service cannot be reached. Check your connection and try again.");
+  }
+  if (response.status === 401) {
+    throw new Error("Your sign in has ended. Sign in again.");
+  }
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(
+      typeof body.error === "string" ? body.error : `The stats service answered ${response.status}.`,
+    );
+  }
+  return body;
+}
+
 async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
   const worker = workerUrl();
   if (!worker) {
@@ -432,6 +469,14 @@ export const webApi: Api = {
     const book = state.books[path];
     if (!book) {
       throw new Error("This book is not in this browser's shelf. Add it from the Store or open a file.");
+    }
+    // A book added on the Mac is on this shelf by its stored metadata, but its
+    // file is on that computer. Show its real title and say why it cannot
+    // open here instead of drawing a blank reader.
+    if (book.document.chapters.length === 0) {
+      throw new Error(
+        `${book.entry.title} is on your shelf, but its file is on your Mac. Open the file in the desktop app, or add it again from the Store or a file.`,
+      );
     }
     await updateShelf((next) => {
       setPosition(next, path, next.books[path]?.entry.position ?? book.entry.position);
@@ -600,6 +645,40 @@ export const webApi: Api = {
 
   readingSessions: async (): Promise<ReadingSession[]> => {
     return [...(await shelf()).sessions].sort((first, second) => second.start - first.start);
+  },
+
+  readingStats: async (): Promise<ReadingStatsDay[]> => {
+    const body = await webStatsRequest("/v1/stats");
+    const days = Array.isArray(body.days) ? body.days : [];
+    return days.map((row) => {
+      const held = row as Record<string, unknown>;
+      return {
+        date: typeof held.date === "string" ? held.date : "",
+        seconds: typeof held.seconds === "number" ? held.seconds : 0,
+        pages: typeof held.pages === "number" ? held.pages : 0,
+        books_finished: typeof held.books_finished === "number" ? held.books_finished : 0,
+      };
+    });
+  },
+
+  saveReadingStats: async (
+    date: string,
+    seconds: number,
+    pages: number,
+    booksFinished: number,
+  ): Promise<ReadingStatsDay> => {
+    const body = await webStatsRequest("/v1/stats", {
+      method: "POST",
+      body: JSON.stringify({ date, seconds, pages, books_finished: booksFinished }),
+    });
+    const held = (body.day ?? {}) as Record<string, unknown>;
+    return {
+      date: typeof held.date === "string" ? held.date : date,
+      seconds: typeof held.seconds === "number" ? held.seconds : seconds,
+      pages: typeof held.pages === "number" ? held.pages : pages,
+      books_finished:
+        typeof held.books_finished === "number" ? held.books_finished : booksFinished,
+    };
   },
 
   saveReadingSession: async (
@@ -921,6 +1000,14 @@ export const webApi: Api = {
     const path = storePath(book);
     const pdf = isPdfFile(book.download_url) || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
     const document = pdf ? await parsePdf(bytes, book.title) : await parseEpub(bytes);
+    // The store card knows the title and author even when the file carries no
+    // metadata, as some Internet Archive scans do.
+    if (!document.metadata.title?.trim()) {
+      document.metadata.title = book.title;
+    }
+    if (!document.metadata.author && book.authors?.[0]) {
+      document.metadata.author = book.authors[0];
+    }
     if (pdf) pdfBytes.set(path, bytes.slice());
     let entry: LibraryEntry | null = null;
     await updateShelf((state) => {

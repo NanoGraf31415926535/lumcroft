@@ -2202,6 +2202,13 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
   line-height: var(--text-section-lh);
 }
 
+.open-failed-cover {
+  width: 112px;
+  height: 168px;
+  margin: 0 0 var(--space-md);
+  box-shadow: 0 14px 34px -20px var(--shadow);
+}
+
 .open-failed-file {
   margin: 0;
   color: var(--muted);

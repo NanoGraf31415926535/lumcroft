@@ -311,13 +311,23 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
         await openUrl(path);
         return;
       }
+      // A book from the account shelf keeps its real title and cover on the
+      // failed state, not the path or a blank card.
+      const known = (await api.recentBooks().catch(() => [] as LibraryEntry[])).find(
+        (entry) => entry.path === path,
+      );
       app.replaceChildren(
-        failedScreen(fileName(path), plainOpenReason(error), {
-          back: () => showShell(),
-          another: () => {
-            void openFromDialog();
+        failedScreen(
+          known?.title ?? fileName(path),
+          plainOpenReason(error),
+          {
+            back: () => showShell(),
+            another: () => {
+              void openFromDialog();
+            },
           },
-        }),
+          known?.cover ?? null,
+        ),
       );
     }
   };

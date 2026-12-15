@@ -19,7 +19,7 @@ use pagefold_shelf::{Book, BookSource, Settings, Shelf};
 use pagefold_store::Cover;
 use serde::{Deserialize, Serialize};
 
-use crate::{library, message, now, write_cover_file, LibraryEntry};
+use crate::{cover_data_url, library, message, now, LibraryEntry};
 
 /// How many subfolders below the chosen folder are read. The chosen folder is
 /// level 0, so files up to four folders inside it are found.
@@ -741,9 +741,9 @@ fn refresh_with_watch(shelf: &Shelf, mut watch: FolderWatch) -> Result<FolderSca
     let mut covered: Vec<Book> = Vec::new();
     for item in &pending {
         if let Some(cover) = &item.cover {
-            if let Some(path) = write_cover_file(shelf, &item.book, cover)? {
+            if let Some(reference) = cover_data_url(cover) {
                 let mut book = item.book.clone();
-                book.cover_path = Some(path);
+                book.cover_path = Some(reference);
                 covered.push(book);
             }
         }

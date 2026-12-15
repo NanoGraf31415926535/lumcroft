@@ -1,6 +1,7 @@
 // The designed loading and failed screens shown while a file opens.
 
 import { errorMessage } from "./api";
+import type { Cover } from "./types";
 
 export function loadingScreen(
   host: string,
@@ -34,6 +35,7 @@ export function failedScreen(
   name: string,
   reason: string,
   actions: { back: () => void; another: () => void },
+  cover: Cover | null = null,
 ): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "open-failed";
@@ -41,6 +43,25 @@ export function failedScreen(
   const kicker = document.createElement("p");
   kicker.className = "open-failed-kicker";
   kicker.textContent = "Pagefold";
+  const art = document.createElement("div");
+  art.className = "cover open-failed-cover";
+  if (cover?.data_base64) {
+    const image = document.createElement("img");
+    image.setAttribute(
+      "src",
+      `data:${cover.media_type || "image/jpeg"};base64,${cover.data_base64}`,
+    );
+    image.setAttribute("alt", "");
+    art.append(image);
+  } else {
+    art.className = "cover open-failed-cover is-letters";
+    art.textContent = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word.charAt(0).toUpperCase())
+      .join("");
+  }
   const title = document.createElement("h1");
   title.textContent = "Cannot open this book";
   const file = document.createElement("p");
@@ -62,7 +83,7 @@ export function failedScreen(
   another.textContent = "Open another file";
   another.addEventListener("click", actions.another);
   row.append(back, another);
-  screen.append(kicker, title, file, line, row);
+  screen.append(art, kicker, title, file, line, row);
   return screen;
 }
 

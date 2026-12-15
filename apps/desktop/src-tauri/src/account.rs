@@ -128,20 +128,14 @@ pub fn remembered() -> Option<Account> {
 /// The account as the page reads it.
 pub fn view(state: &AppState) -> AccountView {
     let account = state.account();
-    let database = pagefold_shelf::database_url();
     let signed_in = account.is_some();
-    let storage = match (&account, &database) {
-        (Some(_), Some(url)) => StorageView {
+    let storage = match &account {
+        Some(_) => StorageView {
             mode: "database".to_string(),
-            place: format!("Neon Postgres at {}", host_of(url)),
+            place: "Neon Postgres in your account".to_string(),
             reason: None,
         },
-        (Some(_), None) => StorageView {
-            mode: "signed_out".to_string(),
-            place: String::new(),
-            reason: Some("DATABASE_URL is not set, so the shelf has no database.".to_string()),
-        },
-        (None, _) => StorageView {
+        None => StorageView {
             mode: "signed_out".to_string(),
             place: String::new(),
             reason: Some(SIGN_IN.to_string()),
@@ -170,20 +164,97 @@ pub fn view(state: &AppState) -> AccountView {
     }
 }
 
-/// The host of a database address, without the user name and the password.
-fn host_of(url: &str) -> String {
-    let after_scheme = url.split("://").nth(1).unwrap_or(url);
-    let after_at = after_scheme.rsplit('@').next().unwrap_or(after_scheme);
-    let host = after_at
-        .split(['/', '?'])
-        .next()
-        .unwrap_or(after_at)
-        .to_string();
-    if host.is_empty() {
-        "the database in DATABASE_URL".to_string()
-    } else {
-        host
+/// One daily row of reading stats, as the Stats screen sees it.
+#[derive(Clone, Serialize)]
+pub struct ReadingStatsDay {
+    pub date: String,
+    pub seconds: i64,
+    pub pages: i64,
+    pub books_finished: i64,
+}
+
+fn stats_day_of(value: &serde_json::Value) -> ReadingStatsDay {
+    ReadingStatsDay {
+        date: value
+            .get("date")
+            .and_then(|held| held.as_str())
+            .unwrap_or("")
+            .to_string(),
+        seconds: value
+            .get("seconds")
+            .and_then(|held| held.as_i64())
+            .unwrap_or(0),
+        pages: value
+            .get("pages")
+            .and_then(|held| held.as_i64())
+            .unwrap_or(0),
+        books_finished: value
+            .get("books_finished")
+            .and_then(|held| held.as_i64())
+            .unwrap_or(0),
     }
+}
+
+/// Every daily row of reading stats in the account.
+#[tauri::command]
+pub async fn reading_stats(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<ReadingStatsDay>, String> {
+    let tokens = tokens(state.inner())?;
+    let reply = send(
+        "GET",
+        &format!("{}/v1/stats", tokens.api),
+        Some(&tokens.token),
+        None,
+    )
+    .await?;
+    if reply.status != 200 {
+        return Err(sentence_of(
+            &reply,
+            "Your reading stats could not be loaded.",
+        ));
+    }
+    let days = reply
+        .body
+        .get("days")
+        .and_then(|held| held.as_array())
+        .map(|rows| rows.iter().map(stats_day_of).collect())
+        .unwrap_or_default();
+    Ok(days)
+}
+
+/// Add one batch of whole seconds, pages and finished books to a daily row.
+#[tauri::command]
+pub async fn save_reading_stats(
+    state: tauri::State<'_, AppState>,
+    date: String,
+    seconds: i64,
+    pages: i64,
+    books_finished: i64,
+) -> Result<ReadingStatsDay, String> {
+    let tokens = tokens(state.inner())?;
+    let body = serde_json::json!({
+        "date": date,
+        "seconds": seconds,
+        "pages": pages,
+        "books_finished": books_finished,
+    });
+    let reply = send(
+        "POST",
+        &format!("{}/v1/stats", tokens.api),
+        Some(&tokens.token),
+        Some(&body),
+    )
+    .await?;
+    if reply.status != 200 {
+        return Err(sentence_of(
+            &reply,
+            "Your reading stats could not be saved.",
+        ));
+    }
+    Ok(stats_day_of(
+        reply.body.get("day").unwrap_or(&serde_json::Value::Null),
+    ))
 }
 
 /// The account and the shelf the window can use right now.
@@ -620,14 +691,6 @@ mod tests {
         assert_eq!(
             value["sessions"].as_array().map(|items| items.len()),
             Some(0)
-        );
-    }
-
-    #[test]
-    fn the_host_of_an_address_has_no_password() {
-        assert_eq!(
-            host_of("postgres://user:secret@db.example.com:5432/pagefold?sslmode=require"),
-            "db.example.com:5432"
         );
     }
 }

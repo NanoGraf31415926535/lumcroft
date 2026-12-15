@@ -15,6 +15,7 @@ export type HelpPage =
   | "home"
   | "library"
   | "reading"
+  | "stats"
   | "store"
   | "settings"
   | "themes"
@@ -48,6 +49,8 @@ export interface PageHandlers {
   openReaderPanel: (panel?: "type" | "contents" | "listen" | "ai" | "search") => void;
   /// Open Help from the Library menu.
   goHelp: () => void;
+  /// Open Stats from the Library menu.
+  goStats: () => void;
   /// Show the first-run guide again from Help.
   replayGuide: () => void;
   /// A book that came from the store is now on the shelf.

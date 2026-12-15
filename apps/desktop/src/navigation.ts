@@ -41,7 +41,7 @@ export const RAIL_READ = {
 
 /// The rows of the Library menu in the header of the Library page.
 export interface LibraryMenuItem {
-  id: "help" | "guide";
+  id: "help" | "stats" | "guide";
   label: string;
 }
 
@@ -49,5 +49,6 @@ export const LIBRARY_MENU_LABEL = "Library menu";
 
 export const LIBRARY_MENU_ITEMS: LibraryMenuItem[] = [
   { id: "help", label: "Help" },
+  { id: "stats", label: "Stats" },
   { id: "guide", label: "See the guide again" },
 ];

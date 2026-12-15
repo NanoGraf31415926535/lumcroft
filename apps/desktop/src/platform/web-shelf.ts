@@ -231,7 +231,7 @@ function toDocument(state: WebShelf): ShelfDocument {
       source: path.startsWith("http") ? "saved_page" : "local_file",
       added_at: entry.added_at || now(),
       last_read: entry.last_opened || null,
-      cover_path: null,
+      cover_path: coverPathOf(entry.cover),
       collections: state.collections
         .filter((item) => (state.members[item.id] ?? []).includes(path))
         .map((item) => item.id),
@@ -415,6 +415,7 @@ function fromDocument(document: ShelfDocument): WebShelf {
     const page = pages.get(book.id);
     const known = documents.get(book.id);
     const kept = known ?? (page ? documentOf(page, book.author ?? null) : null);
+    const storedCover = coverFromPath(book.cover_path);
     const rawCollections = book.collections ?? [];
     const membership: string[] = [];
     for (const collection of state.collections) {
@@ -430,7 +431,7 @@ function fromDocument(document: ShelfDocument): WebShelf {
       path: book.id,
       title: book.title,
       author: book.author ?? null,
-      cover: null,
+      cover: storedCover ?? (kept ? coverOf(kept) : null),
       position: {
         chapter: position?.chapter ?? 0,
         page: position?.block ?? 0,
@@ -441,7 +442,10 @@ function fromDocument(document: ShelfDocument): WebShelf {
       rating: rating && rating.stars > 0 ? rating.stars : null,
       collections: membership,
       from_folder: false,
-      missing: false,
+      // A book that has no page text on this device cannot be opened in this
+      // browser. It stays on the shelf with its real title and cover, marked
+      // as missing instead of showing a blank card.
+      missing: !kept || kept.chapters.length === 0,
     };
     if (rating) {
       state.ratings[book.id] = { stars: rating.stars, note: rating.note ?? "" };
@@ -463,7 +467,12 @@ function fromDocument(document: ShelfDocument): WebShelf {
         author: book.author ?? null,
         language: null,
         source: { kind: "path", path: book.id },
-        cover: null,
+        cover: storedCover
+          ? {
+              media_type: storedCover.media_type,
+              data_base64: storedCover.data_base64,
+            }
+          : null,
       },
       chapters: [],
     } as Document;
@@ -541,6 +550,26 @@ export function coverOf(document: Document): Cover | null {
     media_type: cover.media_type ?? "image/jpeg",
     data_base64: cover.data_base64,
   };
+}
+
+/// The cover kept in the shelf row as a data URL, for the browser and for the
+/// desktop window. A path to a file on the Mac is not readable in a browser.
+function coverFromPath(path: string | null | undefined): Cover | null {
+  if (!path || !path.startsWith("data:")) {
+    return null;
+  }
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(path.trim());
+  if (!match?.[1] || !match[2]) {
+    return null;
+  }
+  return { media_type: match[1].toLowerCase(), data_base64: match[2] };
+}
+
+function coverPathOf(cover: Cover | null | undefined): string | null {
+  if (!cover?.data_base64) {
+    return null;
+  }
+  return `data:${cover.media_type || "image/jpeg"};base64,${cover.data_base64}`;
 }
 
 export function fileName(path: string): string {

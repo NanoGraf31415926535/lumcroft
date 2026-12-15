@@ -118,6 +118,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         action: () => {
           if (item.id === "help") {
             handlers.goHelp();
+          } else if (item.id === "stats") {
+            handlers.goStats();
           } else {
             handlers.replayGuide();
           }

@@ -65,6 +65,23 @@ test("loading shows the file name and a line about the PDF while it parses", () 
   assert.match(screen.allText(), /Opening the PDF and setting the type/);
 });
 
+test("the failed state shows the real cover and title when the shelf has them", () => {
+  const screen = failedScreen(
+    "A Book From The Mac",
+    "The file is on your Mac.",
+    { back: () => undefined, another: () => undefined },
+    { media_type: "image/png", data_base64: "iVBORw0KGgo=" },
+  );
+  const art = screen.children.find(
+    (child): child is FakeElement => typeof child !== "string" && child.className.includes("open-failed-cover"),
+  );
+  const image = art?.children.find(
+    (child): child is FakeElement => typeof child !== "string" && child.tagName === "IMG",
+  );
+  assert.equal(image?.attributes.get("src"), "data:image/png;base64,iVBORw0KGgo=");
+  assert.ok(screen.allText().includes("A Book From The Mac"));
+});
+
 test("a broken PDF gives a designed failed state with a plain reason and its actions", () => {
   const reason = plainOpenReason(
     "cannot parse PDF: This PDF is damaged or incomplete, so Pagefold cannot open it.",

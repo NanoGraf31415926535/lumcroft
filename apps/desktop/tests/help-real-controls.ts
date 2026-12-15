@@ -468,6 +468,20 @@ export async function collectRealControls(): Promise<RealControls> {
 
   // Help page and guide.
   put(
+    "Stats",
+    fromSource("pages/stats.ts", [
+      "Today",
+      "This week",
+      "This month",
+      "Total",
+      "Books finished",
+      "In progress",
+      "Pages turned",
+      "Current streak",
+      "Last 30 days",
+    ]),
+  );
+  put(
     "Help",
     fromDom(() => helpPage(state as never, handlers as never)),
   );

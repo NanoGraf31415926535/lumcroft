@@ -176,7 +176,7 @@ The shelf lives in Neon Postgres. One user id owns every row, and Postgres row l
 
 The database address is a secret of the Worker in `apps/worker`. It never reaches the browser and it is never in git. `docs/accounts.md` has the migration command, the tables and the keys.
 
-The migrations run on every deploy (`npm run migrate` in `apps/worker`), against the Neon project `young-lake-48129089`. The last one, `0006_highlight_ranges.sql`, adds the character ranges that highlights and notes keep. Do not expect an empty database when you test it.
+The migrations run on every deploy (`npm run migrate` in `apps/worker`), against the Neon project `young-lake-48129089`. The last one, `0007_reading_stats.sql`, adds one daily reading stats row per account: date, seconds, pages and books finished. Do not expect an empty database when you test it.
 
 The Worker needs one secret: `DATABASE_URL`. The deploy workflow sets it on every run with `npx wrangler secret put`, from the repository secret. The sign in is our own: no provider key and no provider secret.
 

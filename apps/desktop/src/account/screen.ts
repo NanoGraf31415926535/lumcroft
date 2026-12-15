@@ -98,6 +98,7 @@ async function openHelpOverlay(): Promise<void> {
       goPage: noop,
       openReaderPanel: noop,
       goHelp: noop,
+      goStats: noop,
       replayGuide: noop,
       storeAdded: noop,
     };

@@ -180,6 +180,15 @@ export interface BookRating {
   note: string;
 }
 
+/// One daily row of reading stats in the account.
+export interface ReadingStatsDay {
+  /// Local date, such as 2026-12-15.
+  date: string;
+  seconds: number;
+  pages: number;
+  books_finished: number;
+}
+
 /// Everything the details screen shows about one book.
 /// One stretch of reading, kept by the shelf.
 export interface ReadingSession {

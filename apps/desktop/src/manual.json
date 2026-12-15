@@ -259,7 +259,22 @@
         "Open Library from the rail. Type in Search the library, choose Sort, and switch Grid or List.",
         "Choose a book card to open Book details. Change the rating and Your note about this book, or choose Read, Continue or Read again.",
         "Right-click a book or press and hold it on a phone for its menu: Open, Read, Book details, Add a bookmark, Rate and Remove. Open starts at page one; Read goes back to your saved page.",
-        "Choose Library menu for Help or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+        "Choose Library menu for Help, Stats or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+      ]
+    },
+    {
+      "id": "reading-stats",
+      "title": "Reading stats",
+      "why": "Stats shows the minutes you read, the pages turned, the books finished and your current streak.",
+      "go": {
+        "label": "Open Stats",
+        "page": "stats"
+      },
+      "steps": [
+        "Open Library and choose Stats in the Library menu.",
+        "Read the cards for today, this week, this month, all time, books finished, in progress, pages turned and current streak.",
+        "Look at Last 30 days: each bar is the reading time on that local day, and the last bar is today.",
+        "Time counts only while the reader is open and the window focused, in whole seconds, saved every 30 seconds and when the reader closes."
       ]
     },
     {
@@ -1904,6 +1919,11 @@
       "label": "Show original pages",
       "where": "Reader",
       "section": "when-something-fails"
+    },
+    {
+      "label": "Stats",
+      "where": "Library",
+      "section": "reading-stats"
     }
   ]
 }

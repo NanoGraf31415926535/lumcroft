@@ -50,6 +50,15 @@ impl StorageStatus {
         }
     }
 
+    /// The status for a shelf that reaches the account through the service.
+    pub(crate) fn remote(api: &str) -> Self {
+        Self {
+            mode: StorageMode::Database,
+            place: format!("Neon Postgres in your account via {}", host_of(api)),
+            reason: None,
+        }
+    }
+
     /// One sentence for the window and for `pagefold shelf status`.
     ///
     /// A file is used only when a path was given on purpose, so it says that

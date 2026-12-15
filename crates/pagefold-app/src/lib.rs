@@ -37,9 +37,6 @@ use serde::Serialize;
 /// Environment variable that points at another shelf file, for a test.
 pub const SHELF_ENV: &str = "PAGEFOLD_SHELF";
 
-/// Folder inside the shelf folder that keeps cover images.
-const COVERS_DIR: &str = "covers";
-
 /// Folder the old app kept its fetched pages in.
 const CACHE_DIR: &str = "web-cache";
 
@@ -1305,36 +1302,35 @@ fn keep_cover(shelf: &Shelf, book: &Book, document: &Document) -> Result<Book, S
     keep_cover_image(shelf, book, &cover)
 }
 
-/// Write one cover into the covers folder and point the book at it.
+/// Keep one cover in the book's metadata as a small data URL.
+///
+/// The account shelf is shared with the browser, which cannot read a picture
+/// from a path on the Mac. A data URL gives both apps the real cover.
 fn keep_cover_image(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Book, String> {
-    let Some(path) = write_cover_file(shelf, book, cover)? else {
+    let Some(reference) = cover_data_url(cover) else {
         return Ok(book.clone());
     };
     let mut saved = book.clone();
-    saved.cover_path = Some(path);
+    saved.cover_path = Some(reference);
     shelf.update_book(&saved).map_err(message)?;
     Ok(saved)
 }
 
-/// Write one cover image into the covers folder. The path is relative to the
-/// shelf folder, or nothing when the image is empty or too large.
-fn write_cover_file(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Option<String>, String> {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&cover.data_base64) else {
-        return Ok(None);
-    };
+/// A cover as a data URL, or nothing when the image is empty, too large or
+/// not an image.
+pub(crate) fn cover_data_url(cover: &Cover) -> Option<String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&cover.data_base64)
+        .ok()?;
     if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
-        return Ok(None);
+        return None;
     }
-    let folder = cover_folder(shelf)?;
-    let name = if book.id.is_empty() {
-        "folder-cover".to_string()
-    } else {
-        book.id.clone()
-    };
-    let path = folder.join(format!("{}.{}", name, extension_of(&cover.media_type)));
-    std::fs::write(&path, &bytes)
-        .map_err(|error| format!("cannot write the cover {}: {error}", path.display()))?;
-    Ok(Some(path.to_string_lossy().to_string()))
+    let media = cover.media_type.trim().to_ascii_lowercase();
+    if !media.starts_with("image/") {
+        return None;
+    }
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Some(format!("data:{media};base64,{encoded}"))
 }
 
 /// The folder of the shelf that holds its covers. It is always absolute so a
@@ -1348,21 +1344,29 @@ fn shelf_folder(shelf: &Shelf) -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("pagefold"))
 }
 
-fn cover_folder(shelf: &Shelf) -> Result<PathBuf, String> {
-    let folder = shelf_folder(shelf).join(COVERS_DIR);
-    std::fs::create_dir_all(&folder).map_err(|error| {
-        format!(
-            "cannot make the covers folder {}: {error}",
-            folder.display()
-        )
-    })?;
-    Ok(folder)
-}
-
 /// The cover of a book as a small image the start screen can draw.
+///
+/// New shelves keep a data URL in `cover_path`. An older shelf that kept a
+/// file path next to the shelf still reads that file.
 fn cover_of(shelf: &Shelf, book: &Book) -> Option<Cover> {
-    let path = book.cover_path.as_ref()?;
-    let path = Path::new(path);
+    let value = book.cover_path.as_ref()?;
+    if let Some(rest) = value.strip_prefix("data:") {
+        let (media_type, data) = rest.split_once(";base64,")?;
+        if !media_type.starts_with("image/") || data.is_empty() {
+            return None;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .ok()?;
+        if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {
+            return None;
+        }
+        return Some(Cover {
+            media_type: media_type.to_string(),
+            data_base64: data.to_string(),
+        });
+    }
+    let path = Path::new(value);
     let path = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -1382,16 +1386,6 @@ fn cover_of(shelf: &Shelf, book: &Book) -> Option<Cover> {
         media_type: media_type.to_string(),
         data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
     })
-}
-
-fn extension_of(media_type: &str) -> &'static str {
-    match media_type {
-        "image/png" => "png",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "image/svg+xml" => "svg",
-        _ => "jpg",
-    }
 }
 
 /// One library entry, the way the start screen expects it.

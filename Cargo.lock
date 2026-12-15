@@ -1710,6 +1710,7 @@ name = "pagefold-shelf"
 version = "0.1.0"
 dependencies = [
  "pagefold-core",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",

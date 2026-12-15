@@ -6,6 +6,20 @@ import type { Block, Document, FetchedPage } from "./types";
 
 export const FETCH_WORKER_URL = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
 
+/// True when a store book URL must go through the Worker because the book
+/// site does not allow a browser to fetch it directly.
+export function needsWorkerBookFetch(raw: string): boolean {
+  let host: string;
+  try {
+    host = new URL(raw).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  return ["gutenberg.org", "gutenberg.net.au", "archive.org"].some(
+    (domain) => host === domain || host.endsWith(`.${domain}`),
+  );
+}
+
 export function workerEndpoint(): string {
   const env = (import.meta as { env?: Record<string, string> }).env;
   const configured = (env?.VITE_PAGEFOLD_FETCH_URL ?? "").trim().replace(/\/+$/, "");

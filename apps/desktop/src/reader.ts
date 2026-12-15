@@ -67,6 +67,7 @@ import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
 import { MOTION, liftCover, motionState, playMotion, settleCover } from "./motion";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
+import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
@@ -88,6 +89,8 @@ const SAVE_DELAY = 350;
 /// A session ends after this long without a page turn. The idle stretch is not
 /// counted as reading.
 const IDLE_LIMIT = 180_000;
+/// Reading stats are saved every 30 seconds while the reader is open.
+const STATS_FLUSH_MS = 30_000;
 
 /// One part of a sentence in the page, so the mark can be drawn without
 /// wrapping the words in new elements.
@@ -288,6 +291,12 @@ export class BookView {
   private liveSession: LiveSession | null = null;
   private idleTimer: number | null = null;
   private timeTimer: number | null = null;
+  // The focused reading clock behind the Stats screen. It counts only while
+  // this reader is open and the window has focus.
+  private statsClock = new ReadingStatsClock();
+  private statsTimer: number | null = null;
+  private statsPlace: { section: number; page: number } | null = null;
+  private statsBookFinished = false;
   private bookWords = 0;
   // The sentences of the part on the screen, and the one the voice is on.
   private spoken: SpokenSentence[] = [];
@@ -652,6 +661,8 @@ export class BookView {
     this.applySettings();
     this.bindEvents();
     document.addEventListener("visibilitychange", this.onVisibility);
+    window.addEventListener("blur", this.onWindowBlur);
+    window.addEventListener("focus", this.onWindowFocus);
 
     this.observer = new ResizeObserver(() => this.observeResize());
     // A change of the page area changes the pages. The flow itself is not
@@ -676,6 +687,7 @@ export class BookView {
     this.stopListening();
     this.listenPanelControl.setNotice(null);
     this.finishSession();
+    this.stopStats();
     this.priorSessions = [];
     this.bookWords = wordsInDocument(book);
     this.setNext(null);
@@ -726,6 +738,7 @@ export class BookView {
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
     this.startAt(wanted, page);
+    this.startStats();
   }
 
   /** The page count of the whole book, and whether the measure is final. */
@@ -914,6 +927,8 @@ export class BookView {
     this.releaseWakeLock();
     this.clearListenMark();
     document.removeEventListener("visibilitychange", this.onVisibility);
+    window.removeEventListener("blur", this.onWindowBlur);
+    window.removeEventListener("focus", this.onWindowFocus);
     window.removeEventListener("keydown", this.onKeyDown);
     window.document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
     this.observer.disconnect();
@@ -930,6 +945,7 @@ export class BookView {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
     }
+    this.stopStats();
     this.finishSession();
     this.saveNow();
     document.removeEventListener("selectionchange", this.onSelectionChange);
@@ -1485,6 +1501,15 @@ export class BookView {
 
   private showPage(index: number, save = true): void {
     const clamped = Math.max(0, Math.min(index, this.partPages - 1));
+    const previous = this.statsPlace;
+    if (
+      save &&
+      previous &&
+      (previous.section !== this.sectionIndex || previous.page !== clamped)
+    ) {
+      this.statsClock.pageTurn();
+    }
+    this.statsPlace = { section: this.sectionIndex, page: clamped };
     this.page = clamped;
     this.firstPage = spreadOfPage(this.pageStarts, clamped);
     const column = this.pageColumns[this.firstPage] ?? 0;
@@ -1682,6 +1707,11 @@ export class BookView {
       return;
     }
     this.stopListening();
+    if (!this.statsBookFinished) {
+      this.statsBookFinished = true;
+      this.statsClock.finishBook();
+      this.flushStats();
+    }
     const title = this.book.metadata.title ?? this.bookTitle.textContent ?? "";
     const chapters = this.rows.length;
     this.endTitle.textContent = title;
@@ -2683,8 +2713,67 @@ export class BookView {
     }
   }
 
+  /// True while the reader window is visible and focused.
+  private windowFocused(): boolean {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      return false;
+    }
+    return typeof document.hasFocus === "function" ? document.hasFocus() : true;
+  }
+
+  /// Start a fresh reading clock for the book that just opened.
+  private startStats(): void {
+    if (this.statsTimer !== null) {
+      window.clearInterval(this.statsTimer);
+    }
+    this.statsClock = new ReadingStatsClock();
+    this.statsPlace = null;
+    this.statsBookFinished = false;
+    this.statsClock.setFocused(this.windowFocused(), Date.now());
+    this.statsTimer = window.setInterval(() => {
+      this.flushStats();
+    }, STATS_FLUSH_MS);
+  }
+
+  /// Save the whole seconds, pages and finished book since the last flush.
+  private flushStats(): void {
+    const batch = this.statsClock.take(Date.now());
+    if (!batch) {
+      return;
+    }
+    void api
+      .saveReadingStats(batch.date, batch.seconds, batch.pages, batch.books_finished)
+      .catch(() => undefined);
+  }
+
+  /// Stop the clock for this book and save what it counted.
+  private stopStats(): void {
+    if (this.statsTimer !== null) {
+      window.clearInterval(this.statsTimer);
+      this.statsTimer = null;
+    }
+    this.statsClock.setFocused(false, Date.now());
+    this.flushStats();
+  }
+
+  private readonly onWindowBlur = (): void => {
+    this.statsClock.setFocused(false, Date.now());
+    this.flushStats();
+  };
+
+  private readonly onWindowFocus = (): void => {
+    if (this.book) {
+      this.statsClock.setFocused(this.windowFocused(), Date.now());
+    }
+  };
+
   private readonly onVisibility = (): void => {
-    if (document.visibilityState === "visible" && this.listenState === "playing") {
+    this.statsClock.setFocused(this.windowFocused(), Date.now());
+    if (document.visibilityState === "hidden") {
+      this.flushStats();
+      return;
+    }
+    if (this.listenState === "playing") {
       void this.requestWakeLock();
     }
   };

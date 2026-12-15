@@ -15,8 +15,10 @@ import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
 import type { AuthEnv } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
+import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
+import { handleStats } from "./stats.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
@@ -56,6 +58,11 @@ export async function handleApi(
     if (path === "/v1/ai") {
       return await handleAi(request, env, cors, open);
     }
+    // Book files from Project Gutenberg and the Internet Archive have no
+    // account of their own: anyone may download a free book file.
+    if (path === "/v1/fetch") {
+      return await handleFileFetch(request, cors);
+    }
     // Sign in, sign out, the session itself and the emailed code. These
     // routes need no session of their own.
     const auth = await handleAuth(request, path, env, cors, open);
@@ -75,6 +82,9 @@ export async function handleApi(
     }
     if (path === "/v1/shelf") {
       return await shelf(request, db, owner, cors);
+    }
+    if (path === "/v1/stats") {
+      return await handleStats(request, db, owner, cors);
     }
     const book = /^\/v1\/books\/([^/]+)$/.exec(path);
     if (book) {

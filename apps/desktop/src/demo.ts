@@ -7,6 +7,7 @@ import type {
   Collection,
   LibraryEntry,
   ReadingSession,
+  ReadingStatsDay,
   Settings,
 } from "./types";
 
@@ -101,6 +102,64 @@ export function demoReadingSessions(): ReadingSession[] {
 /// Keep a session that a preview reader saved, so the Reading page shows it.
 export function rememberDemoSession(session: ReadingSession): void {
   demoSessionList = [...(demoSessionList ?? demoReadingSessions()), session];
+}
+
+/// Sample daily stats for the browser preview. The first call fills the last
+/// two weeks so the Stats screen has bars to show. A test can set its own list
+/// in `__pagefoldDemoStats`.
+let demoStatList: ReadingStatsDay[] | null = null;
+
+export function demoReadingStats(): ReadingStatsDay[] {
+  if (demoStatList) {
+    return demoStatList;
+  }
+  const preset = (globalThis as { __pagefoldDemoStats?: ReadingStatsDay[] }).__pagefoldDemoStats;
+  if (preset) {
+    demoStatList = [...preset];
+    return demoStatList;
+  }
+  const today = new Date();
+  const shape = [
+    { days: 0, minutes: 38, pages: 24 },
+    { days: 1, minutes: 24, pages: 16 },
+    { days: 2, minutes: 51, pages: 30 },
+    { days: 4, minutes: 16, pages: 9 },
+    { days: 5, minutes: 33, pages: 20 },
+    { days: 8, minutes: 28, pages: 15 },
+    { days: 11, minutes: 45, pages: 26 },
+    { days: 13, minutes: 21, pages: 12 },
+  ];
+  demoStatList = shape.map((item) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - item.days);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+      date.getDate(),
+    ).padStart(2, "0")}`;
+    return {
+      date: key,
+      seconds: item.minutes * 60,
+      pages: item.pages,
+      books_finished: item.days === 0 ? 1 : 0,
+    };
+  });
+  return demoStatList;
+}
+
+/// Add one stats batch in the preview, the way a reading session does.
+export function rememberDemoStats(batch: ReadingStatsDay): ReadingStatsDay {
+  const list = [...demoReadingStats()];
+  const found = list.find((row) => row.date === batch.date);
+  const next = found
+    ? {
+        ...found,
+        seconds: found.seconds + batch.seconds,
+        pages: found.pages + batch.pages,
+        books_finished: found.books_finished + batch.books_finished,
+      }
+    : { ...batch };
+  demoStatList = [...list.filter((row) => row.date !== batch.date), next].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  return next;
 }
 
 export function demoCollections(): Collection[] {

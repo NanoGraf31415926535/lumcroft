@@ -58,6 +58,7 @@ const required = [
   "bookmarks",
   "ai-panel",
   "library",
+  "reading-stats",
   "collections",
   "guide",
   "keyboard",
@@ -89,6 +90,7 @@ test("every required topic is present, short, with at most four steps and a Go t
         "home",
         "library",
         "reading",
+        "stats",
         "store",
         "settings",
         "themes",
@@ -361,6 +363,15 @@ test("Help opens from the Library menu and offers the guide again", async () => 
   assert.ok(help, "the Library menu has no Help item");
   help.click();
   assert.ok(calls.includes("goHelp"), "Help did not call the Library Help handler");
+
+  menuButton.click();
+  const withStats = dom.document.querySelector(".ctl-menu");
+  const statsItem = withStats
+    ?.tags("BUTTON")
+    .find((button) => button.textContent.trim() === "Stats");
+  assert.ok(statsItem, "the Library menu has no Stats item");
+  statsItem.click();
+  assert.ok(calls.includes("goStats"), "Stats did not call the Library Stats handler");
 
   menuButton.click();
   const again = dom.document.querySelector(".ctl-menu");

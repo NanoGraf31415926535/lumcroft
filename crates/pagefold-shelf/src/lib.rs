@@ -17,6 +17,7 @@ mod mode;
 mod postgres;
 mod ratings;
 mod reading;
+mod remote;
 mod store;
 mod types;
 
@@ -146,6 +147,17 @@ impl Shelf {
         let url = mode::database_url().ok_or(ShelfError::NoDatabase)?;
         let backend = mode::open_database(&url, &owner)
             .map_err(|message| ShelfError::Database { message })?;
+        Ok(Self { path, backend })
+    }
+
+    /// Open the shelf of the signed in account through the Pagefold service.
+    ///
+    /// The desktop window sends the session token it already holds to the
+    /// Worker `/v1/shelf` route, so the shelf is the same Neon shelf that the
+    /// browser reads after signing in with the same email and password.
+    pub fn remote(api: &str, token: &str, path: impl Into<PathBuf>) -> Result<Self> {
+        let path = path.into();
+        let backend: Arc<dyn Backend> = Arc::new(remote::RemoteBackend::connect(api, token)?);
         Ok(Self { path, backend })
     }
 

@@ -15,7 +15,9 @@ import type {
   Collection,
   Cover,
   Document,
+  Highlight,
   LibraryEntry,
+  Note,
   PageMark,
   ReadingPosition,
   ReadingSession,
@@ -31,6 +33,8 @@ export interface WebShelf {
   version: 1;
   books: Record<string, WebBook>;
   marks: Record<string, PageMark[]>;
+  highlights: Highlight[];
+  notes: Note[];
   ratings: Record<string, BookRating>;
   sessions: ReadingSession[];
   settings: Settings;
@@ -66,8 +70,28 @@ interface ShelfDocument {
     percent: number;
     updated_at: number;
   }[];
-  highlights: unknown[];
-  notes: unknown[];
+  highlights: {
+    id: string;
+    book: string;
+    chapter: number;
+    block: number;
+    start?: number;
+    end?: number;
+    text: string;
+    colour: string;
+    created_at: number;
+  }[];
+  notes: {
+    id: string;
+    book: string;
+    chapter: number;
+    block: number;
+    start?: number;
+    end?: number;
+    text: string;
+    highlight: string | null;
+    created_at: number;
+  }[];
   bookmarks: { id: string; book: string; chapter: number; block: number; label: string }[];
   ratings: { book: string; stars: number; note: string; updated_at: number }[];
   /// The Worker keeps these columns; the whole reading page rides along as
@@ -128,6 +152,8 @@ function emptyShelf(): WebShelf {
     version: 1,
     books: {},
     marks: {},
+    highlights: [],
+    notes: [],
     ratings: {},
     sessions: [],
     settings: startSettings(),
@@ -254,8 +280,28 @@ function toDocument(state: WebShelf): ShelfDocument {
     books,
     collections,
     positions,
-    highlights: [],
-    notes: [],
+    highlights: (state.highlights ?? []).map((highlight) => ({
+      id: highlight.id,
+      book: highlight.book,
+      chapter: highlight.chapter,
+      block: highlight.block,
+      start: highlight.start,
+      end: highlight.end,
+      text: highlight.text,
+      colour: highlight.colour,
+      created_at: highlight.created_at,
+    })),
+    notes: (state.notes ?? []).map((note) => ({
+      id: note.id,
+      book: note.book,
+      chapter: note.chapter,
+      block: note.block,
+      start: note.start,
+      end: note.end,
+      text: note.text,
+      highlight: note.highlight,
+      created_at: note.created_at,
+    })),
     bookmarks,
     ratings,
     settings: settingsColumn(state.settings),
@@ -330,6 +376,28 @@ function fromDocument(document: ShelfDocument): WebShelf {
   const ratings = new Map((document.ratings ?? []).map((item) => [item.book, item]));
   const pages = new Map((document.saved_pages ?? []).map((item) => [item.url, item]));
   const bookmarks = document.bookmarks ?? [];
+  state.highlights = (document.highlights ?? []).map((highlight) => ({
+    id: highlight.id,
+    book: highlight.book,
+    chapter: highlight.chapter,
+    block: highlight.block,
+    start: highlight.start ?? 0,
+    end: highlight.end ?? 0,
+    text: highlight.text,
+    colour: highlight.colour,
+    created_at: highlight.created_at,
+  }));
+  state.notes = (document.notes ?? []).map((note) => ({
+    id: note.id,
+    book: note.book,
+    chapter: note.chapter,
+    block: note.block,
+    start: note.start ?? 0,
+    end: note.end ?? 0,
+    text: note.text,
+    highlight: note.highlight ?? null,
+    created_at: note.created_at,
+  }));
 
   for (const book of document.books ?? []) {
     const position = positions.get(book.id);

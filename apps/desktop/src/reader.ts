@@ -6,7 +6,9 @@
 // while the reader turns pages. A new window size or a new type setting measures
 // the book again, because the pages really are different.
 
-import { api, errorMessage } from "./api";
+import { api } from "./api";
+import { searchBookChunked } from "./book-search";
+import type { SearchHit } from "./book-search";
 import {
   blocksHaveContent,
   bookSections,
@@ -16,7 +18,24 @@ import {
   pagesInBook,
   percentOfPage,
   placeOf,
+  previousChapterStep,
 } from "./contents";
+import { DictionaryClient } from "./dictionary";
+import type { DictionaryResult } from "./dictionary";
+import {
+  anchorFromChapterRange,
+  anchorFromRange,
+  colourVariable,
+  HIGHLIGHT_COLOURS,
+  highlightDate,
+  highlightsMarkdown,
+  locateHighlight,
+  notesForHighlight,
+  resolveHighlight,
+} from "./highlight-anchors";
+import type { ResolvedHighlight } from "./highlight-anchors";
+import { placePopup, selectionMenuItems } from "./selection-menu";
+import { copyToClipboard, shareOrCopy, storageErrorMessage } from "./share";
 import type { ContentsRow, Section } from "./contents";
 import {
   isTap,
@@ -55,7 +74,9 @@ import type {
   Block,
   BookRating,
   Document,
+  Highlight,
   LibraryEntry,
+  Note,
   PageMark,
   ReadingPosition,
   ReadingSession,
@@ -172,6 +193,15 @@ export class BookView {
   private readonly rateStars: HTMLElement;
   private readonly rateNote: HTMLTextAreaElement;
   private readonly rateSaved: HTMLElement;
+  private readonly highlightList: HTMLElement;
+  private readonly highlightTools: HTMLElement;
+  private readonly highlightCount: HTMLElement;
+  private readonly searchPanelEl: HTMLElement;
+  private readonly searchInput: HTMLInputElement;
+  private readonly searchStatus: HTMLElement;
+  private readonly searchResults: HTMLElement;
+  private readonly searchPrev: HTMLButtonElement;
+  private readonly searchNext: HTMLButtonElement;
   private readonly handlers: ReaderHandlers;
 
   private settings: Settings;
@@ -258,6 +288,25 @@ export class BookView {
   private listenIndex = 0;
   private listenState: SpeechState = "idle";
   private wakeLock: WakeLockLike | null = null;
+  // Reader tools: stored highlights and notes, the selection menu, search and
+  // the dictionary. Everything here is drawn by the app itself.
+  private highlights: Highlight[] = [];
+  private notes: Note[] = [];
+  private highlightLoadError = "";
+  private readonly dictionary = new DictionaryClient();
+  private selectionPopup: HTMLElement | null = null;
+  private highlightPopup: HTMLElement | null = null;
+  private noteEditor: HTMLElement | null = null;
+  private dictionaryPopup: HTMLElement | null = null;
+  private selectionTimer: number | null = null;
+  private popupGuardUntil = 0;
+  private readonly popupAborts = new Map<HTMLElement, AbortController>();
+  private searchHits: SearchHit[] = [];
+  private searchActive = -1;
+  private searchToken = 0;
+  private searchTimer: number | null = null;
+  private searchFlashTimer: number | null = null;
+  private positionErrorShown = false;
 
   constructor(
     settings: Settings,
@@ -287,6 +336,7 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
           <button class="chrome-button listen-button" type="button" data-action="listen">Listen</button>
+          <button class="chrome-button search-button" type="button" data-action="search">Search</button>
           <button class="chrome-button" type="button" data-action="ai">Ask AI</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
         </div>
@@ -338,9 +388,14 @@ export class BookView {
         <div class="panel-tabs" role="tablist">
           <button class="panel-tab is-active" type="button" role="tab" data-tab="chapters" aria-selected="true">Chapters</button>
           <button class="panel-tab" type="button" role="tab" data-tab="marks" aria-selected="false">Marks<span class="mark-count"></span></button>
+          <button class="panel-tab" type="button" role="tab" data-tab="highlights" aria-selected="false">Highlights<span class="highlight-count"></span></button>
+        </div>
+        <div class="highlight-tools" hidden>
+          <button class="chrome-button" type="button" data-action="export-highlights">Copy Markdown</button>
         </div>
         <ol class="chapter-list"></ol>
         <ul class="mark-list" hidden></ul>
+        <ul class="highlight-list" hidden></ul>
       </aside>
       <aside class="panel type-panel" hidden>
         <div class="panel-head">
@@ -362,6 +417,21 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="close-panel">Close</button>
         </div>
         <div class="panel-body"></div>
+      </aside>
+      <aside class="panel search-panel" hidden>
+        <div class="panel-head">
+          <h2>Search</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body">
+          <div class="search-field-slot"></div>
+          <div class="search-nav">
+            <p class="search-status" aria-live="polite"></p>
+            <button class="chrome-button search-prev" type="button">Previous</button>
+            <button class="chrome-button search-next" type="button">Next</button>
+          </div>
+          <ol class="search-results"></ol>
+        </div>
       </aside>
       <aside class="panel url-panel" hidden>
         <div class="panel-head">
@@ -387,6 +457,7 @@ export class BookView {
       ["refresh", "refresh"],
       ["contents", "read"],
       ["listen", "listen"],
+      ["search", "search"],
       ["ai", "search"],
       ["settings", "settings"],
     ];
@@ -459,6 +530,21 @@ export class BookView {
     this.rateStars = must(this.element, ".rate-stars");
     this.rateNote = must<HTMLTextAreaElement>(this.element, ".rate-note");
     this.rateSaved = must(this.element, ".rate-saved");
+    this.highlightList = must(this.element, ".highlight-list");
+    this.highlightTools = must(this.element, ".highlight-tools");
+    this.highlightCount = must(this.element, ".highlight-count");
+    this.searchPanelEl = must(this.element, ".search-panel");
+    this.searchStatus = must(this.searchPanelEl, ".search-status");
+    this.searchResults = must(this.searchPanelEl, ".search-results");
+    this.searchPrev = must<HTMLButtonElement>(this.searchPanelEl, ".search-prev");
+    this.searchNext = must<HTMLButtonElement>(this.searchPanelEl, ".search-next");
+    const searchField = textField({
+      label: "Search this book",
+      type: "search",
+      placeholder: "A word or phrase",
+    });
+    this.searchInput = searchField.input;
+    must(this.searchPanelEl, ".search-field-slot").append(searchField.element);
     const ratingNumber = document.createElement("span");
     ratingNumber.className = "rating-number";
     this.headerRating.replaceChildren(icon("star", { size: ICON_SIZE.inline }), ratingNumber);
@@ -537,11 +623,7 @@ export class BookView {
       goTo: (chapter, quote, query) => this.aiGoTo(chapter, quote, query),
     });
     must<HTMLElement>(this.aiPanelEl, ".panel-body").append(this.aiPanelControl.element);
-    document.addEventListener("selectionchange", () => {
-      if (!this.aiPanelEl.hidden) {
-        this.aiPanelControl.refreshSelection();
-      }
-    });
+    document.addEventListener("selectionchange", this.onSelectionChange);
     must<HTMLElement>(this.listenPanelEl, ".panel-body").append(
       this.listenPanelControl.element,
     );
@@ -591,10 +673,18 @@ export class BookView {
       this.headerCover.removeAttribute("src");
     }
     this.closeEnd();
+    this.positionErrorShown = false;
+    this.closeToolPopups();
+    this.resetSearch();
     this.selectTab("chapters");
     this.marks = [];
     this.renderMarkList();
     void this.loadMarks();
+    this.highlights = [];
+    this.notes = [];
+    this.highlightLoadError = "";
+    this.renderHighlightList();
+    void this.loadHighlights();
     this.loadReadingRecord();
 
     this.entry = entry;
@@ -725,7 +815,10 @@ export class BookView {
         }
       }, 1600);
     } catch (error) {
-      this.rateSaved.textContent = errorMessage(error);
+      this.rateSaved.textContent = storageErrorMessage(
+        error,
+        "The rating could not be saved to your account.",
+      );
     }
   }
 
@@ -813,6 +906,18 @@ export class BookView {
     }
     this.finishSession();
     this.saveNow();
+    document.removeEventListener("selectionchange", this.onSelectionChange);
+    this.closeToolPopups();
+    this.searchToken += 1;
+    if (this.selectionTimer !== null) {
+      window.clearTimeout(this.selectionTimer);
+    }
+    if (this.searchTimer !== null) {
+      window.clearTimeout(this.searchTimer);
+    }
+    if (this.searchFlashTimer !== null) {
+      window.clearTimeout(this.searchFlashTimer);
+    }
     void this.audio?.close();
     this.element.remove();
   }
@@ -928,6 +1033,7 @@ export class BookView {
       this.flow.querySelector(".chapter-heading")?.classList.add("has-break");
     }
     this.markTallBlocks(this.pageHeight);
+    this.paintHighlightMarks(index);
   }
 
   /// Show one part of the book at one of its pages.
@@ -1470,8 +1576,10 @@ export class BookView {
         this.marks = [...this.marks.filter((known) => known.id !== mark.id), mark];
         toast("Bookmark kept on this page.");
       }
-    } catch {
-      // A mark that cannot be kept never stops the reader from reading.
+    } catch (error) {
+      toast(storageErrorMessage(error, "The bookmark could not be saved to your account."), {
+        tone: "danger",
+      });
     }
     this.renderMarkList();
     this.updateChrome();
@@ -1518,15 +1626,18 @@ export class BookView {
     }
   }
 
-  private selectTab(tab: "chapters" | "marks"): void {
+  private selectTab(tab: "chapters" | "marks" | "highlights"): void {
     const showMarks = tab === "marks";
+    const showHighlights = tab === "highlights";
     for (const button of this.element.querySelectorAll<HTMLButtonElement>(".panel-tab")) {
       const on = button.dataset.tab === tab;
       button.classList.toggle("is-active", on);
       button.setAttribute("aria-selected", String(on));
     }
-    this.chapterList.hidden = showMarks;
+    this.chapterList.hidden = showMarks || showHighlights;
     this.markList.hidden = !showMarks;
+    this.highlightList.hidden = !showHighlights;
+    this.highlightTools.hidden = !showHighlights;
   }
 
   /// The gentle last page: what the book was, and the way out.
@@ -2033,7 +2144,16 @@ export class BookView {
     const place = chapterPage(this.rows, this.sectionIndex, this.page);
     const percent = percentOfPage(bookPage, this.totalPages);
     const position: ReadingPosition = { chapter: place.chapter, page: place.page, percent };
-    void api.savePosition(this.bookPath, position).catch(() => undefined);
+    const path = this.bookPath;
+    void api.savePosition(path, position).catch((error: unknown) => {
+      if (this.positionErrorShown || this.bookPath !== path) {
+        return;
+      }
+      this.positionErrorShown = true;
+      toast(storageErrorMessage(error, "Your place could not be saved to your account."), {
+        tone: "danger",
+      });
+    });
   }
 
   private observeResize(): void {
@@ -2056,6 +2176,7 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
     this.aiPanelEl.hidden = true;
+    this.searchPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
     playMotion(panel, "panel-open");
@@ -2068,6 +2189,7 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
     this.aiPanelEl.hidden = true;
+    this.searchPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     this.scheduleChromeHide();
   }
@@ -2546,6 +2668,7 @@ export class BookView {
       !this.settingsPanelEl.hidden ||
       !this.listenPanelEl.hidden ||
       !this.aiPanelEl.hidden ||
+      !this.searchPanelEl.hidden ||
       !this.urlPanel.hidden;
     if (panelOpen || !this.book) {
       return;
@@ -2652,6 +2775,12 @@ export class BookView {
       case "listen":
         this.openListen();
         break;
+      case "search":
+        this.openSearch();
+        break;
+      case "export-highlights":
+        void this.exportHighlights();
+        break;
       case "ai":
         this.aiPanelControl.refreshSelection();
         this.openPanel(this.aiPanelEl);
@@ -2677,6 +2806,1198 @@ export class BookView {
         this.goToSection(0, 0);
         break;
     }
+  }
+
+  // ----- Reader tools: highlights, notes, selection menu, search, dictionary -----
+
+  private async loadHighlights(): Promise<void> {
+    const path = this.bookPath;
+    if (!path) {
+      return;
+    }
+    try {
+      const [highlights, notes] = await Promise.all([api.highlights(path), api.notes(path)]);
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.highlights = highlights;
+      this.notes = notes;
+      this.highlightLoadError = "";
+    } catch (error) {
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.highlights = [];
+      this.notes = [];
+      this.highlightLoadError = storageErrorMessage(
+        error,
+        "Highlights could not be loaded from your account.",
+      );
+      toast(this.highlightLoadError, { tone: "danger" });
+    }
+    this.renderHighlightList();
+    this.repaintHighlights();
+  }
+
+  private upsertHighlight(saved: Highlight): void {
+    this.highlights = [...this.highlights.filter((item) => item.id !== saved.id), saved];
+  }
+
+  private repaintHighlights(): void {
+    this.paintHighlightMarks(this.sectionIndex);
+  }
+
+  private clearMarkWrappers(selector: string): void {
+    const marks = [...this.flow.querySelectorAll<HTMLElement>(selector)];
+    if (marks.length === 0) {
+      return;
+    }
+    for (const mark of marks) {
+      const parent = mark.parentNode;
+      if (!parent) {
+        continue;
+      }
+      while (mark.firstChild) {
+        parent.insertBefore(mark.firstChild, mark);
+      }
+      parent.removeChild(mark);
+    }
+    this.flow.normalize();
+  }
+
+  private textPointsIn(
+    root: HTMLElement,
+    start: number,
+    end: number,
+  ): { startNode: Text; startOffset: number; endNode: Text; endOffset: number } | null {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let offset = 0;
+    let startNode: Text | null = null;
+    let startOffset = 0;
+    let endNode: Text | null = null;
+    let endOffset = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      const length = text.data.length;
+      if (length === 0) {
+        continue;
+      }
+      const nodeEnd = offset + length;
+      if (!startNode && start >= offset && start < nodeEnd) {
+        startNode = text;
+        startOffset = start - offset;
+      }
+      if (end > offset && end <= nodeEnd) {
+        endNode = text;
+        endOffset = end - offset;
+      }
+      offset = nodeEnd;
+    }
+    if (!startNode || !endNode) {
+      return null;
+    }
+    return { startNode, startOffset, endNode, endOffset };
+  }
+
+  private wrapTextRange(
+    root: HTMLElement,
+    start: number,
+    end: number,
+    decorate: (mark: HTMLElement) => void,
+  ): void {
+    if (end <= start) {
+      return;
+    }
+    const points = this.textPointsIn(root, start, end);
+    if (!points) {
+      return;
+    }
+    const range = document.createRange();
+    range.setStart(points.startNode, points.startOffset);
+    range.setEnd(points.endNode, points.endOffset);
+    const mark = document.createElement("span");
+    decorate(mark);
+    try {
+      range.surroundContents(mark);
+    } catch {
+      const fragment = range.extractContents();
+      mark.append(fragment);
+      range.insertNode(mark);
+    }
+  }
+
+  private paintHighlightMarks(sectionIndex: number): void {
+    this.clearMarkWrappers(".reader-highlight");
+    const book = this.book;
+    const section = this.sections[sectionIndex];
+    if (!book || !section) {
+      return;
+    }
+    const chapterEl = this.flow.querySelector<HTMLElement>(".chapter");
+    if (!chapterEl) {
+      return;
+    }
+    const next = this.sections[sectionIndex + 1];
+    const end =
+      next && next.chapter === section.chapter
+        ? next.start
+        : (book.chapters[section.chapter]?.blocks.length ?? 0);
+    for (const highlight of this.highlights) {
+      if (highlight.chapter !== section.chapter) {
+        continue;
+      }
+      const resolved = resolveHighlight(book, highlight);
+      if (!resolved) {
+        continue;
+      }
+      for (const span of resolved.spans) {
+        if (span.block < section.start || span.block >= end) {
+          continue;
+        }
+        const block = chapterEl.children[span.block - section.start] as HTMLElement | undefined;
+        if (!block) {
+          continue;
+        }
+        this.wrapTextRange(block, span.localStart, span.localEnd, (mark) => {
+          mark.className = "reader-highlight";
+          mark.dataset.highlightId = highlight.id;
+          mark.dataset.colour = highlight.colour;
+        });
+      }
+    }
+  }
+
+  private flashResolvedRange(resolved: ResolvedHighlight, className: string): void {
+    this.clearMarkWrappers(`.${className}`);
+    const section = this.sections[this.sectionIndex];
+    const book = this.book;
+    if (!section || !book) {
+      return;
+    }
+    const chapterEl = this.flow.querySelector<HTMLElement>(".chapter");
+    if (!chapterEl) {
+      return;
+    }
+    const next = this.sections[this.sectionIndex + 1];
+    const end =
+      next && next.chapter === section.chapter
+        ? next.start
+        : (book.chapters[section.chapter]?.blocks.length ?? 0);
+    for (const span of resolved.spans) {
+      if (span.block < section.start || span.block >= end) {
+        continue;
+      }
+      const block = chapterEl.children[span.block - section.start] as HTMLElement | undefined;
+      if (!block) {
+        continue;
+      }
+      this.wrapTextRange(block, span.localStart, span.localEnd, (mark) => {
+        mark.className = className;
+      });
+    }
+  }
+
+  private selectionPoints(): {
+    anchor: { chapter: number; block: number; start: number; end: number; text: string };
+    rect: { left: number; top: number; width: number; height: number };
+  } | null {
+    const book = this.book;
+    const section = this.sections[this.sectionIndex];
+    if (!book || !section) {
+      return null;
+    }
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      return null;
+    }
+    const range = selection.getRangeAt(0);
+    if (!this.flow.contains(range.commonAncestorContainer)) {
+      return null;
+    }
+    const chapterEl = this.flow.querySelector<HTMLElement>(".chapter");
+    const chapter = book.chapters[section.chapter];
+    if (!chapterEl || !chapter) {
+      return null;
+    }
+    const localPoint = (node: Node, offset: number): { block: number; local: number } | null => {
+      let element: Element | null =
+        node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
+      while (element && element.parentElement !== chapterEl) {
+        element = element.parentElement;
+      }
+      if (!element) {
+        return null;
+      }
+      const childIndex = Array.from(chapterEl.children).indexOf(element);
+      if (childIndex < 0) {
+        return null;
+      }
+      const block = section.start + childIndex;
+      const before = document.createRange();
+      before.setStart(element, 0);
+      try {
+        before.setEnd(node, offset);
+      } catch {
+        return { block, local: 0 };
+      }
+      return { block, local: before.toString().length };
+    };
+    const from = localPoint(range.startContainer, range.startOffset);
+    const to = localPoint(range.endContainer, range.endOffset);
+    if (!from || !to) {
+      return null;
+    }
+    const anchor = anchorFromRange(section.chapter, chapter, from, to);
+    if (!anchor) {
+      return null;
+    }
+    const boxes = range.getClientRects();
+    let left = Number.POSITIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const box of boxes) {
+      if (box.width < 1 && box.height < 1) {
+        continue;
+      }
+      left = Math.min(left, box.left);
+      top = Math.min(top, box.top);
+      right = Math.max(right, box.right);
+      bottom = Math.max(bottom, box.bottom);
+    }
+    if (!Number.isFinite(left) || !Number.isFinite(top)) {
+      const box = range.getBoundingClientRect();
+      left = box.left;
+      top = box.top;
+      right = box.right;
+      bottom = box.bottom;
+    }
+    if (right - left < 1 || bottom - top < 1) {
+      return null;
+    }
+    return {
+      anchor,
+      rect: { left, top, width: right - left, height: bottom - top },
+    };
+  }
+
+  private readonly onSelectionChange = (): void => {
+    if (!this.aiPanelEl.hidden) {
+      this.aiPanelControl.refreshSelection();
+    }
+    if (Date.now() < this.popupGuardUntil) {
+      return;
+    }
+    if (this.selectionTimer !== null) {
+      window.clearTimeout(this.selectionTimer);
+      this.selectionTimer = null;
+    }
+    this.selectionTimer = window.setTimeout(() => {
+      this.selectionTimer = null;
+      if (Date.now() < this.popupGuardUntil) {
+        return;
+      }
+      const selected = this.selectionPoints();
+      if (!selected) {
+        this.closeSelectionPopup();
+        return;
+      }
+      this.showSelectionPopup(selected);
+    }, 120);
+  };
+
+  private popupButton(label: string, className = ""): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `reader-tool-button${className ? ` ${className}` : ""}`;
+    button.textContent = label;
+    return button;
+  }
+
+  private swatchRow(current: string | null, onPick: (colour: string) => void): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "reader-swatches";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Highlight colours");
+    for (const colour of HIGHLIGHT_COLOURS) {
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "reader-swatch";
+      swatch.style.background = `var(${colourVariable(colour)})`;
+      swatch.dataset.colour = colour;
+      swatch.setAttribute("aria-label", `Highlight ${colour}`);
+      swatch.title = `${colour[0]?.toUpperCase() ?? ""}${colour.slice(1)}`;
+      swatch.setAttribute("aria-pressed", String(current === colour));
+      swatch.addEventListener("click", () => onPick(colour));
+      row.append(swatch);
+    }
+    return row;
+  }
+
+  private registerPopup(popup: HTMLElement): void {
+    const abort = new AbortController();
+    this.popupAborts.set(popup, abort);
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (popup === this.noteEditor || !popup.isConnected) {
+          return;
+        }
+        if (!popup.contains(event.target as Node)) {
+          this.closePopup(popup);
+        }
+      },
+      { capture: true, signal: abort.signal },
+    );
+    popup.addEventListener(
+      "pointerdown",
+      () => {
+        this.popupGuardUntil = Date.now() + 600;
+      },
+      { signal: abort.signal },
+    );
+  }
+
+  private placePopupOnRect(
+    popup: HTMLElement,
+    rect: { left: number; top: number; width: number; height: number },
+  ): void {
+    const width = popup.offsetWidth || 320;
+    const height = popup.offsetHeight || 120;
+    const place = placePopup(rect, { width, height }, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    popup.style.left = `${place.left}px`;
+    popup.style.top = `${place.top}px`;
+    popup.dataset.placement = place.placement;
+  }
+
+  private closePopup(popup: HTMLElement | null): void {
+    if (!popup) {
+      return;
+    }
+    this.popupAborts.get(popup)?.abort();
+    this.popupAborts.delete(popup);
+    popup.remove();
+    if (popup === this.selectionPopup) {
+      this.selectionPopup = null;
+    }
+    if (popup === this.highlightPopup) {
+      this.highlightPopup = null;
+    }
+    if (popup === this.noteEditor) {
+      this.noteEditor = null;
+    }
+    if (popup === this.dictionaryPopup) {
+      this.dictionaryPopup = null;
+    }
+  }
+
+  private closeSelectionPopup(): void {
+    this.closePopup(this.selectionPopup);
+  }
+
+  private closeHighlightPopup(): void {
+    this.closePopup(this.highlightPopup);
+  }
+
+  private closeDictionaryPopup(): void {
+    this.closePopup(this.dictionaryPopup);
+  }
+
+  private closeToolPopups(): void {
+    this.closeSelectionPopup();
+    this.closeHighlightPopup();
+    this.closePopup(this.dictionaryPopup);
+    this.closePopup(this.noteEditor);
+  }
+
+  private clearSelection(): void {
+    window.getSelection()?.removeAllRanges();
+  }
+
+  private showSelectionPopup(selection: {
+    anchor: { chapter: number; block: number; start: number; end: number; text: string };
+    rect: { left: number; top: number; width: number; height: number };
+  }): void {
+    this.closeSelectionPopup();
+    const popup = document.createElement("div");
+    popup.className = "reader-popup selection-popup";
+    popup.setAttribute("role", "menu");
+    popup.setAttribute("aria-label", "Selection menu");
+
+    const highlightRow = document.createElement("div");
+    highlightRow.className = "selection-highlight";
+    const label = document.createElement("span");
+    label.className = "reader-popup-label";
+    label.textContent = "Highlight";
+    highlightRow.append(label, this.swatchRow(null, (colour) => void this.highlightSelection(selection, colour)));
+    popup.append(highlightRow);
+
+    const actions = document.createElement("div");
+    actions.className = "selection-actions";
+    const actionNames = selectionMenuItems().filter((name) => name !== "Highlight");
+    for (const name of actionNames) {
+      const button = this.popupButton(name);
+      button.setAttribute("role", "menuitem");
+      button.addEventListener("click", () => {
+        if (name === "Note") {
+          this.closeSelectionPopup();
+          this.openNoteEditor(selection.anchor, null, null, selection.rect);
+          return;
+        }
+        if (name === "Copy") {
+          this.closeSelectionPopup();
+          this.clearSelection();
+          void this.copyWithToast(selection.anchor.text, "Copied to the clipboard.");
+          return;
+        }
+        if (name === "Look up") {
+          this.closeSelectionPopup();
+          this.lookupSelection(selection);
+          return;
+        }
+        if (name === "Share") {
+          this.closeSelectionPopup();
+          this.clearSelection();
+          void this.shareText(selection.anchor.text, this.bookTitle.textContent ?? "Pagefold");
+        }
+      });
+      actions.append(button);
+    }
+    popup.append(actions);
+
+    this.selectionPopup = popup;
+    this.element.append(popup);
+    this.registerPopup(popup);
+    this.placePopupOnRect(popup, selection.rect);
+  }
+
+  private async highlightSelection(
+    selection: {
+      anchor: { chapter: number; block: number; start: number; end: number; text: string };
+    },
+    colour: string,
+  ): Promise<void> {
+    this.closeSelectionPopup();
+    this.clearSelection();
+    const path = this.bookPath;
+    if (!path) {
+      toast("Open a book first.", { tone: "danger" });
+      return;
+    }
+    try {
+      const saved = await api.saveHighlight(path, {
+        chapter: selection.anchor.chapter,
+        block: selection.anchor.block,
+        start: selection.anchor.start,
+        end: selection.anchor.end,
+        text: selection.anchor.text,
+        colour,
+      });
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.upsertHighlight(saved);
+      this.repaintHighlights();
+      this.renderHighlightList();
+      toast("Highlight saved.");
+    } catch (error) {
+      toast(
+        storageErrorMessage(error, "The highlight could not be saved to your account."),
+        { tone: "danger" },
+      );
+    }
+  }
+
+  private openHighlightPopup(
+    highlight: Highlight,
+    rect: { left: number; top: number; width: number; height: number },
+  ): void {
+    this.closeSelectionPopup();
+    this.closeHighlightPopup();
+    this.closeDictionaryPopup();
+    const popup = document.createElement("div");
+    popup.className = "reader-popup highlight-popup";
+    popup.setAttribute("role", "menu");
+    popup.setAttribute("aria-label", "Highlight actions");
+
+    const editRow = document.createElement("div");
+    editRow.className = "selection-highlight";
+    const label = document.createElement("span");
+    label.className = "reader-popup-label";
+    label.textContent = "Edit colour";
+    editRow.append(
+      label,
+      this.swatchRow(highlight.colour, (colour) => void this.changeHighlightColour(highlight, colour)),
+    );
+    popup.append(editRow);
+
+    const actions = document.createElement("div");
+    actions.className = "selection-actions highlight-actions";
+    const addNote = this.popupButton("Add note");
+    addNote.addEventListener("click", () => {
+      const existing = notesForHighlight(this.notes, highlight.id)[0] ?? null;
+      this.closeHighlightPopup();
+      this.openNoteEditor(
+        {
+          chapter: highlight.chapter,
+          block: highlight.block,
+          start: highlight.start,
+          end: highlight.end,
+          text: highlight.text,
+        },
+        highlight,
+        existing,
+        rect,
+      );
+    });
+    const copy = this.popupButton("Copy");
+    copy.addEventListener("click", () => {
+      this.closeHighlightPopup();
+      void this.copyWithToast(highlight.text, "Copied to the clipboard.");
+    });
+    const share = this.popupButton("Share");
+    share.addEventListener("click", () => {
+      this.closeHighlightPopup();
+      void this.shareText(highlight.text, this.bookTitle.textContent ?? "Pagefold");
+    });
+    const remove = this.popupButton("Delete", "is-danger");
+    remove.addEventListener("click", () => void this.deleteHighlight(highlight));
+    actions.append(addNote, copy, share, remove);
+    popup.append(actions);
+
+    this.highlightPopup = popup;
+    this.element.append(popup);
+    this.registerPopup(popup);
+    this.placePopupOnRect(popup, rect);
+  }
+
+  private async changeHighlightColour(highlight: Highlight, colour: string): Promise<void> {
+    this.closeHighlightPopup();
+    const path = this.bookPath;
+    if (!path) {
+      toast("Open a book first.", { tone: "danger" });
+      return;
+    }
+    try {
+      const saved = await api.updateHighlight(path, highlight.id, colour);
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.upsertHighlight(saved);
+      this.repaintHighlights();
+      this.renderHighlightList();
+      toast("Highlight colour changed.");
+    } catch (error) {
+      toast(storageErrorMessage(error, "The highlight colour could not be changed."), {
+        tone: "danger",
+      });
+    }
+  }
+
+  private async deleteHighlight(highlight: Highlight): Promise<void> {
+    this.closeHighlightPopup();
+    const path = this.bookPath;
+    if (!path) {
+      toast("Open a book first.", { tone: "danger" });
+      return;
+    }
+    try {
+      await api.removeHighlight(path, highlight.id);
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.highlights = this.highlights.filter((item) => item.id !== highlight.id);
+      this.notes = this.notes.filter((note) => note.highlight !== highlight.id);
+      this.repaintHighlights();
+      this.renderHighlightList();
+      toast("Highlight deleted.");
+    } catch (error) {
+      toast(storageErrorMessage(error, "The highlight could not be deleted."), {
+        tone: "danger",
+      });
+    }
+  }
+
+  private openNoteEditor(
+    anchor: { chapter: number; block: number; start: number; end: number; text: string },
+    highlight: Highlight | null,
+    existing: Note | null,
+    rect: { left: number; top: number; width: number; height: number },
+  ): void {
+    this.closePopup(this.noteEditor);
+    const popup = document.createElement("div");
+    popup.className = "reader-popup note-popup";
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-label", "Note");
+    const title = document.createElement("h3");
+    title.className = "reader-popup-title";
+    title.textContent = existing ? "Edit note" : "Add note";
+    const quote = document.createElement("p");
+    quote.className = "note-quote";
+    quote.textContent = `“${anchor.text}”`;
+    const area = document.createElement("textarea");
+    area.className = "ctl-input reader-note-input";
+    area.rows = 4;
+    area.maxLength = 2000;
+    area.placeholder = "Write a note";
+    area.setAttribute("aria-label", "Your note");
+    area.value = existing?.text ?? "";
+    const actions = document.createElement("div");
+    actions.className = "reader-popup-actions";
+    const save = this.popupButton("Save", "is-primary");
+    save.addEventListener("click", () => {
+      void this.saveNoteFromEditor(anchor, highlight, existing, area.value, popup);
+    });
+    actions.append(save);
+    if (existing) {
+      const remove = this.popupButton("Delete note", "is-danger");
+      remove.addEventListener("click", () => void this.deleteNote(existing, popup));
+      actions.append(remove);
+    }
+    const cancel = this.popupButton("Cancel");
+    cancel.addEventListener("click", () => this.closePopup(popup));
+    actions.append(cancel);
+    popup.append(title, quote, area, actions);
+    this.noteEditor = popup;
+    this.element.append(popup);
+    this.registerPopup(popup);
+    this.placePopupOnRect(popup, rect);
+    window.setTimeout(() => area.focus(), 0);
+  }
+
+  private async saveNoteFromEditor(
+    anchor: { chapter: number; block: number; start: number; end: number; text: string },
+    highlight: Highlight | null,
+    existing: Note | null,
+    value: string,
+    popup: HTMLElement,
+  ): Promise<void> {
+    const path = this.bookPath;
+    if (!path) {
+      toast("Open a book first.", { tone: "danger" });
+      return;
+    }
+    const text = value.trim();
+    if (!text) {
+      toast("Write a note first.", { tone: "danger" });
+      return;
+    }
+    try {
+      let target = highlight;
+      if (!target) {
+        const saved = await api.saveHighlight(path, {
+          chapter: anchor.chapter,
+          block: anchor.block,
+          start: anchor.start,
+          end: anchor.end,
+          text: anchor.text,
+          colour: "yellow",
+        });
+        if (this.bookPath !== path) {
+          return;
+        }
+        target = saved;
+        this.upsertHighlight(saved);
+      }
+      const note = await api.saveNote(path, {
+        id: existing?.id,
+        chapter: anchor.chapter,
+        block: anchor.block,
+        start: anchor.start,
+        end: anchor.end,
+        text,
+        highlight: target.id,
+      });
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.notes = [...this.notes.filter((item) => item.id !== note.id), note];
+      this.repaintHighlights();
+      this.renderHighlightList();
+      this.closePopup(popup);
+      toast("Note saved.");
+    } catch (error) {
+      toast(storageErrorMessage(error, "The note could not be saved to your account."), {
+        tone: "danger",
+      });
+    }
+  }
+
+  private async deleteNote(note: Note, popup: HTMLElement): Promise<void> {
+    const path = this.bookPath;
+    if (!path) {
+      toast("Open a book first.", { tone: "danger" });
+      return;
+    }
+    try {
+      await api.removeNote(path, note.id);
+      if (this.bookPath !== path) {
+        return;
+      }
+      this.notes = this.notes.filter((item) => item.id !== note.id);
+      this.renderHighlightList();
+      this.closePopup(popup);
+      toast("Note removed.");
+    } catch (error) {
+      toast(storageErrorMessage(error, "The note could not be deleted."), { tone: "danger" });
+    }
+  }
+
+  private async copyText(text: string): Promise<boolean> {
+    try {
+      if (typeof api.writeClipboard === "function") {
+        const copied = await api.writeClipboard(text);
+        if (copied) {
+          return true;
+        }
+      }
+    } catch {
+      // The browser copy path below is still worth a try.
+    }
+    return copyToClipboard(text);
+  }
+
+  private async copyWithToast(text: string, success: string): Promise<void> {
+    const copied = await this.copyText(text);
+    if (copied) {
+      toast(success);
+    } else {
+      toast("Could not copy the text. Select it and copy it yourself.", { tone: "danger" });
+    }
+  }
+
+  private async shareText(text: string, title: string): Promise<void> {
+    const nav = navigator as Navigator & {
+      share?: (data: { title: string; text: string }) => Promise<void>;
+    };
+    const share = nav.share
+      ? (payload: { title: string; text: string }) => nav.share!(payload)
+      : undefined;
+    await shareOrCopy(
+      { title, text },
+      {
+        share,
+        copy: (value) => this.copyText(value),
+        notify: (message) => toast(message),
+      },
+    );
+  }
+
+  private lookupSelection(selection: {
+    anchor: { text: string };
+    rect: { left: number; top: number; width: number; height: number };
+  }): void {
+    this.clearSelection();
+    this.openDictionaryPopup(selection.rect, selection.anchor.text.trim());
+  }
+
+  private openDictionaryPopup(
+    rect: { left: number; top: number; width: number; height: number },
+    term: string,
+  ): void {
+    this.closeDictionaryPopup();
+    const popup = document.createElement("div");
+    popup.className = "reader-popup dictionary-popup";
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-label", "Dictionary");
+    const head = document.createElement("div");
+    head.className = "dictionary-head";
+    const word = document.createElement("h3");
+    word.className = "dictionary-word";
+    word.textContent = term;
+    const close = this.popupButton("Close");
+    close.addEventListener("click", () => this.closeDictionaryPopup());
+    head.append(word, close);
+    const body = document.createElement("div");
+    body.className = "dictionary-body";
+    const loading = document.createElement("p");
+    loading.className = "dictionary-message";
+    loading.textContent = "Looking up…";
+    body.append(loading);
+    const foot = document.createElement("div");
+    foot.className = "dictionary-actions";
+    const copy = this.popupButton(`Copy “${term}”`);
+    copy.addEventListener("click", () => void this.copyWithToast(term, "Copied the word."));
+    foot.append(copy);
+    popup.append(head, body, foot);
+    this.dictionaryPopup = popup;
+    this.element.append(popup);
+    this.registerPopup(popup);
+    this.placePopupOnRect(popup, rect);
+    void this.dictionary.lookup(term).then((result) => {
+      if (this.dictionaryPopup !== popup) {
+        return;
+      }
+      this.renderDictionaryResult(popup, term, result);
+    });
+  }
+
+  private renderDictionaryResult(
+    popup: HTMLElement,
+    term: string,
+    result: DictionaryResult,
+  ): void {
+    const word = popup.querySelector<HTMLElement>(".dictionary-word");
+    const body = popup.querySelector<HTMLElement>(".dictionary-body");
+    if (!body) {
+      return;
+    }
+    body.replaceChildren();
+    if (!result.ok) {
+      const message = document.createElement("p");
+      message.className = "dictionary-message";
+      message.textContent = result.message;
+      body.append(message);
+      this.placePopupOnRect(popup, popup.getBoundingClientRect());
+      return;
+    }
+    if (word) {
+      word.textContent = result.entry.term || term;
+    }
+    if (result.entry.pronunciation) {
+      const pronunciation = document.createElement("p");
+      pronunciation.className = "dictionary-pronunciation";
+      pronunciation.textContent = result.entry.pronunciation;
+      body.append(pronunciation);
+    }
+    const list = document.createElement("ol");
+    list.className = "dictionary-senses";
+    for (const sense of result.entry.senses.slice(0, 2)) {
+      const item = document.createElement("li");
+      if (sense.partOfSpeech) {
+        const part = document.createElement("span");
+        part.className = "dictionary-part";
+        part.textContent = sense.partOfSpeech;
+        item.append(part);
+      }
+      const text = document.createElement("span");
+      text.className = "dictionary-definition";
+      text.textContent = sense.definition;
+      item.append(text);
+      list.append(item);
+    }
+    body.append(list);
+    if (result.cached) {
+      const kept = document.createElement("p");
+      kept.className = "dictionary-kept";
+      kept.textContent = "Kept from your last lookup.";
+      body.append(kept);
+    }
+  }
+
+  private openSearch(): void {
+    this.openPanel(this.searchPanelEl);
+    this.searchInput.focus();
+    this.searchInput.select();
+    if (this.searchInput.value.trim() && this.searchHits.length === 0) {
+      this.scheduleSearch(this.searchInput.value);
+    }
+  }
+
+  private resetSearch(): void {
+    this.searchToken += 1;
+    if (this.searchTimer !== null) {
+      window.clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+    if (this.searchFlashTimer !== null) {
+      window.clearTimeout(this.searchFlashTimer);
+      this.searchFlashTimer = null;
+    }
+    this.searchHits = [];
+    this.searchActive = -1;
+    this.searchInput.value = "";
+    this.searchStatus.textContent = "";
+    this.searchResults.replaceChildren();
+    this.clearMarkWrappers(".reader-search-mark");
+  }
+
+  private scheduleSearch(value: string): void {
+    const query = value.trim();
+    this.searchToken += 1;
+    const token = this.searchToken;
+    if (this.searchTimer !== null) {
+      window.clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+    if (!query) {
+      this.searchHits = [];
+      this.searchActive = -1;
+      this.searchStatus.textContent = "";
+      this.searchResults.replaceChildren();
+      return;
+    }
+    this.searchStatus.textContent = "Searching…";
+    this.searchTimer = window.setTimeout(() => {
+      this.searchTimer = null;
+      void this.runSearch(query, token);
+    }, 120);
+  }
+
+  private async runSearch(query: string, token: number): Promise<void> {
+    const book = this.book;
+    if (!book) {
+      return;
+    }
+    const hits = await searchBookChunked(book, query, {
+      cancelled: () => token !== this.searchToken || this.book !== book,
+    });
+    if (token !== this.searchToken || this.book !== book) {
+      return;
+    }
+    this.searchHits = hits;
+    this.searchActive = -1;
+    this.searchStatus.textContent =
+      hits.length === 0 ? "No matches." : `${hits.length} ${hits.length === 1 ? "hit" : "hits"}`;
+    this.renderSearchResults();
+  }
+
+  private renderSearchResults(): void {
+    this.searchResults.replaceChildren();
+    const fragment = document.createDocumentFragment();
+    this.searchHits.forEach((hit, index) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "search-hit";
+      button.dataset.index = String(index);
+      const chapter = document.createElement("span");
+      chapter.className = "search-hit-chapter";
+      chapter.textContent = hit.chapterTitle;
+      const line = document.createElement("span");
+      line.className = "search-hit-line";
+      const before = document.createElement("span");
+      before.textContent = `${hit.before}${hit.before ? " " : ""}`;
+      const match = document.createElement("strong");
+      match.textContent = hit.match;
+      const after = document.createElement("span");
+      after.textContent = `${hit.after ? " " : ""}${hit.after}`;
+      line.append(before, match, after);
+      button.append(chapter, line);
+      button.addEventListener("click", () => this.jumpToSearchHit(index));
+      item.append(button);
+      fragment.append(item);
+    });
+    this.searchResults.append(fragment);
+  }
+
+  private sectionIndexForBlock(chapter: number, block: number): number {
+    for (let index = 0; index < this.sections.length; index += 1) {
+      const section = this.sections[index];
+      if (!section || section.chapter !== chapter) {
+        continue;
+      }
+      const next = this.sections[index + 1];
+      const end =
+        next && next.chapter === section.chapter ? next.start : Number.POSITIVE_INFINITY;
+      if (block >= section.start && block < end) {
+        return index;
+      }
+    }
+    return this.sections.findIndex((section) => section.chapter === chapter);
+  }
+
+  private pageForRect(rect: DOMRect): number {
+    const flowRect = this.flow.getBoundingClientRect();
+    const band = this.pageWidth + this.pageGap;
+    const column = Math.floor((rect.left - flowRect.left) / band);
+    const found = this.pageColumns.indexOf(column);
+    if (found >= 0) {
+      return found;
+    }
+    let best = 0;
+    let distance = Number.POSITIVE_INFINITY;
+    this.pageColumns.forEach((value, page) => {
+      const gap = Math.abs(value - column);
+      if (gap < distance) {
+        distance = gap;
+        best = page;
+      }
+    });
+    return best;
+  }
+
+  private pageOfResolvedRange(resolved: ResolvedHighlight): number {
+    const section = this.sections[this.sectionIndex];
+    const chapterEl = this.flow.querySelector<HTMLElement>(".chapter");
+    if (!section || !chapterEl) {
+      return 0;
+    }
+    for (const span of resolved.spans) {
+      const block = chapterEl.children[span.block - section.start] as HTMLElement | undefined;
+      if (!block) {
+        continue;
+      }
+      const points = this.textPointsIn(block, span.localStart, span.localEnd);
+      if (!points) {
+        continue;
+      }
+      const range = document.createRange();
+      range.setStart(points.startNode, points.startOffset);
+      range.setEnd(points.endNode, points.endOffset);
+      for (const rect of range.getClientRects()) {
+        if (rect.width >= 1) {
+          return this.pageForRect(rect);
+        }
+      }
+    }
+    return 0;
+  }
+
+  private jumpToSearchHit(index: number): void {
+    const hit = this.searchHits[index];
+    const book = this.book;
+    if (!hit || !book) {
+      return;
+    }
+    const chapter = book.chapters[hit.chapter];
+    if (!chapter) {
+      return;
+    }
+    const anchor = anchorFromChapterRange(hit.chapter, chapter, hit.start, hit.end);
+    if (!anchor) {
+      return;
+    }
+    const section = this.sectionIndexForBlock(hit.chapter, anchor.block);
+    if (section < 0) {
+      return;
+    }
+    this.searchActive = index;
+    this.searchStatus.textContent = `Hit ${index + 1} of ${this.searchHits.length}`;
+    for (const button of this.searchResults.querySelectorAll<HTMLElement>(".search-hit")) {
+      const active = Number(button.dataset.index) === index;
+      button.classList.toggle("is-active", active);
+      if (active) {
+        button.scrollIntoView({ block: "nearest" });
+      }
+    }
+    this.showSection(section, 0, false);
+    const resolved = resolveHighlight(book, anchor);
+    const page = resolved ? this.pageOfResolvedRange(resolved) : 0;
+    this.showSection(section, page, true);
+    if (resolved) {
+      this.flashResolvedRange(resolved, "reader-search-mark");
+      if (this.searchFlashTimer !== null) {
+        window.clearTimeout(this.searchFlashTimer);
+      }
+      this.searchFlashTimer = window.setTimeout(() => {
+        this.searchFlashTimer = null;
+        this.clearMarkWrappers(".reader-search-mark");
+      }, 1900);
+    }
+  }
+
+  private stepSearch(direction: 1 | -1): void {
+    if (this.searchHits.length === 0) {
+      return;
+    }
+    const next =
+      this.searchActive < 0
+        ? direction > 0
+          ? 0
+          : this.searchHits.length - 1
+        : (this.searchActive + direction + this.searchHits.length) % this.searchHits.length;
+    this.jumpToSearchHit(next);
+  }
+
+  private async jumpToHighlight(highlight: Highlight): Promise<void> {
+    const book = this.book;
+    if (!book) {
+      return;
+    }
+    const located = locateHighlight(book, this.sections, highlight);
+    if (!located) {
+      toast("That highlight is not in this book.", { tone: "danger" });
+      return;
+    }
+    this.showSection(located.section, 0, false);
+    const page = this.pageOfResolvedRange(located.range);
+    this.showSection(located.section, page, true);
+    this.flashResolvedRange(located.range, "reader-highlight-flash");
+    window.setTimeout(() => this.clearMarkWrappers(".reader-highlight-flash"), 1600);
+  }
+
+  private renderHighlightList(): void {
+    this.highlightList.replaceChildren();
+    const sorted = [...this.highlights].sort(
+      (first, second) =>
+        first.chapter - second.chapter ||
+        first.start - second.start ||
+        first.created_at - second.created_at,
+    );
+    this.highlightCount.textContent = sorted.length > 0 ? String(sorted.length) : "";
+    if (this.highlightLoadError) {
+      const failed = document.createElement("li");
+      failed.className = "highlight-empty";
+      failed.textContent = this.highlightLoadError;
+      this.highlightList.append(failed);
+      return;
+    }
+    if (sorted.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "highlight-empty";
+      empty.textContent = "No highlights yet. Select words in the book to keep one.";
+      this.highlightList.append(empty);
+      return;
+    }
+    for (const highlight of sorted) {
+      const item = document.createElement("li");
+      item.className = "highlight-row";
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "highlight-jump";
+      jump.dataset.id = highlight.id;
+      const chapter = document.createElement("span");
+      chapter.className = "highlight-chapter";
+      const row = this.rows.find((item) => item.chapter === highlight.chapter);
+      const title =
+        row?.title.trim() ||
+        this.book?.chapters[highlight.chapter]?.title?.trim() ||
+        `Chapter ${highlight.chapter + 1}`;
+      chapter.textContent = title;
+      const quote = document.createElement("span");
+      quote.className = "highlight-quote";
+      quote.textContent = highlight.text;
+      jump.append(chapter, quote);
+      const note = notesForHighlight(this.notes, highlight.id)[0];
+      if (note) {
+        const noteLine = document.createElement("span");
+        noteLine.className = "highlight-note";
+        noteLine.textContent = note.text;
+        jump.append(noteLine);
+      }
+      const date = document.createElement("span");
+      date.className = "highlight-date";
+      date.textContent = highlightDate(highlight.created_at);
+      jump.append(date);
+      jump.setAttribute(
+        "aria-label",
+        `${title}: ${highlight.text}${note ? `, note ${note.text}` : ""}${date.textContent ? `, ${date.textContent}` : ""}`,
+      );
+      item.append(jump);
+      this.highlightList.append(item);
+    }
+  }
+
+  private async exportHighlights(): Promise<void> {
+    if (!this.book) {
+      return;
+    }
+    const chapterTitles = this.book.chapters.map((chapter, index) => {
+      const row = this.rows.find((item) => item.chapter === index);
+      return row?.title.trim() || chapter.title?.trim() || `Chapter ${index + 1}`;
+    });
+    const markdown = highlightsMarkdown({
+      bookTitle: this.bookTitle.textContent ?? "Highlights",
+      book: this.book,
+      highlights: this.highlights,
+      notes: this.notes,
+      chapterTitles,
+    });
+    await this.copyWithToast(markdown, "Highlights copied as Markdown.");
   }
 
   private bindEvents(): void {
@@ -2743,7 +4064,9 @@ export class BookView {
     });
 
     this.stage.addEventListener("pointerdown", (event) => {
-      const onLink = Boolean((event.target as HTMLElement).closest("a[href]"));
+      const target = event.target as HTMLElement;
+      const onLink =
+        Boolean(target.closest("a[href]")) || Boolean(target.closest(".reader-highlight"));
       this.pointerStart = { x: event.clientX, y: event.clientY, onLink };
       this.dragAxis = "none";
       if (onLink || !this.compact) {
@@ -2808,6 +4131,15 @@ export class BookView {
       if (!isTap(dx, dy)) {
         return;
       }
+      const activeSelection = window.getSelection();
+      if (
+        activeSelection &&
+        !activeSelection.isCollapsed &&
+        activeSelection.anchorNode &&
+        this.flow.contains(activeSelection.anchorNode)
+      ) {
+        return;
+      }
       const rect = this.stage.getBoundingClientRect();
       const zone = tapZone(event.clientX, rect.left, rect.width);
       if (zone === "back") {
@@ -2826,8 +4158,55 @@ export class BookView {
       const tab = (event.target as HTMLElement).closest<HTMLButtonElement>(".panel-tab");
       if (tab) {
         const name = tab.dataset.tab;
-        this.selectTab(name === "marks" ? "marks" : "chapters");
+        this.selectTab(
+          name === "marks" ? "marks" : name === "highlights" ? "highlights" : "chapters",
+        );
       }
+    });
+
+    this.highlightList.addEventListener("click", (event) => {
+      const jump = (event.target as HTMLElement).closest<HTMLButtonElement>(".highlight-jump");
+      if (!jump?.dataset.id) {
+        return;
+      }
+      const highlight = this.highlights.find((item) => item.id === jump.dataset.id);
+      if (!highlight) {
+        return;
+      }
+      this.closePanels();
+      void this.jumpToHighlight(highlight);
+    });
+
+    this.searchInput.addEventListener("input", () => {
+      this.scheduleSearch(this.searchInput.value);
+    });
+    this.searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.stepSearch(event.shiftKey ? -1 : 1);
+      }
+    });
+    this.searchPrev.addEventListener("click", () => this.stepSearch(-1));
+    this.searchNext.addEventListener("click", () => this.stepSearch(1));
+
+    this.flow.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement | null;
+      const mark = target?.closest<HTMLElement>(".reader-highlight");
+      if (!mark?.dataset.highlightId) {
+        return;
+      }
+      const highlight = this.highlights.find((item) => item.id === mark.dataset.highlightId);
+      if (!highlight) {
+        return;
+      }
+      event.stopPropagation();
+      const rect = mark.getBoundingClientRect();
+      this.openHighlightPopup(highlight, {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      });
     });
 
     this.markList.addEventListener("click", (event) => {
@@ -2840,7 +4219,11 @@ export class BookView {
           .then(() => {
             this.marks = this.marks.filter((mark) => mark.id !== id);
           })
-          .catch(() => undefined)
+          .catch((error: unknown) => {
+            toast(storageErrorMessage(error, "The bookmark could not be removed."), {
+              tone: "danger",
+            });
+          })
           .finally(() => {
             this.renderMarkList();
             this.updateChrome();
@@ -2875,10 +4258,19 @@ export class BookView {
     if (event.defaultPrevented) {
       return;
     }
-    // Escape closes the Listen panel first, then leaves the reading session.
+    // Escape closes a tool popup first, then the panels, then leaves the book.
     if (event.key === "Escape") {
       event.preventDefault();
-      if (!this.listenPanelEl.hidden) {
+      if (
+        this.selectionPopup ||
+        this.highlightPopup ||
+        this.noteEditor ||
+        this.dictionaryPopup
+      ) {
+        this.closeToolPopups();
+        return;
+      }
+      if (!this.listenPanelEl.hidden || !this.searchPanelEl.hidden) {
         this.closePanels();
         return;
       }
@@ -2891,7 +4283,23 @@ export class BookView {
       (target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
         target.tagName === "SELECT" ||
-        target.isContentEditable)
+        target.isContentEditable ||
+        Boolean(target.closest?.(".reader-popup")))
+    ) {
+      return;
+    }
+    // Shift and the arrow keys belong to the browser, so keyboard selection
+    // grows without turning the page. A selection on the page also keeps the
+    // arrow keys and the letter shortcuts for itself.
+    if (event.shiftKey) {
+      return;
+    }
+    const selected = window.getSelection();
+    if (
+      selected &&
+      !selected.isCollapsed &&
+      selected.anchorNode &&
+      this.flow.contains(selected.anchorNode)
     ) {
       return;
     }
@@ -2922,10 +4330,14 @@ export class BookView {
         event.preventDefault();
         this.openListen();
         break;
-      case "[":
+      case "[": {
         event.preventDefault();
-        this.goToSection(this.sectionIndex - 1, 0);
+        const step = previousChapterStep(this.rows, this.sectionIndex);
+        if (step?.kind === "section") {
+          this.goToSection(step.section, 0);
+        }
         break;
+      }
       case "]":
         event.preventDefault();
         this.nextChapter();

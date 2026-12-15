@@ -56,6 +56,7 @@ before(async () => {
     "0003_shelf.sql",
     "0004_ai.sql",
     "0005_auth.sql",
+    "0006_highlight_ranges.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -144,8 +145,8 @@ function shelf(title: string, id = "book-one") {
     ],
     collections: [{ id: "collection-one", name: "Travel", order: 1 }],
     positions: [{ book: id, chapter: 1, block: 2, percent: 12.5, updated_at: 3 }],
-    highlights: [{ id: "highlight-one", book: id, chapter: 1, block: 2, text: "A marked line.", colour: "yellow", created_at: 4 }],
-    notes: [{ id: "note-one", book: id, chapter: 1, block: 2, text: "A quiet thought.", highlight: "highlight-one", created_at: 5 }],
+    highlights: [{ id: "highlight-one", book: id, chapter: 1, block: 2, start: 4, end: 17, text: "A marked line.", colour: "yellow", created_at: 4 }],
+    notes: [{ id: "note-one", book: id, chapter: 1, block: 2, start: 4, end: 17, text: "A quiet thought.", highlight: "highlight-one", created_at: 5 }],
     bookmarks: [{ id: "bookmark-one", book: id, chapter: 1, block: 2, label: "Here" }],
     ratings: [{ book: id, stars: 3.5, note: "Quiet and strange.", updated_at: 6 }],
     settings: { theme: "paper", font: "serif", size: 20, line_height: 1.6, margin: 1, layout: "single", extra: { read_aloud: "on" } },
@@ -214,7 +215,11 @@ test("a saved shelf comes back whole", async () => {
   assert.equal(doc.collections[0]?.name, "Travel");
   assert.equal(doc.positions[0]?.block, 2);
   assert.equal(doc.highlights[0]?.text, "A marked line.");
+  assert.equal(doc.highlights[0]?.start, 4);
+  assert.equal(doc.highlights[0]?.end, 17);
   assert.equal(doc.notes[0]?.highlight, "highlight-one");
+  assert.equal(doc.notes[0]?.start, 4);
+  assert.equal(doc.notes[0]?.end, 17);
   assert.equal(doc.bookmarks[0]?.label, "Here");
   assert.equal(doc.ratings[0]?.stars, 3.5);
   assert.equal(doc.ratings[0]?.note, "Quiet and strange.");

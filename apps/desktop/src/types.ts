@@ -88,6 +88,36 @@ export interface LibraryEntry {
   rating: number | null;
 }
 
+/// One marked range of text in a book.
+export interface Highlight {
+  id: string;
+  book: string;
+  chapter: number;
+  /// First block of the marked range.
+  block: number;
+  /// First and last character in the text of the chapter.
+  start: number;
+  end: number;
+  text: string;
+  /// Name of the colour, such as `yellow`.
+  colour: string;
+  created_at: number;
+}
+
+/// One note beside a marked range.
+export interface Note {
+  id: string;
+  book: string;
+  chapter: number;
+  block: number;
+  start: number;
+  end: number;
+  text: string;
+  /// The highlight this note belongs to, when it has one.
+  highlight: string | null;
+  created_at: number;
+}
+
 /// A star rating and the short private note beside it.
 export interface BookRating {
   stars: number;

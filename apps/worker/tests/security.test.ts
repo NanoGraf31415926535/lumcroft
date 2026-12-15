@@ -62,6 +62,7 @@ before(async () => {
     "0003_shelf.sql",
     "0004_ai.sql",
     "0005_auth.sql",
+    "0006_highlight_ranges.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }

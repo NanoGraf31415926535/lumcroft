@@ -36,9 +36,12 @@
 }
 
 .reader[data-compact="true"] .stage {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
+  -webkit-touch-callout: default;
+}
+
+.reader[data-compact="true"] .flow {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* ---------- a narrow window ---------- */
@@ -111,4 +114,20 @@
     width: 34px;
     padding: 0;
   }
+}
+
+/* On a phone the selection menu sits near the words with room for a thumb. */
+.reader[data-compact="true"] .reader-popup {
+  width: min(360px, calc(100vw - 16px));
+  padding: 12px;
+}
+
+.reader[data-compact="true"] .reader-tool-button,
+.reader[data-compact="true"] .reader-swatch {
+  min-height: 40px;
+}
+
+.reader[data-compact="true"] .reader-swatch {
+  width: 32px;
+  height: 32px;
 }

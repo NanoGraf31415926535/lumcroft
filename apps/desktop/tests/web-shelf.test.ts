@@ -128,3 +128,54 @@ test("a file name is the last part of a path", () => {
   assert.equal(fileName("/books/First.epub"), "First.epub");
   assert.equal(fileName("C:\\books\\First.epub"), "First.epub");
 });
+
+test("highlight ranges and notes survive the account document", () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    highlights: [],
+    notes: [],
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  putBook(state, "/books/First.epub", documentOf("First"));
+  state.highlights.push({
+    id: "h-1",
+    book: "/books/First.epub",
+    chapter: 0,
+    block: 0,
+    start: 2,
+    end: 7,
+    text: "Words",
+    colour: "green",
+    created_at: 20,
+  });
+  state.notes.push({
+    id: "n-1",
+    book: "/books/First.epub",
+    chapter: 0,
+    block: 0,
+    start: 2,
+    end: 7,
+    text: "A thought",
+    highlight: "h-1",
+    created_at: 21,
+  });
+  const document = shelfDocumentOf(state);
+  assert.equal(document.highlights.length, 1);
+  assert.equal(document.highlights[0]?.start, 2);
+  assert.equal(document.highlights[0]?.end, 7);
+  assert.equal(document.highlights[0]?.colour, "green");
+  assert.equal(document.notes[0]?.highlight, "h-1");
+  assert.equal(document.notes[0]?.start, 2);
+  const back = shelfOfDocument(document);
+  assert.equal(back.highlights[0]?.start, 2);
+  assert.equal(back.highlights[0]?.end, 7);
+  assert.equal(back.notes[0]?.text, "A thought");
+});

@@ -798,13 +798,82 @@ pub fn add_highlight(
     text: &str,
     colour: &str,
 ) -> Result<Highlight, String> {
+    save_highlight(shelf, location, "", chapter, block, 0, 0, text, colour)
+}
+
+/// Add a highlight or replace the one with the same id.
+///
+/// The range is the place in the chapter, so the mark is found again after a
+/// font size or a theme changes. An older highlight keeps its first date.
+#[allow(clippy::too_many_arguments)]
+pub fn save_highlight(
+    shelf: &Shelf,
+    location: &str,
+    id: &str,
+    chapter: usize,
+    block: usize,
+    start: usize,
+    end: usize,
+    text: &str,
+    colour: &str,
+) -> Result<Highlight, String> {
     let book = book_at(shelf, location)?;
-    if text.trim().is_empty() {
+    let clean = text.trim();
+    if clean.is_empty() {
         return Err("the highlight is empty".to_string());
     }
-    let mut highlight = Highlight::new(book.id, chapter, block, text.trim());
-    highlight.colour = colour.to_string();
+    let mut highlight = Highlight::new(book.id.clone(), chapter, block, clean);
+    highlight.id = id.trim().to_string();
+    highlight.start = start;
+    highlight.end = end.max(start);
+    highlight.colour = if colour.trim().is_empty() {
+        "yellow".to_string()
+    } else {
+        colour.trim().to_string()
+    };
+    if !highlight.id.is_empty() {
+        if let Some(known) = shelf
+            .highlights(Some(&book.id))
+            .map_err(message)?
+            .into_iter()
+            .find(|known| known.id == highlight.id)
+        {
+            highlight.created_at = known.created_at;
+        }
+    }
     shelf.add_highlight(highlight).map_err(message)
+}
+
+/// Change the colour of one highlight.
+pub fn update_highlight(
+    shelf: &Shelf,
+    location: &str,
+    id: &str,
+    colour: &str,
+) -> Result<Highlight, String> {
+    let book = book_at(shelf, location)?;
+    let mut highlight = shelf
+        .highlights(Some(&book.id))
+        .map_err(message)?
+        .into_iter()
+        .find(|highlight| highlight.id == id)
+        .ok_or_else(|| format!("there is no highlight with the id {id}"))?;
+    highlight.colour = colour.trim().to_string();
+    shelf.add_highlight(highlight).map_err(message)
+}
+
+/// Remove one highlight of a book.
+pub fn remove_highlight(shelf: &Shelf, location: &str, id: &str) -> Result<bool, String> {
+    let book = book_at(shelf, location)?;
+    let owned = shelf
+        .highlights(Some(&book.id))
+        .map_err(message)?
+        .into_iter()
+        .any(|highlight| highlight.id == id);
+    if !owned {
+        return Ok(false);
+    }
+    shelf.remove_highlight(id).map_err(message)
 }
 
 /// Notes of one book, by the place the app knows it by.
@@ -821,13 +890,60 @@ pub fn add_note(
     block: usize,
     text: &str,
 ) -> Result<Note, String> {
+    save_note(shelf, location, "", chapter, block, 0, 0, text, None)
+}
+
+/// Add a note or replace the one with the same id.
+#[allow(clippy::too_many_arguments)]
+pub fn save_note(
+    shelf: &Shelf,
+    location: &str,
+    id: &str,
+    chapter: usize,
+    block: usize,
+    start: usize,
+    end: usize,
+    text: &str,
+    highlight: Option<&str>,
+) -> Result<Note, String> {
     let book = book_at(shelf, location)?;
-    if text.trim().is_empty() {
+    let clean = text.trim();
+    if clean.is_empty() {
         return Err("the note is empty".to_string());
     }
-    shelf
-        .add_note(Note::new(book.id, chapter, block, text.trim()))
-        .map_err(message)
+    let mut note = Note::new(book.id.clone(), chapter, block, clean);
+    note.id = id.trim().to_string();
+    note.start = start;
+    note.end = end.max(start);
+    note.highlight = highlight
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if !note.id.is_empty() {
+        if let Some(known) = shelf
+            .notes(Some(&book.id))
+            .map_err(message)?
+            .into_iter()
+            .find(|known| known.id == note.id)
+        {
+            note.created_at = known.created_at;
+        }
+    }
+    shelf.add_note(note).map_err(message)
+}
+
+/// Remove one note of a book.
+pub fn remove_note(shelf: &Shelf, location: &str, id: &str) -> Result<bool, String> {
+    let book = book_at(shelf, location)?;
+    let owned = shelf
+        .notes(Some(&book.id))
+        .map_err(message)?
+        .into_iter()
+        .any(|note| note.id == id);
+    if !owned {
+        return Ok(false);
+    }
+    shelf.remove_note(id).map_err(message)
 }
 
 /// Bookmarks of one book, by the place the app knows it by.

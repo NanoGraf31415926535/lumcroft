@@ -14,7 +14,9 @@ import type {
   CatalogBook,
   Collection,
   Document,
+  Highlight,
   LibraryEntry,
+  Note,
   PageMark,
   PhoneFile,
   ReadingPosition,
@@ -52,6 +54,10 @@ function workerUrl(): string {
 
 function now(): number {
   return Math.floor(Date.now() / 1000);
+}
+
+function textClean(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function extension(path: string): string {
@@ -383,6 +389,8 @@ export const webApi: Api = {
       delete next.books[path];
       delete next.marks[path];
       delete next.ratings[path];
+      next.highlights = (next.highlights ?? []).filter((item) => item.book !== path);
+      next.notes = (next.notes ?? []).filter((item) => item.book !== path);
       for (const name of Object.keys(next.members)) {
         next.members[name] = (next.members[name] ?? []).filter((item) => item !== path);
       }
@@ -459,6 +467,8 @@ export const webApi: Api = {
     await updateShelf((state) => {
       state.books = {};
       state.marks = {};
+      state.highlights = [];
+      state.notes = [];
       state.ratings = {};
       state.members = {};
     });
@@ -566,6 +576,155 @@ export const webApi: Api = {
       }
     });
     return removed;
+  },
+
+  highlights: async (path: string): Promise<Highlight[]> => {
+    const state = await shelf();
+    return [...(state.highlights ?? [])]
+      .filter((item) => item.book === path)
+      .sort((first, second) => first.chapter - second.chapter || first.start - second.start);
+  },
+
+  saveHighlight: async (
+    path: string,
+    highlight: {
+      id?: string;
+      chapter: number;
+      block: number;
+      start: number;
+      end: number;
+      text: string;
+      colour: string;
+    },
+  ): Promise<Highlight> => {
+    if (!textClean(highlight.text)) {
+      throw new Error("The highlight is empty.");
+    }
+    let saved: Highlight | null = null;
+    await updateShelf((state) => {
+      if (!state.books[path]) {
+        throw new Error("This book is not on the shelf.");
+      }
+      const list = state.highlights ?? [];
+      const known = highlight.id
+        ? list.find((item) => item.id === highlight.id && item.book === path)
+        : undefined;
+      const nextId =
+        known?.id ?? `web-highlight-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      saved = {
+        id: nextId,
+        book: path,
+        chapter: highlight.chapter,
+        block: highlight.block,
+        start: highlight.start,
+        end: Math.max(highlight.start, highlight.end),
+        text: textClean(highlight.text),
+        colour: highlight.colour || "yellow",
+        created_at: known?.created_at ?? now(),
+      };
+      state.highlights = [...list.filter((item) => item.id !== nextId), saved];
+    });
+    if (!saved) {
+      throw new Error("The highlight was not saved.");
+    }
+    return saved;
+  },
+
+  updateHighlight: async (path: string, id: string, colour: string): Promise<Highlight> => {
+    let saved: Highlight | null = null;
+    await updateShelf((state) => {
+      const list = state.highlights ?? [];
+      const known = list.find((item) => item.id === id && item.book === path);
+      if (!known) {
+        throw new Error(`there is no highlight with the id ${id}`);
+      }
+      saved = { ...known, colour: colour || "yellow" };
+      state.highlights = list.map((item) => (item.id === id ? saved! : item));
+    });
+    if (!saved) {
+      throw new Error("The highlight was not changed.");
+    }
+    return saved;
+  },
+
+  removeHighlight: async (path: string, id: string): Promise<boolean> => {
+    let removed = false;
+    await updateShelf((state) => {
+      const list = state.highlights ?? [];
+      const next = list.filter((item) => !(item.id === id && item.book === path));
+      state.highlights = next;
+      removed = next.length !== list.length;
+    });
+    return removed;
+  },
+
+  notes: async (path: string): Promise<Note[]> => {
+    const state = await shelf();
+    return [...(state.notes ?? [])]
+      .filter((item) => item.book === path)
+      .sort((first, second) => first.created_at - second.created_at);
+  },
+
+  saveNote: async (
+    path: string,
+    note: {
+      id?: string;
+      chapter: number;
+      block: number;
+      start: number;
+      end: number;
+      text: string;
+      highlight: string | null;
+    },
+  ): Promise<Note> => {
+    if (!textClean(note.text)) {
+      throw new Error("The note is empty.");
+    }
+    let saved: Note | null = null;
+    await updateShelf((state) => {
+      const list = state.notes ?? [];
+      const known = note.id
+        ? list.find((item) => item.id === note.id && item.book === path)
+        : undefined;
+      const nextId =
+        known?.id ?? `web-note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      saved = {
+        id: nextId,
+        book: path,
+        chapter: note.chapter,
+        block: note.block,
+        start: note.start,
+        end: Math.max(note.start, note.end),
+        text: textClean(note.text),
+        highlight: note.highlight,
+        created_at: known?.created_at ?? now(),
+      };
+      state.notes = [...list.filter((item) => item.id !== nextId), saved];
+    });
+    if (!saved) {
+      throw new Error("The note was not saved.");
+    }
+    return saved;
+  },
+
+  removeNote: async (path: string, id: string): Promise<boolean> => {
+    let removed = false;
+    await updateShelf((state) => {
+      const list = state.notes ?? [];
+      const next = list.filter((item) => !(item.id === id && item.book === path));
+      state.notes = next;
+      removed = next.length !== list.length;
+    });
+    return removed;
+  },
+
+  writeClipboard: async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   collections: async (): Promise<Collection[]> => {

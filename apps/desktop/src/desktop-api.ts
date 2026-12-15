@@ -27,7 +27,9 @@ import type {
   CatalogBook,
   Collection,
   Document,
+  Highlight,
   LibraryEntry,
+  Note,
   PageMark,
   PhoneFile,
   ReadingPosition,
@@ -48,6 +50,12 @@ interface ShelfMark {
 /// same path can be closed and opened again.
 const demoMarks = new Map<string, PageMark[]>();
 let demoMarkCount = 0;
+
+/// Highlights and notes of a browser preview, kept for the open page.
+const demoHighlights = new Map<string, Highlight[]>();
+const demoNotes = new Map<string, Note[]>();
+let demoHighlightCount = 0;
+let demoNoteCount = 0;
 
 /// Ratings of a browser preview. They last while the page is open, so a book
 /// that is closed and opened again keeps its stars and its note.
@@ -236,6 +244,132 @@ export const desktopApi = {
         }
       }
       return false;
+    }),
+  highlights: (path: string) =>
+    call<Highlight[]>("highlights", { path }, () => [...(demoHighlights.get(path) ?? [])]),
+  saveHighlight: (
+    path: string,
+    highlight: {
+      id?: string;
+      chapter: number;
+      block: number;
+      start: number;
+      end: number;
+      text: string;
+      colour: string;
+    },
+  ) =>
+    call<Highlight>(
+      "save_highlight",
+      {
+        path,
+        id: highlight.id ?? "",
+        chapter: highlight.chapter,
+        block: highlight.block,
+        start: highlight.start,
+        end: highlight.end,
+        text: highlight.text,
+        colour: highlight.colour,
+      },
+      () => {
+        const list = demoHighlights.get(path) ?? [];
+        const known = highlight.id
+          ? list.find((item) => item.id === highlight.id)
+          : undefined;
+        demoHighlightCount += known ? 0 : 1;
+        const saved: Highlight = {
+          id: known?.id ?? `demo-highlight-${demoHighlightCount}`,
+          book: path,
+          chapter: highlight.chapter,
+          block: highlight.block,
+          start: highlight.start,
+          end: highlight.end,
+          text: highlight.text.trim(),
+          colour: highlight.colour,
+          created_at: known?.created_at ?? Math.floor(Date.now() / 1000),
+        };
+        demoHighlights.set(path, [...list.filter((item) => item.id !== saved.id), saved]);
+        return saved;
+      },
+    ),
+  updateHighlight: (path: string, id: string, colour: string) =>
+    call<Highlight>("update_highlight", { path, id, colour }, () => {
+      const list = demoHighlights.get(path) ?? [];
+      const known = list.find((item) => item.id === id);
+      if (!known) {
+        throw new Error(`there is no highlight with the id ${id}`);
+      }
+      const saved = { ...known, colour };
+      demoHighlights.set(path, list.map((item) => (item.id === id ? saved : item)));
+      return saved;
+    }),
+  removeHighlight: (path: string, id: string) =>
+    call<boolean>("remove_highlight", { path, id }, () => {
+      const list = demoHighlights.get(path) ?? [];
+      const next = list.filter((item) => item.id !== id);
+      demoHighlights.set(path, next);
+      return next.length !== list.length;
+    }),
+  notes: (path: string) =>
+    call<Note[]>("notes", { path }, () => [...(demoNotes.get(path) ?? [])]),
+  saveNote: (
+    path: string,
+    note: {
+      id?: string;
+      chapter: number;
+      block: number;
+      start: number;
+      end: number;
+      text: string;
+      highlight: string | null;
+    },
+  ) =>
+    call<Note>(
+      "save_note",
+      {
+        path,
+        id: note.id ?? "",
+        chapter: note.chapter,
+        block: note.block,
+        start: note.start,
+        end: note.end,
+        text: note.text,
+        highlight: note.highlight,
+      },
+      () => {
+        const list = demoNotes.get(path) ?? [];
+        const known = note.id ? list.find((item) => item.id === note.id) : undefined;
+        demoNoteCount += known ? 0 : 1;
+        const saved: Note = {
+          id: known?.id ?? `demo-note-${demoNoteCount}`,
+          book: path,
+          chapter: note.chapter,
+          block: note.block,
+          start: note.start,
+          end: note.end,
+          text: note.text.trim(),
+          highlight: note.highlight,
+          created_at: known?.created_at ?? Math.floor(Date.now() / 1000),
+        };
+        demoNotes.set(path, [...list.filter((item) => item.id !== saved.id), saved]);
+        return saved;
+      },
+    ),
+  removeNote: (path: string, id: string) =>
+    call<boolean>("remove_note", { path, id }, () => {
+      const list = demoNotes.get(path) ?? [];
+      const next = list.filter((item) => item.id !== id);
+      demoNotes.set(path, next);
+      return next.length !== list.length;
+    }),
+  writeClipboard: (text: string) =>
+    call<boolean>("write_clipboard", { text }, async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
     }),
   collections: () => call<Collection[]>("collections", undefined, demoCollections),
   addToCollection: (path: string, collection: string) =>

@@ -9,7 +9,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { bookSections, contentsRows, nextChapterStep } from "../src/contents.ts";
+import {
+  bookSections,
+  contentsRows,
+  nextChapterStep,
+  previousChapterStep,
+} from "../src/contents.ts";
 import type { ContentsRow } from "../src/contents.ts";
 import type { Document } from "../src/types.ts";
 
@@ -77,4 +82,87 @@ test("the made serial book steps through its empty chapters", () => {
       section: index + 1,
     });
   }
+});
+
+test("the empty wrapper export steps 2080 to the next row, never to 2084 or 2085", () => {
+  // The real Novel Phoenix export: a numbered chapter, an unnamed wrapper with
+  // words, and the later numbered chapters 2084 and 2085. A list that is
+  // filtered, sorted or de-duplicated by title loses the row in the middle and
+  // jumps from 2080 to 2084 or 2085.
+  const path = new URL("./fixtures/books/empty-wrapper.json", import.meta.url);
+  const book = JSON.parse(readFileSync(path, "utf8")) as Document;
+  const sections = bookSections(book);
+  const rows = contentsRows(
+    book,
+    sections,
+    sections.map(() => 1),
+  );
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0]?.title, "2080");
+  assert.equal(rows[1]?.title, "Page 2");
+  assert.equal(rows[2]?.title, "2084");
+  assert.equal(rows[3]?.title, "2085");
+  for (let index = 0; index < rows.length - 1; index += 1) {
+    assert.deepEqual(nextChapterStep(rows, index, true), {
+      kind: "section",
+      section: index + 1,
+    });
+    assert.deepEqual(previousChapterStep(rows, index + 1), {
+      kind: "section",
+      section: index,
+    });
+  }
+  assert.equal(previousChapterStep(rows, 0), null);
+});
+
+test("duplicate chapter titles still move exactly one chapter each way", () => {
+  const chapter = (title: string): Document["chapters"][number] => ({
+    title,
+    blocks: [
+      {
+        type: "paragraph",
+        content: { text: `${title} has its own words in the list.`, spans: [] },
+      },
+    ],
+  });
+  const book: Document = {
+    schema_version: 2,
+    metadata: {
+      title: "A book with repeated chapter names",
+      author: null,
+      language: "en",
+      source: null,
+      cover: null,
+    },
+    chapters: [
+      chapter("Chapter 2080"),
+      chapter("Chapter 2081"),
+      chapter("Chapter 2081"),
+      chapter("Chapter 2081"),
+      chapter("Chapter 2082"),
+    ],
+  };
+  const sections = bookSections(book);
+  const rows = contentsRows(
+    book,
+    sections,
+    sections.map(() => 1),
+  );
+  assert.equal(rows.length, 5);
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    ["Chapter 2080", "Chapter 2081", "Chapter 2081", "Chapter 2081", "Chapter 2082"],
+  );
+  for (let index = 0; index < rows.length - 1; index += 1) {
+    assert.deepEqual(nextChapterStep(rows, index, false), {
+      kind: "section",
+      section: index + 1,
+    });
+    assert.deepEqual(previousChapterStep(rows, index + 1), {
+      kind: "section",
+      section: index,
+    });
+  }
+  assert.equal(nextChapterStep(rows, rows.length - 1, false), null);
+  assert.equal(previousChapterStep(rows, 0), null);
 });

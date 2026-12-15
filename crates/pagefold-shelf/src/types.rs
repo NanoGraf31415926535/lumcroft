@@ -219,6 +219,12 @@ pub struct Highlight {
     pub chapter: usize,
     #[serde(default)]
     pub block: usize,
+    /// First and last character in the text of the chapter. Zero when an old
+    /// mark kept only its words.
+    #[serde(default)]
+    pub start: usize,
+    #[serde(default)]
+    pub end: usize,
     pub text: String,
     /// Name of the colour, such as `yellow`. The front end picks the shade.
     #[serde(default = "default_colour")]
@@ -243,6 +249,8 @@ impl Highlight {
             book: book.into(),
             chapter,
             block,
+            start: 0,
+            end: 0,
             text: text.into(),
             colour: default_colour(),
             created_at: 0,
@@ -260,6 +268,11 @@ pub struct Note {
     pub chapter: usize,
     #[serde(default)]
     pub block: usize,
+    /// First and last character in the text of the chapter.
+    #[serde(default)]
+    pub start: usize,
+    #[serde(default)]
+    pub end: usize,
     pub text: String,
     /// The highlight this note belongs to, when it has one.
     #[serde(default)]
@@ -280,6 +293,8 @@ impl Note {
             book: book.into(),
             chapter,
             block,
+            start: 0,
+            end: 0,
             text: text.into(),
             highlight: None,
             created_at: 0,

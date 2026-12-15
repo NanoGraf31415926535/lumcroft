@@ -226,9 +226,15 @@ pub fn run() {
             reading_sessions,
             save_reading_session,
             highlights,
+            save_highlight,
+            update_highlight,
+            remove_highlight,
             add_highlight,
             notes,
+            save_note,
+            remove_note,
             add_note,
+            write_clipboard,
             bookmarks,
             add_bookmark,
             remove_bookmark,
@@ -797,6 +803,53 @@ fn highlights(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Hig
     pagefold_app::highlights(&state.shelf()?, &path)
 }
 
+/// Add a highlight or replace the one with the same id.
+#[tauri::command]
+fn save_highlight(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    id: String,
+    chapter: usize,
+    block: usize,
+    start: usize,
+    end: usize,
+    text: String,
+    colour: String,
+) -> Result<Highlight, String> {
+    pagefold_app::save_highlight(
+        &state.shelf()?,
+        &path,
+        &id,
+        chapter,
+        block,
+        start,
+        end,
+        &text,
+        &colour,
+    )
+}
+
+/// Change the colour of one highlight.
+#[tauri::command]
+fn update_highlight(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    id: String,
+    colour: String,
+) -> Result<Highlight, String> {
+    pagefold_app::update_highlight(&state.shelf()?, &path, &id, &colour)
+}
+
+/// Remove one highlight.
+#[tauri::command]
+fn remove_highlight(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    id: String,
+) -> Result<bool, String> {
+    pagefold_app::remove_highlight(&state.shelf()?, &path, &id)
+}
+
 /// Add a highlight to one book and return it.
 #[tauri::command]
 fn add_highlight(
@@ -816,6 +869,43 @@ fn notes(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Note>, S
     pagefold_app::notes(&state.shelf()?, &path)
 }
 
+/// Add a note or replace the one with the same id.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn save_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    id: String,
+    chapter: usize,
+    block: usize,
+    start: usize,
+    end: usize,
+    text: String,
+    highlight: Option<String>,
+) -> Result<Note, String> {
+    pagefold_app::save_note(
+        &state.shelf()?,
+        &path,
+        &id,
+        chapter,
+        block,
+        start,
+        end,
+        &text,
+        highlight.as_deref(),
+    )
+}
+
+/// Remove one note.
+#[tauri::command]
+fn remove_note(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    id: String,
+) -> Result<bool, String> {
+    pagefold_app::remove_note(&state.shelf()?, &path, &id)
+}
+
 /// Add a note to one book and return it.
 #[tauri::command]
 fn add_note(
@@ -826,6 +916,15 @@ fn add_note(
     text: String,
 ) -> Result<Note, String> {
     pagefold_app::add_note(&state.shelf()?, &path, chapter, block, &text)
+}
+
+/// Put text on the system clipboard. The same clipboard the window reads.
+#[tauri::command]
+fn write_clipboard(app: tauri::AppHandle, text: String) -> Result<bool, String> {
+    app.clipboard()
+        .write_text(text)
+        .map(|_| true)
+        .map_err(|error| error.to_string())
 }
 
 /// Bookmarks of one book.

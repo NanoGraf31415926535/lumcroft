@@ -180,6 +180,19 @@ export function nextChapterStep(
   return hasUrl ? { kind: "url" } : null;
 }
 
+/// The previous chapter, from the list of parts.
+///
+/// Like the next step, it moves one row up the list. A numbered chapter or a
+/// repeated chapter name changes nothing, because the row is the place in the
+/// list and the title is only its name.
+export function previousChapterStep(rows: ContentsRow[], current: number): ChapterStep | null {
+  if (rows.length === 0) {
+    return null;
+  }
+  const here = Math.min(Math.max(Math.floor(current), 0), rows.length - 1);
+  return here > 0 ? { kind: "section", section: here - 1 } : null;
+}
+
 /// Where a saved place in a chapter sits among the parts of the book.
 ///
 /// The saved page counts from the first page of the chapter, so a chapter that

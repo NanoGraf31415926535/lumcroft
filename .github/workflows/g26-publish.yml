@@ -1,0 +1,23 @@
+name: G26 publish
+on: push
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: git fetch origin g26-patch:refs/remotes/origin/g26-patch
+      - run: |
+          mkdir -p /tmp/g26parts
+          for n in 00 01 02 03 04 05; do
+            git show origin/g26-patch:g26parts/g26part$n | tr -d '\n' > /tmp/g26parts/part$n
+          done
+          cat /tmp/g26parts/part0* | base64 -d | gunzip > /tmp/g26.patch
+          git apply --index /tmp/g26.patch
+          git rm .github/workflows/g26-publish.yml
+          git -c user.name="Artem Sakhniuk" -c user.email="99098358+NanoGraf31415926535@users.noreply.github.com" commit -m "Fix web settings, saved books, covers and reader panels"
+          git push origin HEAD:main

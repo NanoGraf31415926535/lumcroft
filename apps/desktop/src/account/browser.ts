@@ -46,7 +46,9 @@ function sentenceOf(body: Record<string, unknown> | null, status: number): strin
 
 /// Who is signed in on this browser, if anyone.
 export async function authMe(): Promise<WebAccount> {
-  const answer = await call("/v1/auth/me");
+  // The role can change on the server during a session. Never take a cached
+  // answer or a value from local storage for the Admin item.
+  const answer = await call("/v1/auth/me", { cache: "no-store" });
   if (answer.status === 401) {
     return { signed_in: false, email: null, user_id: null, is_admin: false };
   }

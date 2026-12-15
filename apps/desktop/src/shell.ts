@@ -29,7 +29,7 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
-import { RAIL_ITEMS, RAIL_READ } from "./navigation";
+import { ADMIN_NAV_ITEM, adminNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 
 export type Route =
   | "home"
@@ -79,6 +79,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
     notice: start?.notice ?? null,
     folderOutcome: null,
+    isAdmin: false,
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
@@ -88,6 +89,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let browserView: BrowserView | null = null;
   let selected: LibraryEntry | null = start?.entry ?? null;
   let accountView: AccountView = signedOut();
+  let adminVisible = false;
+  let adminLink: HTMLAnchorElement | null = null;
+  let groupDivider: HTMLElement | null = null;
   let helpModule: typeof import("./pages/help").helpPage | null = null;
   let helpLoading = false;
   let helpError: string | null = null;
@@ -96,15 +100,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let statsError: string | null = null;
   let guideHandle: { destroy(): void } | null = null;
   let guideStarted = false;
-  void api
-    .account()
-    .then((next) => {
-      accountView = next;
-      if (route === "account") {
-        paint();
-      }
-    })
-    .catch(() => undefined);
 
   const shell = document.createElement("div");
   shell.className = "shell";
@@ -167,16 +162,74 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     railButtons.push({ route: name, button });
   };
 
+  /// Add or remove the Admin link on the live account answer. The page keeps
+  /// its own guard; this only decides whether the way in is shown.
+  const showAdminItem = (visible: boolean) => {
+    adminVisible = visible;
+    if (visible && !adminLink) {
+      adminLink = document.createElement("a");
+      adminLink.className = "rail-item rail-admin";
+      adminLink.href = ADMIN_NAV_ITEM.href;
+      adminLink.dataset.route = "admin";
+      adminLink.append(
+        icon(ADMIN_NAV_ITEM.icon, { size: ICON_SIZE.rail }),
+        document.createTextNode(ADMIN_NAV_ITEM.label),
+      );
+      adminLink.addEventListener("click", () => setNavOpen(false));
+      if (groupDivider) {
+        rail.insertBefore(adminLink, groupDivider);
+      } else {
+        rail.append(adminLink);
+      }
+    } else if (!visible && adminLink) {
+      adminLink.remove();
+      adminLink = null;
+    }
+  };
+
+  const refreshAccount = () => {
+    void api
+      .account()
+      .then((next) => {
+        accountView = next;
+        const admin = adminNavVisible(next);
+        state.isAdmin = admin;
+        showAdminItem(admin);
+        if (route === "account" || route === "library") {
+          paint();
+        }
+      })
+      .catch(() => {
+        accountView = signedOut();
+        state.isAdmin = false;
+        showAdminItem(false);
+        if (route === "account" || route === "library") {
+          paint();
+        }
+      });
+  };
+
   let previousGroup: string | null = null;
   for (const item of RAIL_ITEMS) {
     if (previousGroup && item.group !== previousGroup) {
-      const groupDivider = document.createElement("div");
+      groupDivider = document.createElement("div");
       groupDivider.className = "rail-divider rail-group-divider";
       rail.append(groupDivider);
     }
     addRail(item.route, item.label, item.icon);
     previousGroup = item.group;
   }
+  refreshAccount();
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!shell.isConnected) {
+      window.removeEventListener("pageshow", onPageShow);
+      return;
+    }
+    if (event.persisted) {
+      refreshAccount();
+    }
+  };
+  window.addEventListener("pageshow", onPageShow);
 
   const spacer = document.createElement("div");
   spacer.className = "rail-spacer";
@@ -364,6 +417,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     openReaderPanel,
     goHelp: () => go("help"),
     goStats: () => go("stats"),
+    goAdmin: () => window.location.assign(ADMIN_NAV_ITEM.href),
     replayGuide: () => {
       go("home");
       openGuide(true);
@@ -495,8 +549,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "account") {
       return accountPage(accountView, {
         api,
-        onSignedOut: () => window.location.reload(),
+        onSignedOut: () => {
+          accountView = signedOut();
+          state.isAdmin = false;
+          showAdminItem(false);
+          window.location.reload();
+        },
         onErased: (report) => {
+          accountView = signedOut();
+          state.isAdmin = false;
+          showAdminItem(false);
           void messageDialog("Account deleted", report.message).then(() =>
             window.location.reload(),
           );
@@ -689,6 +751,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
       { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
+      ...(adminVisible
+        ? [
+            {
+              label: `Go to ${ADMIN_NAV_ITEM.label}`,
+              hint: "G D",
+              icon: ADMIN_NAV_ITEM.icon,
+              run: () => window.location.assign(ADMIN_NAV_ITEM.href),
+            },
+          ]
+        : []),
       { label: "Open a file", hint: "O", icon: "plus", run: () => hooks.openFile() },
       { label: "Open a web address", hint: "W", icon: "globe", run: () => openInBrowser() },
       {

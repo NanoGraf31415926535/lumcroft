@@ -22,8 +22,8 @@ const GENERIC_CREATE: &str =
 
 #[derive(Default)]
 struct ServerState {
-    users: HashMap<String, (String, String)>,
-    sessions: HashMap<String, (String, String)>,
+    users: HashMap<String, (String, String, bool)>,
+    sessions: HashMap<String, (String, String, bool)>,
     attempts: HashMap<String, u32>,
     next_session: u32,
 }
@@ -74,10 +74,18 @@ impl StandIn {
 
     /// Add a user directly, so the wrong password test does not need a register call.
     fn add_user(&self, email: &str, password: &str) {
+        self.add_user_with_role(email, password, false);
+    }
+
+    fn add_admin(&self, email: &str, password: &str) {
+        self.add_user_with_role(email, password, true);
+    }
+
+    fn add_user_with_role(&self, email: &str, password: &str, is_admin: bool) {
         let mut state = self.state.lock().expect("the server state");
         state.users.insert(
             email.to_string(),
-            (password.to_string(), "u_reader".to_string()),
+            (password.to_string(), "u_reader".to_string(), is_admin),
         );
     }
 }
@@ -171,7 +179,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Res
             } else {
                 held.users
                     .entry(email)
-                    .or_insert_with(|| (password.to_string(), "u_reader".to_string()));
+                    .or_insert_with(|| (password.to_string(), "u_reader".to_string(), false));
                 (200, json!({ "ok": true, "message": GENERIC_CREATE }))
             }
         }
@@ -190,11 +198,11 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Res
             } else {
                 let known = held.users.get(&email).cloned();
                 match known {
-                    Some((wanted, user_id)) if wanted == password => {
+                    Some((wanted, user_id, is_admin)) if wanted == password => {
                         held.next_session += 1;
                         let token = format!("session-{}", held.next_session);
                         held.sessions
-                            .insert(token.clone(), (user_id.clone(), email.clone()));
+                            .insert(token.clone(), (user_id.clone(), email.clone(), is_admin));
                         response_cookie = Some(format!(
                             "pagefold_session={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000"
                         ));
@@ -202,7 +210,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Res
                             200,
                             json!({
                                 "ok": true,
-                                "user": { "id": user_id, "email": email },
+                                "user": { "id": user_id, "email": email, "is_admin": is_admin },
                                 "message": "You are signed in."
                             }),
                         )
@@ -220,7 +228,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Res
                     .map(|user| (token.to_string(), user))
             });
             match session {
-                Some((token, (user_id, email))) => {
+                Some((token, (user_id, email, is_admin))) => {
                     if path == "/v1/auth/logout" {
                         held.sessions.remove(&token);
                         (200, json!({ "ok": true, "message": "You are signed out." }))
@@ -229,7 +237,7 @@ fn handle(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Res
                             200,
                             json!({
                                 "signed_in": true,
-                                "user": { "id": user_id, "email": email }
+                                "user": { "id": user_id, "email": email, "is_admin": is_admin }
                             }),
                         )
                     } else {
@@ -347,6 +355,7 @@ fn sign_in_returns_a_session_that_survives_closing_and_reopening() {
         .expect("the session is still signed in");
     assert_eq!(me.user_id, "u_reader");
     assert_eq!(me.email, "reader@example.com");
+    assert!(!me.is_admin, "a normal account is not an admin");
     // The same session reaches the shelf of the account with the Bearer header.
     let shelf = reqwest::blocking::Client::new()
         .get(format!("{}/v1/shelf", server.base))
@@ -390,6 +399,35 @@ fn sign_out_ends_the_session_on_the_server_and_reopening_stays_signed_out() {
         stored_account(&store).is_none(),
         "the next start is signed out"
     );
+}
+
+#[test]
+fn me_reads_the_live_admin_role_from_auth_me() {
+    let server = StandIn::start();
+    server.add_admin("artemsakhnyuk33@gmail.com", "admin long password 42");
+    let client = AuthClient::new(&server.base).expect("a client");
+    let account = client
+        .sign_in("artemsakhnyuk33@gmail.com", "admin long password 42")
+        .expect("the admin sign in works");
+    let token = account.token().expect("a session token");
+    let admin = client
+        .me(token)
+        .expect("the service answers")
+        .expect("the session is signed in");
+    assert!(admin.is_admin, "the live /v1/auth/me answer carries is_admin");
+
+    let normal_server = StandIn::start();
+    normal_server.add_user("reader@example.com", "correct horse battery");
+    let normal_client = AuthClient::new(&normal_server.base).expect("a client");
+    let normal = normal_client
+        .sign_in("reader@example.com", "correct horse battery")
+        .expect("the normal sign in works");
+    let token = normal.token().expect("a session token");
+    let reader = normal_client
+        .me(token)
+        .expect("the service answers")
+        .expect("the session is signed in");
+    assert!(!reader.is_admin, "a normal account stays without the role");
 }
 
 #[test]

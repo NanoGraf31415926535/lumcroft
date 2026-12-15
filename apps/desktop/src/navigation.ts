@@ -35,6 +35,21 @@ export const RAIL_ITEMS: RailItem[] = [
   { route: "account", label: "Account", icon: "person", group: "more" },
 ];
 
+/// The Admin entry that only a live admin account sees. It leaves the app
+/// page for `/admin.html`, which keeps its own server-side guard.
+export const ADMIN_NAV_ITEM = {
+  label: "Admin",
+  icon: "ai" as IconName,
+  href: "/admin.html",
+};
+
+/// True only when the live `/v1/auth/me` answer names a signed-in admin.
+export function adminNavVisible(
+  account: { signed_in?: boolean; is_admin?: boolean } | null | undefined,
+): boolean {
+  return account?.signed_in === true && account?.is_admin === true;
+}
+
 /// The rail button that opens the last book, or the file picker.
 export const RAIL_READ = {
   label: "Read",
@@ -43,7 +58,7 @@ export const RAIL_READ = {
 
 /// The rows of the Library menu in the header of the Library page.
 export interface LibraryMenuItem {
-  id: "help" | "stats" | "guide";
+  id: "help" | "stats" | "guide" | "admin";
   label: string;
 }
 
@@ -54,3 +69,11 @@ export const LIBRARY_MENU_ITEMS: LibraryMenuItem[] = [
   { id: "stats", label: "Stats" },
   { id: "guide", label: "See the guide again" },
 ];
+
+/// The Library menu rows for the signed-in account. Only a live admin gets
+/// the Admin row, like the rail and the command palette.
+export function libraryMenuItems(showAdmin: boolean): LibraryMenuItem[] {
+  return showAdmin
+    ? [...LIBRARY_MENU_ITEMS, { id: "admin", label: ADMIN_NAV_ITEM.label }]
+    : LIBRARY_MENU_ITEMS;
+}

@@ -31,6 +31,8 @@ pub struct AccountView {
     pub signed_in: bool,
     pub email: String,
     pub user_id: String,
+    /// True when the live `/v1/auth/me` answer says this account is an admin.
+    pub is_admin: bool,
     /// Where the shelf lives, in the same three words the Storage card uses.
     pub storage: StorageView,
     /// The same place in one sentence.
@@ -156,6 +158,7 @@ pub fn view(state: &AppState) -> AccountView {
             .as_ref()
             .map(|held| held.user_id.clone())
             .unwrap_or_default(),
+        is_admin: false,
         storage,
         sentence,
         can_delete_user: std::env::var("PAGEFOLD_CAN_DELETE_USER")
@@ -258,9 +261,28 @@ pub async fn save_reading_stats(
 }
 
 /// The account and the shelf the window can use right now.
+///
+/// The admin flag is read live from `/v1/auth/me`, never from an old answer
+/// or the keychain. A missed check hides the way in; the Admin page still
+/// checks the role itself.
 #[tauri::command]
-pub fn account(state: tauri::State<'_, AppState>) -> AccountView {
-    view(state.inner())
+pub async fn account(state: tauri::State<'_, AppState>) -> AccountView {
+    let live = tokens(state.inner()).ok();
+    let is_admin = match live {
+        Some(tokens) => tauri::async_runtime::spawn_blocking(move || {
+            let client = AuthClient::new(&tokens.api).ok()?;
+            let me = client.me(&tokens.token).ok()??;
+            Some(me.is_admin)
+        })
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false),
+        None => false,
+    };
+    let mut answer = view(state.inner());
+    answer.is_admin = answer.signed_in && is_admin;
+    answer
 }
 
 /// Sign in inside the window with email and password.

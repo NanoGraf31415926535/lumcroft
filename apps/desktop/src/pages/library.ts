@@ -15,7 +15,7 @@ import { listBox, openContextMenu } from "../controls";
 import type { MenuItem } from "../controls";
 import { bookMenuRows } from "../book-menu";
 import type { BookAction } from "../book-menu";
-import { LIBRARY_MENU_ITEMS, LIBRARY_MENU_LABEL } from "../navigation";
+import { LIBRARY_MENU_LABEL, libraryMenuItems } from "../navigation";
 
 /** The one menu that a book opens, from a card or from a row. */
 function bookMenu(x: number, y: number, entry: LibraryEntry, handlers: PageHandlers): void {
@@ -115,13 +115,15 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       x: rect.left,
       y: rect.bottom + 4,
       label: LIBRARY_MENU_LABEL,
-      items: LIBRARY_MENU_ITEMS.map((item) => ({
+      items: libraryMenuItems(state.isAdmin === true).map((item) => ({
         label: item.label,
         action: () => {
           if (item.id === "help") {
             handlers.goHelp();
           } else if (item.id === "stats") {
             handlers.goStats();
+          } else if (item.id === "admin") {
+            handlers.goAdmin?.();
           } else {
             handlers.replayGuide();
           }

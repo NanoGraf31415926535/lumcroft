@@ -221,7 +221,7 @@ p {
   font-size: var(--text-meta);
   line-height: var(--text-meta-lh);
   letter-spacing: 0.01em;
-  
+  text-decoration: none;
 }
 
 .rail-item:hover {

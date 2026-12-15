@@ -454,6 +454,7 @@ export async function collectRealControls(): Promise<RealControls> {
       user_id: "u1",
       storage: { mode: "database", place: "Neon Postgres", reason: null },
       sentence: "Your shelf is in your account.",
+      is_admin: false,
       can_delete_user: true,
     },
     {

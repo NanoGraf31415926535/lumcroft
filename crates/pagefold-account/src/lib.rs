@@ -106,6 +106,8 @@ pub fn api_url() -> String {
 pub struct SessionUser {
     pub user_id: String,
     pub email: String,
+    /// The live `pagefold_users.is_admin` role from `/v1/auth/me`.
+    pub is_admin: bool,
 }
 
 /// One answer of the Pagefold service.
@@ -301,6 +303,10 @@ impl AuthClient {
                 Ok(Some(SessionUser {
                     user_id,
                     email: text_of(user.and_then(|value| value.get("email"))),
+                    is_admin: user
+                        .and_then(|value| value.get("is_admin"))
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false),
                 }))
             }
             401 => Ok(None),

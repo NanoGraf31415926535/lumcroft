@@ -51,6 +51,8 @@ export interface PageHandlers {
   goHelp: () => void;
   /// Open Stats from the Library menu.
   goStats: () => void;
+  /// Open the Admin page from the Library menu when the live account is admin.
+  goAdmin?: () => void;
   /// Show the first-run guide again from Help.
   replayGuide: () => void;
   /// A book that came from the store is now on the shelf.
@@ -65,6 +67,8 @@ export interface PageState {
   notice: string | null;
   /// The latest folder scan line, shown on the folder books screen.
   folderOutcome: string | null;
+  /// True only when the live `/v1/auth/me` answer says the account is admin.
+  isAdmin?: boolean;
 }
 
 export function element<K extends keyof HTMLElementTagNameMap>(

@@ -8,6 +8,7 @@
 import { API_BASE, authMe } from "./account/browser";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
+import { ADMIN_NAV_ITEM } from "./navigation";
 import { revealPage } from "./page-ready";
 import { applyTheme, storedTheme } from "./theme";
 
@@ -594,7 +595,7 @@ function mountAdmin(): void {
   addRail("Store", "store", "/?page=store");
   addRail("Browser", "globe", "/?page=browser");
   addRail("Reading", "chart", "/?page=reading");
-  addRail("Admin", "ai", "/admin.html", true);
+  addRail(ADMIN_NAV_ITEM.label, ADMIN_NAV_ITEM.icon, ADMIN_NAV_ITEM.href, true);
   rail.append(el("div", "rail-divider rail-group-divider"));
   addRail("Settings", "settings", "/?page=settings");
   addRail("Themes", "themes", "/?page=themes");

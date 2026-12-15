@@ -84,6 +84,7 @@ export async function enterAccount(
       signed_in: true,
       email: me.email,
       user_id: me.user_id,
+      is_admin: me.is_admin === true,
       storage: { mode: "database", place: "Your Pagefold account", reason: null },
       sentence: "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser.",
       can_delete_user: true,

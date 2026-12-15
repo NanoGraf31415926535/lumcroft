@@ -67,11 +67,17 @@ function workerUrl(): string {
   return workerEndpoint();
 }
 
-function accountView(me: { signed_in: boolean; email: string | null; user_id: string | null }): AccountView {
+function accountView(me: {
+  signed_in: boolean;
+  email: string | null;
+  user_id: string | null;
+  is_admin?: boolean;
+}): AccountView {
   return {
     signed_in: me.signed_in,
     email: me.email,
     user_id: me.user_id,
+    is_admin: me.signed_in === true && me.is_admin === true,
     storage: { mode: "database", place: "Your Pagefold account", reason: null },
     sentence: me.signed_in
       ? "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser."

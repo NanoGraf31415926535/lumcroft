@@ -4,8 +4,7 @@ name: Deploy
 # static folder in Pages, then the checks. Nothing here is an address that can
 # go stale; the Worker address is read from the deploy output at run time.
 #
-# Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL,
-# CLERK_ISSUER. Repository variable: CLERK_PUBLISHABLE_KEY.
+# Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL.
 # docs/web-deploy.md section 2 says what each one is.
 #
 # Without CLOUDFLARE_API_TOKEN the run stops at the first step with a notice
@@ -97,8 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           sed -i "s|^PAGEFOLD_ALLOWED_ORIGIN = .*|PAGEFOLD_ALLOWED_ORIGIN = \"$SITE_ORIGIN\"|" wrangler.toml
-          sed -i "s|^CLERK_AUTHORIZED_PARTIES = .*|CLERK_AUTHORIZED_PARTIES = \"$SITE_ORIGIN\"|" wrangler.toml
-          grep -n -E '^(PAGEFOLD_ALLOWED_ORIGIN|CLERK_AUTHORIZED_PARTIES) =' wrangler.toml
+          grep -n -E '^PAGEFOLD_ALLOWED_ORIGIN =' wrangler.toml
 
       - name: Deploy the Worker
         if: steps.preflight.outputs.ready == '1'
@@ -124,20 +122,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PAGEFOLD_DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PAGEFOLD_CLERK_ISSUER: ${{ secrets.CLERK_ISSUER }}
         run: |
           set -euo pipefail
           if [ -z "${PAGEFOLD_DATABASE_URL:-}" ]; then
             echo "::error title=No database address::The DATABASE_URL repository secret is empty."
             exit 1
           fi
-          if [ -z "${PAGEFOLD_CLERK_ISSUER:-}" ]; then
-            echo "::error title=No Clerk issuer::The CLERK_ISSUER repository secret is empty."
-            exit 1
-          fi
           printf '%s' "$PAGEFOLD_DATABASE_URL" | npx wrangler secret put DATABASE_URL
-          printf '%s' "$PAGEFOLD_CLERK_ISSUER" | npx wrangler secret put CLERK_ISSUER
-          echo "The Worker has both secrets."
+          echo "The Worker has its database address."
 
       - name: Install the web packages
         if: steps.preflight.outputs.ready == '1'
@@ -150,7 +142,6 @@ jobs:
         env:
           VITE_PAGEFOLD_API_URL: ${{ env.WORKER_URL }}
           VITE_PAGEFOLD_FETCH_URL: ${{ env.WORKER_URL }}
-          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
         run: npm run build:web
 
       - name: Check the build
@@ -215,7 +206,7 @@ jobs:
           esac
           case "$health" in
             *'"sign_in":"set"'*) ;;
-            *) echo "::error title=Sign in unset::The Worker has no Clerk issuer. Check the CLERK_ISSUER secret."; exit 1 ;;
+            *) echo "::error title=Sign in unset::The Worker did not report its sign in as set."; exit 1 ;;
           esac
 
           code=$(curl -s -o /dev/null -w '%{http_code}' "$WORKER_URL/v1/shelf")

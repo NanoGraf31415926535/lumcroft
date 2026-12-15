@@ -95,9 +95,20 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   note.className = "ai-note";
   note.hidden = true;
 
+  // A failed answer offers one button that runs the same question again.
+  let lastWork: { action: HTMLButtonElement; work: () => Promise<void> } | null = null;
+  const retry = button("Try again", { tone: "plain" });
+  retry.hidden = true;
+  retry.addEventListener("click", () => {
+    if (lastWork) {
+      run(lastWork.action, lastWork.work);
+    }
+  });
+
   const say = (text: string | null) => {
     note.textContent = text ?? "";
     note.hidden = !text;
+    retry.hidden = !text;
     for (const action of actions) {
       action.disabled = busy;
     }
@@ -106,6 +117,7 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   const setBusy = (on: boolean, action?: HTMLButtonElement) => {
     busy = on;
     wait.hidden = !on;
+    retry.disabled = on;
     for (const control of actions) {
       control.disabled = on;
     }
@@ -155,6 +167,7 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
     if (busy) {
       return;
     }
+    lastWork = { action, work };
     say(null);
     answerBox.hidden = true;
     setBusy(true, action);
@@ -329,7 +342,7 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   actions.push(find);
   findGroup.append(describe.element, find);
 
-  panel.append(chapterGroup, selectionGroup, chapterLanguage, findGroup, wait, answerBox, note);
+  panel.append(chapterGroup, selectionGroup, chapterLanguage, findGroup, wait, answerBox, note, retry);
 
   return {
     element: panel,

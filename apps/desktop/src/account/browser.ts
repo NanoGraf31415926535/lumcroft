@@ -126,6 +126,20 @@ export async function authVerifyCode(email: string, code: string): Promise<void>
   }
 }
 
+/// Change the password of the signed in account. Answers the sentence to show.
+export async function authChangePassword(current: string, next: string): Promise<string> {
+  const answer = await call("/v1/auth/password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: current, new_password: next }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "Your password is changed. Every other device is signed out.";
+}
+
 /// True when the Worker has a mail provider, so the code option can show.
 export async function mailReady(): Promise<boolean> {
   try {

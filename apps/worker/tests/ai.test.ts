@@ -210,3 +210,56 @@ test("three bullets come out of any shape the model writes", () => {
   assert.equal(bullets("- A\n* B\n• C"), "- A\n- B\n- C");
   assert.throws(() => bullets("   "), /no words/);
 });
+
+test("G: an empty model answer or a rate answer gets one more try, then works", async () => {
+  let tries = 0;
+  reply = () => {
+    tries += 1;
+    return tries === 1
+      ? json({ error: "Empty response from model" })
+      : json({ text: "The second try worked." });
+  };
+  const answer = await ask({ task: "explain", text: "The wind rose." });
+  assert.equal(answer.status, 200);
+  assert.equal(((await answer.json()) as { text: string }).text, "The second try worked.");
+  assert.equal(calls.length, 2, "the model was asked exactly twice");
+
+  calls = [];
+  tries = 0;
+  reply = () => {
+    tries += 1;
+    return tries === 1 ? json({ error: "rate limit reached" }, 429) : json({ text: "The second try worked." });
+  };
+  const again = await ask({ task: "explain", text: "The rain fell." });
+  assert.equal(again.status, 200);
+  assert.equal(calls.length, 2);
+
+  // Two bad answers in a row still give one plain sentence, not a stack trace.
+  calls = [];
+  reply = () => json({ error: "Empty response from model" });
+  const twice = await ask({ task: "explain", text: "The sun set." });
+  assert.equal(twice.status, 502);
+  assert.equal(calls.length, 2, "the retry happens once, not for ever");
+  assert.equal(
+    ((await twice.json()) as { error: string }).error,
+    "The AI helper answered with no words. Try again in a moment.",
+  );
+});
+
+test("G: the hard daily cap counts every visitor together in Postgres", async () => {
+  const capped = env({ AI_DAILY_CAP: "2", AI_RATE_PER_MINUTE: "100", AI_RATE_PER_HOUR: "100" });
+  reply = () => json({ text: "One sentence." });
+  const first = await ask({ task: "explain", text: "The first wind rose." }, { env: capped, ip: "203.0.113.21" });
+  assert.equal(first.status, 200);
+  const second = await ask({ task: "explain", text: "The second wind rose." }, { env: capped, ip: "203.0.113.22" });
+  assert.equal(second.status, 200);
+  // Another visitor, a fresh minute and hour: the daily cap still stops the third.
+  const third = await ask({ task: "explain", text: "The third wind rose." }, { env: capped, ip: "203.0.113.23" });
+  assert.equal(third.status, 429);
+  assert.equal(
+    ((await third.json()) as { error: string }).error,
+    "The AI helper has reached its limit for today. Try again tomorrow.",
+  );
+  const day = await pg.query("select used from ai_use where bucket = 'day'");
+  assert.equal(Number(day.rows[0]?.used), 3);
+});

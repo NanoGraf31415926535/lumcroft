@@ -31,6 +31,8 @@ export interface AiEnv {
   AI_RATE_PER_HOUR?: string;
   /// Most questions one visitor may ask in a minute. Default 6.
   AI_RATE_PER_MINUTE?: string;
+  /// Most questions every visitor together may ask in a day (UTC). Default 300.
+  AI_DAILY_CAP?: string;
 }
 
 /// What a caller may ask for.
@@ -58,8 +60,18 @@ export class AiRefusal extends Error {
   }
 }
 
+/// One question may fail once on the free model tier (an empty answer or a
+/// rate error) and the same question is asked once more after a short wait.
+const RETRY_WAIT_MS = 700;
+const DAY_MS = 86_400_000;
+
 /// The counters of one visitor, kept in memory when there is no database.
-const memoryUse = new Map<string, { minute: number; minuteStart: number; hour: number; hourStart: number }>();
+const memoryUse = new Map<
+  string,
+  { minute: number; minuteStart: number; hour: number; hourStart: number }
+>();
+/// The daily counter of every visitor together, kept in memory without a database.
+let memoryDay = { day: 0, dayStart: 0 };
 
 /// The answers of one process, so a second question about the same chapter does
 /// not pay for the first one again. The database keeps them for longer.
@@ -103,11 +115,15 @@ export async function handleAi(
   }
 
   try {
-    const allowed = await withinLimit(request, env, open);
-    if (!allowed) {
+    const verdict = await withinLimit(request, env, open);
+    if (!verdict.ok) {
       return json(
         429,
-        { error: "You have asked the AI a lot in a short time. Try again in a few minutes." },
+        {
+          error: verdict.day
+            ? "The AI helper has reached its limit for today. Try again tomorrow."
+            : "You have asked the AI a lot in a short time. Try again in a few minutes.",
+        },
         cors,
       );
     }
@@ -164,26 +180,42 @@ async function readBody(request: Request): Promise<unknown> {
 // The rate limit. One visitor is one address, so a person with no account is
 // still counted, and one account on many devices is not punished twice.
 
-async function withinLimit(request: Request, env: AiEnv, open: () => Promise<Db>): Promise<boolean> {
+async function withinLimit(
+  request: Request,
+  env: AiEnv,
+  open: () => Promise<Db>,
+): Promise<{ ok: boolean; day: boolean }> {
   const perHour = positive(env.AI_RATE_PER_HOUR, 40);
   const perMinute = positive(env.AI_RATE_PER_MINUTE, 6);
+  const dailyCap = positive(env.AI_DAILY_CAP, 300);
   const bucket = visitorOf(request);
   const now = Date.now();
   const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
   const minuteStart = Math.floor(now / 60_000) * 60_000;
+  const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
 
-  const counted = await countUse(bucket, hourStart, minuteStart, open);
+  const counted = await countUse(bucket, hourStart, minuteStart, dayStart, open);
   if (counted) {
-    return counted.hour <= perHour && counted.minute <= perMinute;
+    if (counted.day > dailyCap) {
+      return { ok: false, day: true };
+    }
+    return { ok: counted.hour <= perHour && counted.minute <= perMinute, day: false };
   }
   // No database: the count is kept for the life of this Worker process. It is
-  // a smaller promise, and it is never a crash. Both windows count, so the
+  // a smaller promise, and it is never a crash. Every window counts, so the
   // minute limit holds even before the tables are made.
   const held = memoryUse.get(bucket);
   const hour = held && held.hourStart === hourStart ? held.hour + 1 : 1;
   const minute = held && held.minuteStart === minuteStart ? held.minute + 1 : 1;
   memoryUse.set(bucket, { hour, hourStart, minute, minuteStart });
-  return hour <= perHour && minute <= perMinute;
+  memoryDay = {
+    day: memoryDay.dayStart === dayStart ? memoryDay.day + 1 : 1,
+    dayStart,
+  };
+  if (memoryDay.day > dailyCap) {
+    return { ok: false, day: true };
+  }
+  return { ok: hour <= perHour && minute <= perMinute, day: false };
 }
 
 /// Add one question to the two counters of a visitor, and read them back.
@@ -191,8 +223,9 @@ async function countUse(
   bucket: string,
   hourStart: number,
   minuteStart: number,
+  dayStart: number,
   open: () => Promise<Db>,
-): Promise<{ hour: number; minute: number } | null> {
+): Promise<{ hour: number; minute: number; day: number } | null> {
   try {
     const db = await open();
     const rows = await db.run(null, [
@@ -209,13 +242,20 @@ async function countUse(
         values: [bucket, minuteStart],
       },
       {
-        text: "delete from ai_use where window_start < $1",
+        text: `insert into ai_use (bucket, window_start, used) values ('day', $1, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [dayStart],
+      },
+      {
+        text: "delete from ai_use where window_start < $1 and bucket <> 'day'",
         values: [hourStart - 2 * 3_600_000],
       },
     ]);
     return {
       hour: numberIn(rows[0]?.[0]?.used),
       minute: numberIn(rows[1]?.[0]?.used),
+      day: numberIn(rows[2]?.[0]?.used),
     };
   } catch {
     return null;
@@ -448,6 +488,43 @@ async function chat(
   messages: { role: "system" | "user"; content: string }[],
   options: CallOptions,
 ): Promise<string> {
+  let last: { text: string; retry: boolean; refusal: AiRefusal | null } = {
+    text: "",
+    retry: false,
+    refusal: null,
+  };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt === 1) {
+      await sleep(RETRY_WAIT_MS);
+    }
+    last = await askModel(env, base, messages, options);
+    if (last.text) {
+      return last.text;
+    }
+    if (!last.retry) {
+      throw last.refusal ?? new AiRefusal(502, NO_WORDS);
+    }
+  }
+  // The second try failed too. The sentence is the same plain one.
+  throw last.refusal ?? new AiRefusal(502, NO_WORDS);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+const NO_WORDS = "The AI helper answered with no words. Try again in a moment.";
+
+/// One call to the model, by address and through the binding when needed. A
+/// rate answer or an empty answer says that one more try is worth it.
+async function askModel(
+  env: AiEnv,
+  base: string,
+  messages: { role: "system" | "user"; content: string }[],
+  options: CallOptions,
+): Promise<{ text: string; retry: boolean; refusal: AiRefusal | null }> {
   const model = (env.AI_MODEL ?? "").trim();
   const body: Record<string, unknown> = {
     messages,
@@ -473,14 +550,18 @@ async function chat(
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       clearTimeout(timer);
-      throw new AiRefusal(504, "The AI helper took too long. Try again in a moment.");
+      return {
+        text: "",
+        retry: true,
+        refusal: new AiRefusal(504, "The AI helper took too long. Try again in a moment."),
+      };
     }
     response = null;
   }
   // The edge can refuse one Worker of an account when it fetches another by its
   // public address. The binding takes the same address inside the account, so
   // the answer still comes. A direct provider is called by address only.
-  if (env.AI_SERVICE && (!response || !response.ok)) {
+  if (env.AI_SERVICE && (!response || !response.ok || (response.status === 429))) {
     try {
       const bound = await env.AI_SERVICE.fetch(base, ask);
       if (bound.ok || !response) {
@@ -492,27 +573,69 @@ async function chat(
   }
   clearTimeout(timer);
   if (!response) {
-    throw new AiRefusal(502, "The AI helper could not be reached. Try again in a moment.");
+    return {
+      text: "",
+      retry: true,
+      refusal: new AiRefusal(502, "The AI helper could not be reached. Try again in a moment."),
+    };
   }
   if (!response.ok) {
-    throw new AiRefusal(502, "The AI helper answered with an error. Try again in a moment.");
+    return {
+      text: "",
+      retry: response.status === 429 || response.status === 503 || response.status === 500,
+      refusal: new AiRefusal(502, "The AI helper answered with an error. Try again in a moment."),
+    };
   }
   const kind = (response.headers.get("content-type") ?? "").toLowerCase();
   if (kind.includes("application/json")) {
     const data = (await response.json().catch(() => null)) as
-      | { text?: unknown; choices?: { message?: { content?: unknown } }[]; error?: unknown }
+      | {
+          text?: unknown;
+          choices?: { message?: { content?: unknown } }[];
+          error?: unknown;
+        }
       | null;
     const text = textOf(data);
     if (text) {
-      return text;
+      return { text, retry: false, refusal: null };
     }
-    throw new AiRefusal(502, "The AI helper answered with no words. Try again in a moment.");
+    // The free model tier sometimes answers "Empty response from model", or a
+    // rate note, with an error field and no words. One more try fixes it.
+    const note = errorNote(data?.error);
+    return {
+      text: "",
+      retry: true,
+      refusal: new AiRefusal(
+        502,
+        /rate|429/i.test(note) ? "The AI helper is busy. Try again in a moment." : NO_WORDS,
+      ),
+    };
   }
   const raw = await response.text();
   if (raw.trim()) {
-    return raw.trim();
+    return { text: raw.trim(), retry: false, refusal: null };
   }
-  throw new AiRefusal(502, "The AI helper answered with no words. Try again in a moment.");
+  return { text: "", retry: true, refusal: new AiRefusal(502, NO_WORDS) };
+}
+
+/// The words of an error field, as the proxy or a provider shapes it.
+function errorNote(error: unknown): string {
+  if (!error) {
+    return "";
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  if (typeof error === "object") {
+    const held = error as { message?: unknown; error?: unknown };
+    if (typeof held.message === "string") {
+      return held.message;
+    }
+    if (typeof held.error === "string") {
+      return held.error;
+    }
+  }
+  return "";
 }
 
 /// The words of an answer, from the proxy shape or from a chat completion.

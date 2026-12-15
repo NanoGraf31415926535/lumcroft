@@ -32,9 +32,21 @@ export async function sendEmail(
   if (!mailReady(env)) {
     return { ok: false, sentence: MAIL_NOT_SET_UP };
   }
-  // A provider goes here. Until then, even a configured address sends nothing.
-  void to;
-  void subject;
-  void text;
-  return { ok: false, sentence: MAIL_NOT_SET_UP };
+  // Resend is the provider. The key and the from address live on the Worker.
+  try {
+    const answer = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${(env.MAIL_API_KEY ?? "").trim()}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ from: (env.MAIL_FROM ?? "").trim(), to: [to], subject, text }),
+    });
+    if (!answer.ok) {
+      return { ok: false, sentence: "The email could not be sent. Try again in a moment." };
+    }
+    return { ok: true, sentence: "The email was sent." };
+  } catch {
+    return { ok: false, sentence: "The email could not be sent. Try again in a moment." };
+  }
 }

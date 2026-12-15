@@ -287,6 +287,9 @@ export async function handleAuth(
     if (path === "/v1/auth/me") {
       return await me(request, cors, open);
     }
+    if (path === "/v1/auth/password") {
+      return await changePassword(request, cors, open);
+    }
     if (path === "/v1/auth/code/request") {
       return await requestCode(request, env, cors, open);
     }
@@ -341,7 +344,10 @@ export async function sessionOwner(request: Request, open: () => Promise<Db>): P
 async function startSession(db: Db, userId: string, cors: Record<string, string>, email: string): Promise<Response> {
   const { token, hash } = await newSessionToken();
   const expires = new Date(Date.now() + SESSION_SECONDS * 1000);
+  // A new sign in rotates the token: every older session of this account ends
+  // here, so a copied old cookie stops working.
   await db.run(null, [
+    { text: "delete from auth_sessions where user_id = $1", values: [userId] },
     {
       text: "insert into auth_sessions (token_hash, user_id, expires_at) values ($1, $2, $3)",
       values: [hash, userId, expires.toISOString()],
@@ -584,7 +590,76 @@ async function verifyCode(
   ]);
   const userId = user[0]?.[0]?.user_id;
   if (!userId) {
-    return json(401, { error: BAD_SIGN_IN }, cors);
+    // Same sentence as a wrong code, so a code login never says whether the
+    // email has an account.
+    return json(401, { error: "That code is wrong or has expired. Ask for a new one." }, cors);
   }
   return startSession(db, String(userId), cors, email);
+}
+
+/// Change the password of the signed in account. Every other session ends;
+/// the session in use stays.
+async function changePassword(
+  request: Request,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A password is changed with POST." }, cors);
+  }
+  const owner = await sessionOwner(request, open);
+  if (!owner) {
+    return json(401, { error: NEED_SIGN_IN }, cors);
+  }
+  const body = await readBody(request);
+  const current = typeof body.current_password === "string" ? body.current_password : "";
+  const next = typeof body.new_password === "string" ? body.new_password : "";
+  if (!current) {
+    return json(400, { error: "Enter your current password." }, cors);
+  }
+  if (next.length < MIN_PASSWORD) {
+    return json(400, { error: "That password is too short. Use at least 10 characters." }, cors);
+  }
+  if (next.length > 512) {
+    return json(400, { error: "That password is too long." }, cors);
+  }
+  const db = await open();
+  const rows = await db.run(null, [
+    {
+      text: "select user_id, password_hash, salt, iterations from auth_credentials where user_id = $1",
+      values: [owner],
+    },
+  ]);
+  const row = rows[0]?.[0];
+  if (!row) {
+    return json(401, { error: NEED_SIGN_IN }, cors);
+  }
+  const good = await verifyPassword(
+    current,
+    String(row.salt),
+    String(row.password_hash),
+    Number(row.iterations ?? ITERATIONS),
+  );
+  if (!good) {
+    return json(401, { error: "That password is not right. Try again." }, cors);
+  }
+  const secret = await hashPassword(next);
+  const keep = await hashToken(cookieToken(request));
+  await db.run(null, [
+    {
+      text: `update auth_credentials
+             set password_hash = $1, salt = $2, iterations = $3
+             where user_id = $4`,
+      values: [secret.hash, secret.salt, secret.iterations, owner],
+    },
+    {
+      text: "delete from auth_sessions where user_id = $1 and token_hash <> $2",
+      values: [owner, keep],
+    },
+  ]);
+  return json(
+    200,
+    { ok: true, message: "Your password is changed. Every other device is signed out." },
+    cors,
+  );
 }

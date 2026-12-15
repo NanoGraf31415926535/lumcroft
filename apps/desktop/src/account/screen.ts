@@ -5,8 +5,10 @@
 // comes from the Worker and is shown as it is.
 
 import { confirmDialog } from "../controls";
+import { live } from "../platform";
 import type * as Desktop from "../desktop-api";
 import {
+  authChangePassword,
   authLogin,
   authRegister,
   authRequestCode,
@@ -49,6 +51,64 @@ function brandMark(): HTMLElement {
   mark.width = 24;
   mark.height = 24;
   return mark;
+}
+
+/// The same card frame for the loading line and the failed line, so the page
+/// always has a header, words in the middle and a footer.
+export function signInStatus(
+  root: HTMLElement,
+  options: { text: string; failed?: boolean; onRetry?: () => void },
+): void {
+  document.body.classList.add("account-open");
+  const gate = el("div", "account-gate");
+  const top = el("header", "account-top");
+  const brand = el("a", "account-brand");
+  brand.href = "/";
+  brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
+  const help = el("a", "account-help", "Help");
+  help.href = "/help.html";
+  top.append(brand, help);
+
+  const main = el("main", "account-main");
+  const card = el("section", "account-card");
+  card.setAttribute("aria-label", "Sign in to Pagefold");
+  const head = el("div", "account-head");
+  head.append(el("h1", "account-title", "Sign in"));
+  card.append(head);
+  const line = el("p", "account-line", options.text);
+  line.setAttribute("role", "status");
+  card.append(line);
+  if (options.failed) {
+    const rows = el("div", "shelf-skeleton");
+    rows.setAttribute("aria-hidden", "true");
+    card.append(rows);
+    const retry = el("button", "ctl-button account-button", "Try again");
+    retry.type = "button";
+    retry.dataset.tone = "primary";
+    retry.addEventListener("click", () => options.onRetry?.());
+    card.append(retry);
+  } else {
+    const rows = el("div", "shelf-skeleton");
+    rows.setAttribute("aria-hidden", "true");
+    rows.append(el("span", "shelf-skel shelf-skel-title"), el("span", "shelf-skel shelf-skel-line"));
+    card.append(rows);
+  }
+  main.append(card);
+
+  const foot = el("footer", "account-foot");
+  const footRow = el("div", "account-foot-row");
+  for (const [label, href] of [
+    ["Help", "/help.html"],
+    ["Privacy", "/privacy.html"],
+    ["Contact", "/contact.html"],
+  ] as const) {
+    const link = el("a", "account-foot-link", label);
+    link.href = href;
+    footRow.append(link);
+  }
+  foot.append(footRow);
+  gate.append(top, main, foot);
+  root.replaceChildren(gate);
 }
 
 /// Draw the sign in screen in `root`.
@@ -131,7 +191,23 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const divider = el("div", "account-divider");
   divider.hidden = true;
 
-  card.append(head, notice, form, switchMode, divider, codeLink);
+  // Forgot password: no mail is sent, and the sentence never says whether the
+  // email has an account.
+  const forgot = el("button", "account-link", "Forgot your password?");
+  forgot.type = "button";
+  forgot.hidden = true;
+  const forgotPanel = el("div", "account-notice account-forgot");
+  forgotPanel.hidden = true;
+  const forgotLine = el(
+    "p",
+    "account-line",
+    "Reset by email is not set up yet. Write to us through the contact page and we will help you back into your account.",
+  );
+  const contactLink = el("a", "account-foot-link", "Open the contact page");
+  contactLink.href = "/contact.html";
+  forgotPanel.append(forgotLine, contactLink);
+
+  card.append(head, notice, form, switchMode, forgot, forgotPanel, divider, codeLink);
   main.append(card);
 
   const foot = el("footer", "account-foot");
@@ -195,6 +271,10 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     switchMode.hidden = codeMode;
     codeLink.hidden = !(seconds === 0 && !creating && !codeMode);
     divider.hidden = codeLink.hidden;
+    forgot.hidden = creating || codeMode;
+    if (creating || codeMode) {
+      forgotPanel.hidden = true;
+    }
   };
 
   const watchClock = () => {
@@ -211,6 +291,12 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       }
     }, 1000);
   };
+
+  forgot.addEventListener("click", () => {
+    // A plain notice only. No request is sent and the email field is ignored.
+    forgotPanel.hidden = false;
+    say("");
+  });
 
   switchMode.addEventListener("click", () => {
     creating = !creating;
@@ -410,6 +496,68 @@ export function accountPage(
 
   row.append(out, erase);
   page.append(row);
+
+  // Change password. The web build talks to the Worker with the cookie; the
+  // desktop window has no cookie of its own, so it says where to do it.
+  const change = el("section", "account-change");
+  change.append(el("h2", "account-change-title", "Change password"));
+  if (live) {
+    change.append(
+      el(
+        "p",
+        "subtle",
+        "Change your password on the Pagefold website, in the browser where you signed in.",
+      ),
+    );
+  } else {
+    const currentField = el("label", "account-field");
+    currentField.append(el("span", "account-label", "Current password"));
+    const current = el("input", "account-input");
+    current.type = "password";
+    current.autocomplete = "current-password";
+    currentField.append(current);
+    const nextField = el("label", "account-field");
+    nextField.append(el("span", "account-label", "New password"));
+    const next = el("input", "account-input");
+    next.type = "password";
+    next.autocomplete = "new-password";
+    next.placeholder = "At least 10 characters";
+    nextField.append(next);
+    const said = el("p", "account-error");
+    said.setAttribute("role", "alert");
+    said.setAttribute("aria-live", "polite");
+    const save = makeButton("Change password", "primary");
+    save.addEventListener("click", () => {
+      said.textContent = "";
+      if (!current.value) {
+        said.textContent = "Enter your current password.";
+        current.focus();
+        return;
+      }
+      if (next.value.length < 10) {
+        said.textContent = "That password is too short. Use at least 10 characters.";
+        next.focus();
+        return;
+      }
+      save.disabled = true;
+      void authChangePassword(current.value, next.value)
+        .then((sentence) => {
+          current.value = "";
+          next.value = "";
+          said.textContent = sentence;
+          hooks.onNotice(sentence);
+        })
+        .catch((failure: unknown) => {
+          said.textContent =
+            failure instanceof Error ? failure.message : "The password was not changed. Try again.";
+        })
+        .finally(() => {
+          save.disabled = false;
+        });
+    });
+    change.append(currentField, nextField, said, save);
+  }
+  page.append(change);
   page.append(
     el(
       "p",

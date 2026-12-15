@@ -414,6 +414,15 @@ pub struct SavedPage {
     /// The address of the next part, when the page showed the way on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+    /// Metadata kept with the page so it reopens the same way offline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl SavedPage {
@@ -426,6 +435,10 @@ impl SavedPage {
             chapters: Vec::new(),
             saved_at: 0,
             next: None,
+            author: None,
+            site: None,
+            published: None,
+            language: None,
         }
     }
 }

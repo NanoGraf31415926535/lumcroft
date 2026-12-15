@@ -4,6 +4,7 @@ import { accountPage } from "./account/screen";
 import type { AccountView } from "./account/types";
 import { signedOut } from "./account/types";
 import { api, errorMessage } from "./api";
+import { BrowserView } from "./browser";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { countKey, knownPages, measurePages } from "./measure";
@@ -25,7 +26,7 @@ import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, LibraryEntry, Settings } from "./types";
-import { askText, messageDialog } from "./controls";
+import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
 
 export type Route =
@@ -37,6 +38,7 @@ export type Route =
   | "themes"
   | "help"
   | "account"
+  | "browser"
   | "book";
 
 /// Where the shell opens, and which book details to show when it does.
@@ -75,8 +77,10 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "help"];
+  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "help", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
+  let lastRoute: Route = route === "browser" ? "home" : route;
+  let browserView: BrowserView | null = null;
   let selected: LibraryEntry | null = start?.entry ?? null;
   let accountView: AccountView = signedOut();
   void api
@@ -113,6 +117,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
 
   addRail("home", "Home", "home");
   addRail("library", "Library", "library");
+  addRail("browser", "Browser", "globe");
   addRail("reading", "Reading", "chart");
   addRail("store", "Store", "store");
   addRail("settings", "Settings", "settings");
@@ -189,15 +194,43 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }, 50);
   }
 
+  const openInBrowser = (url?: string) => {
+    if (route !== "browser") {
+      lastRoute = route;
+    }
+    route = "browser";
+    paint();
+    if (url) {
+      void browserView?.navigate(url);
+    }
+  };
+
+  const closeBrowser = () => {
+    route = lastRoute === "browser" ? "home" : lastRoute;
+    paint();
+  };
+
+  const ensureBrowser = (): BrowserView => {
+    if (!browserView) {
+      browserView = new BrowserView({
+        fetchPage: (url) => api.fetchPage(url),
+        savePage: (url, document) => api.saveWebPage(url, document),
+        onClose: closeBrowser,
+      });
+    }
+    return browserView;
+  };
+
   const handlers: PageHandlers = {
     openFile: hooks.openFile,
     openEntry: hooks.openEntry,
     openDetails: (entry) => {
       selected = entry;
       route = "book";
+      lastRoute = "book";
       paint();
     },
-    openUrl: hooks.openUrl,
+    openUrl: (url) => openInBrowser(url),
     ratingChanged: (path, rating: BookRating | null) => {
       const stars = rating && rating.stars > 0 ? rating.stars : null;
       state.books = state.books.map((book) =>
@@ -287,22 +320,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     paint();
   };
 
-  const askForUrl = () => {
-    void askText({
-      title: "Open a web address",
-      label: "Web address",
-      value: "https://",
-      placeholder: "https://example.com/book",
-      confirm: "Open",
-    }).then((url) => {
-      if (url && url.trim().length > 8) {
-        hooks.openUrl(url.trim());
-      }
-    });
-  };
-
   const go = (next: Route) => {
     route = next;
+    if (next !== "browser") {
+      lastRoute = next;
+    }
     paint();
   };
 
@@ -389,6 +411,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "store") {
       return storePage(state, handlers);
     }
+    if (route === "browser") {
+      return ensureBrowser().element;
+    }
     if (route === "account") {
       return accountPage(accountView, {
         api,
@@ -435,6 +460,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     const actions: Action[] = [
       { label: "Go to Home", hint: "G H", icon: "home", run: () => go("home") },
       { label: "Go to Library", hint: "G L", icon: "library", run: () => go("library") },
+      { label: "Go to Browser", hint: "G B", icon: "globe", run: () => go("browser") },
       { label: "Go to Reading", hint: "G R", icon: "chart", run: () => go("reading") },
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
@@ -442,7 +468,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
       { label: "Open a file", hint: "O", icon: "plus", run: () => hooks.openFile() },
-      { label: "Open a web address", hint: "W", icon: "globe", run: askForUrl },
+      { label: "Open a web address", hint: "W", icon: "globe", run: () => openInBrowser() },
       {
         label: "Continue reading",
         hint: "C",

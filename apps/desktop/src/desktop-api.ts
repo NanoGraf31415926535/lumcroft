@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import { signedOut } from "./account/types";
+import { fetchedPageOf } from "./fetch-service";
 import type { AccountView, DeleteReport, ImportReport } from "./account/types";
 import {
   demoBooks,
@@ -34,6 +35,7 @@ import type {
   PhoneFile,
   ReadingPosition,
   ReadingSession,
+  SavedWebPage,
   Settings,
   SystemVoice,
 } from "./types";
@@ -140,6 +142,14 @@ export const desktopApi = {
   refreshWeb: (url: string) =>
     call<OpenedBook>("refresh_web", { url }, () => {
       throw new Error("The reader needs the window.");
+    }),
+  fetchPage: (url: string) =>
+    call<unknown>("fetch_web_page", { url }, () => {
+      throw new Error("The browser needs the window.");
+    }).then((payload) => fetchedPageOf(payload)),
+  saveWebPage: (url: string, document: Document) =>
+    call<SavedWebPage>("save_web_page", { url, document }, () => {
+      throw new Error("The browser needs the window.");
     }),
   readClipboard: () => call<string>("read_clipboard", undefined, () => ""),
   platform: () => call<string>("app_platform", undefined, () => "browser"),

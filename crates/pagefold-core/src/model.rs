@@ -78,6 +78,12 @@ pub struct Metadata {
     /// this line, so a user knows the page did not come from the site itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_via: Option<String>,
+    /// The name of the site that holds a web page, such as "BBC".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// The date the page says it was published, as the page gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
 }
 
 /// Where the document came from.

@@ -333,21 +333,31 @@ function settingsColumn(settings: Settings): Record<string, unknown> {
 }
 
 /// A document from a kept web page, so the book reads again after a reload.
-function documentOf(page: NonNullable<ShelfDocument["saved_pages"]>[number]): Document {
+function documentOf(
+  page: NonNullable<ShelfDocument["saved_pages"]>[number],
+  author: string | null = null,
+): Document {
   const chapters =
     page.chapters && page.chapters.length > 0
       ? page.chapters
       : [{ title: page.title ?? null, blocks: page.blocks ?? [] }];
+  let site: string | null = null;
+  try {
+    site = new URL(page.url).hostname.replace(/^www\./, "");
+  } catch {
+    site = null;
+  }
   return {
     schema_version: 2,
     metadata: {
       title: page.title || page.url,
-      author: null,
+      author,
       language: null,
       source: { kind: "url", url: page.url },
       cover: null,
       fetched_at: page.saved_at ?? 0,
       read_via: "account",
+      site,
     },
     chapters,
   } as Document;
@@ -404,7 +414,7 @@ function fromDocument(document: ShelfDocument): WebShelf {
     const rating = ratings.get(book.id);
     const page = pages.get(book.id);
     const known = documents.get(book.id);
-    const kept = known ?? (page ? documentOf(page) : null);
+    const kept = known ?? (page ? documentOf(page, book.author ?? null) : null);
     const entry: LibraryEntry = {
       path: book.id,
       title: book.title,
@@ -565,6 +575,18 @@ export function putBook(
     : newEntry(path, document);
   state.books[path] = { entry, document };
   return entry;
+}
+
+/// Save one web page without opening it. The same address replaces the old
+/// copy and keeps its place on the shelf.
+export function savePageToShelf(
+  state: WebShelf,
+  path: string,
+  document: Document,
+): { entry: LibraryEntry; updated: boolean } {
+  const updated = Boolean(state.books[path]);
+  const entry = putBook(state, path, document, { open: false });
+  return { entry, updated };
 }
 
 export function setPosition(state: WebShelf, path: string, position: ReadingPosition): void {

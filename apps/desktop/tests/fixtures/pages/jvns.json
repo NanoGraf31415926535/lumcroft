@@ -1,0 +1,1976 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "title": "Popular git config options",
+    "author": "Julia Evans",
+    "language": "en",
+    "source": {
+      "kind": "url",
+      "url": "https://jvns.ca/blog/2024/02/16/popular-git-config-options/"
+    },
+    "cover": null,
+    "fetched_at": 1797313351,
+    "read_via": "fetch service",
+    "site": "Julia Evans",
+    "published": "2024-02-16T10:42:27"
+  },
+  "chapters": [
+    {
+      "title": "Popular git config options",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 1,
+          "content": {
+            "text": "Popular git config options",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "• git •",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "February 16, 2024",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Hello! I always wish that command line tools came with data about how popular their various options are, like:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "“basically nobody uses this one”",
+              "spans": []
+            },
+            {
+              "text": "“80% of people use this, probably take a look”",
+              "spans": []
+            },
+            {
+              "text": "“this one has 6 possible values but people only really use these 2 in practice”",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "So I asked about people’s favourite git config options on Mastodon :",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "what are your favourite git config options to set? Right now I only really have git config push.autosetupremote true and git config init.defaultBranch main set in my ~/.gitconfig , curious about what other people set",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "As usual I got a TON of great answers and learned about a bunch of very popular git config options that I’d never heard of.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’m going to list the options, starting with (very roughly) the most popular ones. Here’s a table of contents:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "pull.ff only or pull.rebase true",
+              "spans": []
+            },
+            {
+              "text": "merge.conflictstyle zdiff3",
+              "spans": []
+            },
+            {
+              "text": "rebase.autosquash true",
+              "spans": []
+            },
+            {
+              "text": "rebase.autostash true",
+              "spans": []
+            },
+            {
+              "text": "push.default simple, push.default current",
+              "spans": []
+            },
+            {
+              "text": "init.defaultBranch main",
+              "spans": []
+            },
+            {
+              "text": "commit.verbose true",
+              "spans": []
+            },
+            {
+              "text": "rerere.enabled true",
+              "spans": []
+            },
+            {
+              "text": "help.autocorrect 10",
+              "spans": []
+            },
+            {
+              "text": "core.pager delta",
+              "spans": []
+            },
+            {
+              "text": "diff.algorithm histogram",
+              "spans": []
+            },
+            {
+              "text": "core.excludesfile ~/.gitignore",
+              "spans": []
+            },
+            {
+              "text": "includeIf: separate git configs for personal and work",
+              "spans": []
+            },
+            {
+              "text": "fsckobjects: avoid data corruption",
+              "spans": []
+            },
+            {
+              "text": "submodule stuff",
+              "spans": []
+            },
+            {
+              "text": "and more",
+              "spans": []
+            },
+            {
+              "text": "how to set these",
+              "spans": []
+            },
+            {
+              "text": "config changes I’ve made after writing this post",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "All of the options are documented in man git-config , or this page .",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "pull.ff only or pull.rebase true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "These two were the most popular. These both have similar goals: to avoid accidentally creating a merge commit when you run git pull on a branch where the upstream branch has diverged.",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "pull.rebase true is the equivalent of running git pull --rebase every time you git pull",
+              "spans": []
+            },
+            {
+              "text": "pull.ff only is the equivalent of running git pull --ff-only every time you git pull",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’m pretty sure it doesn’t make sense to set both of them at once, since --ff-only overrides --rebase .",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Personally I don’t use either of these since I prefer to decide how to handle that situation every time, and now git’s default behaviour when your branch has diverged from the upstream is to just throw an error and ask you what to do (very similar to what git pull --ff-only does).",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "merge.conflictstyle zdiff3",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Next: making merge conflicts more readable! merge.conflictstyle zdiff3 and merge.conflictstyle diff3 were both super popular (“totally indispensable”).",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The main idea is The consensus seemed to be “diff3 is great, and zdiff3 (which is newer) is even better!”.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "So what’s the deal with diff3 . Well, by default in git, merge conflicts look like this:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "<<<<<<< HEAD def parse(input): return input.split(\"\\n\") ======= def parse(text): return text.split(\"\\n\\n\") >>>>>>> somebranch",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’m supposed to decide whether input.split(\"\\n\") or text.split(\"\\n\\n\") is better. But how? What if I don’t remember whether \\n or \\n\\n is right? Enter diff3!",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Here’s what the same merge conflict look like with merge.conflictstyle diff3 set:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "<<<<<<< HEAD def parse(input): return input.split(\"\\n\") ||||||| b9447fc def parse(input): return input.split(\"\\n\\n\") ======= def parse(text): return text.split(\"\\n\\n\") >>>>>>> somebranch",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "This has extra information : now the original version of the code is in the middle! So we can see that:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "one side changed \\n\\n to \\n",
+              "spans": []
+            },
+            {
+              "text": "the other side renamed input to text",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "So presumably the correct merge conflict resolution is return text.split(\"\\n\") , since that combines the changes from both sides.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I haven’t used zdiff3, but a lot of people seem to think it’s better. The blog post Better Git Conflicts with zdiff3 talks more about it.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "rebase.autosquash true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Autosquash was also a new feature to me. The goal is to make it easier to modify old commits.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Here’s how it works:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "You have a commit that you would like to be combined with some commit that’s 3 commits ago, say add parsing code",
+              "spans": []
+            },
+            {
+              "text": "You commit it with git commit --fixup OLD_COMMIT_ID , which gives the new commit the commit message fixup! add parsing code",
+              "spans": []
+            },
+            {
+              "text": "Now, when you run git rebase --autosquash main , it will automatically combine all the fixup! commits with their targets",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "rebase.autosquash true means that --autosquash always gets passed automatically to git rebase .",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "rebase.autostash true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "This automatically runs git stash before a git rebase and git stash pop after. It basically passes --autostash to git rebase .",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Personally I’m a little scared of this since it potentially can result in merge conflicts after the rebase, but I guess that doesn’t come up very often for people since it seems like a really popular configuration option.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "push.default simple , push.default current , push.autoSetupRemote true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "These push options tell git push to automatically push the current branch to a remote branch with the same name.",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "push.default simple is the default in Git. It only works if your branch is already tracking a remote branch",
+              "spans": []
+            },
+            {
+              "text": "push.default current is similar, but it’ll always push the local branch to a remote branch with the same name.",
+              "spans": []
+            },
+            {
+              "text": "push.autoSetupRemote true is a little different – this one makes it so when you first push a branch, it’ll automatically set up tracking for it",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I think I prefer push.autoSetupRemote true to push.default current because push.autoSetupRemote true also lets you pull from the matching remote branch (though you do need to push first to set up tracking). push.default current only lets you push.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I believe the only thing to be careful of with push.autoSetupRemote true and push.default current is that you need to be confident that you’re never going to accidentally make a local branch with the same name as an unrelated remote branch. Lots of people have branch naming conventions (like julia/my-change ) that make this kind of conflict very unlikely, or just have few enough collaborators that branch name conflicts probably won’t happen.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "init.defaultBranch main",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Create a main branch instead of a master branch when creating a new repo.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "commit.verbose true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "This adds the whole commit diff in the text editor where you’re writing your commit message, to help you remember what you were doing.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "rerere.enabled true",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "This enables rerere (\" re use re covered re solution\"), which remembers how you resolved merge conflicts during a git rebase and automatically resolves conflicts for you when it can.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "help.autocorrect 10",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "By default git’s autocorrect try to check for typos (like git ocmmit ), but won’t actually run the corrected command.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "If you want it to run the suggestion automatically, you can set help.autocorrect to 1 (run after 0.1 seconds), 10 (run after 1 second), immediate (run immediately), or prompt (run after prompting)",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "core.pager delta",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "The “pager” is what git uses to display the output of git diff , git log , git show , etc. People set it to:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "delta (a fancy diff viewing tool with syntax highlighting)",
+              "spans": []
+            },
+            {
+              "text": "less -x5,9 (sets tabstops, which I guess helps if you have a lot of files with tabs in them?)",
+              "spans": []
+            },
+            {
+              "text": "less -F -X (not sure about this one, -F seems to disable the pager if everything fits on one screen if but my git seems to do that already anyway)",
+              "spans": []
+            },
+            {
+              "text": "cat (to disable paging altogether)",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I used to use delta but turned it off because somehow I messed up the colour scheme in my terminal and couldn’t figure out how to fix it. I think it’s a great tool though.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I believe delta also suggests that you set up interactive.diffFilter delta --color-only to syntax highlight code when you run git add -p .",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "diff.algorithm histogram",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Git’s default diff algorithm often handles functions being reordered badly. For example look at this diff:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "-.header { +.footer { margin: 0; } -.footer { +.header { margin: 0; + color: green; }",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I find it pretty confusing. But with diff.algorithm histogram , the diff looks like this instead, which I find much clearer:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "-.header { - margin: 0; -} - .footer { margin: 0; } +.header { + margin: 0; + color: green; +}",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Some folks also use patience , but histogram seems to be more popular. When to Use Each of the Git Diff Algorithms has more on this.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "core.excludesfile : a global .gitignore",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "core.excludeFiles = ~/.gitignore lets you set a global gitignore file that applies to all repositories, for things like .idea or .DS_Store that you never want to commit to any repo. It defaults to ~/.config/git/ignore .",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "includeIf : separate git configs for personal and work",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Lots of people said they use this to configure different email addresses for personal and work repositories. You can set it up something like this:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "[includeIf \"gitdir:~/code/<work>/\"] path = \"~/code/<work>/.gitconfig\"",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "url.\"git@github.com:\".insteadOf 'https://github.com/'",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I often accidentally clone the HTTP version of a repository instead of the SSH version and then have to manually go into ~/.git/config and edit the remote URL. This seems like a nice workaround: it’ll replace https://github.com in remotes with git@github.com: .",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Here’s what it looks like in ~/.gitconfig since it’s kind of a mouthful:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "[url \"git@github.com:\"] insteadOf = \"https://github.com/\"",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "One person said they use pushInsteadOf instead to only do the replacement for git push because they don’t want to have to unlock their SSH key when pulling a public repo.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "A couple of other people mentioned setting insteadOf = \"gh:\" so they can git remote add gh:jvns/mysite to add a remote with less typing.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "fsckobjects : avoid data corruption",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "A couple of people mentioned this one. Someone explained it as “detect data corruption eagerly. Rarely matters but has saved my entire team a couple times”.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "transfer.fsckobjects = true fetch.fsckobjects = true receive.fsckObjects = true",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "submodule stuff",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’ve never understood anything about submodules but a couple of person said they like to set:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "status.submoduleSummary true",
+              "spans": []
+            },
+            {
+              "text": "diff.submodule log",
+              "spans": []
+            },
+            {
+              "text": "submodule.recurse true",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I won’t attempt to explain those but there’s an explanation on Mastodon by @unlambda here .",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "and more",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "Here’s everything else that was suggested by at least 2 people:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "blame.ignoreRevsFile .git-blame-ignore-revs lets you specify a file with commits to ignore during git blame , so that giant renames don’t mess up your blames",
+              "spans": []
+            },
+            {
+              "text": "branch.sort -committerdate , makes git branch sort by most recently used branches instead of alphabetical, to make it easier to find branches. tag.sort taggerdate is similar for tags.",
+              "spans": []
+            },
+            {
+              "text": "color.ui false : to turn off colour",
+              "spans": []
+            },
+            {
+              "text": "commit.cleanup scissors : so that you can write #include in a commit message without the # being treated as a comment and removed",
+              "spans": []
+            },
+            {
+              "text": "core.autocrlf false : on Windows, to work well with folks using Unix",
+              "spans": []
+            },
+            {
+              "text": "core.editor emacs : to use emacs (or another editor) to edit commit messages",
+              "spans": []
+            },
+            {
+              "text": "credential.helper osxkeychain : use the Mac keychain for managing",
+              "spans": []
+            },
+            {
+              "text": "diff.tool difftastic : use difftastic (or meld or nvimdiffs ) to display diffs",
+              "spans": []
+            },
+            {
+              "text": "diff.colorMoved default : uses different colours to highlight lines in diffs that have been “moved”",
+              "spans": []
+            },
+            {
+              "text": "diff.colorMovedWS allow-indentation-change : with diff.colorMoved set, also ignores indentation changes",
+              "spans": []
+            },
+            {
+              "text": "diff.context 10 : include more context in diffs",
+              "spans": []
+            },
+            {
+              "text": "fetch.prune true and fetch.prunetags - automatically delete remote tracking branches that have been deleted",
+              "spans": []
+            },
+            {
+              "text": "gpg.format ssh : allow you to sign commits with SSH keys",
+              "spans": []
+            },
+            {
+              "text": "log.date iso : display dates as 2023-05-25 13:54:51 instead of Thu May 25 13:54:51 2023",
+              "spans": []
+            },
+            {
+              "text": "merge.keepbackup false , to get rid of the .orig files git creates during a merge conflict",
+              "spans": []
+            },
+            {
+              "text": "merge.tool meld (or nvim , or nvimdiff ) so that you can use git mergetool to help resolve merge conflicts",
+              "spans": []
+            },
+            {
+              "text": "push.followtags true : push new tags along with commits being pushed",
+              "spans": []
+            },
+            {
+              "text": "rebase.missingCommitsCheck error : don’t allow deleting commits during a rebase",
+              "spans": []
+            },
+            {
+              "text": "rebase.updateRefs true : makes it much easier to rebase multiple stacked branches at a time. Here’s a blog post about it .",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "how to set these",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I generally set git config options with git config --global NAME VALUE , for example git config --global diff.algorithm histogram . I usually set all of my options globally because it stresses me out to have different git behaviour in different repositories.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "If I want to delete an option I’ll edit ~/.gitconfig manually, where they look like this:",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "[diff] algorithm = histogram",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "config changes I’ve made after writing this post",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "My git config is pretty minimal, I already had:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "init.defaultBranch main",
+              "spans": []
+            },
+            {
+              "text": "push.autoSetupRemote true",
+              "spans": []
+            },
+            {
+              "text": "merge.tool meld",
+              "spans": []
+            },
+            {
+              "text": "diff.colorMoved default (which actually doesn’t even work for me for some reason but I haven’t found the time to debug)",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "and I added these 3 after writing this blog post:",
+            "spans": []
+          }
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "text": "diff.algorithm histogram",
+              "spans": []
+            },
+            {
+              "text": "branch.sort -committerdate",
+              "spans": []
+            },
+            {
+              "text": "merge.conflictstyle zdiff3",
+              "spans": []
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’d probably also set rebase.autosquash if making carefully crafted pull requests with multiple commits were a bigger part of my life right now.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’ve learned to be cautious about setting new config options – it takes me a long time to get used to the new behaviour and if I change too many things at once I just get confused. branch.sort -committerdate is something I was already using anyway (through an alias), and I’m pretty sold that diff.algorithm histogram will make my diffs easier to read when I reorder functions.",
+            "spans": []
+          }
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "content": {
+            "text": "that’s all!",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I’m always amazed by how useful to just ask a lot of people what stuff they like and then list the most commonly mentioned ones, like with this list of new-ish command line tools I put together a couple of years ago. Having a list of 20 or 30 options to consider feels so much more efficient than combing through a list of all 600 or so git config options",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "It was a little confusing to summarize these because git’s default options have actually changed a lot of the years, so people occasionally have options set that were important 8 years ago but today are the default. Also a couple of the experimental options people were using have been removed and replaced with a different version.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I did my best to explain things accurately as of how git works right now in 2024 but I’ve definitely made mistakes in here somewhere, especially because I don’t use most of these options myself. Let me know on Mastodon if you see a mistake and I’ll try to fix it.",
+            "spans": []
+          }
+        },
+        {
+          "type": "paragraph",
+          "content": {
+            "text": "I might also ask people about aliases later, there were a bunch of great ones that I left out because this was already getting long.",
+            "spans": []
+          }
+        }
+      ]
+    }
+  ],
+  "reader_found": true,
+  "plain": [
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Skip to main content",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 1,
+      "content": {
+        "text": "Julia Evans",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "About",
+          "spans": []
+        },
+        {
+          "text": "Talks",
+          "spans": []
+        },
+        {
+          "text": "Projects",
+          "spans": []
+        },
+        {
+          "text": "Mastodon",
+          "spans": []
+        },
+        {
+          "text": "Bluesky",
+          "spans": []
+        },
+        {
+          "text": "Github",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 1,
+      "content": {
+        "text": "Popular git config options",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "• git •",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "February 16, 2024",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Hello! I always wish that command line tools came with data about how popular their various options are, like:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "“basically nobody uses this one”",
+          "spans": []
+        },
+        {
+          "text": "“80% of people use this, probably take a look”",
+          "spans": []
+        },
+        {
+          "text": "“this one has 6 possible values but people only really use these 2 in practice”",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "So I asked about people’s favourite git config options on Mastodon :",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "what are your favourite git config options to set? Right now I only really have git config push.autosetupremote true and git config init.defaultBranch main set in my ~/.gitconfig , curious about what other people set",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "As usual I got a TON of great answers and learned about a bunch of very popular git config options that I’d never heard of.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’m going to list the options, starting with (very roughly) the most popular ones. Here’s a table of contents:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "pull.ff only or pull.rebase true",
+          "spans": []
+        },
+        {
+          "text": "merge.conflictstyle zdiff3",
+          "spans": []
+        },
+        {
+          "text": "rebase.autosquash true",
+          "spans": []
+        },
+        {
+          "text": "rebase.autostash true",
+          "spans": []
+        },
+        {
+          "text": "push.default simple, push.default current",
+          "spans": []
+        },
+        {
+          "text": "init.defaultBranch main",
+          "spans": []
+        },
+        {
+          "text": "commit.verbose true",
+          "spans": []
+        },
+        {
+          "text": "rerere.enabled true",
+          "spans": []
+        },
+        {
+          "text": "help.autocorrect 10",
+          "spans": []
+        },
+        {
+          "text": "core.pager delta",
+          "spans": []
+        },
+        {
+          "text": "diff.algorithm histogram",
+          "spans": []
+        },
+        {
+          "text": "core.excludesfile ~/.gitignore",
+          "spans": []
+        },
+        {
+          "text": "includeIf: separate git configs for personal and work",
+          "spans": []
+        },
+        {
+          "text": "fsckobjects: avoid data corruption",
+          "spans": []
+        },
+        {
+          "text": "submodule stuff",
+          "spans": []
+        },
+        {
+          "text": "and more",
+          "spans": []
+        },
+        {
+          "text": "how to set these",
+          "spans": []
+        },
+        {
+          "text": "config changes I’ve made after writing this post",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "All of the options are documented in man git-config , or this page .",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "pull.ff only or pull.rebase true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "These two were the most popular. These both have similar goals: to avoid accidentally creating a merge commit when you run git pull on a branch where the upstream branch has diverged.",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "pull.rebase true is the equivalent of running git pull --rebase every time you git pull",
+          "spans": []
+        },
+        {
+          "text": "pull.ff only is the equivalent of running git pull --ff-only every time you git pull",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’m pretty sure it doesn’t make sense to set both of them at once, since --ff-only overrides --rebase .",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Personally I don’t use either of these since I prefer to decide how to handle that situation every time, and now git’s default behaviour when your branch has diverged from the upstream is to just throw an error and ask you what to do (very similar to what git pull --ff-only does).",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "merge.conflictstyle zdiff3",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Next: making merge conflicts more readable! merge.conflictstyle zdiff3 and merge.conflictstyle diff3 were both super popular (“totally indispensable”).",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "The main idea is The consensus seemed to be “diff3 is great, and zdiff3 (which is newer) is even better!”.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "So what’s the deal with diff3 . Well, by default in git, merge conflicts look like this:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "<<<<<<< HEAD def parse(input): return input.split(\"\\n\") ======= def parse(text): return text.split(\"\\n\\n\") >>>>>>> somebranch",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’m supposed to decide whether input.split(\"\\n\") or text.split(\"\\n\\n\") is better. But how? What if I don’t remember whether \\n or \\n\\n is right? Enter diff3!",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Here’s what the same merge conflict look like with merge.conflictstyle diff3 set:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "<<<<<<< HEAD def parse(input): return input.split(\"\\n\") ||||||| b9447fc def parse(input): return input.split(\"\\n\\n\") ======= def parse(text): return text.split(\"\\n\\n\") >>>>>>> somebranch",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "This has extra information : now the original version of the code is in the middle! So we can see that:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "one side changed \\n\\n to \\n",
+          "spans": []
+        },
+        {
+          "text": "the other side renamed input to text",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "So presumably the correct merge conflict resolution is return text.split(\"\\n\") , since that combines the changes from both sides.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I haven’t used zdiff3, but a lot of people seem to think it’s better. The blog post Better Git Conflicts with zdiff3 talks more about it.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "rebase.autosquash true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Autosquash was also a new feature to me. The goal is to make it easier to modify old commits.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Here’s how it works:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "You have a commit that you would like to be combined with some commit that’s 3 commits ago, say add parsing code",
+          "spans": []
+        },
+        {
+          "text": "You commit it with git commit --fixup OLD_COMMIT_ID , which gives the new commit the commit message fixup! add parsing code",
+          "spans": []
+        },
+        {
+          "text": "Now, when you run git rebase --autosquash main , it will automatically combine all the fixup! commits with their targets",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "rebase.autosquash true means that --autosquash always gets passed automatically to git rebase .",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "rebase.autostash true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "This automatically runs git stash before a git rebase and git stash pop after. It basically passes --autostash to git rebase .",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Personally I’m a little scared of this since it potentially can result in merge conflicts after the rebase, but I guess that doesn’t come up very often for people since it seems like a really popular configuration option.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "push.default simple , push.default current , push.autoSetupRemote true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "These push options tell git push to automatically push the current branch to a remote branch with the same name.",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "push.default simple is the default in Git. It only works if your branch is already tracking a remote branch",
+          "spans": []
+        },
+        {
+          "text": "push.default current is similar, but it’ll always push the local branch to a remote branch with the same name.",
+          "spans": []
+        },
+        {
+          "text": "push.autoSetupRemote true is a little different – this one makes it so when you first push a branch, it’ll automatically set up tracking for it",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I think I prefer push.autoSetupRemote true to push.default current because push.autoSetupRemote true also lets you pull from the matching remote branch (though you do need to push first to set up tracking). push.default current only lets you push.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I believe the only thing to be careful of with push.autoSetupRemote true and push.default current is that you need to be confident that you’re never going to accidentally make a local branch with the same name as an unrelated remote branch. Lots of people have branch naming conventions (like julia/my-change ) that make this kind of conflict very unlikely, or just have few enough collaborators that branch name conflicts probably won’t happen.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "init.defaultBranch main",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Create a main branch instead of a master branch when creating a new repo.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "commit.verbose true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "This adds the whole commit diff in the text editor where you’re writing your commit message, to help you remember what you were doing.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "rerere.enabled true",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "This enables rerere (\" re use re covered re solution\"), which remembers how you resolved merge conflicts during a git rebase and automatically resolves conflicts for you when it can.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "help.autocorrect 10",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "By default git’s autocorrect try to check for typos (like git ocmmit ), but won’t actually run the corrected command.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "If you want it to run the suggestion automatically, you can set help.autocorrect to 1 (run after 0.1 seconds), 10 (run after 1 second), immediate (run immediately), or prompt (run after prompting)",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "core.pager delta",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "The “pager” is what git uses to display the output of git diff , git log , git show , etc. People set it to:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "delta (a fancy diff viewing tool with syntax highlighting)",
+          "spans": []
+        },
+        {
+          "text": "less -x5,9 (sets tabstops, which I guess helps if you have a lot of files with tabs in them?)",
+          "spans": []
+        },
+        {
+          "text": "less -F -X (not sure about this one, -F seems to disable the pager if everything fits on one screen if but my git seems to do that already anyway)",
+          "spans": []
+        },
+        {
+          "text": "cat (to disable paging altogether)",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I used to use delta but turned it off because somehow I messed up the colour scheme in my terminal and couldn’t figure out how to fix it. I think it’s a great tool though.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I believe delta also suggests that you set up interactive.diffFilter delta --color-only to syntax highlight code when you run git add -p .",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "diff.algorithm histogram",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Git’s default diff algorithm often handles functions being reordered badly. For example look at this diff:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "-.header { +.footer { margin: 0; } -.footer { +.header { margin: 0; + color: green; }",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I find it pretty confusing. But with diff.algorithm histogram , the diff looks like this instead, which I find much clearer:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "-.header { - margin: 0; -} - .footer { margin: 0; } +.header { + margin: 0; + color: green; +}",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Some folks also use patience , but histogram seems to be more popular. When to Use Each of the Git Diff Algorithms has more on this.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "core.excludesfile : a global .gitignore",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "core.excludeFiles = ~/.gitignore lets you set a global gitignore file that applies to all repositories, for things like .idea or .DS_Store that you never want to commit to any repo. It defaults to ~/.config/git/ignore .",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "includeIf : separate git configs for personal and work",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Lots of people said they use this to configure different email addresses for personal and work repositories. You can set it up something like this:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "[includeIf \"gitdir:~/code/<work>/\"] path = \"~/code/<work>/.gitconfig\"",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "url.\"git@github.com:\".insteadOf 'https://github.com/'",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I often accidentally clone the HTTP version of a repository instead of the SSH version and then have to manually go into ~/.git/config and edit the remote URL. This seems like a nice workaround: it’ll replace https://github.com in remotes with git@github.com: .",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Here’s what it looks like in ~/.gitconfig since it’s kind of a mouthful:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "[url \"git@github.com:\"] insteadOf = \"https://github.com/\"",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "One person said they use pushInsteadOf instead to only do the replacement for git push because they don’t want to have to unlock their SSH key when pulling a public repo.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "A couple of other people mentioned setting insteadOf = \"gh:\" so they can git remote add gh:jvns/mysite to add a remote with less typing.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "fsckobjects : avoid data corruption",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "A couple of people mentioned this one. Someone explained it as “detect data corruption eagerly. Rarely matters but has saved my entire team a couple times”.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "transfer.fsckobjects = true fetch.fsckobjects = true receive.fsckObjects = true",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "submodule stuff",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’ve never understood anything about submodules but a couple of person said they like to set:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "status.submoduleSummary true",
+          "spans": []
+        },
+        {
+          "text": "diff.submodule log",
+          "spans": []
+        },
+        {
+          "text": "submodule.recurse true",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I won’t attempt to explain those but there’s an explanation on Mastodon by @unlambda here .",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "and more",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "Here’s everything else that was suggested by at least 2 people:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "blame.ignoreRevsFile .git-blame-ignore-revs lets you specify a file with commits to ignore during git blame , so that giant renames don’t mess up your blames",
+          "spans": []
+        },
+        {
+          "text": "branch.sort -committerdate , makes git branch sort by most recently used branches instead of alphabetical, to make it easier to find branches. tag.sort taggerdate is similar for tags.",
+          "spans": []
+        },
+        {
+          "text": "color.ui false : to turn off colour",
+          "spans": []
+        },
+        {
+          "text": "commit.cleanup scissors : so that you can write #include in a commit message without the # being treated as a comment and removed",
+          "spans": []
+        },
+        {
+          "text": "core.autocrlf false : on Windows, to work well with folks using Unix",
+          "spans": []
+        },
+        {
+          "text": "core.editor emacs : to use emacs (or another editor) to edit commit messages",
+          "spans": []
+        },
+        {
+          "text": "credential.helper osxkeychain : use the Mac keychain for managing",
+          "spans": []
+        },
+        {
+          "text": "diff.tool difftastic : use difftastic (or meld or nvimdiffs ) to display diffs",
+          "spans": []
+        },
+        {
+          "text": "diff.colorMoved default : uses different colours to highlight lines in diffs that have been “moved”",
+          "spans": []
+        },
+        {
+          "text": "diff.colorMovedWS allow-indentation-change : with diff.colorMoved set, also ignores indentation changes",
+          "spans": []
+        },
+        {
+          "text": "diff.context 10 : include more context in diffs",
+          "spans": []
+        },
+        {
+          "text": "fetch.prune true and fetch.prunetags - automatically delete remote tracking branches that have been deleted",
+          "spans": []
+        },
+        {
+          "text": "gpg.format ssh : allow you to sign commits with SSH keys",
+          "spans": []
+        },
+        {
+          "text": "log.date iso : display dates as 2023-05-25 13:54:51 instead of Thu May 25 13:54:51 2023",
+          "spans": []
+        },
+        {
+          "text": "merge.keepbackup false , to get rid of the .orig files git creates during a merge conflict",
+          "spans": []
+        },
+        {
+          "text": "merge.tool meld (or nvim , or nvimdiff ) so that you can use git mergetool to help resolve merge conflicts",
+          "spans": []
+        },
+        {
+          "text": "push.followtags true : push new tags along with commits being pushed",
+          "spans": []
+        },
+        {
+          "text": "rebase.missingCommitsCheck error : don’t allow deleting commits during a rebase",
+          "spans": []
+        },
+        {
+          "text": "rebase.updateRefs true : makes it much easier to rebase multiple stacked branches at a time. Here’s a blog post about it .",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "how to set these",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I generally set git config options with git config --global NAME VALUE , for example git config --global diff.algorithm histogram . I usually set all of my options globally because it stresses me out to have different git behaviour in different repositories.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "If I want to delete an option I’ll edit ~/.gitconfig manually, where they look like this:",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "[diff] algorithm = histogram",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "config changes I’ve made after writing this post",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "My git config is pretty minimal, I already had:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "init.defaultBranch main",
+          "spans": []
+        },
+        {
+          "text": "push.autoSetupRemote true",
+          "spans": []
+        },
+        {
+          "text": "merge.tool meld",
+          "spans": []
+        },
+        {
+          "text": "diff.colorMoved default (which actually doesn’t even work for me for some reason but I haven’t found the time to debug)",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "and I added these 3 after writing this blog post:",
+        "spans": []
+      }
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "diff.algorithm histogram",
+          "spans": []
+        },
+        {
+          "text": "branch.sort -committerdate",
+          "spans": []
+        },
+        {
+          "text": "merge.conflictstyle zdiff3",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’d probably also set rebase.autosquash if making carefully crafted pull requests with multiple commits were a bigger part of my life right now.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’ve learned to be cautious about setting new config options – it takes me a long time to get used to the new behaviour and if I change too many things at once I just get confused. branch.sort -committerdate is something I was already using anyway (through an alias), and I’m pretty sold that diff.algorithm histogram will make my diffs easier to read when I reorder functions.",
+        "spans": []
+      }
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "content": {
+        "text": "that’s all!",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I’m always amazed by how useful to just ask a lot of people what stuff they like and then list the most commonly mentioned ones, like with this list of new-ish command line tools I put together a couple of years ago. Having a list of 20 or 30 options to consider feels so much more efficient than combing through a list of all 600 or so git config options",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "It was a little confusing to summarize these because git’s default options have actually changed a lot of the years, so people occasionally have options set that were important 8 years ago but today are the default. Also a couple of the experimental options people were using have been removed and replaced with a different version.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I did my best to explain things accurately as of how git works right now in 2024 but I’ve definitely made mistakes in here somewhere, especially because I don’t use most of these options myself. Let me know on Mastodon if you see a mistake and I’ll try to fix it.",
+        "spans": []
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": {
+        "text": "I might also ask people about aliases later, there were a bunch of great ones that I left out because this was already getting long.",
+        "spans": []
+      }
+    }
+  ]
+}

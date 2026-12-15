@@ -37,6 +37,8 @@ const INLINE_TAGS: &[&str] = &[
 pub(crate) struct Article {
     pub(crate) title: Option<String>,
     pub(crate) site_name: Option<String>,
+    pub(crate) author: Option<String>,
+    pub(crate) published: Option<String>,
     pub(crate) language: Option<String>,
     pub(crate) chapters: Vec<Chapter>,
     pub(crate) next: Option<Url>,
@@ -115,6 +117,8 @@ pub(crate) fn extract(document: &Html, base: &Url) -> Article {
 pub(crate) fn extract_with_report(document: &Html, base: &Url) -> Extracted {
     let title = page_title(document);
     let site_name = site_name(document);
+    let author = page_author(document);
+    let published = page_published(document);
     let language = document
         .select(&selector("html"))
         .next()
@@ -138,6 +142,8 @@ pub(crate) fn extract_with_report(document: &Html, base: &Url) -> Extracted {
         article: Article {
             title,
             site_name,
+            author,
+            published,
             language,
             chapters,
             next: next_page(document, base),
@@ -192,6 +198,61 @@ fn site_name(document: &Html) -> Option<String> {
     meta_content(document, "property", "og:site_name")
         .or_else(|| meta_content(document, "name", "application-name"))
         .filter(|value| !value.trim().is_empty())
+}
+
+/// The author the page names, from the usual metadata tags.
+fn page_author(document: &Html) -> Option<String> {
+    for (key, wanted) in [
+        ("name", "author"),
+        ("property", "article:author"),
+        ("property", "og:article:author"),
+        ("property", "cXenseParse:author"),
+        ("name", "cXenseParse:author"),
+        ("name", "citation_author"),
+        ("name", "parsely-author"),
+        ("name", "twitter:creator"),
+    ] {
+        if let Some(value) = meta_content(document, key, wanted) {
+            let cleaned = value.trim().trim_start_matches('@').trim().to_string();
+            if !cleaned.is_empty() && !cleaned.starts_with("http") {
+                return Some(cleaned);
+            }
+        }
+    }
+    None
+}
+
+/// The date the page names, from the usual metadata tags or a time tag.
+fn page_published(document: &Html) -> Option<String> {
+    for (key, wanted) in [
+        ("property", "article:published_time"),
+        ("property", "og:article:published_time"),
+        ("name", "article:published_time"),
+        ("name", "datePublished"),
+        ("property", "datePublished"),
+        ("name", "pubdate"),
+        ("name", "publish-date"),
+        ("name", "date"),
+        ("name", "DC.date"),
+        ("name", "dcterms.created"),
+        ("name", "govuk:first-published-at"),
+    ] {
+        if let Some(value) = meta_content(document, key, wanted) {
+            let cleaned = value.trim().to_string();
+            if !cleaned.is_empty() {
+                return Some(cleaned);
+            }
+        }
+    }
+    for time in document.select(&selector("time[datetime]")) {
+        if let Some(value) = time.value().attr("datetime") {
+            let cleaned = value.trim();
+            if !cleaned.is_empty() {
+                return Some(cleaned.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn meta_content(document: &Html, key: &str, wanted: &str) -> Option<String> {

@@ -126,6 +126,16 @@ struct OpenedBook {
     notice: Option<String>,
 }
 
+/// The answer of one page saved from the browser screen.
+#[derive(Serialize)]
+struct SavedWebPage {
+    entry: LibraryEntry,
+    updated: bool,
+}
+
+/// The address of the fetch Worker that every web build uses.
+const FETCH_SERVICE_URL: &str = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
+
 /// The look of the shelf, the reader's name, and where the shelf lives.
 #[derive(Serialize)]
 struct Appearance {
@@ -211,6 +221,8 @@ pub fn run() {
             open_book,
             open_web,
             refresh_web,
+            fetch_web_page,
+            save_web_page,
             read_clipboard,
             app_platform,
             system_voices,
@@ -668,6 +680,78 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
 #[tauri::command]
 async fn refresh_web(state: tauri::State<'_, AppState>, url: String) -> Result<OpenedBook, String> {
     open_web(state, url).await
+}
+
+/// Fetch a page through the existing fetch Worker for the browser screen.
+///
+/// The window cannot call the Worker directly, because the Worker only lets
+/// the website origin read its answer. This command calls the same Worker
+/// from Rust and returns its JSON unchanged.
+#[tauri::command]
+async fn fetch_web_page(url: String) -> Result<serde_json::Value, String> {
+    let target = url.trim().to_string();
+    if target.is_empty() {
+        return Err("the address is empty".to_string());
+    }
+    let endpoint = reqwest::Url::parse_with_params(
+        &format!("{FETCH_SERVICE_URL}/"),
+        &[("url", target.as_str())],
+    )
+    .map_err(|error| error.to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(endpoint)
+        .header("accept", "application/json")
+        .send()
+        .await
+        .map_err(|error| format!("The fetch service could not be reached. Check your connection and try again. ({error})"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|error| format!("The fetch service stopped answering. ({error})"))?;
+    if !status.is_success() {
+        let words = body.trim();
+        return Err(if words.is_empty() {
+            format!("The fetch service answered {}.", status.as_u16())
+        } else {
+            words.to_string()
+        });
+    }
+    serde_json::from_str(&body)
+        .map_err(|_| "The fetch service sent an answer that could not be read.".to_string())
+}
+
+/// Save one fetched page to the shelf without opening the reader.
+///
+/// The same address replaces its saved copy and keeps its book and place.
+#[tauri::command]
+fn save_web_page(
+    state: tauri::State<'_, AppState>,
+    url: String,
+    document: Document,
+) -> Result<SavedWebPage, String> {
+    let target = url.trim().to_string();
+    if target.is_empty() {
+        return Err("the address is empty".to_string());
+    }
+    if has_no_text(&document) {
+        return Err("the page has no text to save".to_string());
+    }
+    let updated = state
+        .shelf()?
+        .saved_pages()
+        .map_err(|error| error.to_string())?
+        .iter()
+        .any(|page| page.url == target);
+    let opened = pagefold_app::open_web_page(&state.shelf()?, &target, &document, None)?;
+    Ok(SavedWebPage {
+        entry: opened.entry,
+        updated,
+    })
 }
 
 /// Text that is on the clipboard. iOS has no clipboard plugin permission, so a

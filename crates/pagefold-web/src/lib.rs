@@ -233,6 +233,9 @@ fn read_through_service<S: PageSource + ?Sized>(url: &str, source: &S) -> Option
         return None;
     }
     document.metadata.fetched_at = Some(now_seconds());
+    if document.metadata.site.is_none() {
+        document.metadata.site = Some(host_of(&base));
+    }
     if document.metadata.author.is_none() {
         document.metadata.author = Some(host_of(&base));
     }
@@ -402,13 +405,20 @@ fn chapter_number(url: &Url) -> Option<u64> {
 }
 
 fn build(first: &Article, base: &Url, rest: &[&Article]) -> Document {
+    let site = first.site_name.clone().unwrap_or_else(|| host_of(base));
     let mut metadata = Metadata {
         title: first.title.clone().or_else(|| Some(host_of(base))),
-        author: first.site_name.clone().or_else(|| Some(host_of(base))),
+        author: first
+            .author
+            .clone()
+            .or_else(|| first.site_name.clone())
+            .or_else(|| Some(host_of(base))),
         language: first.language.clone(),
         source: Some(Source::Url {
             url: base.to_string(),
         }),
+        site: Some(site),
+        published: first.published.clone(),
         ..Metadata::default()
     };
     if metadata.title.as_deref() == Some("") {

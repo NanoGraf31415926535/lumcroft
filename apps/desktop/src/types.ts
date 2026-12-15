@@ -219,6 +219,24 @@ export interface Metadata {
   fetched_at?: number | null;
   /// Set when a reader service read the page, such as "reader service".
   read_via?: string | null;
+  /// The name of the site the page came from, when it is known.
+  site?: string | null;
+  /// The date the page gives for its publication, when it is present.
+  published?: string | null;
+}
+
+/// One fetched page for the browser screen: the reader document, whether the
+/// main text was found, and the plain page to show when reader mode is off.
+export interface FetchedPage {
+  document: Document;
+  readerFound: boolean;
+  plain: Block[];
+}
+
+/// The shelf entry after Save to shelf, and whether it replaced a saved copy.
+export interface SavedWebPage {
+  entry: LibraryEntry;
+  updated: boolean;
 }
 
 export interface Document {

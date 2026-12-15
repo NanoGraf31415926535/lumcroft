@@ -8,8 +8,8 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pagefold_app::{book_document, book_next, library, open_web_page, shelf_at};
-use pagefold_core::Document;
+use pagefold_app::{book_document, book_next, library, open_web_page, saved_page, shelf_at};
+use pagefold_core::{Block, Chapter, Document, Metadata, Source, StyledText};
 
 const CHAPTER_2080: &str = "https://novelphoenix.com/novel/shadow-slave/chapter-2080";
 const CHAPTER_2081: &str = "https://novelphoenix.com/novel/shadow-slave/chapter-2081";
@@ -157,6 +157,62 @@ fn a_chapter_of_another_site_is_its_own_book() {
         2,
         "a chapter of another site is not the same story"
     );
+}
+
+#[test]
+fn a_saved_page_keeps_its_author_site_and_date_and_updates_in_place() {
+    let shelf = shelf_at(scratch("browser-save")).expect("open the shelf");
+    let url = "https://jvns.ca/blog/2024/02/16/popular-git-config-options/";
+    let make = |text: &str| {
+        let metadata = Metadata {
+            title: Some("Popular git config options".to_string()),
+            author: Some("Julia Evans".to_string()),
+            site: Some("Julia Evans".to_string()),
+            published: Some("2024-02-16T10:42:27".to_string()),
+            language: Some("en".to_string()),
+            source: Some(Source::Url {
+                url: url.to_string(),
+            }),
+            ..Metadata::default()
+        };
+        let mut document = Document::new(metadata);
+        document.chapters = vec![Chapter {
+            title: Some("Popular git config options".to_string()),
+            blocks: vec![Block::Paragraph {
+                content: StyledText::new(text),
+            }],
+        }];
+        document
+    };
+
+    open_web_page(&shelf, url, &make("First copy of the page."), None).expect("save the page");
+    let opened = open_web_page(&shelf, url, &make("Updated copy of the page."), None)
+        .expect("save the page again");
+    assert_eq!(opened.entry.title, "Popular git config options");
+    assert_eq!(opened.entry.author.as_deref(), Some("Julia Evans"));
+    assert_eq!(library(&shelf).expect("read the library").len(), 1);
+
+    let page = saved_page(&shelf, url)
+        .expect("read the saved page")
+        .expect("the saved page is there");
+    assert_eq!(page.metadata.author.as_deref(), Some("Julia Evans"));
+    assert_eq!(page.metadata.site.as_deref(), Some("Julia Evans"));
+    assert_eq!(
+        page.metadata.published.as_deref(),
+        Some("2024-02-16T10:42:27")
+    );
+    assert!(page.plain_text().contains("Updated copy of the page."));
+
+    let whole = book_document(&shelf, url)
+        .expect("read the book")
+        .expect("the book is there");
+    assert_eq!(whole.metadata.author.as_deref(), Some("Julia Evans"));
+    assert_eq!(whole.metadata.site.as_deref(), Some("Julia Evans"));
+    assert_eq!(
+        whole.metadata.published.as_deref(),
+        Some("2024-02-16T10:42:27")
+    );
+    assert!(whole.plain_text().contains("Updated copy of the page."));
 }
 
 #[test]

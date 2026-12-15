@@ -27,11 +27,11 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   const link = element("form", "link-bar");
   const field = element("input", "link-input");
   field.type = "text";
-  field.placeholder = "Paste a link, such as a chapter address";
+  field.placeholder = "Search the web or enter an address";
   field.setAttribute("aria-label", "Web address");
   field.autocomplete = "off";
   field.spellcheck = false;
-  const readLink = element("button", "button", "Read link");
+  const readLink = element("button", "button", "Open link");
   readLink.type = "submit";
   readLink.prepend(icon("globe", { size: ICON_SIZE.inline }));
   link.append(field, readLink);

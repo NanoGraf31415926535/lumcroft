@@ -37,6 +37,7 @@ type Block =
   | { type: "paragraph"; content: StyledText }
   | { type: "list"; ordered: boolean; items: StyledText[] }
   | { type: "quote"; content: StyledText }
+  | { type: "image"; src: string; alt: string | null; media_type: string | null; note?: string }
   | { type: "divider" };
 
 /// A run of text with its styles. This Worker keeps no styles, so the list is
@@ -57,8 +58,12 @@ interface Document {
     cover: null;
     fetched_at: number;
     read_via: string;
+    site?: string;
+    published?: string;
   };
   chapters: { title: string | null; blocks: Block[] }[];
+  reader_found?: boolean;
+  plain?: Block[];
 }
 
 /// A refusal with a status and a sentence that a reader can understand.
@@ -419,48 +424,87 @@ interface Capture {
 /// Build the document from one page of HTML.
 function buildDocument(html: string, url: URL): Document {
   const title = cleanText(firstMatch(html, /<title[^>]*>([\s\S]*?)<\/title>/i)) ?? null;
-  const site = cleanText(
+  const siteName = cleanText(
     metaContent(html, "og:site_name") ?? metaContent(html, "application-name"),
   );
-  const author = cleanText(
+  const site = siteName ?? url.hostname.replace(/^www\./, "");
+  const namedAuthor = cleanText(
     metaContent(html, "author") ??
       metaContent(html, "article:author") ??
-      metaContent(html, "og:article:author"),
+      metaContent(html, "og:article:author") ??
+      metaContent(html, "cXenseParse:author") ??
+      metaContent(html, "citation_author") ??
+      metaContent(html, "parsely-author"),
   );
+  const author = namedAuthor ?? site;
+  const published = cleanText(pageDate(html));
   const language = cleanText(
     /<html[^>]*\slang=["']?([a-zA-Z-]{2,12})/i.exec(html)?.[1] ?? null,
   );
   const headline = cleanText(metaContent(html, "og:title") ?? null) ?? title;
 
   const body = articleHtml(html);
-  const blocks = readBlocks(body);
-  if (!blocks.some((block) => blockText(block).length > 0)) {
-    throw new Refusal(
-      400,
-      "No readable text was found on that page. Try another page, or open the file from your computer.",
-    );
-  }
+  const blocks = readBlocks(body, url);
+  const readerFound = hasMainText(blocks);
+  const plain = readBlocks(bodyHtml(html), url, { keepFurniture: true });
 
   return {
     schema_version: SCHEMA_VERSION,
     metadata: {
       title: headline ?? url.hostname,
-      author: author ?? site ?? url.hostname.replace(/^www\./, ""),
+      author,
       language,
       source: { kind: "url", url: url.href },
       cover: null,
       fetched_at: Math.floor(Date.now() / 1000),
       read_via: "fetch service",
+      site,
+      ...(published ? { published } : {}),
     },
-    chapters: [{ title: headline, blocks }],
+    chapters: readerFound ? [{ title: headline, blocks }] : [],
+    reader_found: readerFound,
+    plain,
   };
+}
+
+/// The published date the page names, in the usual metadata places.
+function pageDate(html: string): string | null {
+  for (const name of [
+    "article:published_time",
+    "og:article:published_time",
+    "datePublished",
+    "pubdate",
+    "publish-date",
+    "date",
+    "DC.date",
+    "dcterms.created",
+    "govuk:first-published-at",
+  ]) {
+    const found = cleanText(metaContent(html, name));
+    if (found) {
+      return found;
+    }
+  }
+  const time = /<time\b[^>]*\bdatetime\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
+  return cleanText(time ?? null);
+}
+
+/// True when the extracted blocks hold an article or main page text.
+function hasMainText(blocks: Block[]): boolean {
+  const words = blocks.map(blockText).join(" ").trim();
+  if (words.length >= 200) {
+    return true;
+  }
+  return blocks.some(
+    (block) =>
+      (block.type === "paragraph" || block.type === "quote") &&
+      block.content.text.length >= 50,
+  );
 }
 
 /// The part of the page that holds the article: article, then main, then body.
 function articleHtml(html: string): string {
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  const cleaned = cleanHtml(html);
   for (const tag of ["article", "main"]) {
     const open = new RegExp(`<${tag}\\b`, "i").exec(cleaned);
     if (!open) {
@@ -472,12 +516,28 @@ function articleHtml(html: string): string {
       return cleaned.slice(start, end + tag.length + 3);
     }
   }
+  return bodyHtml(cleaned);
+}
+
+/// The body of the page, with comments and scripts taken out.
+function bodyHtml(html: string): string {
+  const cleaned = cleanHtml(html);
   const body = /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(cleaned);
   return body?.[1] ?? cleaned;
 }
 
+function cleanHtml(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+}
+
 /// Walk the tags and words, and build the blocks that the reader shows.
-function readBlocks(html: string): Block[] {
+function readBlocks(
+  html: string,
+  base: URL,
+  options: { keepFurniture?: boolean } = {},
+): Block[] {
   const blocks: Block[] = [];
   const tagPattern = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>/g;
   const lists: ("ul" | "ol")[] = [];
@@ -574,6 +634,7 @@ function readBlocks(html: string): Block[] {
       !closing &&
       !SKIPPED.has(name) &&
       !selfClosing &&
+      !options.keepFurniture &&
       FURNITURE.test(`${attribute(attributes, "class")} ${attribute(attributes, "id")}`)
     ) {
       ignoredStack.push(name);
@@ -662,6 +723,18 @@ function readBlocks(html: string): Block[] {
       continue;
     }
 
+    if (name === "img") {
+      if (!closing && skipped === 0 && ignored === 0) {
+        const image = imageBlock(attributes, base);
+        if (image) {
+          finish();
+          flushLoose();
+          blocks.push(image);
+        }
+      }
+      continue;
+    }
+
     if (SKIPPED.has(name)) {
       if (closing) {
         if (skipped > 0) {
@@ -742,7 +815,58 @@ function blockText(block: Block): string {
   if (block.type === "list") {
     return block.items.map((item) => item.text).join(" ");
   }
+  if (block.type === "image") {
+    return block.alt ?? "";
+  }
   return "";
+}
+
+/// One image that belongs to the text. Small icons, logos and tracking pixels
+/// are left out.
+function imageBlock(attributes: string, base: URL): Block | null {
+  const raw = attribute(attributes, "src") || attribute(attributes, "data-src");
+  if (!raw) {
+    return null;
+  }
+  const source = decodeEntities(raw).trim();
+  if (!source || source.startsWith("data:")) {
+    return null;
+  }
+  let resolved: URL;
+  try {
+    resolved = new URL(source, base);
+  } catch {
+    return null;
+  }
+  if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
+    return null;
+  }
+  const width = Number.parseInt(attribute(attributes, "width"), 10);
+  const height = Number.parseInt(attribute(attributes, "height"), 10);
+  if ((Number.isFinite(width) && width > 0 && width <= 40) ||
+      (Number.isFinite(height) && height > 0 && height <= 40) ||
+      width === 1 || height === 1) {
+    return null;
+  }
+  const href = resolved.href;
+  if (/(?:placeholder|spacer|pixel|tracking|1x1|grey-placeholder|logo-wordmark|favicon|sprite|avatar|emoji)/i.test(href) ||
+      /\/(?:icons?|logos?|avatars?|sprites?)\//i.test(resolved.pathname)) {
+    return null;
+  }
+  const extension = resolved.pathname.split(".").pop()?.toLowerCase() ?? "";
+  const media = extension === "jpg" || extension === "jpeg" ? "image/jpeg"
+    : extension === "png" ? "image/png"
+    : extension === "gif" ? "image/gif"
+    : extension === "webp" ? "image/webp"
+    : extension === "svg" ? "image/svg+xml"
+    : extension === "bmp" ? "image/bmp"
+    : null;
+  return {
+    type: "image",
+    src: href,
+    alt: cleanText(attribute(attributes, "alt")),
+    media_type: media,
+  };
 }
 
 /// The text of one piece of HTML, with its entities decoded.
@@ -755,6 +879,8 @@ function cleanText(value: string | null | undefined): string | null {
     .trim();
   return text.length > 0 ? text : null;
 }
+
+export { buildDocument };
 
 function firstMatch(html: string, pattern: RegExp): string | null {
   return pattern.exec(html)?.[1] ?? null;

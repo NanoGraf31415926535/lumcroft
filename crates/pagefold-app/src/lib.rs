@@ -629,9 +629,16 @@ fn pages_of(saved: &[SavedPage], book: &Book) -> Vec<SavedPage> {
 
 /// A whole book as one document, with a chapter at every page and heading.
 fn document_of_pages(book: &Book, pages: &[SavedPage]) -> Document {
+    let first = pages.first();
     let metadata = Metadata {
         title: Some(book.title.clone()).filter(|title| !title.trim().is_empty()),
-        author: book.author.clone(),
+        author: book
+            .author
+            .clone()
+            .or_else(|| first.and_then(|page| page.author.clone())),
+        site: first.and_then(|page| page.site.clone()),
+        published: first.and_then(|page| page.published.clone()),
+        language: first.and_then(|page| page.language.clone()),
         source: Some(Source::Url {
             url: book.location.clone(),
         }),
@@ -1135,6 +1142,10 @@ fn save_page(
     let title = title_of(document, None, url);
     let mut page = SavedPage::new(url, title);
     page.next = next.map(str::to_string);
+    page.author = document.metadata.author.clone();
+    page.site = document.metadata.site.clone();
+    page.published = document.metadata.published.clone();
+    page.language = document.metadata.language.clone();
     let known = shelf.saved_pages().map_err(message)?;
     if let Some(found) = known.into_iter().find(|page| page.url == url) {
         page.id = found.id;
@@ -1168,6 +1179,10 @@ fn chapters_of_page(page: &SavedPage) -> Vec<Chapter> {
 fn document_of(page: SavedPage) -> Document {
     let metadata = Metadata {
         title: Some(page.title.clone()).filter(|title| !title.trim().is_empty()),
+        author: page.author.clone(),
+        site: page.site.clone(),
+        published: page.published.clone(),
+        language: page.language.clone(),
         source: Some(Source::Url {
             url: page.url.clone(),
         }),

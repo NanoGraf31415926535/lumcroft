@@ -1,0 +1,770 @@
+// The in-app browser: an address or search field, its own start page, reader
+// mode on a fetched page, and Save to shelf. The DOM is built with plain
+// elements and the app's theme tokens, so every state stays in the app's look.
+
+import { icon, ICON_SIZE } from "./icons";
+import type { Block, Document, FetchedPage, LibraryEntry, SavedWebPage } from "./types";
+
+export interface BrowserHandlers {
+  fetchPage: (url: string) => Promise<FetchedPage>;
+  savePage: (url: string, document: Document) => Promise<SavedWebPage>;
+  onClose: () => void;
+  onOpenBook?: (entry: LibraryEntry) => void;
+}
+
+export type BrowserStatus = "empty" | "loading" | "failed" | "ready";
+
+const SEARCH_BASE = "https://duckduckgo.com/?q=";
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Turn what the reader typed into a web address, or a search address. */
+export function addressFor(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("Type a web address or a search.");
+  }
+  // A scheme other than http or https is refused before it can be fetched.
+  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(trimmed)?.[1]?.toLowerCase();
+  if (scheme && scheme !== "http" && scheme !== "https") {
+    if (scheme === "http" || scheme === "https") {
+      // handled below
+    } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(trimmed)) {
+      return normalizeAddress(`https://${trimmed}`);
+    } else {
+      throw new Error("Pagefold opens only http and https addresses.");
+    }
+  }
+  if (scheme === "http" || scheme === "https") {
+    return normalizeAddress(trimmed);
+  }
+  const lookLikeSite =
+    !/\s/.test(trimmed) &&
+    (/^(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(?::\d+)?(?:[/?#]|$)/i.test(trimmed) ||
+      /^[^/?#]+\.[^/?#]{2,}(?::\d+)?(?:[/?#]|$)/.test(trimmed));
+  if (lookLikeSite) {
+    return normalizeAddress(`https://${trimmed}`);
+  }
+  return `${SEARCH_BASE}${encodeURIComponent(trimmed)}`;
+}
+
+function normalizeAddress(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error("That is not a web address. Use a link such as https://example.com/article.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Pagefold opens only http and https addresses.");
+  }
+  if (!parsed.hostname) {
+    throw new Error("That address has no site name.");
+  }
+  return parsed.href;
+}
+
+/** The site name shown in the address row: the host without `www.`. */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || url;
+  } catch {
+    return url;
+  }
+}
+
+/** A date as the page gives it, written in one calm readable line. */
+export function formatPublished(value: string | null | undefined): string | null {
+  const raw = (value ?? "").trim();
+  if (!raw) {
+    return null;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+  if (!match) {
+    return raw;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return raw;
+  }
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+/** The document kept on the shelf: clean text, no plain page or fetch extras. */
+export function saveDocument(page: FetchedPage, url: string): Document {
+  const metadata = page.document.metadata;
+  return {
+    schema_version: page.document.schema_version || 2,
+    metadata: {
+      title: metadata.title ?? siteOf(url),
+      author: metadata.author ?? null,
+      language: metadata.language ?? null,
+      source: { kind: "url", url },
+      cover: metadata.cover ?? null,
+      fetched_at: metadata.fetched_at ?? Math.floor(Date.now() / 1000),
+      read_via: metadata.read_via ?? "fetch service",
+      site: metadata.site ?? siteOf(url),
+      published: metadata.published ?? null,
+    },
+    chapters: page.document.chapters,
+  };
+}
+
+/** One line that tells the reader whether the saved copy was replaced. */
+export function saveNote(updated: boolean): string {
+  return updated
+    ? "Updated the saved copy of this page."
+    : "Saved to your shelf.";
+}
+
+function plainError(error: unknown): string {
+  if (typeof error === "string" && error.trim()) {
+    return error.trim();
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return "The page could not be opened. Try again.";
+}
+
+function metaLine(document: Document): string {
+  const metadata = document.metadata;
+  const site = (metadata.site ?? "").trim() || siteOf(metadata.source?.url ?? "");
+  const author = (metadata.author ?? "").trim();
+  const parts: string[] = [];
+  if (site) {
+    parts.push(site);
+  }
+  if (author && author.toLowerCase() !== site.toLowerCase()) {
+    parts.push(`By ${author}`);
+  }
+  const date = formatPublished(metadata.published);
+  if (date) {
+    parts.push(date);
+  }
+  return parts.join(" · ");
+}
+
+function isImageSource(src: string): boolean {
+  return /^https?:\/\//i.test(src) || /^data:image\//i.test(src);
+}
+
+/** Draw blocks of text, pictures and lists into a container. */
+export function renderBlocks(container: HTMLElement, blocks: Block[]): void {
+  for (const block of blocks) {
+    switch (block.type) {
+      case "heading": {
+        const level = Math.min(6, Math.max(1, block.level));
+        const heading = document.createElement(`h${level}` as "h1");
+        heading.textContent = block.content.text;
+        container.append(heading);
+        break;
+      }
+      case "paragraph": {
+        const p = document.createElement("p");
+        p.textContent = block.content.text;
+        container.append(p);
+        break;
+      }
+      case "quote": {
+        const quote = document.createElement("blockquote");
+        quote.textContent = block.content.text;
+        container.append(quote);
+        break;
+      }
+      case "list": {
+        const list = document.createElement(block.ordered ? "ol" : "ul");
+        for (const item of block.items) {
+          const li = document.createElement("li");
+          li.textContent = item.text;
+          list.append(li);
+        }
+        container.append(list);
+        break;
+      }
+      case "code": {
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = block.text;
+        pre.append(code);
+        container.append(pre);
+        break;
+      }
+      case "table": {
+        const table = document.createElement("table");
+        if (block.header.length > 0) {
+          const head = document.createElement("thead");
+          const row = document.createElement("tr");
+          for (const cell of block.header) {
+            const th = document.createElement("th");
+            th.textContent = cell.text;
+            row.append(th);
+          }
+          head.append(row);
+          table.append(head);
+        }
+        const body = document.createElement("tbody");
+        for (const line of block.rows) {
+          const row = document.createElement("tr");
+          for (const cell of line) {
+            const td = document.createElement("td");
+            td.textContent = cell.text;
+            row.append(td);
+          }
+          body.append(row);
+        }
+        table.append(body);
+        container.append(table);
+        break;
+      }
+      case "image": {
+        if (!block.data_base64 && !isImageSource(block.src)) {
+          break;
+        }
+        const figure = document.createElement("figure");
+        const image = document.createElement("img");
+        image.src = block.data_base64
+          ? `data:${block.media_type ?? "image/jpeg"};base64,${block.data_base64}`
+          : block.src;
+        image.alt = block.alt ?? "";
+        image.setAttribute("loading", "lazy");
+        figure.append(image);
+        if (block.alt) {
+          const caption = document.createElement("figcaption");
+          caption.textContent = block.alt;
+          figure.append(caption);
+        }
+        container.append(figure);
+        break;
+      }
+      case "footnote": {
+        const p = document.createElement("p");
+        p.className = "browser-footnote";
+        p.textContent = `[${block.label}] ${block.content.text}`;
+        container.append(p);
+        break;
+      }
+      case "divider": {
+        const rule = document.createElement("hr");
+        container.append(rule);
+        break;
+      }
+    }
+  }
+}
+
+/// The browser screen, mounted inside the app frame on desktop and full screen
+/// on a phone.
+export class BrowserView {
+  readonly element: HTMLElement;
+  private readonly handlers: BrowserHandlers;
+  private readonly urlInput: HTMLInputElement;
+  private readonly siteLabel: HTMLParagraphElement;
+  private readonly backButton: HTMLButtonElement;
+  private readonly forwardButton: HTMLButtonElement;
+  private readonly reloadButton: HTMLButtonElement;
+  private readonly phoneBackButton: HTMLButtonElement;
+  private readonly closeButton: HTMLButtonElement;
+  private readonly readerButton: HTMLButtonElement;
+  private readonly saveButton: HTMLButtonElement;
+  private readonly saveLine: HTMLParagraphElement;
+  private readonly content: HTMLElement;
+
+  private history: string[] = [];
+  private index = -1;
+  private status: BrowserStatus = "empty";
+  private page: FetchedPage | null = null;
+  private pageUrl = "";
+  private loadingUrl = "";
+  private failure = "";
+  private readerMode = true;
+  private purePlain = false;
+  private savedMessage: string | null = null;
+  private savedTone: "info" | "danger" = "info";
+  private saving = false;
+  private token = 0;
+
+  constructor(handlers: BrowserHandlers) {
+    this.handlers = handlers;
+    this.element = document.createElement("section");
+    this.element.className = "browser";
+    this.element.setAttribute("aria-label", "Browser");
+
+    const top = document.createElement("header");
+    top.className = "browser-top";
+
+    this.phoneBackButton = document.createElement("button");
+    this.phoneBackButton.className = "chrome-button browser-phone-back";
+    this.phoneBackButton.type = "button";
+    this.phoneBackButton.setAttribute("aria-label", "Back");
+    this.phoneBackButton.append(icon("back", { size: ICON_SIZE.inline }));
+    this.phoneBackButton.addEventListener("click", () => {
+      if (this.index > 0) {
+        this.goBack();
+      } else {
+        this.close();
+      }
+    });
+
+    const form = document.createElement("form");
+    form.className = "browser-address-form";
+    const field = document.createElement("div");
+    field.className = "browser-url-field";
+    field.append(icon("search", { size: ICON_SIZE.inline }));
+    const input = document.createElement("input");
+    input.className = "browser-url-input";
+    input.type = "text";
+    input.placeholder = "Search the web or enter an address";
+    input.setAttribute("aria-label", "Search or enter address");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        input.value = this.pageUrl;
+      }
+    });
+    this.urlInput = input;
+    field.append(input);
+    const go = document.createElement("button");
+    go.className = "button browser-go";
+    go.type = "submit";
+    go.textContent = "Go";
+    form.append(field, go);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) {
+        input.focus();
+        return;
+      }
+      void this.navigate(value);
+    });
+    top.append(this.phoneBackButton, form);
+
+    const row = document.createElement("div");
+    row.className = "browser-address-row";
+    this.backButton = this.navButton("back", "Back", () => this.goBack());
+    this.forwardButton = this.navButton("forward", "Forward", () => this.goForward());
+    this.reloadButton = this.navButton("refresh", "Reload", () => this.reload());
+    this.siteLabel = document.createElement("p");
+    this.siteLabel.className = "browser-site";
+    const spacer = document.createElement("span");
+    spacer.className = "browser-row-spacer";
+
+    this.readerButton = document.createElement("button");
+    this.readerButton.className = "browser-reader-toggle";
+    this.readerButton.type = "button";
+    this.readerButton.setAttribute("role", "switch");
+    this.readerButton.setAttribute("aria-checked", "true");
+    this.readerButton.textContent = "Reader mode";
+    this.readerButton.addEventListener("click", () => {
+      this.readerMode = !this.readerMode;
+      this.purePlain = false;
+      this.render();
+    });
+
+    this.saveButton = document.createElement("button");
+    this.saveButton.className = "button primary browser-save";
+    this.saveButton.type = "button";
+    this.saveButton.textContent = "Save to shelf";
+    this.saveButton.addEventListener("click", () => {
+      void this.save();
+    });
+
+    this.closeButton = document.createElement("button");
+    this.closeButton.className = "chrome-button browser-close";
+    this.closeButton.type = "button";
+    this.closeButton.setAttribute("aria-label", "Close browser");
+    this.closeButton.append(icon("close", { size: ICON_SIZE.inline }));
+    this.closeButton.addEventListener("click", () => this.close());
+
+    row.append(
+      this.backButton,
+      this.forwardButton,
+      this.reloadButton,
+      this.siteLabel,
+      spacer,
+      this.readerButton,
+      this.saveButton,
+      this.closeButton,
+    );
+    // The phone back arrow lives in the top bar; the address row keeps the
+    // history buttons, reload, site, reader toggle, save and close.
+
+    this.saveLine = document.createElement("p");
+    this.saveLine.className = "browser-save-note";
+    this.saveLine.setAttribute("role", "status");
+    this.saveLine.hidden = true;
+
+    this.content = document.createElement("div");
+    this.content.className = "browser-content";
+
+    this.element.append(top, row, this.saveLine, this.content);
+    this.render();
+  }
+
+  private navButton(iconName: "back" | "forward" | "refresh", label: string, run: () => void): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.className = "chrome-button browser-nav";
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.append(icon(iconName, { size: ICON_SIZE.inline }));
+    button.addEventListener("click", run);
+    return button;
+  }
+
+  /** The address on screen, or an empty string on the start page. */
+  get address(): string {
+    return this.pageUrl;
+  }
+
+  get state(): BrowserStatus {
+    return this.status;
+  }
+
+  /** Open an address (or a search) from the field or the start page. */
+  async navigate(raw: string): Promise<void> {
+    let url: string;
+    try {
+      url = addressFor(raw);
+    } catch (error) {
+      this.failure = plainError(error);
+      this.status = "failed";
+      this.loadingUrl = raw.trim();
+      this.page = null;
+      this.render();
+      return;
+    }
+    const next = this.history.slice(0, this.index + 1);
+    if (next[next.length - 1] !== url) {
+      next.push(url);
+      this.index = next.length - 1;
+    }
+    this.history = next;
+    await this.load(url);
+  }
+
+  goBack(): void {
+    if (this.index <= 0) {
+      return;
+    }
+    this.index -= 1;
+    void this.load(this.history[this.index]!);
+  }
+
+  goForward(): void {
+    if (this.index >= this.history.length - 1) {
+      return;
+    }
+    this.index += 1;
+    void this.load(this.history[this.index]!);
+  }
+
+  async reload(): Promise<void> {
+    const target = this.pageUrl || this.loadingUrl || this.history[this.index] || "";
+    if (!target) {
+      this.status = "empty";
+      this.render();
+      return;
+    }
+    let url = target;
+    try {
+      url = addressFor(target);
+    } catch {
+      // Keep the address as it was so the failed state can show its reason.
+    }
+    await this.load(url);
+  }
+
+  close(): void {
+    this.token += 1;
+    this.handlers.onClose();
+  }
+
+  /// Open a page and show loading, then reader or plain, or a plain failure.
+  private async load(url: string): Promise<void> {
+    const mine = ++this.token;
+    this.pageUrl = url;
+    this.loadingUrl = url;
+    this.urlInput.value = url;
+    this.page = null;
+    this.failure = "";
+    this.savedMessage = null;
+    this.savedTone = "info";
+    this.readerMode = true;
+    this.purePlain = false;
+    this.saving = false;
+    this.status = "loading";
+    this.render();
+    try {
+      const page = await this.handlers.fetchPage(url);
+      if (mine !== this.token) {
+        return;
+      }
+      this.page = page;
+      this.status = "ready";
+      const hasReader = page.readerFound && page.document.chapters.some((chapter) => chapter.blocks.length > 0);
+      this.readerMode = hasReader;
+      this.purePlain = false;
+      this.render();
+    } catch (error) {
+      if (mine !== this.token) {
+        return;
+      }
+      this.page = null;
+      this.failure = plainError(error);
+      this.status = "failed";
+      this.render();
+    }
+  }
+
+  private async save(): Promise<void> {
+    if (!this.page || this.saving || this.status !== "ready") {
+      return;
+    }
+    if (!this.page.readerFound || !this.page.document.chapters.some((chapter) => chapter.blocks.length > 0)) {
+      return;
+    }
+    const documentToSave = saveDocument(this.page, this.pageUrl);
+    const url = this.pageUrl;
+    this.saving = true;
+    this.savedMessage = null;
+    this.render();
+    try {
+      const answer = await this.handlers.savePage(url, documentToSave);
+      this.savedMessage = saveNote(answer.updated);
+      this.savedTone = "info";
+    } catch (error) {
+      this.savedMessage = `The page was not saved. ${plainError(error)}`;
+      this.savedTone = "danger";
+    } finally {
+      this.saving = false;
+      this.render();
+    }
+  }
+
+  private render(): void {
+    const current = this.pageUrl || this.loadingUrl;
+    const site = current ? siteOf(current) : "Start page";
+    this.siteLabel.textContent = site;
+    if (this.status !== "loading" && this.urlInput.value !== (this.pageUrl || "")) {
+      this.urlInput.value = this.pageUrl;
+    }
+    this.backButton.disabled = this.index <= 0;
+    this.forwardButton.disabled = this.index >= this.history.length - 1;
+    this.reloadButton.disabled = !current;
+    this.phoneBackButton.disabled = false;
+
+    const hasReader = Boolean(
+      this.page && this.page.readerFound && this.page.document.chapters.some((chapter) => chapter.blocks.length > 0),
+    );
+    this.readerButton.hidden = this.status !== "ready" || !hasReader;
+    this.readerButton.disabled = this.status !== "ready" || !hasReader;
+    this.readerButton.setAttribute("aria-checked", String(hasReader && this.readerMode));
+    this.readerButton.setAttribute("aria-pressed", String(hasReader && this.readerMode));
+
+    this.saveButton.hidden = this.status !== "ready";
+    this.saveButton.disabled = this.status !== "ready" || !hasReader || this.saving;
+    this.saveButton.textContent = this.saving ? "Saving..." : "Save to shelf";
+
+    if (this.savedMessage) {
+      this.saveLine.hidden = false;
+      this.saveLine.dataset.tone = this.savedTone;
+      this.saveLine.textContent = this.savedMessage;
+    } else {
+      this.saveLine.hidden = true;
+      this.saveLine.textContent = "";
+    }
+
+    this.content.replaceChildren();
+    if (this.status === "empty") {
+      this.renderStart();
+      return;
+    }
+    if (this.status === "loading") {
+      this.renderLoading();
+      return;
+    }
+    if (this.status === "failed") {
+      this.renderFailed();
+      return;
+    }
+    this.renderPage(hasReader);
+  }
+
+  private renderStart(): void {
+    const start = document.createElement("div");
+    start.className = "browser-start browser-state";
+    const mark = document.createElement("div");
+    mark.className = "browser-start-mark";
+    mark.append(icon("globe", { size: ICON_SIZE.feature }));
+    const title = document.createElement("h2");
+    title.textContent = "Search the web or open an address";
+    const note = document.createElement("p");
+    note.className = "browser-start-note";
+    note.textContent = "Paste a link, or search for a page. Reader mode shows its main text without menus and adverts.";
+    const form = document.createElement("form");
+    form.className = "browser-start-form";
+    const input = document.createElement("input");
+    input.className = "browser-start-input";
+    input.type = "text";
+    input.placeholder = "Search or enter an address";
+    input.setAttribute("aria-label", "Search or enter address");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    const submit = document.createElement("button");
+    submit.className = "button primary";
+    submit.type = "submit";
+    submit.textContent = "Search";
+    form.append(input, submit);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) {
+        input.focus();
+        return;
+      }
+      void this.navigate(value);
+    });
+    start.append(mark, title, note, form);
+    this.content.append(start);
+  }
+
+  private renderLoading(): void {
+    const box = document.createElement("div");
+    box.className = "browser-state browser-loading";
+    const skeleton = document.createElement("div");
+    skeleton.className = "browser-skeleton";
+    for (let index = 0; index < 4; index += 1) {
+      const line = document.createElement("span");
+      skeleton.append(line);
+    }
+    const site = document.createElement("p");
+    site.className = "browser-loading-site";
+    site.textContent = siteOf(this.loadingUrl);
+    const note = document.createElement("p");
+    note.className = "browser-loading-note";
+    note.textContent = "Fetching the page and finding the main text.";
+    box.append(skeleton, site, note);
+    this.content.append(box);
+  }
+
+  private renderFailed(): void {
+    const box = document.createElement("div");
+    box.className = "browser-state browser-failed";
+    const mark = document.createElement("div");
+    mark.className = "browser-failed-mark";
+    mark.append(icon("globe", { size: ICON_SIZE.feature }));
+    const title = document.createElement("h2");
+    title.textContent = "This page could not be opened";
+    const reason = document.createElement("p");
+    reason.className = "browser-reason";
+    reason.textContent = this.failure || "The page could not be opened. Try again.";
+    const retry = document.createElement("button");
+    retry.className = "button primary";
+    retry.type = "button";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => {
+      void this.reload();
+    });
+    box.append(mark, title, reason, retry);
+    this.content.append(box);
+  }
+
+  private renderPage(hasReader: boolean): void {
+    const page = this.page;
+    if (!page) {
+      this.renderFailed();
+      return;
+    }
+    if (!hasReader) {
+      this.renderNoMainText(page);
+      return;
+    }
+    if (!this.readerMode) {
+      this.renderPlain(page, "Plain page");
+      return;
+    }
+    const article = document.createElement("article");
+    article.className = "browser-reader";
+    const header = document.createElement("header");
+    header.className = "browser-reader-head";
+    const title = document.createElement("h1");
+    title.className = "browser-reader-title";
+    title.textContent = page.document.metadata.title ?? siteOf(this.pageUrl);
+    const meta = document.createElement("p");
+    meta.className = "browser-reader-meta";
+    const line = metaLine(page.document);
+    meta.textContent = line;
+    meta.hidden = line.length === 0;
+    header.append(title, meta);
+    article.append(header);
+    const column = document.createElement("div");
+    column.className = "browser-reader-column";
+    for (const chapter of page.document.chapters) {
+      renderBlocks(column, chapter.blocks);
+    }
+    article.append(column);
+    this.content.append(article);
+  }
+
+  private renderNoMainText(page: FetchedPage): void {
+    const box = document.createElement("div");
+    box.className = "browser-no-main";
+    const line = document.createElement("p");
+    line.className = "browser-no-main-line";
+    line.textContent = "No main text was found on this page.";
+    const plainButton = document.createElement("button");
+    plainButton.className = "button";
+    plainButton.type = "button";
+    plainButton.textContent = this.purePlain ? "Hide plain page" : "Show plain page";
+    plainButton.addEventListener("click", () => {
+      this.purePlain = !this.purePlain;
+      this.render();
+    });
+    box.append(line, plainButton);
+    this.content.append(box);
+    if (this.purePlain) {
+      this.renderPlain(page, "Plain page");
+    }
+  }
+
+  private renderPlain(page: FetchedPage, label: string): void {
+    const plain = page.plain ?? [];
+    if (plain.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "browser-state browser-empty";
+      const line = document.createElement("p");
+      line.textContent = "This page has no text to show.";
+      empty.append(line);
+      this.content.append(empty);
+      return;
+    }
+    const section = document.createElement("section");
+    section.className = "browser-plain";
+    const heading = document.createElement("p");
+    heading.className = "browser-plain-label";
+    heading.textContent = label;
+    section.append(heading);
+    const body = document.createElement("div");
+    body.className = "browser-plain-body";
+    renderBlocks(body, plain);
+    section.append(body);
+    this.content.append(section);
+  }
+}

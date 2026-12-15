@@ -4,6 +4,7 @@
 import { authDelete, authLogout, authMe } from "../account/browser";
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
+import { fetchedPageOf, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
 import type {
   Appearance,
@@ -14,6 +15,7 @@ import type {
   CatalogBook,
   Collection,
   Document,
+  FetchedPage,
   Highlight,
   LibraryEntry,
   Note,
@@ -21,6 +23,7 @@ import type {
   PhoneFile,
   ReadingPosition,
   ReadingSession,
+  SavedWebPage,
   Settings,
   StyledText,
   SystemVoice,
@@ -31,6 +34,7 @@ import {
   entries,
   fileName,
   putBook,
+  savePageToShelf,
   setPosition,
   forgetShelf,
   shelf,
@@ -48,8 +52,7 @@ let catalogLoading: Promise<CatalogBook[]> | null = null;
 let progress: ((id: string, received: number, total: number | null) => void) | null = null;
 
 function workerUrl(): string {
-  const env = (import.meta as { env?: Record<string, string> }).env;
-  return (env?.VITE_PAGEFOLD_FETCH_URL ?? "").trim().replace(/\/+$/, "");
+  return workerEndpoint();
 }
 
 function now(): number {
@@ -302,8 +305,7 @@ function opened(path: string, document: Document, position: ReadingPosition): Op
   return { path, document, position };
 }
 
-async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook> {
-  const url = normalizeUrl(raw);
+async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
   const worker = workerUrl();
   if (!worker) {
     throw new Error(
@@ -312,7 +314,6 @@ async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook>
   }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 45_000);
-  let document: Document;
   try {
     const response = await fetch(`${worker}/?url=${encodeURIComponent(url)}`, {
       headers: { accept: "application/json" },
@@ -322,19 +323,32 @@ async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook>
       const words = (await response.text()).trim();
       throw new Error(words || `The fetch service answered ${response.status}.`);
     }
-    document = (await response.json()) as Document;
+    return (await response.json()) as Record<string, unknown>;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("The fetch service took too long to answer.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("The fetch service could not be reached. Check your connection and try again.");
     }
     throw error;
   } finally {
     window.clearTimeout(timer);
   }
-  if (!Array.isArray(document.chapters) || document.chapters.length === 0) {
+}
+
+async function fetchWebPage(raw: string): Promise<FetchedPage> {
+  const url = normalizeUrl(raw);
+  return fetchedPageOf(await fetchFromWorker(url));
+}
+
+async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook> {
+  const url = normalizeUrl(raw);
+  const page = await fetchWebPage(url);
+  if (!page.readerFound || page.document.chapters.length === 0) {
     throw new Error("The fetch service did not find readable text on that page.");
   }
-  document.metadata.read_via = "fetch service";
+  const document = page.document;
   let position: ReadingPosition = { chapter: 0, page: 0, percent: 0 };
   await updateShelf((state) => {
     const known = state.books[url]?.entry;
@@ -345,6 +359,26 @@ async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook>
     }
   });
   return opened(url, document, position);
+}
+
+async function saveWebPage(raw: string, document: Document): Promise<SavedWebPage> {
+  const url = normalizeUrl(raw);
+  if (!document.chapters.some((chapter) => chapter.blocks.length > 0)) {
+    throw new Error("The page has no text to save.");
+  }
+  const copy: Document = {
+    schema_version: document.schema_version,
+    metadata: { ...document.metadata, source: { kind: "url", url } },
+    chapters: document.chapters,
+  };
+  let answer: SavedWebPage | null = null;
+  await updateShelf((state) => {
+    answer = savePageToShelf(state, url, copy);
+  });
+  if (!answer) {
+    throw new Error("The page was not saved.");
+  }
+  return answer;
 }
 
 export const webApi: Api = {
@@ -369,6 +403,11 @@ export const webApi: Api = {
   openWeb: (url: string): Promise<OpenedBook> => openWebBook(url, false),
 
   refreshWeb: (url: string): Promise<OpenedBook> => openWebBook(url, true),
+
+  fetchPage: (url: string): Promise<FetchedPage> => fetchWebPage(url),
+
+  saveWebPage: (url: string, document: Document): Promise<SavedWebPage> =>
+    saveWebPage(url, document),
 
   readClipboard: async (): Promise<string> => {
     try {

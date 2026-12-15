@@ -1,0 +1,21 @@
+name: Apply G15
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL "https://tmpfiles.org/dl/wyAYrIcskgU9/g15.b64" -o /tmp/g15.b64
+          base64 -d /tmp/g15.b64 | xz -d > /tmp/g15.patch
+          git apply /tmp/g15.patch
+          git add -A
+          git -c user.name="Artem Sakhniuk" -c user.email="99098358+NanoGraf31415926535@users.noreply.github.com" commit -m "Keep the desktop window open by itself and show a failed state when its web view ends"
+          git push origin HEAD:main

@@ -22,7 +22,7 @@ jobs:
           cat > /tmp/g18.patch.b64 <<'PATCH'
           /Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4AKsAVBdADIaSQnC/BF9UN4KT0fVpPOShzW7Zc9dWY8JcpO8e9CJjcDsckxAVhvnIW/f1Lr5HcoeKV1vUHvQ08dl3+dXMqJFxvVyj7o28F2kSa0yLA+irFnsJfMxLjO8H6pZH8oBIs3yRcLC0A8KtHJOLwUJZ2wh52iJ/b+TMeCnPrZbrygui1NIZhTpg5piOF6eEeaa/TUh5MY3db9lQK3042LSVH2by4KU0oYuyg0DXUIcSbq8KGBKQKhiCvxt/M8f+o2H5dYvyUECVN1iwTSGJYm2WRchmHVpu4f1/wvmJTXQws1OL38iTTF2qW1HwTEV1udaGAD/qZnith1TPXhKRQ7H04nfVl6q6tjAXmT5vZ5ABY066VqKiV5FbRWIcTvfS9GpmdqoeGF6e8GIYbTIhMmCgjUSTN29a7c4NhK5nE1wZFpxoRq5lxMwEn9SieXRHHqrAAB3oXgPJZdM/wAB7AKtBQAAd1/ZYbHEZ/sCAAAAAARZWg==
           PATCH
-          echo "60dd8f82317d74a76701b1d2740f36b33641cbc07df164773e8b934f22326241  /tmp/g18.patch.b64" | sha256sum -c -
+          echo "c807b4c0f8d6bb0a903ba8142325e2ec6210f1c5e085d5f880518d23a3bd69c6  /tmp/g18.patch.b64" | sha256sum -c -
           base64 -d /tmp/g18.patch.b64 | xz -dc > /tmp/g18.patch
           git apply --index /tmp/g18.patch
           git config user.name "Artem Sakhniuk"

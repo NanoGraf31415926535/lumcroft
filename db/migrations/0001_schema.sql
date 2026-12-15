@@ -1,7 +1,7 @@
 -- Pagefold shelf schema for Neon Postgres.
 --
--- One owner per row. The owner is the Clerk user id, a text such as
--- user_2abcDEF. Every table below carries that id, and no row can be written
+-- One owner per row. The owner is the Pagefold account user id, a text such as
+-- u_2abcDEF. Every table below carries that id, and no row can be written
 -- without one. The row level security policies are in 0002_rls.sql.
 --
 -- The shape follows the shelf document of crates/pagefold-shelf: books,
@@ -14,8 +14,8 @@
 -- Every statement can run again without harm.
 
 -- The owner root. A row is made the first time a signed in user calls the
--- service. Clerk owns the password, the email and the sign in itself, so this
--- table holds no secret.
+-- service. The sign in credentials live in auth_credentials, so this table
+-- holds no secret.
 create table if not exists pagefold_users (
     id text primary key,
     email text,

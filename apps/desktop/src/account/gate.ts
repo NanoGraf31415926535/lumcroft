@@ -1,8 +1,9 @@
 // The door of the app: an account, or the sign in screen and nothing else.
 //
 // The web signs in on `/signin.html` with our own Worker: an email and a
-// password, and an HttpOnly session cookie. The window signs in through the
-// system browser and comes back with a deep link. Both keep the shelf in Neon
+// password, and an HttpOnly session cookie. The desktop window signs in on the
+// same card, with the same email and password, through Rust commands that keep
+// the session token in the platform secure store. Both keep the shelf in Neon
 // under the account; neither keeps a copy on the device.
 
 import { api } from "../api";
@@ -11,44 +12,68 @@ import { live } from "../platform";
 import { authMe } from "./browser";
 import { signInScreen } from "./screen";
 import type { AccountView } from "./types";
-import { signedOut } from "./types";
+
+/// The desktop account calls the door needs. A test can pass a stand-in.
+export interface AccountService {
+  account(): Promise<AccountView>;
+  accountSignIn(email: string, password: string): Promise<AccountView>;
+  accountRegister(email: string, password: string): Promise<string>;
+}
+
+function plainError(failure: unknown, fallback: string): string {
+  if (typeof failure === "string" && failure.trim()) {
+    return failure.trim();
+  }
+  if (failure instanceof Error && failure.message.trim()) {
+    return failure.message.trim();
+  }
+  return fallback;
+}
+
+/// The desktop path can be tested with a stand-in service and without a window.
+export interface AccountGateOptions {
+  windowed?: boolean;
+  service?: AccountService;
+}
 
 /// Show the door, or answer the account that is already signed in.
-export async function enterAccount(root: HTMLElement): Promise<AccountView | null> {
-  if (live) {
-    let view: AccountView;
+export async function enterAccount(
+  root: HTMLElement,
+  options: AccountGateOptions = {},
+): Promise<AccountView | null> {
+  if (options.windowed ?? live) {
+    const desktop: AccountService = options.service ?? {
+      account: () => api.account(),
+      accountSignIn: (email, password) => api.accountSignIn(email, password),
+      accountRegister: (email, password) => api.accountRegister(email, password),
+    };
+    let view: AccountView | null = null;
+    let notice: string | undefined;
     try {
-      view = await api.account();
+      view = await desktop.account();
     } catch (failure) {
-      view = signedOut();
-      signInScreen(root, {
-        onSignedIn: () => window.location.reload(),
-        onDesktopSignIn: async () => {
-          await api.accountSignIn();
-        },
-        notice:
-          failure instanceof Error
-            ? failure.message
-            : "The account could not be read. Sign in again.",
-      });
-      return null;
+      notice = plainError(failure, "The account could not be read. Sign in again.");
     }
-    if (view.signed_in) {
+    if (view?.signed_in) {
       return view;
     }
-    signInScreen(root, {
-      onSignedIn: () => window.location.reload(),
-      onDesktopSignIn: async () => {
-        await api.accountSignIn();
-      },
+    return new Promise<AccountView | null>((resolve) => {
+      signInScreen(root, {
+        notice,
+        signIn: (email, password) => desktop.accountSignIn(email, password),
+        register: (email, password) => desktop.accountRegister(email, password),
+        onSignedIn: (account) => {
+          if (account) {
+            resolve(account);
+            return;
+          }
+          void desktop
+            .account()
+            .then((next) => resolve(next.signed_in ? next : null))
+            .catch(() => resolve(null));
+        },
+      });
     });
-    // The Rust side tells the page when the deep link brings the account back.
-    void api.onAccountChanged((next) => {
-      if (next.signed_in) {
-        window.location.reload();
-      }
-    });
-    return null;
   }
 
   // The web: the session is a cookie of the shelf service. Without one the

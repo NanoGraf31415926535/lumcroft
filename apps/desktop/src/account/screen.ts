@@ -20,13 +20,26 @@ import type { AccountView, DeleteReport } from "./types";
 
 export interface SignInOptions {
   /// Go on when a session is made.
-  onSignedIn: () => void;
+  onSignedIn: (account?: AccountView) => void | Promise<void>;
   /// Open the create account side of the card first.
   create?: boolean;
-  /// Desktop only: open the system browser for the sign in page.
-  onDesktopSignIn?: () => Promise<void>;
   /// One sentence to show before anything happens.
   notice?: string;
+  /// Sign in with our own Worker. The window passes a Rust command here.
+  signIn?: (email: string, password: string) => Promise<AccountView | void>;
+  /// Make an account with our own Worker. The window passes a Rust command here.
+  register?: (email: string, password: string) => Promise<string>;
+}
+
+/// A plain sentence from either an Error or a command rejection.
+function plainError(failure: unknown, fallback: string): string {
+  if (typeof failure === "string" && failure.trim()) {
+    return failure.trim();
+  }
+  if (failure instanceof Error && failure.message.trim()) {
+    return failure.message.trim();
+  }
+  return fallback;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -176,11 +189,16 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   error.setAttribute("role", "alert");
   error.setAttribute("aria-live", "polite");
 
+  const waiting = el("p", "account-wait", "Signing you in…");
+  waiting.hidden = true;
+  waiting.setAttribute("role", "status");
+  waiting.setAttribute("aria-live", "polite");
+
   const submit = el("button", "ctl-button account-button", "Sign in");
   submit.type = "submit";
   submit.dataset.tone = "primary";
 
-  form.append(emailField, passwordField, codeField, error, submit);
+  form.append(emailField, passwordField, codeField, waiting, error, submit);
 
   const switchMode = el("button", "account-link", "Create an account");
   switchMode.type = "button";
@@ -243,10 +261,14 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     }
   };
 
-  const setBusy = (on: boolean, label: string) => {
+  const setBusy = (on: boolean, label: string, waitingText = "") => {
     busy = on;
     submit.disabled = on;
     submit.setAttribute("aria-busy", on ? "true" : "false");
+    waiting.hidden = !on || !waitingText;
+    if (on && waitingText) {
+      waiting.textContent = waitingText;
+    }
     submit.replaceChildren();
     if (on) {
       const dot = el("span", "account-button-dot");
@@ -328,7 +350,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         codeLink.hidden = true;
         watchClock();
       } catch (failure) {
-        say(failure instanceof Error ? failure.message : "The code could not be sent.");
+        say(plainError(failure, "The code could not be sent."));
       } finally {
         setBusy(false, creating ? "Create account" : "Sign in");
       }
@@ -358,16 +380,22 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         password.focus();
         return;
       }
-      setBusy(true, creating ? "Creating…" : codeMode ? "Checking…" : "Signing in…");
+      setBusy(
+        true,
+        creating ? "Creating…" : codeMode ? "Checking…" : "Signing in…",
+        creating ? "Creating your account…" : codeMode ? "Checking your code…" : "Signing you in…",
+      );
       say("");
       try {
         if (codeMode) {
           await authVerifyCode(address, code.value.trim());
-          options.onSignedIn();
+          await options.onSignedIn();
           return;
         }
         if (creating) {
-          const sentence = await authRegister(address, secret);
+          const sentence = options.register
+            ? await options.register(address, secret)
+            : await authRegister(address, secret);
           creating = false;
           codeMode = false;
           password.value = "";
@@ -376,14 +404,14 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           password.focus();
           return;
         }
-        await authLogin(address, secret);
-        options.onSignedIn();
+        const account = options.signIn
+          ? await options.signIn(address, secret)
+          : await authLogin(address, secret);
+        await options.onSignedIn(account ?? undefined);
       } catch (failure) {
-        say(failure instanceof Error ? failure.message : "Something went wrong. Try again.");
+        say(plainError(failure, "Something went wrong. Try again."));
       } finally {
-        if (!creating || busy) {
-          setBusy(false, codeMode ? "Verify code" : creating ? "Create account" : "Sign in");
-        }
+        setBusy(false, codeMode ? "Verify code" : creating ? "Create account" : "Sign in");
       }
     })();
   });
@@ -397,24 +425,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     }
   });
   window.setTimeout(() => {
-    if (!options.onDesktopSignIn) {
-      email.focus();
-    }
+    email.focus();
   }, 0);
-
-  // The desktop window signs in through the system browser, not with a field.
-  if (options.onDesktopSignIn) {
-    form.hidden = true;
-    switchMode.hidden = true;
-    divider.hidden = true;
-    const open = el("button", "ctl-button account-button", "Sign in in your browser");
-    open.type = "button";
-    open.dataset.tone = "primary";
-    open.addEventListener("click", () => {
-      void options.onDesktopSignIn?.();
-    });
-    card.insertBefore(open, switchMode);
-  }
 }
 
 /// The Account page inside the app: the email, Sign out and Delete account.
@@ -468,7 +480,7 @@ export function accountPage(
       .then(() => hooks.onSignedOut())
       .catch((failure: unknown) => {
         out.disabled = false;
-        hooks.onNotice(failure instanceof Error ? failure.message : "The sign out did not work.");
+        hooks.onNotice(plainError(failure, "The sign out did not work."));
       });
   });
 
@@ -492,7 +504,7 @@ export function accountPage(
         })
         .catch((failure: unknown) => {
           erase.disabled = false;
-          hooks.onNotice(failure instanceof Error ? failure.message : "The delete did not work.");
+          hooks.onNotice(plainError(failure, "The delete did not work."));
         });
     });
   });
@@ -551,8 +563,7 @@ export function accountPage(
           hooks.onNotice(sentence);
         })
         .catch((failure: unknown) => {
-          said.textContent =
-            failure instanceof Error ? failure.message : "The password was not changed. Try again.";
+          said.textContent = plainError(failure, "The password was not changed. Try again.");
         })
         .finally(() => {
           save.disabled = false;

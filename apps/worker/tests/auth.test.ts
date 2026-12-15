@@ -90,11 +90,14 @@ function cookieOf(response: Response): string {
 
 async function call(
   path: string,
-  options: { method?: string; cookie?: string; body?: unknown; ip?: string } = {},
+  options: { method?: string; cookie?: string; token?: string; body?: unknown; ip?: string } = {},
 ): Promise<{ status: number; body: Record<string, unknown>; response: Response }> {
   const headers: Record<string, string> = {};
   if (options.cookie) {
     headers.cookie = options.cookie;
+  }
+  if (options.token) {
+    headers.authorization = `Bearer ${options.token}`;
   }
   if (options.ip) {
     headers["cf-connecting-ip"] = options.ip;
@@ -200,6 +203,28 @@ test("register, sign in, me, sign out: the old cookie stops working", async () =
   assert.equal(again.status, 401);
   assert.match(String(again.body.error), /Sign in/);
   const closed = await call("/v1/shelf", { cookie });
+  assert.equal(closed.status, 401);
+});
+
+test("the desktop window uses its stored token as a Bearer header and signs out on the server", async () => {
+  const signed = await newAccount("window@example.com", "the window password", "198.51.100.40");
+  const raw = signed.headers.get("set-cookie") ?? "";
+  const token = /pagefold_session=([^;]+)/.exec(raw)?.[1] ?? "";
+  assert.ok(token.length > 20, "the sign in starts a session token");
+
+  const me = await call("/v1/auth/me", { token });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.signed_in, true);
+  assert.equal((me.body.user as { email: string }).email, "window@example.com");
+
+  const shelf = await call("/v1/shelf", { token });
+  assert.equal(shelf.status, 200);
+
+  const out = await call("/v1/auth/logout", { method: "POST", token });
+  assert.equal(out.status, 200);
+  const after = await call("/v1/auth/me", { token });
+  assert.equal(after.status, 401);
+  const closed = await call("/v1/shelf", { token });
   assert.equal(closed.status, 401);
 });
 

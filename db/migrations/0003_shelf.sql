@@ -363,7 +363,7 @@ begin
 end
 $$;
 
--- Remove every row of the signed in user. The account itself stays in Clerk.
+-- Remove every row of the signed in user. The account itself stays.
 create or replace function pagefold_shelf_erase() returns integer
 language plpgsql
 as $$

@@ -3,8 +3,8 @@
 -- Postgres itself decides which rows a request can read or write. The policy is
 -- one line on every table: the owner of the row must be the signed in user.
 --
--- The signed in user comes from the Clerk session token. The service checks the
--- token, then puts its claims in the transaction:
+-- The signed in user comes from the Pagefold session token. The service checks
+-- the token, then puts its claims in the transaction:
 --
 --     select set_config('request.jwt.claims', '{"sub":"user_2abc"}', true);
 --
@@ -18,7 +18,7 @@
 
 create schema if not exists auth;
 
--- The Clerk user id of the current statement, or null.
+-- The Pagefold user id of the current statement, or null.
 create or replace function auth.user_id() returns text
 language sql
 stable
@@ -29,7 +29,7 @@ as $$
     )
 $$;
 
--- The Clerk session id of the current statement, or null.
+-- The Pagefold session id of the current statement, or null.
 create or replace function auth.session_id() returns text
 language sql
 stable

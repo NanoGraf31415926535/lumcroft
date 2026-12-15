@@ -1,20 +1,20 @@
 //! The account of the person using Pagefold on this computer.
 //!
-//! Sign in happens in the system browser, on the Pagefold sign in page, and comes back
-//! with the `pagefold://auth` deep link. The app checks the token with the
-//! Pagefold service, keeps the user id and the email, and forgets the
-//! token at once. Nothing secret is written to a log, and no session token is
-//! written to disk: the user id and the email go into the OS keychain, and the
-//! session id does too, because it is the only way to renew a short
-//! session token later.
+//! Sign in happens inside the window, with the same own email and password
+//! sign in that the web uses. The Rust side calls the deployed Worker, receives
+//! the session token from `Set-Cookie`, keeps it in the platform secure store,
+//! and sends it as an `Authorization: Bearer` header on later account calls.
 //!
 //! The shelf itself never opens without an account: `AppState::shelf` answers
 //! with one plain sentence instead.
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager};
+use pagefold_account::{
+    api_url, forget_account, store_account, stored_account, AuthClient, SecretStore, SIGN_IN,
+};
+use serde::Serialize;
+use tauri::Manager;
 
 use crate::AppState;
 
@@ -22,23 +22,8 @@ use crate::AppState;
 const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";
 const KEYCHAIN_USER: &str = "account";
 
-/// The sentence a page shows when the door is shut.
-pub const SIGN_IN: &str = "Sign in to use Pagefold. Your books are in your account.";
-
 /// The account that is signed in on this computer.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Account {
-    /// The user id. It owns every row of the shelf.
-    pub user_id: String,
-    /// The email of the account, when the session token or the sign in link named
-    /// one. Empty when it is not known.
-    #[serde(default)]
-    pub email: String,
-    /// The browser session id.
-    /// asked to erase the shelf or to delete the account.
-    #[serde(default)]
-    pub session_id: Option<String>,
-}
+pub use pagefold_account::Account;
 
 /// What a page reads to draw the account screen.
 #[derive(Clone, Serialize)]
@@ -69,70 +54,70 @@ pub struct StorageView {
 struct Tokens {
     /// The Pagefold service, without a trailing slash.
     api: String,
-    /// A short session token, good for this request only.
+    /// The session token kept by the account.
     token: String,
 }
 
-fn api_base() -> Result<String, String> {
-    let base = std::env::var("PAGEFOLD_API_URL")
-        .unwrap_or_default()
-        .trim()
-        .trim_end_matches('/')
-        .to_string();
-    if base.is_empty() {
-        return Err(
-            "Pagefold is not set up on this computer: PAGEFOLD_API_URL is not set.".to_string(),
-        );
-    }
-    Ok(base)
-}
-
 /// Read and write the account in the OS keychain.
-///
-/// A phone has no keychain through this crate, and a desktop without a keyring
-/// service keeps the account only while the app runs.
 mod keychain {
-    use super::{Account, KEYCHAIN_SERVICE, KEYCHAIN_USER};
+    use super::*;
+
+    struct Keychain;
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     fn entry() -> Result<keyring::Entry, String> {
         keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
-            .map_err(|error| format!("cannot open the keychain ({error})"))
+            .map_err(|error| format!("the keychain said {error}"))
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    pub fn read() -> Option<Account> {
-        let text = entry().ok()?.get_password().ok()?;
-        serde_json::from_str(&text).ok()
-    }
+    impl SecretStore for Keychain {
+        fn read(&self) -> Option<String> {
+            entry().ok()?.get_password().ok()
+        }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    pub fn read() -> Option<Account> {
-        None
-    }
+        fn write(&self, text: &str) -> Result<(), String> {
+            entry()?
+                .set_password(text)
+                .map_err(|error| format!("the keychain said {error}"))
+        }
 
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    pub fn write(account: &Account) -> Result<(), String> {
-        let text = serde_json::to_string(account).map_err(|error| error.to_string())?;
-        entry()?.set_password(&text).map_err(|error| {
-            format!("the account stays only while Pagefold runs: the keychain said {error}")
-        })
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    pub fn write(_account: &Account) -> Result<(), String> {
-        Err("the account stays only while Pagefold runs".to_string())
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    pub fn clear() {
-        if let Ok(entry) = entry() {
-            let _ = entry.delete_credential();
+        fn clear(&self) {
+            if let Ok(entry) = entry() {
+                let _ = entry.delete_credential();
+            }
         }
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    pub fn clear() {}
+    impl SecretStore for Keychain {
+        fn read(&self) -> Option<String> {
+            None
+        }
+
+        fn write(&self, _text: &str) -> Result<(), String> {
+            Err("this device has no secure store for a sign in".to_string())
+        }
+
+        fn clear(&self) {}
+    }
+
+    /// The account kept from the last run, when it has a session token.
+    pub fn read() -> Option<Account> {
+        stored_account(&Keychain)
+    }
+
+    /// Keep the account and its session token in the keychain.
+    pub fn write(account: &Account) -> Result<(), String> {
+        store_account(&Keychain, account).map_err(|error| {
+            format!("Pagefold could not save your sign in on this computer: {error}")
+        })
+    }
+
+    /// Forget the account in the keychain.
+    pub fn clear() {
+        forget_account(&Keychain);
+    }
 }
 
 /// The account that was kept from the last run, if there is one.
@@ -207,44 +192,90 @@ pub fn account(state: tauri::State<'_, AppState>) -> AccountView {
     view(state.inner())
 }
 
-/// Open the Pagefold sign in page in the system browser.
+/// Sign in inside the window with email and password.
 ///
-/// The page comes back with `pagefold://auth`. That address carries the token,
-/// and the deep link handler below finishes the sign in.
+/// The Tauri side makes the call to the deployed Worker, because the webview
+/// has another origin and cannot read the service itself. The session token is
+/// kept in the platform secure store, so closing and reopening keeps it.
 #[tauri::command]
-pub fn account_sign_in(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    use tauri_plugin_opener::OpenerExt;
+pub async fn account_sign_in(
+    state: tauri::State<'_, AppState>,
+    email: String,
+    password: String,
+) -> Result<AccountView, String> {
+    let address = email.trim().to_string();
+    if address.is_empty() {
+        return Err("Enter your email address.".to_string());
+    }
+    if password.is_empty() {
+        return Err("Enter your password.".to_string());
+    }
+    let signed_in = tauri::async_runtime::spawn_blocking(move || {
+        let client = AuthClient::from_env()?;
+        client.sign_in(&address, &password)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
 
-    let issuer = std::env::var("PAGEFOLD_SIGN_IN_URL")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "https://pagefold-23p.pages.dev/signin.html".to_string());
-    let url = format!("{issuer}?redirect_url=pagefold://auth");
-    app.opener()
-        .open_url(url.clone(), None::<&str>)
-        .map_err(|error| format!("cannot open the browser ({error})"))?;
-    Ok(serde_json::json!({ "url": url }))
+    if let Err(message) = keychain::write(&signed_in) {
+        // The session was made on the server. End it again, because the next
+        // start could not find it here.
+        if let Ok(token) = signed_in.token() {
+            let token = token.to_string();
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                if let Ok(client) = AuthClient::from_env() {
+                    let _ = client.sign_out(&token);
+                }
+            })
+            .await;
+        }
+        return Err(message);
+    }
+    state.set_account(signed_in);
+    state.forget_shelf();
+    Ok(view(state.inner()))
 }
 
-/// Forget the account on this computer.
+/// Make an account from inside the window and answer the sentence to show.
 #[tauri::command]
-pub fn account_sign_out(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> serde_json::Value {
-    forget(&app, state.inner());
-    serde_json::json!({})
+pub async fn account_register(email: String, password: String) -> Result<String, String> {
+    let address = email.trim().to_string();
+    if address.is_empty() {
+        return Err("Enter your email address.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = AuthClient::from_env()?;
+        client.register(&address, &password)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// End the session on the service and forget the account on this computer.
+#[tauri::command]
+pub async fn account_sign_out(state: tauri::State<'_, AppState>) -> Result<AccountView, String> {
+    if let Some(account) = state.inner().account() {
+        if let Ok(token) = account.token() {
+            let token = token.to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                let client = AuthClient::from_env()?;
+                client.sign_out(&token)
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+        }
+    }
+    forget(state.inner());
+    Ok(view(state.inner()))
 }
 
 /// Erase the shelf of this account, and the account itself when the service
 /// can do that.
 #[tauri::command]
 pub async fn account_delete(
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let tokens = tokens(state.inner()).await?;
+    let tokens = tokens(state.inner())?;
     let reply = send(
         "DELETE",
         &format!("{}/v1/shelf", tokens.api),
@@ -286,7 +317,7 @@ pub async fn account_delete(
     }
 
     if shelf_erased {
-        forget(&app, state.inner());
+        forget(state.inner());
     }
     Ok(serde_json::json!({
         "shelf_erased": shelf_erased,
@@ -308,7 +339,7 @@ pub async fn account_import_check(
         return Ok(offer(false, 0, 0, 0, None));
     }
     let before = books_in_file(&path)?;
-    let tokens = match tokens(state.inner()).await {
+    let tokens = match tokens(state.inner()) {
         Ok(tokens) => tokens,
         Err(error) => return Ok(offer(true, before, 0, 0, Some(error))),
     };
@@ -346,7 +377,7 @@ pub async fn account_import(
         ));
     };
     let before = books_in_file(&path)?;
-    let tokens = tokens(state.inner()).await?;
+    let tokens = tokens(state.inner())?;
     let already = books_in_account(&tokens).await.unwrap_or(0);
     if already > 0 {
         remember_dismissed(&app);
@@ -492,43 +523,19 @@ fn remember_dismissed(app: &tauri::AppHandle) {
 }
 
 /// Forget the account and close the shelf.
-fn forget(app: &tauri::AppHandle, state: &AppState) {
+fn forget(state: &AppState) {
     keychain::clear();
     state.forget_account();
     state.forget_shelf();
-    let _ = app.emit("account-changed", view(state));
 }
 
-/// One short session token, taken from the session the account kept.
-async fn tokens(state: &AppState) -> Result<Tokens, String> {
-    let api = api_base()?;
+/// The token and service address for one account call.
+fn tokens(state: &AppState) -> Result<Tokens, String> {
     let account = state.account().ok_or_else(|| SIGN_IN.to_string())?;
-    let session = account
-        .session_id
-        .filter(|held| !held.trim().is_empty())
-        .ok_or_else(|| "Sign in again, so Pagefold can renew your session.".to_string())?;
-    let reply = send(
-        "POST",
-        &format!("{api}/v1/desktop/token"),
-        None,
-        Some(&serde_json::json!({ "session_id": session })),
-    )
-    .await?;
-    if reply.status != 200 {
-        return Err(sentence_of(
-            &reply,
-            "The sign in could not be renewed. Sign in again.",
-        ));
-    }
-    let token = reply
-        .body
-        .get("token")
-        .and_then(|value| value.as_str())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "The sign in could not be renewed. Sign in again.".to_string())?;
+    let token = account.token()?.to_string();
     Ok(Tokens {
-        api,
-        token: token.to_string(),
+        api: api_url(),
+        token,
     })
 }
 
@@ -583,7 +590,7 @@ async fn send(
     let answer = request
         .send()
         .await
-        .map_err(|error| format!("The Pagefold service did not answer ({error})."))?;
+        .map_err(|_| pagefold_account::NOT_REACHED.to_string())?;
     let status = answer.status().as_u16();
     let text = answer.text().await.unwrap_or_default();
     let body = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
@@ -600,168 +607,9 @@ fn sentence_of(reply: &Reply, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-/// Finish a sign in that came back from the browser.
-///
-/// The token is checked with the Pagefold service, which checks the
-/// signature. The user id and the email are kept; the token is dropped here.
-pub async fn accept_link(app: tauri::AppHandle, url: String) {
-    let link = match tauri::Url::parse(&url) {
-        Ok(link) => link,
-        Err(_) => {
-            tell(&app, "That sign in link cannot be read. Try again.");
-            return;
-        }
-    };
-    let mut token = String::new();
-    let mut session_id: Option<String> = None;
-    for (name, value) in link.query_pairs() {
-        match &name[..] {
-            "token" | "sat" | "__session" if token.is_empty() => token = value.into_owned(),
-            "session_id" | "sid" => session_id = Some(value.into_owned()),
-            _ => {}
-        }
-    }
-    if token.trim().is_empty() {
-        tell(
-            &app,
-            "The sign in came back without a token. Sign in again from Pagefold.",
-        );
-        return;
-    }
-
-    let base = match api_base() {
-        Ok(base) => base,
-        Err(message) => {
-            tell(&app, &message);
-            return;
-        }
-    };
-    let reply = match send("GET", &format!("{base}/v1/me"), Some(&token), None).await {
-        Ok(reply) => reply,
-        Err(message) => {
-            tell(&app, &message);
-            return;
-        }
-    };
-    if reply.status != 200 {
-        tell(
-            &app,
-            &sentence_of(&reply, "The sign in was not accepted. Try again."),
-        );
-        return;
-    }
-    let claims = claims_of(&token);
-    let user_id = claims
-        .as_ref()
-        .map(|claims| claims.sub.clone())
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            reply
-                .body
-                .get("user")
-                .and_then(|user| user.get("id"))
-                .and_then(|value| value.as_str())
-                .map(|value| value.to_string())
-        })
-        .unwrap_or_default();
-    if user_id.is_empty() {
-        tell(&app, "The sign in did not name a user. Try again.");
-        return;
-    }
-    let email = claims
-        .as_ref()
-        .and_then(|claims| claims.email.clone())
-        .unwrap_or_default();
-    let session_id = session_id
-        .or_else(|| claims.as_ref().and_then(|claims| claims.sid.clone()))
-        .filter(|value| !value.is_empty());
-
-    let account = Account {
-        user_id,
-        email,
-        session_id,
-    };
-    let state = app.state::<AppState>();
-    if let Err(message) = keychain::write(&account) {
-        tell(&app, &message);
-    }
-    state.set_account(account);
-    state.forget_shelf();
-    let _ = app.emit("account-changed", view(state.inner()));
-}
-
-/// Tell the page one plain sentence.
-fn tell(app: &tauri::AppHandle, message: &str) {
-    let _ = app.emit("account-message", serde_json::json!({ "message": message }));
-}
-
-/// The claims of a session token that the service has just accepted.
-struct Claims {
-    sub: String,
-    email: Option<String>,
-    sid: Option<String>,
-}
-
-fn claims_of(token: &str) -> Option<Claims> {
-    let payload = token.split('.').nth(1)?;
-    let bytes = base64url(payload)?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    Some(Claims {
-        sub: value
-            .get("sub")
-            .and_then(|held| held.as_str())
-            .unwrap_or("")
-            .to_string(),
-        email: value
-            .get("email")
-            .and_then(|held| held.as_str())
-            .map(|held| held.to_string()),
-        sid: value
-            .get("sid")
-            .and_then(|held| held.as_str())
-            .map(|held| held.to_string()),
-    })
-}
-
-/// The bytes of a base64url value, such as the middle part of a token.
-fn base64url(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4 + 3);
-    let mut buffer: u32 = 0;
-    let mut bits = 0;
-    for byte in text.bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'-' | b'+' => 62,
-            b'_' | b'/' => 63,
-            b'=' => break,
-            _ => return None,
-        };
-        buffer = (buffer << 6) | value as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buffer >> bits) as u8);
-        }
-    }
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_token_claim_is_read_without_the_signature() {
-        // {"sub":"user_1","sid":"sess_1","email":"a@b.c"}
-        let claims =
-            claims_of("x.eyJzdWIiOiJ1c2VyXzEiLCJzaWQiOiJzZXNzXzEiLCJlbWFpbCI6ImFAYi5jIn0.y")
-                .expect("claims");
-        assert_eq!(claims.sub, "user_1");
-        assert_eq!(claims.sid.as_deref(), Some("sess_1"));
-        assert_eq!(claims.email.as_deref(), Some("a@b.c"));
-    }
 
     #[test]
     fn an_old_shelf_without_the_newer_lists_is_filled_in() {

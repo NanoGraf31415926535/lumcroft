@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 
-use account::Account;
+use pagefold_account::Account;
 use pagefold_app::{Collection, Highlight, LibraryEntry, Note, ReadingPosition, Settings, Shelf};
 use pagefold_core::Document;
 use serde::Serialize;
@@ -131,9 +131,6 @@ struct SavedWebPage {
     updated: bool,
 }
 
-/// The address of the fetch Worker that every web build uses.
-const FETCH_SERVICE_URL: &str = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
-
 /// The look of the shelf, the reader's name, and where the shelf lives.
 #[derive(Serialize)]
 struct Appearance {
@@ -159,8 +156,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_deep_link::init());
+        .plugin(tauri_plugin_clipboard_manager::init());
     // Without this hook Tauri's default on macOS and iOS is to reload the
     // webview at once when the system ends its web process
     // (tauri-runtime-wry/src/lib.rs, the web content process termination
@@ -212,7 +208,6 @@ pub fn run() {
                 }
             }
             app.manage(state);
-            listen_for_sign_in(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -260,6 +255,7 @@ pub fn run() {
             open_external,
             account::account,
             account::account_sign_in,
+            account::account_register,
             account::account_sign_out,
             account::account_delete,
             account::account_import,
@@ -337,47 +333,6 @@ fn on_web_content_process_lost<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
             &label,
             "the page address could not be read, so the failed state did not open",
         ),
-    }
-}
-
-/// Take a sign in that comes back from the system browser.
-///
-/// The sign in sends the person back to `pagefold://auth`, and the link carries the
-/// session token. It is checked at once and then dropped.
-fn listen_for_sign_in(handle: tauri::AppHandle) {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    {
-        use tauri_plugin_deep_link::DeepLinkExt;
-
-        // In a development run the scheme is not in a bundle, so it is
-        // registered now. A bundle already carries it.
-        let _ = handle.deep_link().register("pagefold");
-
-        let first = handle.clone();
-        let _ = handle.deep_link().on_open_url(move |event| {
-            for url in event.urls() {
-                let target = url.to_string();
-                let app = first.clone();
-                tauri::async_runtime::spawn(async move {
-                    account::accept_link(app, target).await;
-                });
-            }
-        });
-
-        // A link that started the app instead of reaching a running one.
-        if let Ok(Some(urls)) = handle.deep_link().get_current() {
-            for url in urls {
-                let target = url.to_string();
-                let app = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    account::accept_link(app, target).await;
-                });
-            }
-        }
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    {
-        let _ = handle;
     }
 }
 
@@ -692,7 +647,7 @@ async fn fetch_web_page(url: String) -> Result<serde_json::Value, String> {
         return Err("the address is empty".to_string());
     }
     let endpoint = reqwest::Url::parse_with_params(
-        &format!("{FETCH_SERVICE_URL}/"),
+        &format!("{}/", pagefold_account::DEFAULT_API_URL),
         &[("url", target.as_str())],
     )
     .map_err(|error| error.to_string())?;

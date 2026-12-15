@@ -35,6 +35,17 @@
 
 /* ---------- the error line slides in ---------- */
 
+.account-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.account-wait[hidden] {
+  display: none;
+}
+
 .account-error {
   overflow: hidden;
   max-height: 0;

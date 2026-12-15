@@ -173,6 +173,18 @@ export function cookieToken(request: Request): string {
   return "";
 }
 
+/// Read the session token from an Authorization Bearer header, or an empty string.
+export function bearerToken(request: Request): string {
+  const header = (request.headers.get("authorization") ?? "").trim();
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match?.[1]?.trim() ?? "";
+}
+
+/// The session token of a request: the cookie of the web, or the header of the desktop window.
+export function sessionToken(request: Request): string {
+  return cookieToken(request) || bearerToken(request);
+}
+
 /// The cookie that starts a session.
 export function sessionCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${String(SESSION_SECONDS)}`;
@@ -312,7 +324,7 @@ export async function handleAuth(
 
 /// Who owns this request, or null. Reads the cookie and the session row.
 export async function sessionOwner(request: Request, open: () => Promise<Db>): Promise<string | null> {
-  const token = cookieToken(request);
+  const token = sessionToken(request);
   if (!token) {
     return null;
   }
@@ -474,7 +486,7 @@ async function logout(
   if (request.method !== "POST") {
     return json(405, { error: "A sign out is made with POST." }, cors);
   }
-  const token = cookieToken(request);
+  const token = sessionToken(request);
   if (token) {
     try {
       const db = await open();
@@ -644,7 +656,7 @@ async function changePassword(
     return json(401, { error: "That password is not right. Try again." }, cors);
   }
   const secret = await hashPassword(next);
-  const keep = await hashToken(cookieToken(request));
+  const keep = await hashToken(sessionToken(request));
   await db.run(null, [
     {
       text: `update auth_credentials

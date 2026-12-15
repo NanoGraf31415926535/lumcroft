@@ -434,12 +434,16 @@ export const desktopApi = {
   // The account. In a browser preview there is no account, so the pages show
   // the sign in screen and never a local shelf.
   account: () => call<AccountView>("account", undefined, signedOut),
-  accountSignIn: () =>
-    call<{ url: string }>("account_sign_in", undefined, () => {
+  accountSignIn: (email: string, password: string) =>
+    call<AccountView>("account_sign_in", { email, password }, () => {
       throw new Error("The sign-in page needs the window.");
     }),
+  accountRegister: (email: string, password: string) =>
+    call<string>("account_register", { email, password }, () => {
+      throw new Error("Making an account needs the window.");
+    }),
   accountSignOut: () =>
-    call<Record<string, never>>("account_sign_out", undefined, () => ({})),
+    call<AccountView>("account_sign_out", undefined, () => signedOut()),
   accountDelete: () =>
     call<DeleteReport>("account_delete", undefined, () => {
       throw new Error("Deleting an account needs the window.");
@@ -462,16 +466,6 @@ export const desktopApi = {
     })),
   accountImportDismiss: () =>
     call<Record<string, never>>("account_import_dismiss", undefined, () => ({})),
-  /// Tell the page that the account changed, as the Rust side does.
-  onAccountChanged: async (handler: (view: AccountView) => void): Promise<() => void> => {
-    if (!live) {
-      return () => undefined;
-    }
-    const stop = await listen<AccountView>("account-changed", (event) => handler(event.payload));
-    return () => {
-      void stop();
-    };
-  },
   async pickFile(): Promise<string | null> {
     if (!live) {
       return null;

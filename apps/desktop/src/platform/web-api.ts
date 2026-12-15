@@ -1,7 +1,7 @@
 // The web shell behind `api`: IndexedDB, the file picker, the bundled store
 // and the browser voice. The pages call the same methods as in the window.
 
-import { authDelete, authLogout, authMe } from "../account/browser";
+import { authDelete, authLogin, authLogout, authMe, authRegister } from "../account/browser";
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
 import { fetchedPageOf, workerEndpoint } from "../fetch-service";
@@ -53,6 +53,19 @@ let progress: ((id: string, received: number, total: number | null) => void) | n
 
 function workerUrl(): string {
   return workerEndpoint();
+}
+
+function accountView(me: { signed_in: boolean; email: string | null; user_id: string | null }): AccountView {
+  return {
+    signed_in: me.signed_in,
+    email: me.email,
+    user_id: me.user_id,
+    storage: { mode: "database", place: "Neon Postgres", reason: null },
+    sentence: me.signed_in
+      ? "Your shelf is in your account."
+      : "Sign in to use Pagefold. The shelf belongs to your account.",
+    can_delete_user: true,
+  };
 }
 
 function now(): number {
@@ -855,26 +868,18 @@ export const webApi: Api = {
 
   // The account of the browser build. The session is an HttpOnly cookie of the
   // shelf Worker; the shelf itself lives in Neon under the account.
-  account: async (): Promise<AccountView> => {
-    const me = await authMe();
-    return {
-      signed_in: me.signed_in,
-      email: me.email,
-      user_id: me.user_id,
-      storage: { mode: "database", place: "Neon Postgres", reason: null },
-      sentence: me.signed_in
-        ? "Your shelf is in your account."
-        : "Sign in to use Pagefold. The shelf belongs to your account.",
-      can_delete_user: true,
-    };
+  account: async (): Promise<AccountView> => accountView(await authMe()),
+  accountSignIn: async (email: string, password: string): Promise<AccountView> => {
+    await authLogin(email, password);
+    return accountView(await authMe());
   },
-  accountSignIn: async (): Promise<{ url: string }> => {
-    return { url: "/signin.html" };
+  accountRegister: async (email: string, password: string): Promise<string> => {
+    return authRegister(email, password);
   },
-  accountSignOut: async (): Promise<Record<string, never>> => {
+  accountSignOut: async (): Promise<AccountView> => {
     await authLogout();
     forgetShelf();
-    return {};
+    return accountView({ signed_in: false, email: null, user_id: null });
   },
   accountDelete: async () => {
     const message = await authDelete();
@@ -896,5 +901,4 @@ export const webApi: Api = {
     message: "The browser has no old shelf file. Nothing to bring in.",
   }),
   accountImportDismiss: async (): Promise<Record<string, never>> => ({}),
-  onAccountChanged: async () => () => undefined,
 };

@@ -91,6 +91,9 @@ visitor on `/shelf.html` goes to `/signin.html`.
 
 ## The desktop window
 
-The desktop app keeps its own sign in through the system browser and the
-`pagefold://auth` link. Moving it to our own accounts is a separate piece; the
-web is the one finished here.
+The desktop window signs in on the same card with email and password. Rust
+calls the deployed Worker on the Tauri side, receives the session token from
+`Set-Cookie`, and keeps it in the platform secure store. Later account calls
+send that token as an `Authorization: Bearer` header, and sign out calls
+`POST /v1/auth/logout` so the session ends on the server before the local copy
+is forgotten. No outside browser and no custom address scheme are used.

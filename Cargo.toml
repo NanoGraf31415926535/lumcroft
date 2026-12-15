@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/pagefold-core",
     "crates/pagefold-cli",
+    "crates/pagefold-account",
     "crates/pagefold-app",
     "crates/pagefold-store",
     "crates/pagefold-catalog",

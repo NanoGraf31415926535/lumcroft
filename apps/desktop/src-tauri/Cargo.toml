@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
+pagefold-account = { path = "../../../crates/pagefold-account" }
 pagefold-app = { path = "../../../crates/pagefold-app" }
 pagefold-catalog = { path = "../../../crates/pagefold-catalog" }
 pagefold-core = { path = "../../../crates/pagefold-core" }
@@ -25,7 +26,6 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-clipboard-manager = "=2.5.0"
-tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-opener = "=2.7.3"
 # The account talks to the Pagefold service. rustls keeps OpenSSL out of the

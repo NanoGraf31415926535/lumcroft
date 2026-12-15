@@ -1,0 +1,94 @@
+name: Apply G23 fix
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit.message == 'Run the G23 fix patch workflow'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply the patch
+        run: |
+          set -euo pipefail
+          cat > /tmp/g23-fix.patch.b64 <<'PATCH'
+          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
+          2bgAAZ4kj3sAAPYL5j2xxGf7AgAAAAAEWVo=
+          PATCH
+          tr -d '\n' < /tmp/g23-fix.patch.b64 > /tmp/g23-fix.patch.trim
+          echo "492eb65352c4a37ce832d3dfe576a77083c1239b10c8abfcdb9188808c45f4eb  /tmp/g23-fix.patch.trim" | sha256sum -c -
+          base64 -d /tmp/g23-fix.patch.trim | xz -dc > /tmp/g23-fix.patch
+          git apply --index /tmp/g23-fix.patch
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          git commit -m "Fix the signed in web portal layout and keep the phone rail at the bottom"
+          git push origin HEAD:main

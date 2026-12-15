@@ -2361,6 +2361,7 @@ menu .section-title {
   font-size: var(--text-title);
   line-height: var(--text-title-lh);
   letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
 }
 
 .browser-reader-meta {
@@ -2375,6 +2376,7 @@ menu .section-title {
 .browser-reader-column {
   font-size: 19px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .browser-reader-column p {
@@ -2495,6 +2497,7 @@ menu .section-title {
   margin: 0 auto;
   font-size: var(--text-body);
   line-height: var(--text-body-lh);
+  overflow-wrap: anywhere;
 }
 
 .browser-plain-body p {

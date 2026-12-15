@@ -47,7 +47,8 @@
   /* The panels are full screen sheets, not side panels. */
   .panel,
   .type-panel,
-  .listen-panel {
+  .listen-panel,
+  .ai-panel {
     left: 0;
     right: 0;
     width: 100%;

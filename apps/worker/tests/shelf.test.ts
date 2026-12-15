@@ -89,7 +89,12 @@ before(async () => {
   }) as typeof fetch;
 
   pg = await PGlite.create();
-  for (const name of ["0001_schema.sql", "0002_rls.sql", "0003_shelf.sql"]) {
+  for (const name of [
+    "0001_schema.sql",
+    "0002_rls.sql",
+    "0003_shelf.sql",
+    "0004_ai.sql",
+  ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
   // A normal role with the grants a Neon connection has. The migrations are

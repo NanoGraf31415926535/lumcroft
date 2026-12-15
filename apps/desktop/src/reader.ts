@@ -39,6 +39,8 @@ import {
 import { countIsFinal, pageLabelText } from "./page-count";
 import { slider, textField, toast } from "./controls";
 import type { SliderControl, TextFieldControl } from "./controls";
+import { aiPanel } from "./ai-panel";
+import type { AiPanelControl } from "./ai-panel";
 import { listenPanel } from "./listen-panel";
 import type { ListenPanelControl } from "./listen-panel";
 import { splitSentences } from "./listen";
@@ -51,6 +53,7 @@ import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
 import { starRow, starsText } from "./stars";
 import type {
+  Block,
   BookRating,
   Document,
   LibraryEntry,
@@ -149,6 +152,8 @@ export class BookView {
   private readonly listenLayer: HTMLElement;
   private readonly listenButton: HTMLButtonElement;
   private readonly listenPanelControl!: ListenPanelControl;
+  private readonly aiPanelEl: HTMLElement;
+  private readonly aiPanelControl!: AiPanelControl;
   private readonly speaker!: Speaker;
   private readonly urlPanel: HTMLElement;
   private readonly urlField: TextFieldControl;
@@ -283,6 +288,7 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="refresh" hidden>Refresh</button>
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
           <button class="chrome-button listen-button" type="button" data-action="listen">Listen</button>
+          <button class="chrome-button" type="button" data-action="ai">Ask AI</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
         </div>
       </header>
@@ -351,6 +357,13 @@ export class BookView {
         </div>
         <div class="panel-body"></div>
       </aside>
+      <aside class="panel ai-panel" hidden>
+        <div class="panel-head">
+          <h2>Ask the AI</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body"></div>
+      </aside>
       <aside class="panel url-panel" hidden>
         <div class="panel-head">
           <h2>Website</h2>
@@ -375,6 +388,7 @@ export class BookView {
       ["refresh", "refresh"],
       ["contents", "read"],
       ["listen", "listen"],
+      ["ai", "search"],
       ["settings", "settings"],
     ];
     for (const [action, name] of toolbar) {
@@ -514,6 +528,20 @@ export class BookView {
       onPrevious: () => this.listenChapter(-1),
       onNext: () => this.listenChapter(1),
       onSeek: (index) => this.speaker.seek(index, this.listenState !== "paused"),
+    });
+    this.aiPanelEl = must(this.element, ".ai-panel");
+    this.aiPanelControl = aiPanel({
+      context: () => this.aiContext(),
+      readSoFar: () => this.aiReadSoFar(),
+      chapters: () => this.aiChapterHints(),
+      selection: () => this.aiSelection(),
+      goTo: (chapter, quote, query) => this.aiGoTo(chapter, quote, query),
+    });
+    must<HTMLElement>(this.aiPanelEl, ".panel-body").append(this.aiPanelControl.element);
+    document.addEventListener("selectionchange", () => {
+      if (!this.aiPanelEl.hidden) {
+        this.aiPanelControl.refreshSelection();
+      }
     });
     must<HTMLElement>(this.listenPanelEl, ".panel-body").append(
       this.listenPanelControl.element,
@@ -2014,6 +2042,7 @@ export class BookView {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
+    this.aiPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
     this.markActiveChapter();
@@ -2024,8 +2053,186 @@ export class BookView {
     this.chapterPanel.hidden = true;
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
+    this.aiPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     this.scheduleChromeHide();
+  }
+
+  // The AI panel. The reader holds the words, the place and the way to turn
+  // to a page, so the panel only asks and shows.
+
+  /// The book, the chapter and the words of the chapter on the screen.
+  private aiContext(): { book: string; chapter: number; chapterTitle: string; text: string } | null {
+    if (!this.book) {
+      return null;
+    }
+    const place = chapterPage(this.rows, this.sectionIndex, this.page);
+    const chapter = this.book.chapters[place.chapter];
+    if (!chapter) {
+      return null;
+    }
+    return {
+      book: (this.book.metadata.title ?? "").trim() || this.bookTitle.textContent || "this book",
+      chapter: place.chapter + 1,
+      chapterTitle:
+        this.rows[this.sectionIndex]?.title ?? chapter.title ?? `Chapter ${String(place.chapter + 1)}`,
+      text: blocksText(chapter.blocks),
+    };
+  }
+
+  /// The words read so far, in reading order, up to the page on the screen.
+  private aiReadSoFar(): string {
+    if (!this.book) {
+      return "";
+    }
+    const place = chapterPage(this.rows, this.sectionIndex, this.page);
+    const parts: string[] = [];
+    for (let index = 0; index < place.chapter; index += 1) {
+      const chapter = this.book.chapters[index];
+      if (chapter) {
+        parts.push(blocksText(chapter.blocks));
+      }
+    }
+    const here = this.book.chapters[place.chapter];
+    if (here) {
+      const part = this.partOf(this.sectionIndex);
+      if (part) {
+        const words = blocksText(part.blocks);
+        const pages = Math.max(1, this.partPages);
+        const read = Math.min(words.length, Math.round((words.length * (this.page + 1)) / pages));
+        parts.push(words.slice(0, read));
+      }
+    }
+    return parts.join("\n\n").trim();
+  }
+
+  /// The chapters of the book, with a short excerpt each, for a find.
+  private aiChapterHints(): { number: number; title: string; excerpt: string }[] {
+    if (!this.book) {
+      return [];
+    }
+    return this.book.chapters
+      .map((chapter, index) => {
+        const title =
+          (chapter.title ?? "").trim() ||
+          this.rows.find((row) => row.chapter === index)?.title ||
+          `Chapter ${String(index + 1)}`;
+        return {
+          number: index + 1,
+          title: title.slice(0, 120),
+          excerpt: blocksText(chapter.blocks).slice(0, 200),
+        };
+      })
+      .filter((row) => row.excerpt.trim().length > 0);
+  }
+
+  /// The words that are selected in the page, or an empty string.
+  private aiSelection(): string {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+      return "";
+    }
+    const text = selection.toString().trim();
+    if (!text) {
+      return "";
+    }
+    const node = selection.anchorNode;
+    if (node && !this.flow.contains(node)) {
+      return "";
+    }
+    return text.slice(0, 5_000);
+  }
+
+  /// Turn to the page that holds a passage, and say where it is.
+  ///
+  /// The chapter number is the one the AI named, and the page is proved in the
+  /// book itself: the words are found in the page of the chapter, and the page
+  /// they landed on is read from the layout. A passage that is not in the
+  /// chapter gives null, so the panel says so instead of guessing.
+  private aiGoTo(
+    chapter: number,
+    quote: string,
+    query: string,
+  ): { chapter: number; page: number; pages: number } | null {
+    if (!this.book) {
+      return null;
+    }
+    const wanted = Math.max(0, Math.floor(chapter) - 1);
+    const places = this.sections
+      .map((section, index) => ({ section, index }))
+      .filter((row) => row.section.chapter === wanted);
+    if (places.length === 0) {
+      return null;
+    }
+    const needles = [quote, query]
+      .map((value) => value.replace(/\s+/g, " ").trim())
+      .filter((value) => value.length > 2);
+    for (const needle of needles) {
+      for (const place of places) {
+        this.showSection(place.index, 0, false);
+        const page = this.pageOfWords(needle);
+        if (page < 0) {
+          continue;
+        }
+        this.showSection(place.index, page, true);
+        const here = chapterPage(this.rows, place.index, page);
+        const bookPage = (this.rows[place.index]?.firstPage ?? 0) + page + 1;
+        return {
+          chapter: here.chapter + 1,
+          page: bookPage,
+          pages: Math.max(1, this.totalPages),
+        };
+      }
+    }
+    return null;
+  }
+
+  /// The page of the part on the screen that holds some words, or -1.
+  private pageOfWords(needle: string): number {
+    const flowRect = this.flow.getBoundingClientRect();
+    const band = this.pageWidth + this.pageGap;
+    const pageOf = (rect: DOMRect): number => {
+      const column = Math.floor((rect.left - flowRect.left) / band);
+      const found = this.pageColumns.indexOf(column);
+      return found >= 0 ? found : -1;
+    };
+    const lower = needle.toLowerCase();
+    const short = lower.split(" ").slice(0, 4).join(" ");
+    const longest =
+      lower
+        .split(/[^a-z0-9']+/)
+        .filter((word) => word.length > 4)
+        .sort((first, second) => second.length - first.length)[0] ?? "";
+    const tries = [lower, short, longest].filter((value) => value.length > 2);
+    const walker = document.createTreeWalker(this.flow, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if ((node.nodeValue ?? "").trim()) {
+        nodes.push(node as Text);
+      }
+    }
+    for (const attempt of tries) {
+      for (const node of nodes) {
+        const value = (node.nodeValue ?? "").toLowerCase();
+        const at = value.indexOf(attempt);
+        if (at < 0) {
+          continue;
+        }
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, Math.min(at + attempt.length, (node.nodeValue ?? "").length));
+        for (const rect of range.getClientRects()) {
+          if (rect.width < 1) {
+            continue;
+          }
+          const page = pageOf(rect);
+          if (page >= 0) {
+            return page;
+          }
+        }
+      }
+    }
+    return -1;
   }
 
   /// Open the Listen panel, and keep the reading line at the bottom clear.
@@ -2324,6 +2531,7 @@ export class BookView {
       !this.chapterPanel.hidden ||
       !this.settingsPanelEl.hidden ||
       !this.listenPanelEl.hidden ||
+      !this.aiPanelEl.hidden ||
       !this.urlPanel.hidden;
     if (panelOpen || !this.book) {
       return;
@@ -2429,6 +2637,10 @@ export class BookView {
         break;
       case "listen":
         this.openListen();
+        break;
+      case "ai":
+        this.aiPanelControl.refreshSelection();
+        this.openPanel(this.aiPanelEl);
         break;
       case "web":
         this.openPanel(this.urlPanel);
@@ -2703,4 +2915,38 @@ export class BookView {
         break;
     }
   };
+}
+
+/// The words of a run of blocks, in reading order, as one text.
+///
+/// A picture and a rule hold no words, so they are left out. A table keeps its
+/// cells, and a list keeps its items, so a chapter of any shape reads whole.
+function blocksText(blocks: Block[]): string {
+  const parts: string[] = [];
+  for (const block of blocks) {
+    switch (block.type) {
+      case "heading":
+      case "paragraph":
+      case "quote":
+      case "footnote":
+        parts.push(block.content.text);
+        break;
+      case "list":
+        parts.push(block.items.map((item) => item.text).join(" "));
+        break;
+      case "code":
+        parts.push(block.text);
+        break;
+      case "table":
+        parts.push([...block.header, ...block.rows.flat()].map((cell) => cell.text).join(" "));
+        break;
+      case "image":
+      case "divider":
+        break;
+    }
+  }
+  return parts
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter((part) => part.length > 0)
+    .join("\n\n");
 }

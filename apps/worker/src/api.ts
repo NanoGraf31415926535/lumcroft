@@ -9,6 +9,8 @@
 // query and replaced by one query, so a request stays well under the 10 ms of
 // CPU that the free Worker plan allows.
 
+import { handleAi } from "./ai.ts";
+import type { AiEnv } from "./ai.ts";
 import { AuthError, clerkConfig, verifySessionToken } from "./clerk.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
@@ -16,7 +18,7 @@ import { corsHeaders } from "./http.ts";
 
 /// The values this service reads from its environment. The database address and
 /// the Clerk secret stay here: neither is ever sent to a browser.
-export interface ApiEnv {
+export interface ApiEnv extends AiEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The Clerk instance address, such as https://your-app.clerk.accounts.dev.
@@ -55,6 +57,11 @@ export async function handleApi(
   try {
     if (path === "/health") {
       return await health(env, open, cors);
+    }
+    // The AI helper has no account of its own: every visitor is counted by
+    // address, so a reader who has not signed in can still ask.
+    if (path === "/v1/ai") {
+      return await handleAi(request, env, cors, open);
     }
     // The desktop hands in a session id, not a token: it has none yet. Clerk
     // and the secret key decide whether that session is real.

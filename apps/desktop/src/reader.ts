@@ -1174,6 +1174,7 @@ export class BookView {
       advance: this.characterAdvance(),
       preferred: this.settings.text_width,
       compact: this.compact,
+      spread: this.settings.spread,
     });
 
     this.spread = layout.pages === 2;

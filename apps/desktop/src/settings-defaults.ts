@@ -24,7 +24,7 @@ export function defaultSettings(): Settings {
     paragraph_spacing: 0,
     paragraph_indent: true,
     theme: "dark",
-    spread: false,
+    spread: true,
     turn: "slide",
     animation_ms: 200,
     reduced_motion: false,

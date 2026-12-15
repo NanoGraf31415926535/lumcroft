@@ -122,7 +122,7 @@ impl Default for Settings {
             paragraph_spacing: 0.0,
             paragraph_indent: true,
             theme: Theme::Light,
-            spread: false,
+            spread: true,
             turn: Turn::Slide,
             animation_ms: 200,
             reduced_motion: false,

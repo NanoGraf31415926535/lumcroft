@@ -28,6 +28,9 @@ export interface PageMetrics {
   preferred: number;
   /// A phone or a small window keeps one page.
   compact: boolean;
+  /// False keeps one page at a time. True or omitted allows two pages when
+  /// two comfortable columns fit next to each other.
+  spread?: boolean;
 }
 
 export interface PageLayout {
@@ -60,7 +63,8 @@ export function layoutPages(metrics: PageMetrics): PageLayout {
   const preferred = clamp(metrics.preferred, minColumn, maxColumn);
   // Two pages need two columns and one gutter. Below that the reader keeps
   // one page, even on a window that is wide: a narrow column is not a page.
-  const twoPages = !metrics.compact && width >= minColumn * 2 + GUTTER;
+  const twoPages =
+    metrics.spread !== false && !metrics.compact && width >= minColumn * 2 + GUTTER;
   const column = twoPages
     ? clamp(Math.floor((width - GUTTER) / 2), minColumn, maxColumn)
     : Math.min(width, preferred);

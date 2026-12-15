@@ -75,6 +75,18 @@ test("a phone keeps one page however wide it is", () => {
   assert.equal(decide(1600, 820, true).pages, 1);
 });
 
+test("the two-page spread switch turns the second page off", () => {
+  const layout = layoutPages({
+    ...SERIF,
+    width: 1084,
+    height: 640,
+    preferred: 640,
+    spread: false,
+  });
+  assert.equal(layout.pages, 1);
+  assert.equal(layout.window, 640);
+});
+
 test("the measure from the type panel is kept inside the range", () => {
   const narrow = layoutPages({
     ...SERIF,

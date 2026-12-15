@@ -70,6 +70,19 @@ jobs:
       # is needed, and no secret is read.
       - run: npm test
 
+  themes:
+    name: themes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Themes CSV matches themes.json
+        run: node tools/export-themes-csv.mjs --check
+      - name: Theme contrast check (4.5:1 text, 3:1 borders and focus)
+        run: node tools/check-theme-contrast.mjs
+
   secrets:
     name: secrets
     runs-on: ubuntu-latest

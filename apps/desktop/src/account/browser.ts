@@ -9,6 +9,7 @@ export interface WebAccount {
   signed_in: boolean;
   email: string | null;
   user_id: string | null;
+  is_admin: boolean;
 }
 
 /// The address of the service on this site. The Pages worker on the same
@@ -47,16 +48,17 @@ function sentenceOf(body: Record<string, unknown> | null, status: number): strin
 export async function authMe(): Promise<WebAccount> {
   const answer = await call("/v1/auth/me");
   if (answer.status === 401) {
-    return { signed_in: false, email: null, user_id: null };
+    return { signed_in: false, email: null, user_id: null, is_admin: false };
   }
   if (answer.status !== 200) {
     throw new Error(sentenceOf(answer.body, answer.status));
   }
-  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown };
+  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown; is_admin?: unknown };
   return {
     signed_in: answer.body?.signed_in === true,
     email: typeof user.email === "string" ? user.email : null,
     user_id: typeof user.id === "string" ? user.id : null,
+    is_admin: user.is_admin === true,
   };
 }
 

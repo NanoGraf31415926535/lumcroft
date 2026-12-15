@@ -218,7 +218,7 @@ async function start(): Promise<void> {
   if (!root) {
     return;
   }
-  const me = await authMe().catch(() => ({ signed_in: false, email: null, user_id: null }));
+  const me = await authMe().catch(() => ({ signed_in: false, email: null, user_id: null, is_admin: false }));
   if (!me.signed_in) {
     window.location.replace("/signin.html");
     return;

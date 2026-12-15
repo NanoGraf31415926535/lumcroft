@@ -48,6 +48,7 @@ export default defineConfig({
         main: resolve(root, "web.html"),
         signin: resolve(root, "signin.html"),
         shelf: resolve(root, "shelf.html"),
+        admin: resolve(root, "admin.html"),
         help: resolve(root, "help.html"),
         contact: resolve(root, "contact.html"),
         privacy: resolve(root, "privacy.html"),

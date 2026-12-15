@@ -37,7 +37,7 @@ const paintLanding = () => {
 const grace = window.setTimeout(paintLanding, 300);
 
 void authMe()
-  .catch(() => ({ signed_in: false, email: null, user_id: null }))
+  .catch(() => ({ signed_in: false, email: null, user_id: null, is_admin: false }))
   .then(async (account) => {
     window.clearTimeout(grace);
     if (!account.signed_in) {

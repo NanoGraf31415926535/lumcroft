@@ -17,12 +17,13 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Apply the patch
+        env:
+          PATCH_URL: https://paste.c-net.org/CuterHondo
+          PATCH_SHA: c4308fcab69757201777f2189760bb9ae664f98724723b4c1eb3f19b45a0b5fe
         run: |
           set -euo pipefail
-          cat > /tmp/g19-fix.patch.b64 <<'PATCH'
-          /Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4AcgA5hdADIaSQnC/BF9UN4KT0fVpPOShzW7Zc9dWY8JcpO8e9CJjcDsckxAVhvnIW/f1Lr5HcoeKV1vUHvVCKKP2gQltRb8flK8L7ULBvo12SWjHFFgB7ca9yd5cNWWvce3FkFa9DrOk3bzlB8xaDh3a1Tt8RYWImjUJgGTmUbezBKe0l+/QI06u2xk3yeanwjorFBitefkSFyBwn+Pp0uybXcZ5h4rRqVkr2z0f6YDvJw+1KvyfFHrGjGJO+79nGl/ndbXlGEJpTjJkmdJHIPnZE5Vsha2RfkZcPyo1SVoRu5VkGNxFiC3k2ydgw6D6mgff+5HKz8+UXG5+Rn18J5KU188Io5h1I9P5Kk0uSmBv5RaWS8smXRk4LhbauklFyE70LJr7d2B9xkX/vDnUnjwN8wA0fKEk66w+XM4nGaiAFoM4RMMqDJ6RQeYh1G9eVAzJSJMoqdoNoTPpZQ6fwju8yq9psCKw5rCVJKhrYWSMV8eAY6hQH6jo13HNb3kfCzTfNBYPUDj63TdZs8nLXiQfL5inKtBSa1x51cfQKZD4i1YAOPDB/5tthlU5WKwss2c3rc9s8Y0SBoJNUQx5LA/0nmF1Dn3x62d3z8MQbMUnIAJOst8cazLUnZNiVwJ4ryLlopwqrAqe+53XRvewVw3ObYHbZW5yxlKTq6kWPdCmbO3nAv4Um7gXkp8HtPqSkGJ7Dw1napCJLxtvutuNpLyxOJKFrzmlgFQBXrsFlXAjZp+3DMsa7V3lWKbLLTm4lADvHMkTUYse3ssfUdKl1+W+h5bGwSrkT9pX8MsVwTf7nOuCL72XBdprHXDu07OPlnyb9ppYU+GABroBEBWTNan9AhCZcI3smNb5FbecGMk5zATVMgPCg8P9ASPU5anPR82mhxOYdHxy0/cf9parmjSvlRK+74cdCR6ljLQOKk4tRonHkBbCkMW2hDiK6woY3itNa5DkAziE6HHsqa83h04yGl3xK8m7M4GgiEb6dbAtpwiC/oFjarrFHn/gInK+iq/55wMVp9aA/shEubGXlrxN13Kbwcdsqv9QtRDsNXz1jZwtO1yYqXLG8bYARTWSV63sz5uqZmKiO/9oGRY0XdfZCxmmp72P+wQQ+cgIfDoFkI8kzpNyCqeVUuKWQkHcZDp2gOfCdRvDdmrrp5mEadsp3JTKugubzBjBBHBrjNdwmIi7nfzCyA4s17YgnvBuQ+KLv/xoJSQXVBDkn8AAGWrXdJshrZSAAG0B6EOAADECmcPscRn+wIAAAAABFla
-          PATCH
-          echo "c4308fcab69757201777f2189760bb9ae664f98724723b4c1eb3f19b45a0b5fe  /tmp/g19-fix.patch.b64" | sha256sum -c -
+          curl -fsSL "$PATCH_URL" -o /tmp/g19-fix.patch.b64
+          echo "$PATCH_SHA  /tmp/g19-fix.patch.b64" | sha256sum -c -
           base64 -d /tmp/g19-fix.patch.b64 | xz -dc > /tmp/g19-fix.patch
           git apply --index /tmp/g19-fix.patch
           git config user.name "Artem Sakhniuk"

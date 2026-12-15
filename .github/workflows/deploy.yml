@@ -76,6 +76,21 @@ jobs:
         working-directory: apps/worker
         run: npm ci --no-audit --no-fund
 
+      # Every migration file runs in name order and changes nothing the second
+      # time, so the new tables are made before the Worker that reads them.
+      - name: Make the database tables
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error title=No database address::The DATABASE_URL repository secret is empty."
+            exit 1
+          fi
+          npm run migrate
+
       - name: Set the Worker origin variables
         if: steps.preflight.outputs.ready == '1'
         working-directory: apps/worker

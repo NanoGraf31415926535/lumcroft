@@ -82,7 +82,11 @@ class FakeElement {
     this.attributes.set(name, value);
     if (name === "href") this.href = value;
     if (name === "src") this.src = value;
-    if (name === "id") this.dataset.id = value;
+    if (name === "id") this.dataset.id = String(value);
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
   }
 
   getAttribute(name: string): string | null {
@@ -139,15 +143,23 @@ class FakeElement {
   }
 }
 
+const realSetTimeout = globalThis.setTimeout;
+let pageRoot: FakeElement | null = null;
 const fakeDocument = {
   body: new FakeElement("body"),
+  documentElement: Object.assign(new FakeElement("html"), {
+    style: { setProperty: () => {}, colorScheme: "" },
+  }),
   createElement: (tag: string) => new FakeElement(tag),
   createTextNode: (text: string) => text,
+  querySelector: (selector: string) => (selector === "#app" ? pageRoot : null),
+  querySelectorAll: () => [],
 };
 
 const pending: (() => void)[] = [];
 const fakeWindow = {
-  location: { reload: () => {}, assign: () => {} },
+  localStorage: { getItem: () => null, setItem: () => {} },
+  location: { reload: () => {}, assign: () => {}, replace: () => {} },
   setTimeout: (fn: () => void) => {
     pending.push(fn);
     return 1;
@@ -225,6 +237,49 @@ test("F: Forgot your password tells the truth and sends nothing", async () => {
       calls.filter((call) => /password|reset|forgot|code/.test(call.url)).length,
       0,
     );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+
+test("E: a shelf endpoint that answers 500 shows the failed sentence and a Try again that loads again", async () => {
+  pageRoot = new FakeElement("div");
+  pageRoot.setAttribute("id", "app");
+  const realFetch = globalThis.fetch;
+  let shelfCalls = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === "/api/v1/auth/me") {
+      return new Response(
+        JSON.stringify({ signed_in: true, user: { id: "u1", email: "reader@example.com" } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url === "/api/v1/shelf") {
+      shelfCalls += 1;
+      return new Response(JSON.stringify({ error: "The shelf database answered with an error. Try again." }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ error: "unexpected" }), { status: 404 });
+  }) as typeof fetch;
+  try {
+    await import("../src/shelf-main.ts");
+    await new Promise((resolve) => realSetTimeout(resolve, 30));
+    // Loading came first: the card held skeleton rows, not an empty page.
+    assert.equal(pageRoot.tags("HEADER").length, 1);
+    assert.equal(pageRoot.tags("FOOTER").length, 1);
+    assert.match(pageRoot.textContent, /The shelf database answered with an error\. Try again\./);
+    const retry = pageRoot.tags("BUTTON").find((button) => button.textContent.includes("Try again"));
+    assert.ok(retry, "the failed shelf has a Try again button");
+    assert.equal(shelfCalls, 1);
+    retry.click();
+    await new Promise((resolve) => realSetTimeout(resolve, 30));
+    assert.equal(shelfCalls, 2, "Try again asks the shelf endpoint again");
+    // The page still says the plain sentence, never a stack trace.
+    assert.doesNotMatch(pageRoot.textContent, /TypeError|at |undefined/);
   } finally {
     globalThis.fetch = realFetch;
   }

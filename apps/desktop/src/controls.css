@@ -108,9 +108,10 @@
 }
 
 .ctl-chip[aria-pressed="true"] {
-  border-color: var(--accent-soft);
+  border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .ctl-chip:disabled {
@@ -392,6 +393,7 @@
   border: 1px solid var(--line);
   border-radius: var(--ctl-radius);
   background: var(--dialog);
+  color: var(--ink);
   box-shadow: var(--shadow-3);
   animation: ctl-pop var(--motion-panel) var(--motion-ease-panel);
   scrollbar-width: thin;
@@ -417,7 +419,8 @@
 
 .ctl-option[aria-selected="true"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
   font-weight: 600;
 }
 

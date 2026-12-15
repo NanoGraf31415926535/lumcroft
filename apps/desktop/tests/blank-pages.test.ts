@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { blocksHaveContent } from "../src/contents.ts";
-import { pageColumns, pagesInSpread } from "../src/layout.ts";
+import { flowWidthFor, pageColumns, pagesInSpread } from "../src/layout.ts";
 import type { Block } from "../src/types.ts";
 
 function text(value: string): Block {
@@ -32,6 +32,27 @@ test("a short part is one page, not a page with a blank half", () => {
 test("a column with no text is skipped, and a part with nothing gets one page", () => {
   assert.deepEqual(pageColumns([0, 2], 3), [0, 2]);
   assert.deepEqual(pageColumns([], 2), [0]);
+});
+
+test("a long part keeps its own flow box after a short part is measured", () => {
+  // The reader measures every part with the one flow box. A short last part
+  // used to leave the box three columns wide, so pages after the third page
+  // of a twelve-page part sat outside the box and were drawn as blank paper.
+  const pageWidth = 486;
+  const gap = 40;
+  const window = 1012;
+  const short = [0, 1, 2];
+  const long = Array.from({ length: 12 }, (_, index) => index);
+  assert.equal(flowWidthFor(short, pageWidth, gap, window), 1538);
+  const box = flowWidthFor(long, pageWidth, gap, window);
+  assert.equal(box, 6272);
+  assert.ok(box > flowWidthFor(short, pageWidth, gap, window));
+  for (const column of long) {
+    assert.ok(
+      column * (pageWidth + gap) + pageWidth <= box,
+      `page ${String(column + 1)} is outside the flow box and would be blank`,
+    );
+  }
 });
 
 test("a one page part fills the window alone", () => {

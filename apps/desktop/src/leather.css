@@ -37,7 +37,7 @@ body {
     radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--raised) 62%, transparent), transparent 72%),
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--bg) 93%, var(--raised)) 0 1px, transparent 1px 4px);
   background-attachment: fixed;
-  color: var(--text);
+  color: var(--ink);
 }
 
 h1,
@@ -127,7 +127,7 @@ h4,
 }
 
 .app-top-title {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 600;
@@ -160,7 +160,7 @@ h4,
 
 .rail-brand,
 .rail-brand .site-name {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .rail-item {
@@ -173,14 +173,14 @@ h4,
 
 .rail-item:hover {
   background: color-mix(in srgb, var(--raised) 72%, transparent);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .rail-item[aria-current="page"],
 .rail-item.is-active {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-left-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .rail-divider {
@@ -258,7 +258,7 @@ h4,
 .stat-card {
   border: 1px solid var(--line);
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .button {
@@ -285,7 +285,7 @@ h4,
 .button.quiet {
   background: transparent;
   border-color: var(--line);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .chip[aria-pressed="true"],
@@ -296,7 +296,7 @@ h4,
 .theme-card.is-active {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  color: var(--text);
+  color: var(--ink);
 }
 
 .chip[aria-pressed="true"]::before,
@@ -308,7 +308,7 @@ h4,
   border: 1px solid var(--line);
   border-radius: 2px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .search-field:focus-within {
@@ -330,7 +330,7 @@ textarea {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 2px;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .search-field input::placeholder,
@@ -403,7 +403,7 @@ textarea::placeholder {
 
 .book-card .card-title,
 .list-item .card-title {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 20px;
   font-weight: 500;
@@ -421,7 +421,7 @@ textarea::placeholder {
 .continue-card .progress,
 .store-progress {
   height: 2px;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
 .book-card .progress > span,
@@ -543,7 +543,7 @@ textarea::placeholder {
 }
 
 .book-header .book-title {
-  color: var(--text);
+  color: var(--ink);
   font-size: 11px;
   letter-spacing: 0.16em;
 }
@@ -565,11 +565,13 @@ textarea::placeholder {
 .book-header .chrome-button:hover,
 .book-footer .chrome-button:hover {
   background: var(--accent-soft);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .book-header .chrome-button[aria-pressed="true"] {
-  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--ink);
 }
 
 .book-footer .page-label,
@@ -582,11 +584,11 @@ textarea::placeholder {
 }
 
 .book-footer .page-label {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .scrubber .ctl-slider {
-  --slider-track: color-mix(in srgb, var(--text) 16%, transparent);
+  --slider-track: color-mix(in srgb, var(--ink) 16%, transparent);
   --slider-fill: var(--accent);
 }
 
@@ -686,7 +688,7 @@ textarea::placeholder {
   background: var(--surface);
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .panel-head {
@@ -711,7 +713,7 @@ textarea::placeholder {
 
 .panel-tab.is-active {
   border-bottom-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .chapter-button {
@@ -729,7 +731,7 @@ textarea::placeholder {
 }
 
 .chapter-button.is-active .chapter-name {
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .chapter-name {
@@ -775,7 +777,7 @@ textarea::placeholder {
   padding: 12px 8px;
   border: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
@@ -795,7 +797,7 @@ textarea::placeholder {
 }
 
 .highlight-quote {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 17px;
   line-height: 1.35;
@@ -824,7 +826,7 @@ textarea::placeholder {
 }
 
 .type-value {
-  color: var(--accent);
+  color: var(--ink);
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 600;
@@ -848,7 +850,7 @@ textarea::placeholder {
 }
 
 .font-name {
-  color: var(--text);
+  color: var(--ink);
   font-size: 18px;
 }
 
@@ -875,7 +877,7 @@ textarea::placeholder {
 }
 
 .card-panel h2 {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 24px;
   font-weight: 500;
@@ -892,14 +894,14 @@ textarea::placeholder {
 }
 
 .field-row output {
-  color: var(--accent);
+  color: var(--ink);
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 600;
 }
 
 .ctl-slider {
-  --slider-track: color-mix(in srgb, var(--text) 16%, transparent);
+  --slider-track: color-mix(in srgb, var(--ink) 16%, transparent);
   --slider-fill: var(--accent);
   --slider-thumb: var(--accent);
 }
@@ -967,7 +969,7 @@ textarea::placeholder {
 }
 
 .reading-stat-value {
-  color: var(--text);
+  color: var(--ink);
 }
 
 /* ---------- the site and the landing page ---------- */
@@ -978,7 +980,7 @@ textarea::placeholder {
 }
 
 .site-name {
-  color: var(--text);
+  color: var(--ink);
   font-size: 26px;
 }
 
@@ -990,7 +992,7 @@ textarea::placeholder {
 
 .site-link:hover,
 .site-link[aria-current="page"] {
-  color: var(--accent);
+  color: var(--ink);
   border-bottom-color: var(--accent);
 }
 
@@ -1006,13 +1008,13 @@ textarea::placeholder {
 .site-button.quiet {
   background: transparent;
   border-color: var(--line);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .site-button.quiet:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .site-main {
@@ -1030,7 +1032,7 @@ textarea::placeholder {
 
 .hero-title {
   max-width: 15ch;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .hero-line {
@@ -1051,7 +1053,7 @@ textarea::placeholder {
 }
 
 .site-section-title {
-  color: var(--text);
+  color: var(--ink);
   font-size: clamp(26px, 3vw, 38px);
 }
 
@@ -1119,7 +1121,7 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
   text-decoration: none;
 }
 
@@ -1172,7 +1174,7 @@ textarea::placeholder {
 
 .browser {
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .browser-top,
@@ -1216,7 +1218,7 @@ textarea::placeholder {
 }
 
 .details-title {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: clamp(34px, 4.4vw, 58px);
   font-weight: 500;
@@ -1244,7 +1246,7 @@ textarea::placeholder {
 }
 
 .details-facts dd {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .details-progress-text,
@@ -1278,7 +1280,7 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .empty-state h2 {
@@ -1291,7 +1293,7 @@ textarea::placeholder {
   border-left: 3px solid var(--accent);
   border-radius: 2px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .menu,
@@ -1301,26 +1303,27 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--dialog);
-  color: var(--text);
+  color: var(--ink);
   box-shadow: var(--shadow);
 }
 
 .menu-item:hover,
 .ctl-listbox-option:hover {
   background: var(--accent-soft);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .menu-item[aria-checked="true"],
 .ctl-listbox-option[aria-selected="true"] {
-  color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .toast {
   border: 1px solid var(--line);
   border-radius: 2px;
   background: var(--dialog);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .home-actions {

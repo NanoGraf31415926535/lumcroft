@@ -48,6 +48,7 @@ import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import {
   GUTTER,
+  flowWidthFor,
   layoutPages,
   pageColumns,
   pagesInSpread,
@@ -1101,6 +1102,11 @@ export class BookView {
     const wanted = Math.min(Math.max(index, 0), this.sections.length - 1);
     this.sectionIndex = wanted;
     this.paintSection(wanted);
+    // The measure sets the flow width for each part in turn, so the box is
+    // left at the width of the last part measured. Fit it to the part that is
+    // on the screen now, or every page past that width is clipped to blank
+    // paper. The window still clips the view to one page or spread.
+    this.fitFlowBox(this.sectionColumns[wanted]);
     const row = this.rows[wanted];
     const heading = row?.title ?? this.book.metadata.title ?? `Chapter ${wanted + 1}`;
     const normalized = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -1462,11 +1468,8 @@ export class BookView {
     }, 60);
   }
 
-  /// Count the pages of the part that is in the page now.
-  private measureFlow(): number[] {
-    // Let a block that is taller than a page split, so it leaves no gap.
-    this.markTallBlocks(this.pageHeight);
-
+  /// Fit the flow box to all of its columns, then measure the columns.
+  private fitFlowBox(columns?: number[]): number {
     // WebKit clips a multi-column flow to its own border box, so the columns
     // past the first are never painted while the flow is only one page wide:
     // turning the page moves the box away and shows blank paper. Let the flow
@@ -1474,17 +1477,30 @@ export class BookView {
     // is painted. The page window still clips the view to one page or spread.
     this.flow.style.width = "";
     const flowWidth = this.flow.scrollWidth;
-    this.flow.style.width = `${Math.max(this.pageWindow, flowWidth)}px`;
+    const fitted = columns
+      ? flowWidthFor(columns, this.pageWidth, this.pageGap, this.pageWindow)
+      : this.pageWindow;
+    this.flow.style.width = `${Math.max(this.pageWindow, flowWidth, fitted)}px`;
+    return flowWidth;
+  }
 
+  /// Count the pages of the part that is in the page now.
+  private measureFlow(): number[] {
+    // Let a block that is taller than a page split, so it leaves no gap.
+    this.markTallBlocks(this.pageHeight);
+
+    const flowWidth = this.fitFlowBox();
     const measured = Math.round((flowWidth + this.pageGap) / (this.pageWidth + this.pageGap));
     const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
     const found = this.measurePages(columns, this.pageWidth);
     // Keep the box wide enough for the last column that holds text. Some
     // engines report a width that stops a column short, and that clips a late
     // page to blank cream paper.
-    const last = found[found.length - 1] ?? 0;
-    const needed = last * (this.pageWidth + this.pageGap) + this.pageWidth;
-    const width = Math.max(this.pageWindow, flowWidth, needed);
+    const width = Math.max(
+      this.pageWindow,
+      flowWidth,
+      flowWidthFor(found, this.pageWidth, this.pageGap, this.pageWindow),
+    );
     if (width > flowWidth) {
       this.flow.style.width = `${width}px`;
     }

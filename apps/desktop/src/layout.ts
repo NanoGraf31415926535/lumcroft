@@ -85,6 +85,24 @@ export function layoutPages(metrics: PageMetrics): PageLayout {
 }
 
 /**
+ * The width of the flow box that holds every column of one part.
+ *
+ * The measure runs over every part in turn and sets the box width for each.
+ * The box must fit the part that is on the screen, not the last part that was
+ * measured, or a later page sits outside the box and is clipped to blank paper.
+ */
+export function flowWidthFor(
+  columns: number[],
+  pageWidth: number,
+  gap: number,
+  window: number,
+): number {
+  const last = columns[columns.length - 1] ?? 0;
+  const needed = last * (pageWidth + gap) + pageWidth;
+  return Math.max(window, needed);
+}
+
+/**
  * The columns that hold a page, in order.
  *
  * The flow is as wide as the whole page window, so its width is not the page

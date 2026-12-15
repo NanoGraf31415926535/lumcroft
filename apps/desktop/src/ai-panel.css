@@ -79,6 +79,13 @@
   border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--paper);
+  color: var(--reader-ink);
+}
+
+.ai-answer .ai-label,
+.ai-answer .ai-lead,
+.ai-answer .ai-kept {
+  color: color-mix(in srgb, var(--reader-ink) 64%, var(--reader-paper));
 }
 
 .ai-label {

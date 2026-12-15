@@ -9,11 +9,11 @@
   --admin-wash: color-mix(in srgb, var(--reader-paper) 88%, var(--reader-ink));
   --admin-amber: color-mix(in srgb, var(--accent) 68%, var(--reader-ink));
   --admin-bar: color-mix(in srgb, var(--accent) 55%, var(--reader-paper));
-  --admin-rail-ink: var(--text);
+  --admin-rail-ink: var(--ink);
 }
 
 .admin-page .greeting {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .admin-page .subtle {
@@ -48,12 +48,13 @@
 }
 
 .admin-range button:hover {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .admin-range button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
   font-weight: 600;
 }
 
@@ -457,7 +458,7 @@
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .admin-failed-title {
@@ -479,7 +480,7 @@
   min-height: 100dvh;
   padding: var(--space-2xl);
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .admin-denied-box {
@@ -500,7 +501,7 @@
 
 .admin-denied-title {
   margin: 0;
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 32px;
   font-weight: 500;

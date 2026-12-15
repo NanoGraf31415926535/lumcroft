@@ -1,0 +1,26 @@
+name: Clean attribution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rewrite commit messages and force push main
+        run: |
+          set -euo pipefail
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          git branch -f backup-before-cleanup origin/main
+          git push origin backup-before-cleanup --force
+          FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --msg-filter 'python3 -c "import sys,re; msg=sys.stdin.read(); lines=[l for l in msg.splitlines() if not re.search(r\"codebuff\", l, re.I)]; sys.stdout.write(chr(10).join(lines).rstrip()+chr(10))"' -- --all
+          git push --force origin refs/heads/main:refs/heads/main
+          echo "commits left with attribution:"
+          git log --all --grep=Codebuff --oneline | wc -l

@@ -163,15 +163,17 @@ export function readerDemo(): HTMLElement {
   /// Cut the paragraphs into pages that fit the text box of a page. The box is
   /// measured with a copy of the same styles, so the answer is the truth of
   /// this browser and this width, not a guess.
-  const paginate = (): string[][] => {
+  const paginate = (): string[][] | null => {
     const texts = left.querySelector<HTMLElement>(".demo-texts");
     if (!texts) {
-      return [PARAGRAPHS];
+      return null;
     }
     const width = Math.floor(texts.clientWidth);
     const height = Math.floor(texts.clientHeight);
+    // A page that is not on the screen has no size to measure. Keep the pages
+    // that are there until the box has one.
     if (width < 40 || height < 40) {
-      return [PARAGRAPHS];
+      return null;
     }
     const measure = el("div", "demo-texts demo-measure");
     measure.style.width = `${String(width)}px`;
@@ -264,7 +266,11 @@ export function readerDemo(): HTMLElement {
   const startOfFirst = (): number => (wide.matches ? first - (first % 2) : first);
 
   const repaginate = () => {
-    pages = paginate();
+    const next = paginate();
+    if (!next) {
+      return;
+    }
+    pages = next;
     first = Math.min(startOfFirst(), Math.max(0, pages.length - 1));
     paint();
   };
@@ -300,28 +306,37 @@ export function readerDemo(): HTMLElement {
     repaginate();
   });
 
-  // The width changes with the window and with the fonts. Both answers are
-  // measured again, so a phone never shows a line that is cut.
-  let resizeTimer = 0;
-  window.addEventListener("resize", () => {
-    window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => {
-      paintTheme();
-      repaginate();
-    }, 120);
-  });
-
   paintTheme();
   paint();
-  // The first paint needs a box before it can be measured.
-  window.requestAnimationFrame(() => {
+
+  // The pages are measured again whenever the box of the demo changes size:
+  // when the page first draws it, when the window changes, and when the fonts
+  // arrive. A phone then never shows a line that is cut, and a page that is in
+  // a background tab is measured the moment it is drawn.
+  let lastWidth = 0;
+  let lastHeight = 0;
+  const remeasure = () => {
+    const texts = left.querySelector<HTMLElement>(".demo-texts");
+    const width = Math.floor(texts?.clientWidth ?? 0);
+    const height = Math.floor(texts?.clientHeight ?? 0);
+    if (width < 40 || height < 40) {
+      return;
+    }
+    if (width === lastWidth && height === lastHeight) {
+      return;
+    }
+    lastWidth = width;
+    lastHeight = height;
     paintTheme();
     repaginate();
-    void document.fonts?.ready.then(() => {
-      paintTheme();
-      repaginate();
-    });
-  });
+  };
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(remeasure).observe(spreadWrap);
+  }
+  window.addEventListener("resize", remeasure);
+  window.setTimeout(remeasure, 0);
+  void document.fonts?.ready.then(remeasure);
 
   return demo;
 }

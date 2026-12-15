@@ -25,14 +25,14 @@ const headersPath = existsSync(builtFolder)
   ? join(builtFolder, "_headers")
   : join(root, "public", "_headers");
 
-function connectSources(headers: string): string[] {
+function directiveSources(headers: string, name: string): string[] {
   const policy = /^\s*Content-Security-Policy:\s*(.+)$/im.exec(headers)?.[1];
   assert.ok(policy, "the headers file has a Content-Security-Policy");
   const directive = policy
     .split(";")
     .map((part) => part.trim())
-    .find((part) => part.toLowerCase().startsWith("connect-src "));
-  assert.ok(directive, "the policy has a connect-src directive");
+    .find((part) => part.split(/\s+/)[0]?.toLowerCase() === name.toLowerCase());
+  assert.ok(directive, `the policy has a ${name} directive`);
   return directive
     .split(/\s+/)
     .slice(1)
@@ -41,7 +41,7 @@ function connectSources(headers: string): string[] {
 
 test("the built CSP allows every store download host the web app fetches directly", () => {
   const headers = readFileSync(headersPath, "utf8");
-  const allowed = connectSources(headers);
+  const allowed = directiveSources(headers, "connect-src");
   const seed = JSON.parse(
     readFileSync(join(root, "../../crates/pagefold-catalog/data/seed.json"), "utf8"),
   ) as SeedBook[];
@@ -70,5 +70,14 @@ test("the built CSP allows every store download host the web app fetches directl
   assert.ok(
     allowed.includes(workerOrigin),
     `connect-src must allow the fetch Worker ${workerOrigin} in ${headersPath}`,
+  );
+});
+
+test("the built CSP allows the WebAssembly book parser", () => {
+  const headers = readFileSync(headersPath, "utf8");
+  const script = directiveSources(headers, "script-src");
+  assert.ok(
+    script.includes("'wasm-unsafe-eval'"),
+    `script-src must allow the WebAssembly parser in ${headersPath}`,
   );
 });

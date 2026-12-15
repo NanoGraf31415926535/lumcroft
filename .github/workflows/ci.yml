@@ -70,6 +70,18 @@ jobs:
       # is needed, and no secret is read.
       - run: npm test
 
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails the build when a key-shaped string sits in the shipped files.
+      - name: Scan the repo for key-shaped strings
+        run: node tools/scan-secrets.mjs
+
   web:
     name: web build
     runs-on: ubuntu-latest
@@ -89,6 +101,13 @@ jobs:
       # The type check, the WebAssembly parser, the static folder and the
       # 220 KiB first load budget. The build fails when the budget is over.
       - run: npm run build:web
+      # The built bundle is scanned for keys, then every page of the built
+      # site is loaded: the app root must not be empty, every asset and every
+      # link must answer 200.
+      - name: Scan the built web bundle for key-shaped strings
+        run: node ../../tools/scan-secrets.mjs dist-web
+      - name: Check every page, asset and link of the built site
+        run: node ../../tools/check-site.mjs dist-web
 
   desktop:
     name: desktop check (${{ matrix.os }})

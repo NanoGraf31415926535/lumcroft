@@ -2871,3 +2871,47 @@ menu .section-title {
     padding: var(--space-2xl) var(--space-lg);
   }
 }
+
+/* Book details on a phone: the header, the cover and the note each keep
+   their own room, and the page ends above the home bar like other pages. */
+@media (max-width: 760px) {
+  .page.details-page {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .details-page .page-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    position: relative;
+    z-index: 2;
+    margin-bottom: var(--space-lg);
+    padding-bottom: 12px;
+    background: var(--bg);
+  }
+
+  .details-page .page-head .section-title {
+    display: block;
+  }
+
+  .details-page .details {
+    gap: var(--space-lg);
+    margin-bottom: var(--space-xl);
+  }
+
+  .details-page .details-cover {
+    position: relative;
+    z-index: 0;
+    max-width: 132px;
+  }
+
+  .details-page .details-cover .cover {
+    width: 100%;
+    height: auto;
+  }
+
+  .details-page .details-note {
+    margin-bottom: var(--space-sm);
+  }
+}

@@ -91,8 +91,8 @@ function savedHighlight(
   };
 }
 
-test("a selection menu holds Highlight with four colours, Note, Copy, Look up and Share", () => {
-  assert.deepEqual(selectionMenuItems(), ["Highlight", "Note", "Copy", "Look up", "Share"]);
+test("a selection menu holds Dictionary, Ask AI, Copy, Highlight with four colours and Share", () => {
+  assert.deepEqual(selectionMenuItems(), ["Dictionary", "Ask AI", "Copy", "Highlight", "Share"]);
   assert.equal(HIGHLIGHT_COLOURS.length, 4);
   assert.deepEqual([...HIGHLIGHT_COLOURS], ["yellow", "green", "blue", "pink"]);
   const model = selectionMenuModel("some words", { left: 300, top: 260, width: 120, height: 24 }, { width: 800, height: 600 });
@@ -488,7 +488,7 @@ test("dictionary failures are plain words and keep Copy possible", async () => {
   const offlineAnswer = await offline.lookup("look");
   assert.equal(offlineAnswer.ok, false);
   if (!offlineAnswer.ok) {
-    assert.match(offlineAnswer.message, /could not be reached/i);
+    assert.match(offlineAnswer.message, /cannot be reached right now/i);
     assert.match(offlineAnswer.message, /copy the word/i);
   }
   const missing = new DictionaryClient({
@@ -502,6 +502,83 @@ test("dictionary failures are plain words and keep Copy possible", async () => {
   }
   const blank = await down.lookup("   ");
   assert.equal(blank.ok, false);
+});
+
+test("the dictionary tries the selected case, the lowercase and the trimmed word", async () => {
+  const words: Record<string, string> = {
+    tuesday: "Tuesday",
+    hello: "hello",
+  };
+  const asked: string[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const term = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
+    asked.push(term);
+    const word = Object.prototype.hasOwnProperty.call(words, term) ? words[term] : null;
+    if (!word) {
+      return new Response(
+        JSON.stringify({ title: "No Definitions Found", message: "No Definitions Found" }),
+        { status: 404, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify([
+        {
+          word,
+          meanings: [
+            {
+              partOfSpeech: "noun",
+              definitions: [{ definition: `A meaning of ${word}.` }],
+            },
+          ],
+        },
+      ]),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as unknown as typeof fetch;
+
+  const storage = memoryStorage();
+  const client = new DictionaryClient({ fetchImpl, storage });
+  const tuesday = await client.lookup("Tuesday");
+  assert.equal(tuesday.ok, true);
+  if (tuesday.ok) {
+    assert.equal(tuesday.entry.term, "Tuesday");
+    assert.equal(tuesday.entry.senses[0]!.definition, "A meaning of Tuesday.");
+  }
+  assert.deepEqual(asked, ["Tuesday", "tuesday"]);
+  assert.ok((storage.data.get("pagefold.dictionary.v1") ?? "").includes('"tuesday"'));
+  const later = await client.lookup("tuesday");
+  assert.equal(later.ok, true);
+  assert.equal(asked.length, 2);
+
+  const hello = await client.lookup("hello,");
+  assert.equal(hello.ok, true);
+  if (hello.ok) {
+    assert.equal(hello.entry.term, "hello");
+  }
+  assert.ok(asked.includes("hello,"));
+  assert.ok(asked.includes("hello"));
+
+  const nonsense = await client.lookup("zzzz");
+  assert.equal(nonsense.ok, false);
+  if (!nonsense.ok) {
+    assert.match(nonsense.message, /No dictionary entry was found for “zzzz”/);
+  }
+
+  const blocked = new DictionaryClient({
+    fetchImpl: (async () =>
+      new Response("<!doctype html><html><body>Blocked</body></html>", {
+        status: 403,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })) as unknown as typeof fetch,
+    storage: memoryStorage(),
+  });
+  const blockedAnswer = await blocked.lookup("Tuesday");
+  assert.equal(blockedAnswer.ok, false);
+  if (!blockedAnswer.ok) {
+    assert.match(blockedAnswer.message, /cannot be reached right now/i);
+    assert.doesNotMatch(blockedAnswer.message, /No dictionary entry/i);
+  }
 });
 
 test("Share uses the share sheet, falls back to Copy with a toast, and ignores a cancel", async () => {

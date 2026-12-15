@@ -676,10 +676,10 @@ body.is-portal .shell {
 
 .preview-cover {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-md);
+  align-items: center;
+  justify-content: center;
   aspect-ratio: 2 / 3;
+  overflow: hidden;
   padding: var(--space-lg);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -695,12 +695,15 @@ body.is-portal .shell {
 
 .preview-mark {
   font-family: var(--serif);
-  font-size: var(--text-section);
+  font-size: var(--text-title);
   color: var(--accent);
   letter-spacing: 0.04em;
+  line-height: 1;
 }
 
 .preview-title {
+  margin: 0;
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 16px;
   line-height: 1.25;

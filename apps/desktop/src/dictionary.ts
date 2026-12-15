@@ -38,9 +38,26 @@ interface ApiEntry {
 
 const CACHE_KEY = "pagefold.dictionary.v1";
 const ENDPOINT = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+const REACH_MESSAGE =
+  "The dictionary cannot be reached right now. Check your connection, or copy the word.";
 
 function cleanLine(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/// Remove edge quotes and punctuation, and a trailing possessive, so a word
+/// taken from a sentence can still be found by the source.
+export function cleanDictionaryTerm(value: string): string {
+  let text = value.trim().replace(/\s+/g, " ");
+  let previous = "";
+  while (text !== previous) {
+    previous = text;
+    text = text
+      .replace(/^[\s"'“”‘’.,;:!?()[\]{}]+/, "")
+      .replace(/[\s"'“”‘’.,;:!?()[\]{}]+$/, "")
+      .replace(/['’]s$/i, "");
+  }
+  return text.trim();
 }
 
 /// Read the source's answer into the first two senses.
@@ -135,7 +152,7 @@ export class DictionaryClient {
   }
 
   private key(term: string): string {
-    return term.trim().toLowerCase();
+    return cleanDictionaryTerm(term).toLowerCase();
   }
 
   private readStorage(): void {
@@ -202,42 +219,61 @@ export class DictionaryClient {
         message: "The dictionary is not available here. Copy still works.",
       };
     }
+    const clean = cleanDictionaryTerm(query);
+    const candidates: string[] = [];
+    for (const candidate of [query, query.toLowerCase(), clean.toLowerCase()]) {
+      if (candidate && !candidates.includes(candidate)) {
+        candidates.push(candidate);
+      }
+    }
     const controller =
       typeof AbortController === "function" ? new AbortController() : undefined;
     const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
     try {
-      const response = await fetcher(`${ENDPOINT}${encodeURIComponent(query)}`, {
-        headers: { accept: "application/json" },
-        signal: controller?.signal,
-      });
-      if (response.status === 404) {
-        return {
-          ok: false,
-          message: `No dictionary entry was found for “${query}”. Check the spelling, or copy the word.`,
-        };
+      for (const candidate of candidates) {
+        const response = await fetcher(`${ENDPOINT}${encodeURIComponent(candidate)}`, {
+          headers: { accept: "application/json" },
+          signal: controller?.signal,
+        });
+        const text = await response.text().catch(() => "");
+        const trimmed = text.trim();
+        const type = response.headers.get("content-type") ?? "";
+        // A block page or a proxy notice is HTML, not an answer about the word.
+        if (/text\/html/i.test(type) || trimmed.startsWith("<")) {
+          return { ok: false, message: REACH_MESSAGE };
+        }
+        if (response.status === 404) {
+          continue;
+        }
+        if (!response.ok) {
+          return {
+            ok: false,
+            message: "The dictionary is having trouble right now. Copy still works.",
+          };
+        }
+        let payload: unknown;
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          return { ok: false, message: REACH_MESSAGE };
+        }
+        const entry = parseDictionary(payload, candidate);
+        if (!entry) {
+          return {
+            ok: false,
+            message: `The dictionary had no senses for “${query}”. Copy still works.`,
+          };
+        }
+        this.memory.set(key, entry);
+        this.writeStorage();
+        return { ok: true, entry, cached: false };
       }
-      if (!response.ok) {
-        return {
-          ok: false,
-          message: "The dictionary is having trouble right now. Copy still works.",
-        };
-      }
-      const payload = await response.json();
-      const entry = parseDictionary(payload, query);
-      if (!entry) {
-        return {
-          ok: false,
-          message: `The dictionary had no senses for “${query}”. Copy still works.`,
-        };
-      }
-      this.memory.set(key, entry);
-      this.writeStorage();
-      return { ok: true, entry, cached: false };
-    } catch {
       return {
         ok: false,
-        message: "The dictionary could not be reached. Check your connection, or copy the word.",
+        message: `No dictionary entry was found for “${query}”. Check the spelling, or copy the word.`,
       };
+    } catch {
+      return { ok: false, message: REACH_MESSAGE };
     } finally {
       if (timer !== null) {
         clearTimeout(timer);

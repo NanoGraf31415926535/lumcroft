@@ -7,11 +7,11 @@
 
 import { HIGHLIGHT_COLOURS } from "./highlight-anchors";
 
-export const SELECTION_ACTIONS = ["Note", "Copy", "Look up", "Share"] as const;
+export const SELECTION_ACTIONS = ["Dictionary", "Ask AI", "Copy", "Highlight", "Share"] as const;
 
-/// The named items of the selection menu, including Highlight.
+/// The named items of the selection menu, in the order the phone shows them.
 export function selectionMenuItems(): string[] {
-  return ["Highlight", ...SELECTION_ACTIONS];
+  return [...SELECTION_ACTIONS];
 }
 
 export interface Box {

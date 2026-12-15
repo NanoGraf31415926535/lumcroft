@@ -131,3 +131,104 @@
   width: 32px;
   height: 32px;
 }
+
+/* ---------- the selection popup and the dictionary sheet on a phone ---------- */
+
+@media (max-width: 720px) {
+  .reader-popup.selection-popup {
+    width: min(340px, calc(100vw - 16px));
+    gap: 8px;
+    padding: 10px 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .selection-popup .selection-actions {
+    gap: 6px;
+  }
+
+  .selection-popup .selection-actions .reader-tool-button {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .selection-popup .selection-highlight {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .reader-popup.dictionary-popup {
+    width: min(340px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .reader-popup.dictionary-popup.is-sheet {
+    width: auto;
+    max-width: none;
+  }
+
+  .dictionary-head {
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .dictionary-word {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 18px;
+    line-height: 1.25;
+  }
+
+  .dictionary-head .reader-tool-button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 10px;
+  }
+
+  .dictionary-body {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .dictionary-pronunciation,
+  .dictionary-message,
+  .dictionary-kept {
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .dictionary-senses {
+    gap: 8px;
+    padding-left: 1.15em;
+    font-size: 15px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .dictionary-actions {
+    gap: 8px;
+  }
+
+  .dictionary-actions .reader-tool-button {
+    max-width: 100%;
+    min-height: 36px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

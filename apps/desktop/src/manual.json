@@ -210,9 +210,9 @@
         "panel": "contents"
       },
       "steps": [
-        "Select words on the page. In the selection menu choose a colour under Highlight: Highlight yellow, Highlight green, Highlight blue or Highlight pink. Or choose Note, Copy, Look up or Share.",
-        "Choose Note to open the note editor. Type in Your note, then choose Save. Choose Cancel to leave it alone.",
-        "Choose an existing highlight to open its menu: Add note, Copy, Share, Delete or Edit colour. In the note editor choose Delete note to remove a note.",
+        "Select words on the page. The selection menu shows a short preview and the actions Dictionary, Ask AI, Copy, Highlight and Share.",
+        "Choose Highlight to pick Highlight yellow, Highlight green, Highlight blue or Highlight pink. To write a note, choose an existing highlight and choose Add note.",
+        "Choose an existing highlight to open its menu: Add note, Copy, Share, Delete or Edit colour. In the note editor type in Your note, then choose Save. Choose Cancel to leave it alone, or Delete note to remove a note.",
         "The Highlights tab in Contents lists every kept passage. Choose one to jump to it, or choose Copy Markdown to copy them."
       ]
     },
@@ -1586,9 +1586,14 @@
       "section": "highlights-notes"
     },
     {
-      "label": "Note",
+      "label": "Dictionary",
       "where": "Selection menu",
       "section": "highlights-notes"
+    },
+    {
+      "label": "Ask AI",
+      "where": "Selection menu",
+      "section": "ai-panel"
     },
     {
       "label": "Copy",
@@ -1596,7 +1601,7 @@
       "section": "highlights-notes"
     },
     {
-      "label": "Look up",
+      "label": "Highlight",
       "where": "Selection menu",
       "section": "highlights-notes"
     },

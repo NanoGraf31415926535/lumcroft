@@ -57,8 +57,8 @@ function bookPreview(title: string, author: string, mark: string): HTMLElement {
   const card = el("a", "preview-book");
   card.href = SITE.signIn;
   const cover = el("div", "preview-cover");
-  cover.append(el("span", "preview-mark", mark), el("span", "preview-title", title));
-  card.append(cover, el("p", "preview-author", author));
+  cover.append(el("span", "preview-mark", mark));
+  card.append(cover, el("p", "preview-title", title), el("p", "preview-author", author));
   return card;
 }
 
@@ -154,7 +154,7 @@ export function landingPage(): HTMLElement {
     const card = el("a", "continue-preview");
     card.href = SITE.signIn;
     const cover = el("div", "preview-cover");
-    cover.append(el("span", "preview-mark", book.mark), el("span", "preview-title", book.title));
+    cover.append(el("span", "preview-mark", book.mark));
     const body = el("div");
     body.append(
       el("p", "continue-preview-title", book.title),

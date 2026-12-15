@@ -70,8 +70,9 @@ function initials(title: string): string {
   return title
     .split(/\s+/)
     .filter(Boolean)
+    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "")
+    .filter(Boolean)
     .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
     .join("");
 }
 

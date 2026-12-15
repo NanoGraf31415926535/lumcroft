@@ -324,6 +324,7 @@ export class BookView {
   private dictionaryPopup: HTMLElement | null = null;
   private selectionTimer: number | null = null;
   private popupGuardUntil = 0;
+  private heldSelection: string | null = null;
   private readonly popupAborts = new Map<HTMLElement, AbortController>();
   private searchHits: SearchHit[] = [];
   private searchActive = -1;
@@ -2427,21 +2428,18 @@ export class BookView {
       .filter((row) => row.excerpt.trim().length > 0);
   }
 
-  /// The words that are selected in the page, or an empty string.
+  /// The words that are selected in the page, or the passage kept by Ask AI.
   private aiSelection(): string {
     const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) {
-      return "";
+    if (selection && !selection.isCollapsed) {
+      const text = selection.toString().trim();
+      const node = selection.anchorNode;
+      if (text && (!node || this.flow.contains(node))) {
+        this.heldSelection = null;
+        return text.slice(0, 5_000);
+      }
     }
-    const text = selection.toString().trim();
-    if (!text) {
-      return "";
-    }
-    const node = selection.anchorNode;
-    if (node && !this.flow.contains(node)) {
-      return "";
-    }
-    return text.slice(0, 5_000);
+    return (this.heldSelection ?? "").slice(0, 5_000);
   }
 
   /// Turn to the page that holds a passage, and say where it is.
@@ -3018,8 +3016,9 @@ export class BookView {
         void this.exportHighlights();
         break;
       case "ai":
-        this.aiPanelControl.refreshSelection();
+        this.heldSelection = null;
         this.openPanel(this.aiPanelEl);
+        this.aiPanelControl.refreshSelection();
         break;
       case "web":
         this.openPanel(this.urlPanel);
@@ -3416,6 +3415,10 @@ export class BookView {
       window.clearTimeout(this.selectionTimer);
       this.selectionTimer = null;
     }
+    // Touch selection changes while Safari's handles are still moving. Wait a
+    // little longer on a phone so the menu opens after the selection settles,
+    // then stays beside it instead of fighting the handles.
+    const delay = this.compact ? 320 : 120;
     this.selectionTimer = window.setTimeout(() => {
       this.selectionTimer = null;
       if (Date.now() < this.popupGuardUntil) {
@@ -3426,8 +3429,9 @@ export class BookView {
         this.closeSelectionPopup();
         return;
       }
+      this.heldSelection = null;
       this.showSelectionPopup(selected);
-    }, 120);
+    }, delay);
   };
 
   private popupButton(label: string, className = ""): HTMLButtonElement {
@@ -3486,14 +3490,59 @@ export class BookView {
     popup: HTMLElement,
     rect: { left: number; top: number; width: number; height: number },
   ): void {
+    const phone = window.innerWidth <= 720;
+    if (!phone) {
+      popup.classList.remove("is-sheet");
+      popup.style.maxHeight = "";
+      popup.style.bottom = "";
+      const width = popup.offsetWidth || 320;
+      const height = popup.offsetHeight || 120;
+      const place = placePopup(rect, { width, height }, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+      popup.style.left = `${place.left}px`;
+      popup.style.top = `${place.top}px`;
+      popup.dataset.placement = place.placement;
+      return;
+    }
+
+    const footer = this.bookFooter.getBoundingClientRect();
+    const footerTop = footer.height > 0 ? footer.top : window.innerHeight;
+    const header = this.element.querySelector<HTMLElement>(".book-header");
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    const topLimit = Math.max(8, headerBottom + 8);
+    const bottomLimit = Math.max(topLimit + 120, Math.min(window.innerHeight, footerTop - 6));
+    const maxHeight = Math.max(120, Math.floor(bottomLimit - topLimit - 8));
+
+    if (popup.classList.contains("dictionary-popup")) {
+      // The dictionary is a sheet on the phone: full width, above the bottom
+      // bar and the safe area, scrolling inside when the answer is long.
+      popup.classList.add("is-sheet");
+      popup.style.maxHeight = `${maxHeight}px`;
+      popup.style.left = "8px";
+      popup.style.right = "8px";
+      popup.style.top = "auto";
+      popup.style.bottom = `${Math.max(8, Math.round(window.innerHeight - bottomLimit))}px`;
+      popup.style.width = "auto";
+      popup.dataset.placement = "sheet";
+      return;
+    }
+
+    popup.classList.remove("is-sheet");
+    popup.style.left = "";
+    popup.style.right = "";
+    popup.style.bottom = "";
+    popup.style.maxHeight = `${maxHeight}px`;
     const width = popup.offsetWidth || 320;
-    const height = popup.offsetHeight || 120;
+    const height = Math.min(popup.offsetHeight || 120, maxHeight);
     const place = placePopup(rect, { width, height }, {
       width: window.innerWidth,
-      height: window.innerHeight,
+      height: bottomLimit,
     });
+    const top = Math.max(topLimit, Math.min(place.top, bottomLimit - 8 - height));
     popup.style.left = `${place.left}px`;
-    popup.style.top = `${place.top}px`;
+    popup.style.top = `${top}px`;
     popup.dataset.placement = place.placement;
   }
 
@@ -3551,46 +3600,61 @@ export class BookView {
     popup.setAttribute("role", "menu");
     popup.setAttribute("aria-label", "Selection menu");
 
+    // A short, body sized preview: two lines at most, then an ellipsis.
+    const preview = document.createElement("p");
+    preview.className = "selection-preview";
+    preview.textContent = selection.anchor.text.trim();
+    popup.append(preview);
+
     const highlightRow = document.createElement("div");
     highlightRow.className = "selection-highlight";
+    highlightRow.hidden = true;
     const label = document.createElement("span");
     label.className = "reader-popup-label";
     label.textContent = "Highlight";
     highlightRow.append(label, this.swatchRow(null, (colour) => void this.highlightSelection(selection, colour)));
-    popup.append(highlightRow);
 
     const actions = document.createElement("div");
     actions.className = "selection-actions";
-    const actionNames = selectionMenuItems().filter((name) => name !== "Highlight");
-    for (const name of actionNames) {
+    for (const name of selectionMenuItems()) {
       const button = this.popupButton(name);
       button.setAttribute("role", "menuitem");
-      button.addEventListener("click", () => {
-        if (name === "Note") {
+      if (name === "Highlight") {
+        button.setAttribute("aria-expanded", "false");
+        button.addEventListener("click", () => {
+          highlightRow.hidden = !highlightRow.hidden;
+          button.setAttribute("aria-expanded", String(!highlightRow.hidden));
+          this.placePopupOnRect(popup, selection.rect);
+        });
+      } else if (name === "Dictionary") {
+        button.addEventListener("click", () => {
           this.closeSelectionPopup();
-          this.openNoteEditor(selection.anchor, null, null, selection.rect);
-          return;
-        }
-        if (name === "Copy") {
+          this.lookupSelection(selection);
+        });
+      } else if (name === "Ask AI") {
+        button.addEventListener("click", () => {
+          this.heldSelection = selection.anchor.text.trim();
+          this.closeSelectionPopup();
+          this.clearSelection();
+          this.openPanel(this.aiPanelEl);
+          this.aiPanelControl.refreshSelection();
+        });
+      } else if (name === "Copy") {
+        button.addEventListener("click", () => {
           this.closeSelectionPopup();
           this.clearSelection();
           void this.copyWithToast(selection.anchor.text, "Copied to the clipboard.");
-          return;
-        }
-        if (name === "Look up") {
-          this.closeSelectionPopup();
-          this.lookupSelection(selection);
-          return;
-        }
-        if (name === "Share") {
+        });
+      } else if (name === "Share") {
+        button.addEventListener("click", () => {
           this.closeSelectionPopup();
           this.clearSelection();
           void this.shareText(selection.anchor.text, this.bookTitle.textContent ?? "Pagefold");
-        }
-      });
+        });
+      }
       actions.append(button);
     }
-    popup.append(actions);
+    popup.append(highlightRow, actions);
 
     this.selectionPopup = popup;
     this.element.append(popup);
@@ -3943,7 +4007,8 @@ export class BookView {
     body.append(loading);
     const foot = document.createElement("div");
     foot.className = "dictionary-actions";
-    const copy = this.popupButton(`Copy “${term}”`);
+    const short = term.length > 24 ? "word" : `“${term}”`;
+    const copy = this.popupButton(`Copy ${short}`);
     copy.addEventListener("click", () => void this.copyWithToast(term, "Copied the word."));
     foot.append(copy);
     popup.append(head, body, foot);
@@ -3955,7 +4020,7 @@ export class BookView {
       if (this.dictionaryPopup !== popup) {
         return;
       }
-      this.renderDictionaryResult(popup, term, result);
+      this.renderDictionaryResult(popup, term, result, rect);
     });
   }
 
@@ -3963,6 +4028,7 @@ export class BookView {
     popup: HTMLElement,
     term: string,
     result: DictionaryResult,
+    rect: { left: number; top: number; width: number; height: number },
   ): void {
     const word = popup.querySelector<HTMLElement>(".dictionary-word");
     const body = popup.querySelector<HTMLElement>(".dictionary-body");
@@ -3975,7 +4041,7 @@ export class BookView {
       message.className = "dictionary-message";
       message.textContent = result.message;
       body.append(message);
-      this.placePopupOnRect(popup, popup.getBoundingClientRect());
+      this.placePopupOnRect(popup, rect);
       return;
     }
     if (word) {
@@ -4010,6 +4076,7 @@ export class BookView {
       kept.textContent = "Kept from your last lookup.";
       body.append(kept);
     }
+    this.placePopupOnRect(popup, rect);
   }
 
   private openSearch(): void {
@@ -4394,6 +4461,12 @@ export class BookView {
       this.pointerStart = { x: event.clientX, y: event.clientY, onLink };
       this.dragAxis = "none";
       if (onLink || !this.compact) {
+        return;
+      }
+      // A touch belongs to the browser's text selection: a long press selects
+      // the word and Safari's handles drag to extend it. Taking the pointer
+      // here would stop that. A later horizontal move still turns the page.
+      if (event.pointerType === "touch" || event.pointerType === "pen") {
         return;
       }
       this.bookEl.style.transition = "none";

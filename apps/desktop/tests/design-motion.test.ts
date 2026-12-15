@@ -593,8 +593,9 @@ test("states: every screen has empty, loading and failed states; loading is a sk
   assert.ok(ai.includes('task: "explain"') && ai.includes("retry"));
   // No spinner left anywhere on an empty page.
   assert.ok(!/spinner/i.test(allCss.replace(/\/\*[\s\S]*?\*\//g, "")), "no spinner CSS remains");
-  assert.match(stylesCss, /\.loading::before[\s\S]*?skeleton-breathe/);
+  assert.match(stylesCss, /\.loading-title[\s\S]*?skeleton-breathe/);
   assert.match(stylesCss, /\.skeleton-line/);
+  assert.match(stylesCss, /\.loading-cover/);
 });
 
 test("layouts: the reader holds from 320 px to 1440 px and CSS has narrow breakpoints", () => {

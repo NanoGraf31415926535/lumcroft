@@ -8,7 +8,7 @@ import { api, errorMessage, OPENABLE_EXTENSIONS } from "./api";
 import { installFonts } from "./fonts";
 import { countKey, rememberPages } from "./measure";
 import { BookView } from "./reader";
-import { applyMotionSetting, dropCover } from "./motion";
+import { applyMotionSetting, dropCover, settleCover } from "./motion";
 import { loadSettings, onSettings, saveSettings } from "./settings-store";
 import { mountShell } from "./shell";
 import type { ShellStart } from "./shell";
@@ -136,7 +136,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
           void openFromDialog();
         },
         openEntry: (entry, fromStart) => {
-          void openPath(entry.path, fromStart === true);
+          void openPath(entry.path, fromStart === true, entry);
         },
         openUrl: (url) => {
           void openUrl(url);
@@ -193,13 +193,24 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     bookView.setNotice(book.notice ?? null);
   };
 
+  /// Show a loading screen inside the shell when one is open, so the page
+  /// header stays in place and the page does not jump while a book opens.
+  const showLoading = (screen: HTMLElement): void => {
+    const main = app.querySelector<HTMLElement>(".shell > main");
+    if (main) {
+      main.replaceChildren(screen);
+    } else {
+      app.replaceChildren(screen);
+    }
+  };
+
   const openUrl = async (raw: string) => {
     const url = raw.trim();
     if (!url) {
       return;
     }
     const mine = ++session;
-    app.replaceChildren(loadingScreen(hostOf(url)));
+    showLoading(loadingScreen(hostOf(url)));
     try {
       const book = await api.openWeb(url);
       const entry = await entryFor(book);
@@ -275,7 +286,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
   ///
   /// A saved web chapter is on the shelf, so it opens from the shelf and needs
   /// no network. Only a link that was never saved is fetched from its site.
-  const openPath = async (path: string, fromStart = false) => {
+  const openPath = async (path: string, fromStart = false, knownEntry?: LibraryEntry) => {
     const web = path.startsWith("http://") || path.startsWith("https://");
     if (!web) {
       const suffix = extension(path);
@@ -290,12 +301,13 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     const mine = ++session;
     const suffix = extension(path);
     const pdf = suffix === "pdf" || path.toLowerCase().includes(".pdf");
-    app.replaceChildren(
-      loadingScreen(
-        fileName(path),
-        pdf ? "Opening the PDF and setting the type." : "Opening the book and setting the type.",
-      ),
+    const loading = loadingScreen(
+      fileName(path),
+      pdf ? "Opening the PDF and setting the type." : "Opening the book and setting the type.",
+      { cover: knownEntry?.cover ?? null, title: knownEntry?.title ?? fileName(path) },
     );
+    showLoading(loading);
+    settleCover(path, loading.querySelector<HTMLElement>(".loading-cover"));
     try {
       const book = await api.openBook(path);
       const entry = await entryFor(book);

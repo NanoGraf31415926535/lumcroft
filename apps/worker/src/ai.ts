@@ -1,0 +1,685 @@
+// The AI helper of Pagefold.
+//
+// The browser asks this Worker, and this Worker asks the AI service that the
+// account already has. No key ever reaches a browser: the key lives on the AI
+// service, and this Worker only knows its address.
+//
+// The address and the model name come from the environment, so the proxy can
+// be replaced by a direct call to a model provider without a change in code.
+//
+// Every answer is text that a reader can read. A long chapter is cut into
+// parts and each part is summed up, so an answer is never cut off, and the
+// tokens stay small.
+
+import type { Db } from "./db.ts";
+import type { Query } from "./db.ts";
+
+/// The values this service reads for the AI helper.
+export interface AiEnv {
+  /// The base address of the AI service, such as https://ai.example.workers.dev/.
+  AI_BASE_URL?: string;
+  /// The model name, when the service takes one. Empty for the proxy.
+  AI_MODEL?: string;
+  /// Most questions one visitor may ask in an hour. Default 40.
+  AI_RATE_PER_HOUR?: string;
+  /// Most questions one visitor may ask in a minute. Default 6.
+  AI_RATE_PER_MINUTE?: string;
+}
+
+/// What a caller may ask for.
+type Task = "summarise" | "explain" | "translate" | "find" | "recap";
+
+/// The longest text that one request may carry, in characters.
+const MAX_TEXT = 400_000;
+/// The size of one part of a long text, in characters.
+const CHUNK = 3_000;
+/// The most parts that are read in one pass. A longer text is summed up part
+/// by part first, so the whole chapter is still read.
+const MAX_PARTS = 14;
+/// The longest selection that is explained or translated in one answer.
+const MAX_SELECTION = 6_000;
+/// One answer may take this long before the reader is told it failed.
+const TIMEOUT_MS = 25_000;
+
+/// A refusal with a status and a sentence that a reader can understand.
+export class AiRefusal extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/// The counters of one visitor, kept in memory when there is no database.
+const memoryUse = new Map<string, { minute: number; minuteStart: number; hour: number; hourStart: number }>();
+
+/// The answers of one process, so a second question about the same chapter does
+/// not pay for the first one again. The database keeps them for longer.
+const memoryCache = new Map<string, string>();
+const MEMORY_CACHE_SIZE = 60;
+
+/// Handle one AI request, or answer null when the address is another part of
+/// the Worker.
+export async function handleAi(
+  request: Request,
+  env: AiEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "The AI helper answers a POST request only." }, cors);
+  }
+  let body: unknown;
+  try {
+    body = await readBody(request);
+  } catch (error) {
+    return refusal(error, cors);
+  }
+  const asked = body as { task?: unknown };
+  const task = typeof asked?.task === "string" ? (asked.task as Task) : null;
+  if (!task || !["summarise", "explain", "translate", "find", "recap"].includes(task)) {
+    return json(
+      400,
+      { error: "Ask the AI helper for one of: summarise, explain, translate, find, recap." },
+      cors,
+    );
+  }
+
+  const base = (env.AI_BASE_URL ?? "").trim();
+  if (!base) {
+    return json(
+      503,
+      { error: "The AI helper is not set up on this service yet. Set AI_BASE_URL on the Worker." },
+      cors,
+    );
+  }
+
+  try {
+    const allowed = await withinLimit(request, env, open);
+    if (!allowed) {
+      return json(
+        429,
+        { error: "You have asked the AI a lot in a short time. Try again in a few minutes." },
+        cors,
+      );
+    }
+    const answer = await answerFor(task, body as Record<string, unknown>, env, base, open);
+    return json(200, answer, cors);
+  } catch (error) {
+    return refusal(error, cors);
+  }
+}
+
+function json(status: number, body: unknown, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...cors,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function refusal(error: unknown, cors: Record<string, string>): Response {
+  if (error instanceof AiRefusal) {
+    return json(error.status, { error: error.message }, cors);
+  }
+  console.error("pagefold ai:", error instanceof Error ? error.message : String(error));
+  return json(502, { error: "The AI helper did not answer. Try again in a moment." }, cors);
+}
+
+/// Read the JSON body of one request, with a size cap.
+async function readBody(request: Request): Promise<unknown> {
+  const stated = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(stated) && stated > 2 * 1024 * 1024) {
+    throw new AiRefusal(413, "That text is too long for the AI helper.");
+  }
+  const raw = await request.text();
+  if (raw.length > 2 * 1024 * 1024) {
+    throw new AiRefusal(413, "That text is too long for the AI helper.");
+  }
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new AiRefusal(400, "That request to the AI helper is not one it knows.");
+    }
+    return value;
+  } catch (error) {
+    if (error instanceof AiRefusal) {
+      throw error;
+    }
+    throw new AiRefusal(400, "That request to the AI helper is not one it knows.");
+  }
+}
+
+// The rate limit. One visitor is one address, so a person with no account is
+// still counted, and one account on many devices is not punished twice.
+
+async function withinLimit(request: Request, env: AiEnv, open: () => Promise<Db>): Promise<boolean> {
+  const perHour = positive(env.AI_RATE_PER_HOUR, 40);
+  const perMinute = positive(env.AI_RATE_PER_MINUTE, 6);
+  const bucket = visitorOf(request);
+  const now = Date.now();
+  const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
+  const minuteStart = Math.floor(now / 60_000) * 60_000;
+
+  const counted = await countUse(bucket, hourStart, minuteStart, open);
+  if (counted) {
+    return counted.hour <= perHour && counted.minute <= perMinute;
+  }
+  // No database: the count is kept for the life of this Worker process. It is
+  // a smaller promise, and it is never a crash.
+  const held = memoryUse.get(bucket);
+  const next =
+    held && held.hourStart === hourStart
+      ? { ...held, hour: held.hour + 1 }
+      : { hour: 1, hourStart, minute: 1, minuteStart };
+  if (next.minuteStart !== minuteStart) {
+    next.minute = 1;
+    next.minuteStart = minuteStart;
+  }
+  memoryUse.set(bucket, next);
+  return next.hour <= perHour && next.minute <= perMinute;
+}
+
+/// Add one question to the two counters of a visitor, and read them back.
+async function countUse(
+  bucket: string,
+  hourStart: number,
+  minuteStart: number,
+  open: () => Promise<Db>,
+): Promise<{ hour: number; minute: number } | null> {
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      {
+        text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [bucket, hourStart],
+      },
+      {
+        text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [bucket, minuteStart],
+      },
+      {
+        text: "delete from ai_use where window_start < $1",
+        values: [hourStart - 2 * 3_600_000],
+      },
+    ]);
+    return {
+      hour: numberIn(rows[0]?.[0]?.used),
+      minute: numberIn(rows[1]?.[0]?.used),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/// The address of the visitor, from the header Cloudflare sets, and from the
+/// origin when that header is not there.
+function visitorOf(request: Request): string {
+  const address = (request.headers.get("cf-connecting-ip") ?? "").trim();
+  if (address) {
+    return `ip:${address}`;
+  }
+  const forward = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
+  if (forward) {
+    return `ip:${forward}`;
+  }
+  return `site:${request.headers.get("origin") ?? "unknown"}`;
+}
+
+function positive(value: string | undefined, fallback: number): number {
+  const found = Number((value ?? "").trim());
+  return Number.isFinite(found) && found > 0 ? Math.floor(found) : fallback;
+}
+
+function numberIn(value: unknown): number {
+  const found = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(found) ? found : 0;
+}
+
+// The five features.
+
+async function answerFor(
+  task: Task,
+  body: Record<string, unknown>,
+  env: AiEnv,
+  base: string,
+  open: () => Promise<Db>,
+): Promise<Record<string, unknown>> {
+  if (task === "explain") {
+    const text = selectionOf(body.text);
+    const answer = await chat(env, base, [
+      {
+        role: "system",
+        content:
+          "You explain a passage from a book to a reader. Answer in plain words, in one short answer of at most 60 words, in the language of the passage. Do not greet, do not repeat the passage, and do not add a heading.",
+      },
+      { role: "user", content: `Explain this passage:\n\n${text}` },
+    ], { temperature: 0.3, maxTokens: 220 });
+    return { text: answer.trim() };
+  }
+
+  if (task === "translate") {
+    const text = selectionOf(body.text);
+    const language = languageOf(body.language);
+    const answer = await translate(env, base, text, language);
+    return { text: answer, language };
+  }
+
+  if (task === "summarise") {
+    const text = chapterOf(body.text);
+    const book = nameOf(body.book, "this book");
+    const chapter = nameOf(body.chapterTitle, "this chapter");
+    const key = await cacheKey("summarise", env, `${book}|${chapter}|${text}`);
+    const kept = await cached(key, open);
+    if (kept) {
+      return { text: kept, cached: true };
+    }
+    const parts = splitParts(text);
+    const answer =
+      parts.length === 1
+        ? await chat(env, base, [
+            {
+              role: "system",
+              content:
+                "You sum up one chapter of a book for a reader in three short bullets. Each bullet is one sentence of at most 18 words. Answer with the three bullets only, each on its own line, and start each line with a dash.",
+            },
+            { role: "user", content: `Chapter: ${chapter}\nBook: ${book}\n\n${parts[0] ?? ""}` },
+          ], { temperature: 0.2, maxTokens: 320 })
+        : await summariseInParts(env, base, text, book, chapter);
+    const clean = bullets(answer);
+    await keep(key, clean, open);
+    return { text: clean, cached: false };
+  }
+
+  if (task === "recap") {
+    const text = chapterOf(body.text);
+    const book = nameOf(body.book, "this book");
+    const chapter = nameOf(body.chapterTitle, "here");
+    const notes = await mapParts(env, base, text, "recap");
+    const answer = await chat(env, base, [
+      {
+        role: "system",
+        content:
+          "You tell a reader what has happened so far in a work of fiction, up to the point they stopped at. Write one short paragraph of at most 80 words, in the past tense, in the language of the notes. Do not spoil what comes after the stopping point, and do not add a heading.",
+      },
+      {
+        role: "user",
+        content: `Book: ${book}\nThe reader stopped at: ${chapter}\n\nNotes about the pages read so far:\n${notes.join("\n")}`,
+      },
+    ], { temperature: 0.3, maxTokens: 300 });
+    return { text: answer.trim() };
+  }
+
+  // find: the model names the chapter and the words to look for, and the
+  // reader proves both in the book it holds.
+  const query = nameOf(body.query, "");
+  if (!query) {
+    throw new AiRefusal(400, "Say a few words about the passage you are looking for.");
+  }
+  const chapters = chaptersOf(body.chapters);
+  if (chapters.length === 0) {
+    throw new AiRefusal(400, "This book has no chapters to look through.");
+  }
+  const list = chapters
+    .map((chapter) => `${chapter.number}. ${chapter.title}: ${chapter.excerpt}`)
+    .join("\n");
+  const answer = await chat(env, base, [
+    {
+      role: "system",
+      content:
+        "You find where a described passage sits in a book. You are given numbered chapters with a short excerpt of each. Answer with JSON only, in this shape: {\"chapter\": 3, \"quote\": \"six to twelve words copied exactly from the chapter\"}. The number must be one of the chapters given. The quote must be words that are in that chapter, so a reader can find it.",
+    },
+    { role: "user", content: `The reader looks for: ${query}\n\nChapters:\n${list}` },
+  ], { temperature: 0.1, maxTokens: 200 });
+  const found = foundPassage(answer, chapters);
+  return found;
+}
+
+/// The chapter of one request, checked and cut to a size the service accepts.
+function chapterOf(value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) {
+    throw new AiRefusal(400, "There is no text to send to the AI helper.");
+  }
+  if (text.length > MAX_TEXT) {
+    throw new AiRefusal(413, "That chapter is too long for the AI helper.");
+  }
+  return text;
+}
+
+/// The selection of one request.
+function selectionOf(value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) {
+    throw new AiRefusal(400, "Select some words first.");
+  }
+  if (text.length > MAX_SELECTION) {
+    throw new AiRefusal(413, "That selection is longer than one answer can hold. Select less.");
+  }
+  return text;
+}
+
+function nameOf(value: unknown, fallback: string): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  return (text || fallback).slice(0, 300);
+}
+
+function languageOf(value: unknown): string {
+  const text = nameOf(value, "");
+  if (!text) {
+    throw new AiRefusal(400, "Pick a language first.");
+  }
+  return text.slice(0, 40);
+}
+
+interface ChapterHint {
+  number: number;
+  title: string;
+  excerpt: string;
+}
+
+function chaptersOf(value: unknown): ChapterHint[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const found: ChapterHint[] = [];
+  for (const entry of value.slice(0, 400)) {
+    const row = entry as { number?: unknown; title?: unknown; excerpt?: unknown };
+    const number = numberIn(row?.number);
+    if (number <= 0) {
+      continue;
+    }
+    found.push({
+      number,
+      title: nameOf(row.title, `Chapter ${String(number)}`).slice(0, 160),
+      excerpt: nameOf(row.excerpt, "").slice(0, 220),
+    });
+  }
+  return found;
+}
+
+/// Read the answer of the model as JSON, with the chapter and the quote.
+function foundPassage(
+  answer: string,
+  chapters: ChapterHint[],
+): { chapter: number; quote: string; text: string } {
+  const body = answer.replace(/```(?:json)?/gi, "").trim();
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    throw new AiRefusal(502, "The AI helper did not name a chapter. Try again.");
+  }
+  let parsed: { chapter?: unknown; quote?: unknown } = {};
+  try {
+    parsed = JSON.parse(body.slice(start, end + 1)) as { chapter?: unknown; quote?: unknown };
+  } catch {
+    throw new AiRefusal(502, "The AI helper did not name a chapter. Try again.");
+  }
+  const chapter = numberIn(parsed.chapter);
+  const quote = typeof parsed.quote === "string" ? parsed.quote.trim() : "";
+  const known = chapters.some((row) => row.number === chapter);
+  if (!known) {
+    throw new AiRefusal(502, "The AI helper named a chapter that is not in this book. Try again.");
+  }
+  return { chapter, quote, text: `Chapter ${String(chapter)}` };
+}
+
+// The calls to the model.
+
+interface CallOptions {
+  temperature: number;
+  maxTokens: number;
+}
+
+/// One answer of the model, with the proxy and a direct provider both accepted.
+async function chat(
+  env: AiEnv,
+  base: string,
+  messages: { role: "system" | "user"; content: string }[],
+  options: CallOptions,
+): Promise<string> {
+  const model = (env.AI_MODEL ?? "").trim();
+  const body: Record<string, unknown> = {
+    messages,
+    temperature: options.temperature,
+    max_tokens: options.maxTokens,
+  };
+  if (model) {
+    body.model = model;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(base, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new AiRefusal(504, "The AI helper took too long. Try again in a moment.");
+    }
+    throw new AiRefusal(502, "The AI helper could not be reached. Try again in a moment.");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    throw new AiRefusal(502, "The AI helper answered with an error. Try again in a moment.");
+  }
+  const kind = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (kind.includes("application/json")) {
+    const data = (await response.json().catch(() => null)) as
+      | { text?: unknown; choices?: { message?: { content?: unknown } }[]; error?: unknown }
+      | null;
+    const text = textOf(data);
+    if (text) {
+      return text;
+    }
+    throw new AiRefusal(502, "The AI helper answered with no words. Try again in a moment.");
+  }
+  const raw = await response.text();
+  if (raw.trim()) {
+    return raw.trim();
+  }
+  throw new AiRefusal(502, "The AI helper answered with no words. Try again in a moment.");
+}
+
+/// The words of an answer, from the proxy shape or from a chat completion.
+function textOf(data: { text?: unknown; choices?: { message?: { content?: unknown } }[] } | null): string {
+  if (!data) {
+    return "";
+  }
+  if (typeof data.text === "string") {
+    return data.text.trim();
+  }
+  const first = data.choices?.[0]?.message?.content;
+  return typeof first === "string" ? first.trim() : "";
+}
+
+/// Cut a text into parts at a paragraph, then at a sentence, so no part starts
+/// or ends in the middle of a word.
+export function splitParts(text: string, size = CHUNK): string[] {
+  const clean = text.replace(/\r\n/g, "\n").trim();
+  if (clean.length <= size) {
+    return clean ? [clean] : [];
+  }
+  const parts: string[] = [];
+  let rest = clean;
+  while (rest.length > 0) {
+    if (rest.length <= size) {
+      parts.push(rest);
+      break;
+    }
+    let cut = rest.lastIndexOf("\n\n", size);
+    if (cut < size * 0.4) {
+      cut = rest.lastIndexOf(". ", size);
+      if (cut >= 0) {
+        cut += 1;
+      }
+    }
+    if (cut < size * 0.4) {
+      cut = rest.lastIndexOf(" ", size);
+    }
+    if (cut <= 0) {
+      cut = size;
+    }
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  return parts.filter((part) => part.length > 0);
+}
+
+/// The three bullets of a chapter that is longer than one part.
+async function summariseInParts(
+  env: AiEnv,
+  base: string,
+  text: string,
+  book: string,
+  chapter: string,
+): Promise<string> {
+  const notes = await mapParts(env, base, text, "summarise");
+  return chat(env, base, [
+    {
+      role: "system",
+      content:
+        "You turn notes about one chapter of a book into three short bullets. Each bullet is one sentence of at most 18 words. Answer with the three bullets only, each on its own line, and start each line with a dash.",
+    },
+    {
+      role: "user",
+      content: `Chapter: ${chapter}\nBook: ${book}\n\nNotes about the chapter:\n${notes.join("\n")}`,
+    },
+  ], { temperature: 0.2, maxTokens: 320 });
+}
+
+/// Sum up each part of a long text, in as few calls as the budget allows.
+async function mapParts(
+  env: AiEnv,
+  base: string,
+  text: string,
+  task: "summarise" | "recap",
+): Promise<string[]> {
+  let parts = splitParts(text);
+  const asked = task === "recap" ? "what happens, in order" : "what this part of the chapter says";
+  const notes: string[] = [];
+  // A text longer than the parts allowed is folded first, so every word is
+  // read and the cost stays near the same for a chapter of any length.
+  while (parts.length > MAX_PARTS) {
+    const folded: string[] = [];
+    for (let index = 0; index < parts.length; index += 2) {
+      const pair = parts.slice(index, index + 2).join("\n\n");
+      const note = await oneNote(env, base, pair, asked);
+      folded.push(note);
+    }
+    parts = folded;
+  }
+  for (const part of parts) {
+    notes.push(await oneNote(env, base, part, asked));
+  }
+  return notes.filter((note) => note.length > 0);
+}
+
+async function oneNote(env: AiEnv, base: string, part: string, what: string): Promise<string> {
+  const answer = await chat(env, base, [
+    {
+      role: "system",
+      content:
+        "You read one part of a book and write a short note about it. Keep names, places and what changes. One or two sentences of at most 45 words. Do not greet, do not add a heading, and do not comment on the writing.",
+    },
+    { role: "user", content: `Write a note about ${what} in this part:\n\n${part}` },
+  ], { temperature: 0.2, maxTokens: 200 });
+  return answer.trim();
+}
+
+/// Translate a text, part by part, so a whole chapter is not cut off.
+async function translate(env: AiEnv, base: string, text: string, language: string): Promise<string> {
+  const parts = splitParts(text, CHUNK);
+  const out: string[] = [];
+  for (const part of parts.slice(0, MAX_PARTS)) {
+    const answer = await chat(env, base, [
+      {
+        role: "system",
+        content: `You translate a passage of a book into ${language}. Keep the paragraphs and the punctuation, translate every word, and add nothing of your own. Answer with the translation only.`,
+      },
+      { role: "user", content: part },
+    ], { temperature: 0.2, maxTokens: 1_200 });
+    out.push(answer.trim());
+  }
+  return out.join("\n\n");
+}
+
+/// Three bullets, from any answer shape the model gives.
+export function bullets(answer: string): string {
+  const lines = answer
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/^```/.test(line));
+  const points = lines
+    .map((line) => line.replace(/^[-*•]\s*/, "").replace(/^\d+[.)]\s*/, "").trim())
+    .filter((line) => line.length > 0);
+  const three = points.slice(0, 3);
+  if (three.length === 0) {
+    throw new AiRefusal(502, "The AI helper answered with no words. Try again in a moment.");
+  }
+  return three.map((point) => `- ${point}`).join("\n");
+}
+
+// The cache. One answer for one chapter of one book, kept in the database so a
+// second visit to the chapter costs nothing.
+
+async function cacheKey(task: string, env: AiEnv, text: string): Promise<string> {
+  const model = (env.AI_MODEL ?? "proxy").trim() || "proxy";
+  const data = new TextEncoder().encode(`${task}|${model}|${text}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function cached(key: string, open: () => Promise<Db>): Promise<string | null> {
+  const held = memoryCache.get(key);
+  if (held) {
+    return held;
+  }
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      { text: "select answer from ai_cache where key = $1", values: [key] },
+    ]);
+    const answer = rows[0]?.[0]?.answer;
+    return typeof answer === "string" && answer.trim() ? answer : null;
+  } catch {
+    return null;
+  }
+}
+
+async function keep(key: string, answer: string, open: () => Promise<Db>): Promise<void> {
+  if (memoryCache.size >= MEMORY_CACHE_SIZE) {
+    const oldest = memoryCache.keys().next().value;
+    if (typeof oldest === "string") {
+      memoryCache.delete(oldest);
+    }
+  }
+  memoryCache.set(key, answer);
+  try {
+    const db = await open();
+    const query: Query = {
+      text: `insert into ai_cache (key, answer) values ($1, $2)
+             on conflict (key) do update set answer = excluded.answer, made_at = now()`,
+      values: [key, answer],
+    };
+    await db.run(null, [query]);
+  } catch {
+    // A cache that cannot be written is not a failed answer.
+  }
+}

@@ -327,6 +327,7 @@ test("the desktop sign in path has no deep link, outside browser, login token or
     "../../db/migrations/0003_shelf.sql",
     "../../db/migrations/0006_highlight_ranges.sql",
     "../../db/migrations/0007_reading_stats.sql",
+    "../../db/migrations/0008_admin.sql",
   ]) {
     assert.doesNotMatch(readFileSync(migration, "utf8"), /clerk/i, migration);
   }

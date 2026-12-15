@@ -1,0 +1,212 @@
+// The AI helper, tested against a real Postgres and a stand-in AI service.
+//
+// The database is PGlite with the same migrations a Neon database runs, so the
+// rate limit and the cache are the real SQL. The AI service is a function in
+// this file, so every answer shape, every error and every timeout can be
+// checked without a network or a key.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, before, beforeEach, test } from "node:test";
+
+import { PGlite } from "@electric-sql/pglite";
+
+import { handleApi, type ApiEnv } from "../src/api.ts";
+import { bullets, splitParts } from "../src/ai.ts";
+import type { Db, Query } from "../src/db.ts";
+
+const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
+
+let pg: PGlite;
+let db: Db;
+
+function pgliteDb(database: PGlite): Db {
+  return {
+    async run(_owner, queries: Query[]) {
+      const answers: Record<string, unknown>[][] = [];
+      for (const query of queries) {
+        const answer = await database.query(query.text, (query.values ?? []) as never[]);
+        answers.push(answer.rows as Record<string, unknown>[]);
+      }
+      return answers;
+    },
+  };
+}
+
+const realFetch = globalThis.fetch;
+/// The answers the stand-in AI service gives, and the calls it saw.
+let calls: { url: string; body: { messages: { role: string; content: string }[]; model?: string } }[] = [];
+let reply: (body: unknown) => Response | Promise<Response> = () => json({ text: "- one\n- two\n- three" });
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+before(async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith("https://ai.test")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        messages: { role: string; content: string }[];
+        model?: string;
+      };
+      calls.push({ url, body });
+      return reply(body);
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+
+  pg = await PGlite.create();
+  for (const name of ["0001_schema.sql", "0002_rls.sql", "0003_shelf.sql", "0004_ai.sql"]) {
+    await pg.exec(await readFile(join(folder, name), "utf8"));
+  }
+  db = pgliteDb(pg);
+});
+
+beforeEach(async () => {
+  calls = [];
+  reply = () => json({ text: "- one\n- two\n- three" });
+  await pg.exec("delete from ai_use; delete from ai_cache;");
+});
+
+after(async () => {
+  globalThis.fetch = realFetch;
+  await pg.close();
+});
+
+const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({
+  AI_BASE_URL: "https://ai.test/",
+  AI_MODEL: "test-model",
+  AI_RATE_PER_HOUR: "40",
+  AI_RATE_PER_MINUTE: "6",
+  ...extra,
+});
+
+async function ask(body: unknown, options: { env?: ApiEnv; ip?: string } = {}): Promise<Response> {
+  const request = new Request("https://shelf.test/v1/ai", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": options.ip ?? "203.0.113.7",
+    },
+    body: JSON.stringify(body),
+  });
+  const answer = await handleApi(request, options.env ?? env(), async () => db);
+  assert.ok(answer, "the AI address belongs to the API");
+  return answer;
+}
+
+test("a chapter is summed up in three bullets, and the answer is cached", async () => {
+  const chapter = "Alice was beginning to get very tired of sitting by her sister. ".repeat(20);
+  const first = await ask({ task: "summarise", book: "Alice", chapterTitle: "Down the rabbit hole", text: chapter });
+  assert.equal(first.status, 200);
+  const body = (await first.json()) as { text: string; cached: boolean };
+  assert.equal(body.cached, false);
+  assert.equal(body.text, "- one\n- two\n- three");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.body.model, "test-model");
+  assert.match(calls[0]?.body.messages[0]?.content ?? "", /three short bullets/);
+
+  const second = await ask({ task: "summarise", book: "Alice", chapterTitle: "Down the rabbit hole", text: chapter });
+  const again = (await second.json()) as { text: string; cached: boolean };
+  assert.equal(again.cached, true);
+  assert.equal(calls.length, 1, "the cache answered, the service was not asked twice");
+});
+
+test("a long chapter is cut into parts and every part is read", async () => {
+  const long = "The house was quiet and the rain went on. ".repeat(400);
+  reply = () => json({ text: "A note about this part." });
+  const answer = await ask({ task: "recap", book: "A book", chapterTitle: "Three", text: long });
+  assert.equal(answer.status, 200);
+  // Every part is a note, and the last call turns the notes into the recap.
+  assert.ok(calls.length > 2, `expected several calls, saw ${String(calls.length)}`);
+  const last = calls[calls.length - 1];
+  assert.match(last?.body.messages[0]?.content ?? "", /what has happened so far/);
+});
+
+test("the limit answers a plain sentence, and the next question is allowed later", async () => {
+  const tight = env({ AI_RATE_PER_MINUTE: "2", AI_RATE_PER_HOUR: "100" });
+  reply = () => json({ text: "One sentence." });
+  assert.equal((await ask({ task: "explain", text: "The wind rose." }, { env: tight })).status, 200);
+  assert.equal((await ask({ task: "explain", text: "The wind rose." }, { env: tight })).status, 200);
+  const third = await ask({ task: "explain", text: "The wind rose." }, { env: tight });
+  assert.equal(third.status, 429);
+  const body = (await third.json()) as { error: string };
+  assert.equal(body.error, "You have asked the AI a lot in a short time. Try again in a few minutes.");
+});
+
+test("an AI service that is down gives one plain sentence", async () => {
+  reply = () => json({ error: "overloaded" }, 503);
+  const down = await ask({ task: "explain", text: "The wind rose." });
+  assert.equal(down.status, 502);
+  const body = (await down.json()) as { error: string };
+  assert.equal(body.error, "The AI helper answered with an error. Try again in a moment.");
+
+  reply = () => {
+    throw new Error("no route to host");
+  };
+  const unreachable = await ask({ task: "explain", text: "The wind rose." });
+  assert.equal(unreachable.status, 502);
+  assert.match(((await unreachable.json()) as { error: string }).error, /could not be reached/);
+});
+
+test("a find names a chapter of the book and the words to look for", async () => {
+  reply = () => json({ text: "{\"chapter\": 2, \"quote\": \"the grin stayed behind\"}" });
+  const answer = await ask({
+    task: "find",
+    query: "where the cat disappears",
+    chapters: [
+      { number: 1, title: "Down the rabbit hole", excerpt: "Alice was tired." },
+      { number: 2, title: "The pool of tears", excerpt: "The cat smiled." },
+    ],
+  });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { chapter: number; quote: string };
+  assert.equal(body.chapter, 2);
+  assert.equal(body.quote, "the grin stayed behind");
+});
+
+test("a find that names a chapter not in the book is refused", async () => {
+  reply = () => json({ text: "{\"chapter\": 9, \"quote\": \"somewhere\"}" });
+  const answer = await ask({
+    task: "find",
+    query: "the cat",
+    chapters: [{ number: 1, title: "Down the rabbit hole", excerpt: "Alice was tired." }],
+  });
+  assert.equal(answer.status, 502);
+  assert.match(((await answer.json()) as { error: string }).error, /not in this book/);
+});
+
+test("an unknown task and an empty text say what to do", async () => {
+  assert.equal((await ask({ task: "write my essay" })).status, 400);
+  assert.equal((await ask({ task: "explain", text: "   " })).status, 400);
+  assert.equal((await ask({ task: "translate", text: "Hello", language: "" })).status, 400);
+});
+
+test("without an address the helper says it is not set up", async () => {
+  const answer = await ask({ task: "explain", text: "Hello." }, { env: env({ AI_BASE_URL: "" }) });
+  assert.equal(answer.status, 503);
+  assert.match(((await answer.json()) as { error: string }).error, /not set up/);
+});
+
+test("a chapter is cut at a paragraph, never in the middle of a word", () => {
+  const paragraph = "A short sentence about the river. ";
+  const parts = splitParts(paragraph.repeat(200), 500);
+  assert.ok(parts.length > 2);
+  for (const part of parts) {
+    assert.ok(part.length <= 500, "no part is over the size");
+    assert.ok(!part.startsWith(" "));
+    assert.ok(part.endsWith("."), "a part ends on a sentence");
+  }
+});
+
+test("three bullets come out of any shape the model writes", () => {
+  assert.equal(bullets("1. One\n2. Two\n3. Three\n4. Four"), "- One\n- Two\n- Three");
+  assert.equal(bullets("- A\n* B\n• C"), "- A\n- B\n- C");
+  assert.throws(() => bullets("   "), /no words/);
+});

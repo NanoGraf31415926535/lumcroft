@@ -195,8 +195,10 @@ async function bookById(
   if (request.method === "GET") {
     const rows = await db.run(owner, [
       {
+        // The owner is named in the query itself, not left to the row policy
+        // alone: the deployed connection can bypass row level security.
         text: `select pagefold_book_json(b) as book from pagefold_books b
-               where b.id = $1`,
+               where b.id = $1 and b.user_id = auth.user_id()`,
         values: [id],
       },
     ]);
@@ -208,7 +210,10 @@ async function bookById(
   }
   if (request.method === "DELETE") {
     const rows = await db.run(owner, [
-      { text: "delete from pagefold_books where id = $1 returning id", values: [id] },
+      {
+        text: "delete from pagefold_books where id = $1 and user_id = auth.user_id() returning id",
+        values: [id],
+      },
     ]);
     if (rows[0]?.length === 0) {
       return json(404, { error: "That book is not on your shelf." }, cors);

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 READER = Path("apps/desktop/src/reader.ts")
-WANTED = "cf591e0488c5e359b378b60ef47280d59eaf8ae98de8798fc2ef843abe848f11"
+WANTED = "9f53efad7a488913bc670b0be0ada58a0a0c76da73db56a72be5fec6c525c004"
 
 METHODS = Path("tools/g11-methods.txt").read_text(encoding="utf-8")
 TAIL = Path("tools/g11-tail.txt").read_text(encoding="utf-8")

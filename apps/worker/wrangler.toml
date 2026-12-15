@@ -35,8 +35,8 @@ CLERK_AUTHORIZED_PARTIES = "https://pagefold-23p.pages.dev"
 CLERK_JWKS_URL = ""
 
 # The AI helper. The browser never sees the key of the AI service: this Worker
-# calls the service, and the service holds the key. Change the two lines below
-# to point at a model provider directly, and no code changes.
+# calls the service, and the service holds the key. Change AI_BASE_URL and
+# AI_MODEL to point at a model provider directly, and no code changes.
 #   AI_BASE_URL   the address that takes {messages, temperature, max_tokens}
 #   AI_MODEL      the model name, when the service takes one. Empty for the
 #                 proxy, which chooses the model itself.
@@ -47,3 +47,11 @@ AI_MODEL = ""
 # over the limit gets one plain sentence back, not an error page.
 AI_RATE_PER_HOUR = "40"
 AI_RATE_PER_MINUTE = "6"
+
+# The AI service is a Worker of this account, and the edge can stop one Worker
+# from fetching another by its public address. The binding takes the same
+# address inside the account, so the answer still comes. The public address
+# above stays the first choice, so a direct provider needs no binding at all.
+[[services]]
+binding = "AI_SERVICE"
+service = "artem-ai-proxy"

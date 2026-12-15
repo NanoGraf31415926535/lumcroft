@@ -14,12 +14,19 @@
 import type { Db } from "./db.ts";
 import type { Query } from "./db.ts";
 
+/// The AI service, reached as a service binding when the account runs it.
+export interface AiBinding {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+
 /// The values this service reads for the AI helper.
 export interface AiEnv {
   /// The base address of the AI service, such as https://ai.example.workers.dev/.
   AI_BASE_URL?: string;
   /// The model name, when the service takes one. Empty for the proxy.
   AI_MODEL?: string;
+  /// The binding to the AI service, when this account runs it as a Worker.
+  AI_SERVICE?: AiBinding;
   /// Most questions one visitor may ask in an hour. Default 40.
   AI_RATE_PER_HOUR?: string;
   /// Most questions one visitor may ask in a minute. Default 6.
@@ -459,21 +466,38 @@ async function chat(
   const timer = setTimeout(() => {
     controller.abort();
   }, TIMEOUT_MS);
-  let response: Response;
+  const ask: RequestInit = {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+    signal: controller.signal,
+  };
+  let response: Response | null = null;
   try {
-    response = await fetch(base, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    response = await fetch(base, ask);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
+      clearTimeout(timer);
       throw new AiRefusal(504, "The AI helper took too long. Try again in a moment.");
     }
+    response = null;
+  }
+  // The edge can refuse one Worker of an account when it fetches another by its
+  // public address. The binding takes the same address inside the account, so
+  // the answer still comes. A direct provider is called by address only.
+  if (env.AI_SERVICE && (!response || !response.ok)) {
+    try {
+      const bound = await env.AI_SERVICE.fetch(base, ask);
+      if (bound.ok || !response) {
+        response = bound;
+      }
+    } catch {
+      // The answer of the first call stands, when there was one.
+    }
+  }
+  clearTimeout(timer);
+  if (!response) {
     throw new AiRefusal(502, "The AI helper could not be reached. Try again in a moment.");
-  } finally {
-    clearTimeout(timer);
   }
   if (!response.ok) {
     throw new AiRefusal(502, "The AI helper answered with an error. Try again in a moment.");

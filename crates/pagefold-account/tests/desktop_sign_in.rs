@@ -414,7 +414,10 @@ fn me_reads_the_live_admin_role_from_auth_me() {
         .me(token)
         .expect("the service answers")
         .expect("the session is signed in");
-    assert!(admin.is_admin, "the live /v1/auth/me answer carries is_admin");
+    assert!(
+        admin.is_admin,
+        "the live /v1/auth/me answer carries is_admin"
+    );
 
     let normal_server = StandIn::start();
     normal_server.add_user("reader@example.com", "correct horse battery");

@@ -1,8 +1,8 @@
 // The developer admin panel at `/admin.html`.
 //
-// The page asks the Worker who is signed in. A signed out visitor goes to the
-// sign in page. A normal account gets one plain "Not found" page and never
-// sees the panel. An admin gets the app shell and real numbers from Postgres,
+// The page asks the Worker who is signed in. A signed out visitor and a normal
+// account each get one plain "Not found" page and never see the panel. An
+// admin gets the app shell and real numbers from Postgres,
 // with a date range picker and a refresh that asks again.
 
 import { API_BASE, authMe } from "./account/browser";
@@ -673,11 +673,7 @@ async function start(): Promise<void> {
     return;
   }
   const me = await authMe().catch(() => null);
-  if (!me || !me.signed_in) {
-    window.location.replace("/signin.html");
-    return;
-  }
-  if (!me.is_admin) {
+  if (!me || !me.signed_in || !me.is_admin) {
     displayNotFound();
     return;
   }

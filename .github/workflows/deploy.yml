@@ -230,6 +230,21 @@ jobs:
           fi
           echo "$SITE_ORIGIN answered the Pagefold page."
 
+          api_ok=0
+          for attempt in $(seq 1 10); do
+            api_code=$(curl -sS -o /tmp/pagefold-api-health -w '%{http_code}' "$SITE_ORIGIN/api/health" 2>/dev/null || true)
+            if [ "$api_code" = "200" ] && grep -q '"ok":true' /tmp/pagefold-api-health; then
+              api_ok=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$api_ok" != "1" ]; then
+            echo "::error title=API proxy down::$SITE_ORIGIN/api/health did not answer 200. The Pages worker did not proxy /api."
+            exit 1
+          fi
+          echo "$SITE_ORIGIN/api/health answers 200 through the Pages worker."
+
           for page in contact.html privacy.html developer.html help.html; do
             page_code=$(curl -sL -o /dev/null -w '%{http_code}' "$SITE_ORIGIN/$page")
             if [ "$page_code" != "200" ]; then

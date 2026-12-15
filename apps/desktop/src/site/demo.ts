@@ -1,11 +1,12 @@
 // The demo on the landing page: the reader itself, at a small scale.
 //
-// Two pages of a real book, a real page turn, a real theme switch and a real
-// font size. Every control changes what is painted, and nothing here is a
-// picture of the reader. A phone shows one page; a wide screen shows the
-// spread, like the reader does.
+// The page fits its box. The text takes the height that is left between the
+// title and the number, and the paragraphs are cut into pages that fit it, so
+// no line is ever hidden. The type follows the width of the page. A phone
+// shows one page; a wide screen shows the spread, like the reader does.
 
 import { themeByName, themeVariables } from "../theme";
+import "./demo-box.css";
 import { DEMO_BOOK } from "./demo-text";
 
 /// The looks the demo offers. All three are themes of the product.
@@ -15,8 +16,12 @@ const DEMO_THEMES: { name: string; label: string }[] = [
   { name: "ink", label: "Ink" },
 ];
 
-/// The three text sizes, in pixels of the demo page.
-const DEMO_SIZES = [16, 18, 21];
+/// The three text sizes, as steps of the size that fits the width of a page.
+const DEMO_STEPS = [0.88, 1, 1.12];
+
+/// The words of the book, in their order. The demo cuts them into pages that
+/// fit the box, so the count of pages is not fixed.
+const PARAGRAPHS = DEMO_BOOK.pages.flat();
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -40,26 +45,26 @@ function textButton(label: string, aria: string): HTMLButtonElement {
   return node;
 }
 
-/// The demo: one book, two pages, three controls.
+/// The demo: one book, pages that fit, three controls.
 export function readerDemo(): HTMLElement {
   const demo = el("div", "demo");
   const book = DEMO_BOOK;
-  const pages = book.pages;
   const wide = window.matchMedia("(min-width: 760px)");
 
+  let pages: string[][] = [PARAGRAPHS.slice(0, 1)];
   let first = 0;
   let themeIndex = 0;
-  let sizeIndex = 1;
+  let stepIndex = 1;
 
   const bar = el("div", "demo-bar");
   const heading = el("div", "demo-heading");
-  heading.append(
-    el("p", "demo-book", book.title),
-    el("p", "demo-chapter", book.chapter),
-  );
+  heading.append(el("p", "demo-book", book.title), el("p", "demo-chapter", book.chapter));
 
   const controls = el("div", "demo-controls");
-  const themeButton = textButton(`Theme: ${DEMO_THEMES[0]?.label ?? "Paper"}`, "Change the theme of the demo");
+  const themeButton = textButton(
+    `Theme: ${DEMO_THEMES[0]?.label ?? "Paper"}`,
+    "Change the theme of the demo",
+  );
   const smaller = textButton("A−", "Smaller text in the demo");
   const bigger = textButton("A+", "Bigger text in the demo");
   for (const button of [themeButton, smaller, bigger]) {
@@ -101,35 +106,45 @@ export function readerDemo(): HTMLElement {
 
   const pageOf = (index: number, page: HTMLElement) => {
     page.replaceChildren();
-    const body = pages[index] ?? [];
-    page.append(el("p", "demo-running", book.title));
-    for (const paragraph of body) {
-      page.append(el("p", "demo-text", paragraph));
+    const texts = el("div", "demo-texts");
+    for (const paragraph of pages[index] ?? []) {
+      texts.append(el("p", "demo-text", paragraph));
     }
-    page.append(el("p", "demo-number", String(index + 1)));
+    page.append(el("p", "demo-running", book.title), texts, el("p", "demo-number", String(index + 1)));
   };
 
-  const paint = (turning: "next" | "previous" | null = null) => {
+  const turnTo = (index: number, direction: "next" | "previous" | null) => {
+    first = index;
     left.hidden = false;
     right.hidden = !wide.matches;
     pageOf(first, left);
     if (wide.matches) {
       pageOf(Math.min(first + 1, pages.length - 1), right);
     }
-    const shown = wide.matches
-      ? `${first + 1}–${Math.min(first + 2, pages.length)}`
-      : `${first + 1}`;
-    count.textContent = `${shown} of ${pages.length}`;
-    if (turning) {
-      const page = turning === "next" ? left : right;
+    const last = wide.matches ? Math.min(first + 2, pages.length) : first + 1;
+    count.textContent = `${wide.matches ? `${first + 1}–${String(last)}` : String(first + 1)} of ${String(pages.length)}`;
+    if (direction) {
+      const page = direction === "next" ? left : right;
       page.classList.remove("is-turning-next", "is-turning-previous");
       // Restart the small turn without a forced reflow of the whole book.
       void page.offsetWidth;
-      page.classList.add(turning === "next" ? "is-turning-next" : "is-turning-previous");
+      page.classList.add(direction === "next" ? "is-turning-next" : "is-turning-previous");
       window.setTimeout(() => {
         page.classList.remove("is-turning-next", "is-turning-previous");
       }, 260);
     }
+  };
+
+  const paint = (direction: "next" | "previous" | null = null) => {
+    turnTo(first, direction);
+  };
+
+  /// The size that fits the width of a page. A narrow page keeps its lines
+  /// short, so the words stay readable and nothing is cut.
+  const baseSize = (): number => {
+    const texts = left.querySelector<HTMLElement>(".demo-texts");
+    const width = texts?.clientWidth ?? 0;
+    return Math.max(15, Math.min(21, Math.round(width / 17)));
   };
 
   const paintTheme = () => {
@@ -138,41 +153,175 @@ export function readerDemo(): HTMLElement {
     for (const [name, value] of Object.entries(palette)) {
       demo.style.setProperty(name, value);
     }
-    demo.style.setProperty("--demo-size", `${DEMO_SIZES[sizeIndex]}px`);
+    const size = Math.round(baseSize() * (DEMO_STEPS[stepIndex] ?? 1));
+    demo.style.setProperty("--demo-size", `${String(size)}px`);
     demo.dataset.theme = theme.name;
     demo.dataset.mode = themeByName(theme.name).base;
     themeButton.textContent = `Theme: ${theme.label}`;
   };
+
+  /// Cut the paragraphs into pages that fit the text box of a page. The box is
+  /// measured with a copy of the same styles, so the answer is the truth of
+  /// this browser and this width, not a guess.
+  const paginate = (): string[][] => {
+    const texts = left.querySelector<HTMLElement>(".demo-texts");
+    if (!texts) {
+      return [PARAGRAPHS];
+    }
+    const width = Math.floor(texts.clientWidth);
+    const height = Math.floor(texts.clientHeight);
+    if (width < 40 || height < 40) {
+      return [PARAGRAPHS];
+    }
+    const measure = el("div", "demo-texts demo-measure");
+    measure.style.width = `${String(width)}px`;
+    measure.style.height = `${String(height)}px`;
+    left.append(measure);
+
+    const fits = () => measure.scrollHeight <= measure.clientHeight + 1;
+    const block = (text: string) => el("p", "demo-text", text);
+    /// Would this paragraph fit after what the page already holds?
+    const fitsWith = (text: string): boolean => {
+      const trial = block(text);
+      measure.append(trial);
+      const ok = fits();
+      trial.remove();
+      return ok;
+    };
+    /// Keep it, because it fits.
+    const commit = (text: string) => {
+      measure.append(block(text));
+    };
+
+    const made: string[][] = [];
+    let page: string[] = [];
+    const close = () => {
+      if (page.length > 0) {
+        made.push(page);
+        page = [];
+      }
+      measure.replaceChildren();
+    };
+
+    for (const paragraph of PARAGRAPHS) {
+      if (fitsWith(paragraph)) {
+        commit(paragraph);
+        page.push(paragraph);
+        continue;
+      }
+      // The paragraph is longer than what is left: take the longest piece of it
+      // that fits, word by word, and carry the rest to the next page.
+      let rest = paragraph;
+      while (rest.length > 0) {
+        if (page.length === 0) {
+          const word = rest.split(" ")[0] ?? rest;
+          if (!fitsWith(word)) {
+            // A single word taller than the box would loop for ever. Keep it.
+            commit(word);
+            page.push(word);
+            close();
+            rest = rest.slice(word.length).trim();
+            continue;
+          }
+        }
+        let best = 0;
+        let low = 1;
+        let high = rest.length;
+        while (low <= high) {
+          const middle = Math.floor((low + high) / 2);
+          const space = rest.lastIndexOf(" ", middle);
+          const take = space > 0 ? space : middle;
+          const part = rest.slice(0, take).trim();
+          if (part.length === 0) {
+            high = middle - 1;
+            continue;
+          }
+          if (fitsWith(part)) {
+            best = take;
+            low = middle + 1;
+          } else {
+            high = middle - 1;
+          }
+        }
+        if (best === 0) {
+          // Nothing of the rest fits on this page: start a new one.
+          close();
+          continue;
+        }
+        const part = rest.slice(0, best).trim();
+        commit(part);
+        page.push(part);
+        close();
+        rest = rest.slice(best).trim();
+      }
+    }
+    close();
+    measure.remove();
+    return made.length > 0 ? made : [PARAGRAPHS];
+  };
+
+  /// The first page of a spread is always a left page.
+  const startOfFirst = (): number => (wide.matches ? first - (first % 2) : first);
+
+  const repaginate = () => {
+    pages = paginate();
+    first = Math.min(startOfFirst(), Math.max(0, pages.length - 1));
+    paint();
+  };
+
+  const step = () => (wide.matches ? 2 : 1);
+  const lastStart = () => Math.max(0, Math.floor((pages.length - 1) / step()) * step());
 
   themeButton.addEventListener("click", () => {
     themeIndex = (themeIndex + 1) % DEMO_THEMES.length;
     paintTheme();
   });
   smaller.addEventListener("click", () => {
-    sizeIndex = Math.max(0, sizeIndex - 1);
+    stepIndex = Math.max(0, stepIndex - 1);
     paintTheme();
+    repaginate();
   });
   bigger.addEventListener("click", () => {
-    sizeIndex = Math.min(DEMO_SIZES.length - 1, sizeIndex + 1);
+    stepIndex = Math.min(DEMO_STEPS.length - 1, stepIndex + 1);
     paintTheme();
+    repaginate();
   });
   previous.addEventListener("click", () => {
-    const step = wide.matches ? 2 : 1;
-    first = first - step < 0 ? Math.max(0, pages.length - step) : first - step;
-    paint("previous");
+    const back = step();
+    turnTo(first - back < 0 ? lastStart() : first - back, "previous");
   });
   next.addEventListener("click", () => {
-    const step = wide.matches ? 2 : 1;
-    const following = first + step;
-    first = following >= pages.length ? 0 : following;
-    paint("next");
+    const forward = first + step();
+    turnTo(forward > lastStart() ? 0 : forward, "next");
   });
   wide.addEventListener("change", () => {
     first = 0;
     paint();
+    repaginate();
+  });
+
+  // The width changes with the window and with the fonts. Both answers are
+  // measured again, so a phone never shows a line that is cut.
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      paintTheme();
+      repaginate();
+    }, 120);
   });
 
   paintTheme();
   paint();
+  // The first paint needs a box before it can be measured.
+  window.requestAnimationFrame(() => {
+    paintTheme();
+    repaginate();
+    void document.fonts?.ready.then(() => {
+      paintTheme();
+      repaginate();
+    });
+  });
+
   return demo;
 }

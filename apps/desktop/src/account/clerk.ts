@@ -36,6 +36,7 @@ export interface ClerkAttempt {
   createdSessionId?: string | null;
   missingFields?: string[];
   unverifiedFields?: string[];
+  username?: string | null;
   firstFactorVerification?: ClerkFirstFactor | null;
 }
 
@@ -45,6 +46,36 @@ type SignInCreateInput =
   | { identifier: string; password: string }
   | { strategy: string; redirectUrl: string; actionCompleteRedirectUrl: string };
 
+/// What `signUp.create` and `signUp.update` take: the details of the account,
+/// or the word that carries a provider sign in over to a new account.
+export interface SignUpInput {
+  emailAddress?: string;
+  password?: string;
+  username?: string;
+  transfer?: boolean;
+}
+
+/// The sign-up that is in progress. Every call answers with its new state, so
+/// the door can ask for the next thing Clerk wants.
+export interface ClerkSignUp extends ClerkAttempt {
+  create: (input: SignUpInput) => Promise<ClerkSignUp>;
+  update: (input: SignUpInput) => Promise<ClerkSignUp>;
+  prepareEmailAddressVerification: (input: { strategy: "email_code" }) => Promise<ClerkSignUp>;
+  attemptEmailAddressVerification: (input: { code: string }) => Promise<ClerkSignUp>;
+}
+
+/// One attribute of the account in the settings of the Clerk instance.
+export interface ClerkAttribute {
+  enabled?: boolean;
+  required?: boolean;
+}
+
+/// The settings of the Clerk instance that this app reads.
+export interface ClerkUserSettings {
+  social?: Record<string, unknown>;
+  attributes?: Record<string, ClerkAttribute | undefined>;
+}
+
 /// The small part of the Clerk client this app uses.
 export interface ClerkInstance {
   load: (options?: { appearance?: unknown }) => Promise<void>;
@@ -52,25 +83,20 @@ export interface ClerkInstance {
   user: ClerkUser | null;
   signOut: (callback?: () => void) => Promise<void>;
   setActive: (options: { session: string }) => Promise<void>;
-  /// Reads the return from a provider out of the address, sets the session,
-  /// then sends the browser to the page the attempt asked for.
-  handleRedirectCallback: (params?: Record<string, unknown>) => Promise<unknown>;
+  /// Reads the return from a provider out of the address and sets the session.
+  /// The second argument keeps Clerk from navigating, so this page can decide.
+  handleRedirectCallback: (
+    params?: Record<string, unknown>,
+    navigate?: (to: string) => Promise<unknown>,
+  ) => Promise<unknown>;
   client: {
     signIn: {
       create: (input: SignInCreateInput) => Promise<ClerkAttempt>;
     };
-    signUp: {
-      create: (input: { emailAddress: string; password: string }) => Promise<ClerkAttempt>;
-      prepareEmailAddressVerification: (input: {
-        strategy: "email_code";
-      }) => Promise<ClerkAttempt>;
-      attemptEmailAddressVerification: (input: {
-        code: string;
-      }) => Promise<ClerkAttempt & { createdSessionId?: string | null }>;
-    };
+    signUp: ClerkSignUp;
   };
   environment?: {
-    userSettings?: { social?: Record<string, unknown> };
+    userSettings?: ClerkUserSettings;
   };
 }
 
@@ -173,40 +199,107 @@ export async function signInWithPassword(email: string, password: string): Promi
   await clerk.setActive({ session: attempt.createdSessionId });
 }
 
-/// Start a new account. The answer says when Clerk wants an email code.
-export async function signUpWithPassword(
+/// What a new account still needs: nothing, a code, or more details.
+export type SignUpOutcome =
+  | { state: "done" }
+  | { state: "verify" }
+  | { state: "more"; fields: string[] };
+
+/// The name a person knows for a field Clerk names, such as `phone_number`.
+export function fieldName(field: string): string {
+  return field.replace(/_/g, " ");
+}
+
+/// True when this Clerk instance makes a username necessary. The settings of
+/// the instance are the first word; the answer of a sign up is the second.
+export function usernameRequired(clerk: ClerkInstance): boolean {
+  return clerk.environment?.userSettings?.attributes?.username?.required === true;
+}
+
+/// True when a username looks like one Clerk accepts.
+export function usernameLooksRight(name: string): boolean {
+  return /^[A-Za-z0-9_-]{3,32}$/.test(name.trim());
+}
+
+/// Read the answer of a sign up and do the next thing it asks for.
+async function afterSignUp(clerk: ClerkInstance, signUp: ClerkAttempt): Promise<SignUpOutcome> {
+  if (signUp.status === "complete") {
+    if (!signUp.createdSessionId) {
+      throw new Error("Clerk made the account but gave no session. Sign in with the same details.");
+    }
+    await clerk.setActive({ session: signUp.createdSessionId });
+    return { state: "done" };
+  }
+  const missing = signUp.missingFields ?? [];
+  const unverified = signUp.unverifiedFields ?? [];
+  // A username comes first: Clerk keeps the rest of the account until it has
+  // the name, and a code sent before that is wasted.
+  if (missing.length > 0) {
+    return { state: "more", fields: missing };
+  }
+  if (unverified.includes("email_address")) {
+    await clerk.client.signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+    return { state: "verify" };
+  }
+  if (unverified.length > 0) {
+    return { state: "more", fields: unverified };
+  }
+  throw new Error("Clerk did not finish the account. Try again.");
+}
+
+/// Start a new account. The answer says what Clerk wants next: a username, a
+/// code, or nothing.
+export async function startSignUp(
   email: string,
   password: string,
-): Promise<"verify" | "done"> {
+  username?: string,
+): Promise<SignUpOutcome> {
   const clerk = await loadClerk();
   if (!clerk) {
     throw new Error("This build has no Clerk key, so it cannot sign up.");
   }
-  const created = await clerk.client.signUp.create({
-    emailAddress: email.trim(),
-    password,
-  });
-  if (created.status === "complete" && created.createdSessionId) {
-    await clerk.setActive({ session: created.createdSessionId });
-    return "done";
+  const input: SignUpInput = { emailAddress: email.trim(), password };
+  if (username && username.trim()) {
+    input.username = username.trim();
   }
-  await clerk.client.signUp.prepareEmailAddressVerification({ strategy: "email_code" });
-  return "verify";
+  try {
+    const created = await clerk.client.signUp.create(input);
+    return await afterSignUp(clerk, created);
+  } catch (failure: unknown) {
+    throw new Error(clerkSentence(failure, "Clerk could not start the account."));
+  }
 }
 
-/// Finish a new account with the code from the email.
-export async function verifySignUpCode(code: string): Promise<void> {
+/// Give Clerk the details it still wants, such as a username.
+export async function finishSignUp(username?: string): Promise<SignUpOutcome> {
   const clerk = instance ?? (await loadClerk());
   if (!clerk) {
     throw new Error("This build has no Clerk key, so it cannot sign up.");
   }
-  const done = await clerk.client.signUp.attemptEmailAddressVerification({
-    code: code.trim(),
-  });
-  if (done.status !== "complete" || !done.createdSessionId) {
-    throw new Error(unfinished(done));
+  try {
+    const signUp = username
+      ? await clerk.client.signUp.update({ username: username.trim() })
+      : clerk.client.signUp;
+    return await afterSignUp(clerk, signUp);
+  } catch (failure: unknown) {
+    throw new Error(clerkSentence(failure, "Clerk did not finish the account."));
   }
-  await clerk.setActive({ session: done.createdSessionId });
+}
+
+/// Finish a new account with the code from the email.
+export async function verifySignUpCode(code: string): Promise<SignUpOutcome> {
+  const clerk = instance ?? (await loadClerk());
+  if (!clerk) {
+    throw new Error("This build has no Clerk key, so it cannot sign up.");
+  }
+  try {
+    const done = await clerk.client.signUp.attemptEmailAddressVerification({
+      code: code.trim(),
+    });
+    return await afterSignUp(clerk, done);
+  } catch (failure: unknown) {
+    throw new Error(clerkSentence(failure, "The code was not accepted."));
+  }
 }
 
 /// The social providers that this Clerk application turned on.
@@ -235,10 +328,109 @@ function clerkSentence(failure: unknown, fallback: string): string {
   return fallback;
 }
 
+/// The provider whose page the browser went to, so the return can name it.
+const PROVIDER_KEY = "pagefold-provider";
+
+/// Remember which provider the browser is about to visit.
+export function rememberProvider(name: string): void {
+  try {
+    window.sessionStorage.setItem(PROVIDER_KEY, name);
+  } catch {
+    // A browser that blocks storage only loses the name in the sentence.
+  }
+}
+
+/// The name of the provider this page left for, when it left for one.
+export function rememberedProvider(): string | null {
+  try {
+    return window.sessionStorage.getItem(PROVIDER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/// Drop the name after the trip is over.
+export function forgetProvider(): void {
+  try {
+    window.sessionStorage.removeItem(PROVIDER_KEY);
+  } catch {
+    // Nothing to drop.
+  }
+}
+
+/// The words Clerk put on the address when it sent the browser back. Clerk
+/// writes them in the query or in the hash, so both are read.
+function callbackParams(): URLSearchParams {
+  const url = new URL(window.location.href);
+  const params = new URLSearchParams(url.search);
+  const hash = url.hash.replace(/^#/, "");
+  if (hash) {
+    for (const [name, value] of new URLSearchParams(hash)) {
+      if (!params.has(name)) {
+        params.set(name, value);
+      }
+    }
+  }
+  return params;
+}
+
 /// True when the browser has just come back from a provider.
 export function returningFromProvider(): boolean {
-  const params = new URL(window.location.href).searchParams;
-  return params.has("__clerk_status") || params.has("__clerk_created_session");
+  const params = callbackParams();
+  return (
+    params.has("__clerk_status") ||
+    params.has("__clerk_created_session") ||
+    params.has("__clerk_reason")
+  );
+}
+
+/// What the return of a provider did.
+export interface ProviderReturnResult {
+  /// The account is ready and the session is set.
+  signedIn: boolean;
+  /// The word Clerk wrote on the address: verified, failed, expired, transferable.
+  status: string | null;
+  /// A sentence in plain words about a trip that did not finish.
+  sentence: string | null;
+  /// What the door must ask for next, when the trip needs an account.
+  next: SignUpOutcome | null;
+}
+
+/// A reason code of Clerk in plain words.
+function reasonWords(code: string): string {
+  const words = code.replace(/_/g, " ").trim();
+  return words.endsWith(".") ? words : `${words}.`;
+}
+
+/// The sentence of a return that did not make a session.
+function reasonSentence(status: string | null, code: string | null): string {
+  if (code) {
+    return reasonWords(code);
+  }
+  if (status === "expired") {
+    return "the sign in took too long. Try again.";
+  }
+  if (status === "failed") {
+    return "the provider did not accept the sign in.";
+  }
+  if (status === "verified") {
+    return "the provider finished, but no session arrived. Try again.";
+  }
+  return "the sign in did not finish. Try again.";
+}
+
+/// Wait for the session that Clerk sets after a return.
+async function waitForSession(clerk: ClerkInstance, limit: number): Promise<boolean> {
+  const ends = Date.now() + limit;
+  for (;;) {
+    if (clerk.session) {
+      return true;
+    }
+    if (Date.now() >= ends) {
+      return false;
+    }
+    await new Promise((wake) => window.setTimeout(wake, 100));
+  }
 }
 
 /// What a provider attempt did: the account is ready on this page, or the
@@ -287,10 +479,44 @@ export async function signInWithProvider(provider: string): Promise<ProviderStar
   return "leaving";
 }
 
-/// Finish the return from a provider: Clerk reads its own state from the
-/// address, sets the session and sends the browser back to this page.
-export async function finishProviderReturn(clerk: ClerkInstance): Promise<void> {
-  await clerk.handleRedirectCallback();
+/// Finish the return from a provider.
+///
+/// Clerk reads its own state out of the address and sets the session. This
+/// page decides what happens next, so Clerk is given a navigation that does
+/// nothing. The session can arrive a moment later than the callback, so the
+/// page waits for it. When Clerk asks for a new account with more details,
+/// such as a username, that answer goes back to the door.
+export async function finishProviderReturn(clerk: ClerkInstance): Promise<ProviderReturnResult> {
+  const params = callbackParams();
+  const status = params.get("__clerk_status");
+  const code = params.get("__clerk_reason");
+  let said: string | null = null;
+  try {
+    await clerk.handleRedirectCallback({}, async () => undefined);
+  } catch (failure: unknown) {
+    const sentence = clerkSentence(failure, "");
+    said = sentence.trim() ? sentence : null;
+  }
+  if (await waitForSession(clerk, 5000)) {
+    return { signedIn: true, status, sentence: null, next: null };
+  }
+  // A provider account that is new to this application: Clerk hands the work
+  // to a sign up, which may want a username before it makes the account.
+  if (status === "transferable") {
+    try {
+      const signUp = await clerk.client.signUp.create({ transfer: true });
+      const next = await afterSignUp(clerk, signUp);
+      return { signedIn: next.state === "done", status, sentence: null, next };
+    } catch (failure: unknown) {
+      return {
+        signedIn: false,
+        status,
+        sentence: clerkSentence(failure, "the account needs more details."),
+        next: null,
+      };
+    }
+  }
+  return { signedIn: false, status, sentence: said ?? reasonSentence(status, code), next: null };
 }
 
 /// Sign out, and drop the session that Clerk kept.

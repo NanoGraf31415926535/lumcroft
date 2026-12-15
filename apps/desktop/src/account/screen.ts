@@ -14,16 +14,24 @@ import {
   accountOf,
   clerkNow,
   deleteWebAccount,
+  fieldName,
   finishProviderReturn,
+  finishSignUp,
+  forgetProvider,
   loadClerk,
+  rememberProvider,
+  rememberedProvider,
   returningFromProvider,
   signInWithPassword,
   signInWithProvider,
   signOutOfClerk,
-  signUpWithPassword,
   socialProviders,
+  startSignUp,
+  usernameLooksRight,
+  usernameRequired,
   verifySignUpCode,
 } from "./clerk";
+import type { SignUpOutcome } from "./clerk";
 import { providerMark } from "./marks";
 import type { AccountView, DeleteReport } from "./types";
 
@@ -208,23 +216,60 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         root.replaceChildren(gate);
         return;
       }
-      // Back from Google, Apple or GitHub: Clerk finishes the work here, sets
-      // the session and sends the browser to this page again.
+      // Back from Google, Apple or GitHub: Clerk finishes the work here and
+      // sets the session. A trip that did not finish says why, in plain words,
+      // so the door never comes back empty.
+      let pending: { verify: boolean; username: boolean; sentence: string } | null = null;
       if (returningFromProvider()) {
-        try {
-          await finishProviderReturn(clerk);
-          // Clerk usually sends the browser to the page the attempt named. If
-          // it only set the session, drop its own query so the reload below
-          // does not come back to this branch again.
-          const clean = new URL(window.location.href);
-          clean.search = "";
-          window.history.replaceState(null, "", clean.toString());
-        } catch (failure: unknown) {
-          say(failureText(failure, "The sign in did not finish."));
+        const name = rememberedProvider();
+        const who = name ? `${name} sign in` : "The sign in";
+        const result = await finishProviderReturn(clerk).catch((failure: unknown) => ({
+          signedIn: false,
+          status: null,
+          sentence: failureText(failure, "the sign in did not finish."),
+          next: null,
+        }));
+        // Clerk's own words must not stay on the address: a reload would read
+        // them again and repeat the same mistake.
+        const clean = new URL(window.location.href);
+        clean.search = "";
+        clean.hash = "";
+        window.history.replaceState(null, "", clean.toString());
+        if (result.signedIn) {
+          forgetProvider();
+          options.onSignedIn();
+          return;
+        }
+        const next = result.next;
+        if (next?.state === "verify") {
+          pending = {
+            verify: true,
+            username: false,
+            sentence: "Clerk sent a code to your email. Enter it to finish.",
+          };
+        } else if (next?.state === "more" && next.fields.includes("username")) {
+          pending = {
+            verify: false,
+            username: true,
+            sentence: `${who} needs one more thing: choose a username.`,
+          };
+        } else if (next?.state === "more") {
+          pending = {
+            verify: false,
+            username: false,
+            sentence: `${who} did not finish: Clerk needs ${next.fields.map(fieldName).join(", ")}.`,
+          };
+        } else {
+          pending = {
+            verify: false,
+            username: false,
+            sentence: `${who} did not finish: ${result.sentence ?? "no reason was given."}`,
+          };
         }
       }
 
       if (clerk.session) {
+        forgetProvider();
         options.onSignedIn();
         return;
       }
@@ -236,12 +281,22 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       const email = field("Email", "email", "username");
       const password = field("Password", "password", "current-password");
       const confirm = field("Password again", "password", "new-password");
+      const username = field("Username", "text", "username");
       const code = field("Code from the email", "text", "one-time-code");
       confirm.wrapper.hidden = true;
+      username.wrapper.hidden = true;
       code.wrapper.hidden = true;
       const submit = button("Sign in");
       submit.type = "submit";
-      form.append(email.wrapper, password.wrapper, confirm.wrapper, code.wrapper, error, submit);
+      form.append(
+        email.wrapper,
+        password.wrapper,
+        confirm.wrapper,
+        username.wrapper,
+        code.wrapper,
+        error,
+        submit,
+      );
 
       const divider = el("div", "account-divider");
       divider.setAttribute("aria-hidden", "true");
@@ -251,17 +306,72 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       other.textContent = "New here? Create an account";
       let creating = options.create === true;
       let verifying = false;
+      // Clerk asks for a username after the account starts. Then the card shows
+      // only that field, and the button finishes the account.
+      let askingName = false;
+
+      /// A username is wanted before the account starts on this instance.
+      const nameFromStart = () => creating && usernameRequired(clerk);
 
       const reset = () => {
-        title.textContent = creating ? "Create your account" : "Sign in to your shelf";
+        const onlyName = askingName && !verifying;
+        title.textContent = verifying
+          ? "Check your email"
+          : onlyName
+            ? "Choose a username"
+            : creating
+              ? "Create your account"
+              : "Sign in to your shelf";
         submit.disabled = false;
-        submit.textContent = verifying ? "Finish" : creating ? "Create account" : "Sign in";
+        submit.textContent = verifying || onlyName ? "Finish" : creating ? "Create account" : "Sign in";
         other.textContent = creating ? "I already have an account" : "New here? Create an account";
-        email.wrapper.hidden = verifying;
-        password.wrapper.hidden = verifying;
-        confirm.wrapper.hidden = verifying || !creating;
+        username.wrapper.hidden = !(onlyName || nameFromStart());
+        email.wrapper.hidden = verifying || onlyName;
+        password.wrapper.hidden = verifying || onlyName;
+        confirm.wrapper.hidden = verifying || onlyName || !creating;
         code.wrapper.hidden = !verifying;
-        other.hidden = verifying;
+        other.hidden = verifying || onlyName;
+      };
+
+      /// Do the next thing that an answer of Clerk asks for.
+      const afterSignUpAnswer = (outcome: SignUpOutcome): void => {
+        if (outcome.state === "done") {
+          options.onSignedIn();
+          return;
+        }
+        if (outcome.state === "verify") {
+          verifying = true;
+          askingName = false;
+          reset();
+          say("Clerk sent a code to your email. Enter it to finish.");
+          code.input.focus();
+          return;
+        }
+        askingName = outcome.fields.includes("username");
+        verifying = false;
+        reset();
+        if (askingName) {
+          say("Choose a username to finish the account.");
+          username.input.focus();
+          return;
+        }
+        say(`Clerk needs more: ${outcome.fields.map(fieldName).join(", ")}.`);
+      };
+
+      /// Check the username box, and say what is wrong with it.
+      const readUsername = (): string | null => {
+        const name = username.input.value.trim();
+        if (!name) {
+          say("Choose a username: 3 to 32 letters, numbers, - or _.");
+          username.input.focus();
+          return null;
+        }
+        if (!usernameLooksRight(name)) {
+          say("A username is 3 to 32 letters, numbers, - or _.");
+          username.input.focus();
+          return null;
+        }
+        return name;
       };
 
       const attempt = () => {
@@ -270,11 +380,27 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           submit.disabled = true;
           submit.textContent = "Finishing...";
           void verifySignUpCode(code.input.value)
-            .then(() => options.onSignedIn())
+            .then(afterSignUpAnswer)
             .catch((failure: unknown) => {
               say(failureText(failure, "The code was not accepted."));
               reset();
               code.input.focus();
+            });
+          return;
+        }
+        if (askingName) {
+          const name = readUsername();
+          if (!name) {
+            return;
+          }
+          submit.disabled = true;
+          submit.textContent = "Finishing...";
+          void finishSignUp(name)
+            .then(afterSignUpAnswer)
+            .catch((failure: unknown) => {
+              say(failureText(failure, "Clerk did not finish the account."));
+              reset();
+              username.input.focus();
             });
           return;
         }
@@ -289,22 +415,27 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           confirm.input.focus();
           return;
         }
+        let name: string | undefined;
+        if (!username.wrapper.hidden) {
+          const read = readUsername();
+          if (!read) {
+            return;
+          }
+          name = read;
+        }
         submit.disabled = true;
         submit.textContent = creating ? "Creating account..." : "Signing in...";
-        const work = creating
-          ? signUpWithPassword(address, password.input.value)
-          : signInWithPassword(address, password.input.value);
-        void work
-          .then((answer) => {
-            if (answer === "verify") {
-              verifying = true;
+        if (creating) {
+          void startSignUp(address, password.input.value, name)
+            .then(afterSignUpAnswer)
+            .catch((failure: unknown) => {
+              say(failureText(failure, "That sign up did not work."));
               reset();
-              say("Clerk sent a code to your email. Enter it to finish.");
-              code.input.focus();
-              return;
-            }
-            options.onSignedIn();
-          })
+            });
+          return;
+        }
+        void signInWithPassword(address, password.input.value)
+          .then(() => options.onSignedIn())
           .catch((failure: unknown) => {
             say(failureText(failure, "That sign in did not work."));
             reset();
@@ -319,9 +450,11 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       other.addEventListener("click", () => {
         creating = !creating;
         verifying = false;
+        askingName = false;
         email.input.value = "";
         password.input.value = "";
         confirm.input.value = "";
+        username.input.value = "";
         code.input.value = "";
         say(null);
         reset();
@@ -344,17 +477,22 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           say(null);
           social.disabled = true;
           label.textContent = `Opening ${name}...`;
+          // The return names the provider in its sentence, so the trip is
+          // remembered before the browser leaves.
+          rememberProvider(name);
           void signInWithProvider(provider)
             .then((result) => {
               // On "leaving" the browser is already on its way to the provider.
               // The button stays disabled with its label until the page goes.
               if (result === "signed-in") {
+                forgetProvider();
                 options.onSignedIn();
               }
             })
             .catch((failure: unknown) => {
               social.disabled = false;
               label.textContent = name;
+              forgetProvider();
               say(failureText(failure, "That sign did not start."));
             });
         });
@@ -366,6 +504,17 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       reset();
       main.append(card);
       root.replaceChildren(gate);
+      // A return from a provider that still needs something opens on that
+      // step, with the sentence that says what happened.
+      if (pending) {
+        verifying = pending.verify;
+        askingName = pending.username;
+        reset();
+        say(pending.sentence);
+        const first = pending.verify ? code.input : pending.username ? username.input : email.input;
+        first.focus();
+        return;
+      }
       email.input.focus();
     })
     .catch((failure: unknown) => {

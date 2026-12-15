@@ -1,0 +1,59 @@
+/* The box of the demo on the landing page, and the page inside it.
+ *
+ * The page fills the box of the demo, the words take the height that is left
+ * between the title and the number, and the type follows the width. The words
+ * are cut into pages that fit, so no line is ever hidden. These rules come
+ * after the ones of `site.css` and name the box, so they win there.
+ */
+
+.demo > .demo-fold {
+  height: clamp(230px, 40vh, 330px);
+  overflow: hidden;
+  border: 1px solid var(--reader-line);
+  border-radius: var(--radius-sm);
+  background: var(--reader-paper);
+}
+
+.demo > .demo-fold .demo-spread {
+  height: 100%;
+}
+
+.demo > .demo-fold .demo-page {
+  height: 100%;
+  min-height: 0;
+  gap: var(--space-xs);
+}
+
+/* The words take the height that is left between the title and the number. */
+.demo .demo-texts {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A copy of the text box, off the screen, used to measure what fits. */
+.demo .demo-measure {
+  position: fixed;
+  top: -10000px;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.demo .demo-text {
+  margin: 0 0 0.7em;
+}
+
+.demo .demo-texts > .demo-text:last-child {
+  margin-bottom: 0;
+}
+
+.demo .demo-number {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .demo > .demo-fold {
+    height: clamp(240px, 44vh, 320px);
+  }
+}

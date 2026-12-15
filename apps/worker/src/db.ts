@@ -58,7 +58,9 @@ export async function neonDb(address: string): Promise<Db> {
       }
       try {
         const answers = await sql.transaction(statements);
-        return answers as unknown as Rows[];
+        // The claims statement is ours, not the caller's: keep its answer out
+        // of the list, so both drivers answer one entry per caller statement.
+        return (owner !== null ? answers.slice(1) : answers) as unknown as Rows[];
       } catch (error) {
         throw asDbError(error);
       }

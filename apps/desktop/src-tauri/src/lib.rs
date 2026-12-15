@@ -580,8 +580,8 @@ async fn read_pdf(path: String) -> Result<tauri::ipc::Response, String> {
     let file = PathBuf::from(path);
     let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
         const LIMIT: u64 = 64 * 1024 * 1024;
-        let metadata = std::fs::metadata(&file)
-            .map_err(|_| "The PDF file could not be read.".to_string())?;
+        let metadata =
+            std::fs::metadata(&file).map_err(|_| "The PDF file could not be read.".to_string())?;
         if metadata.len() > LIMIT {
             return Err("This PDF is larger than 64 MB, so it was not opened.".to_string());
         }

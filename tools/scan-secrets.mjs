@@ -87,10 +87,17 @@ const SAFE_LONG_PREFIXES = [
   "pagefold_session=",
 ];
 
+// The base64 alphabet is a public constant in PDF.js and in many decoders.
+// It has every character class of a random token, so match it exactly.
+const SAFE_TOKENS = new Set([
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+]);
+
 /// Long tokens that look random: mixed case and digits, high entropy, and not
 /// a hash, a path, a URL or the known plain words of the app.
 function looksRandom(token) {
   if (token.length < 40 || token.length > 200) return false;
+  if (SAFE_TOKENS.has(token)) return false;
   if (SAFE_LONG_PREFIXES.some((prefix) => token.startsWith(prefix))) return false;
   if (/^[0-9a-fA-F]+$/.test(token)) return false;
   if (/^[A-Za-z]+$/.test(token) || /^[0-9]+$/.test(token)) return false;

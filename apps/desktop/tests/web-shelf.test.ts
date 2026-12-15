@@ -146,16 +146,31 @@ test("saved book text travels to the Worker gzipped and comes back whole", async
   document.chapters = [
     {
       title: "One",
-      blocks: [{ type: "paragraph", content: { text: longParagraph, spans: [] } }],
+      blocks: [
+        { type: "paragraph", content: { text: longParagraph, spans: [] } },
+        {
+          type: "image",
+          src: "../images/cover.png",
+          alt: "Cover",
+          media_type: "image/png",
+          data_base64: "A".repeat(400000),
+        },
+      ],
     },
   ];
   putBook(state, "/store-book/long.epub", document);
   const raw = shelfDocumentOf(state);
+  const rawBlock = raw.saved_pages[0]?.chapters[0]?.blocks[1];
+  assert.equal(rawBlock?.type, "image");
+  if (rawBlock?.type === "image") {
+    assert.equal(rawBlock.data_base64, undefined);
+    assert.equal(rawBlock.alt, "Cover");
+  }
   const packed = await packShelfDocument(raw);
   assert.ok(JSON.stringify(packed).length < JSON.stringify(raw).length / 4);
   assert.equal(Array.isArray(packed.saved_pages[0]?.chapters), false);
   const back = shelfOfDocument(await unpackShelfDocument(packed));
-  assert.equal(back.books["/store-book/long.epub"]?.document.chapters[0]?.blocks.length, 1);
+  assert.equal(back.books["/store-book/long.epub"]?.document.chapters[0]?.blocks.length, 2);
   assert.equal(
     (back.books["/store-book/long.epub"]?.document.chapters[0]?.blocks[0] as { content: { text: string } })
       .content.text.length,

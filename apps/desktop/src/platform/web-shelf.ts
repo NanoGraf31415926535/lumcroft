@@ -207,6 +207,20 @@ function formatOf(path: string): string {
   return dot === -1 ? "book" : name.slice(dot + 1).toLowerCase();
 }
 
+/// The shelf keeps the text of a book, not the encoded pictures: a picture can
+/// be most of a book's file and makes every shelf call heavy. The reader shows
+/// the picture's alt text until the book is opened from its file.
+function textOnlyChapters(chapters: Document["chapters"]): Document["chapters"] {
+  return chapters.map((chapter) => ({
+    ...chapter,
+    blocks: chapter.blocks.map((block) =>
+      block.type === "image" && block.data_base64
+        ? { ...block, src: "", data_base64: undefined }
+        : block,
+    ),
+  }));
+}
+
 /// The shelf as the Worker keeps it.
 function toDocument(state: WebShelf): ShelfDocument {
   const books: ShelfBook[] = [];
@@ -265,12 +279,13 @@ function toDocument(state: WebShelf): ShelfDocument {
     // Every book with text keeps that text with the account: a store book
     // and a local file must open again after a reload, just like a web page.
     if (document.chapters.length > 0) {
+      const chapters = textOnlyChapters(document.chapters);
       saved.push({
         id: `page-${path}`,
         url: path,
         title: document.metadata.title ?? entry.title,
-        blocks: document.chapters[0]?.blocks ?? [],
-        chapters: document.chapters,
+        blocks: chapters[0]?.blocks ?? [],
+        chapters,
         saved_at: entry.added_at || now(),
         next: null,
       });

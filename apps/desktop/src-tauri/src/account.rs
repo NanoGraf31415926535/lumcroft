@@ -266,7 +266,7 @@ pub async fn save_reading_stats(
 /// or the keychain. A missed check hides the way in; the Admin page still
 /// checks the role itself.
 #[tauri::command]
-pub async fn account(state: tauri::State<'_, AppState>) -> AccountView {
+pub async fn account(state: tauri::State<'_, AppState>) -> Result<AccountView, String> {
     let live = tokens(state.inner()).ok();
     let is_admin = match live {
         Some(tokens) => tauri::async_runtime::spawn_blocking(move || {
@@ -282,7 +282,7 @@ pub async fn account(state: tauri::State<'_, AppState>) -> AccountView {
     };
     let mut answer = view(state.inner());
     answer.is_admin = answer.signed_in && is_admin;
-    answer
+    Ok(answer)
 }
 
 /// Sign in inside the window with email and password.

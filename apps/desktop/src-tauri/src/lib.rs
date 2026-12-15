@@ -90,7 +90,9 @@ impl AppState {
                 return Ok(shelf);
             }
         }
-        let account = self.account().ok_or_else(|| account::SIGN_IN.to_string())?;
+        let account = self
+            .account()
+            .ok_or_else(|| pagefold_account::SIGN_IN.to_string())?;
         std::env::set_var("PAGEFOLD_USER_ID", account.user_id.trim());
         let shelf = Shelf::open_default().map_err(|error| error.to_string())?;
         self.set_shelf(shelf.clone());

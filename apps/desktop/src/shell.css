@@ -178,7 +178,7 @@ p {
   gap: var(--space-xs);
   padding: var(--space-xl) var(--space-md) var(--space-lg);
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   background: var(--rail-bg);
 }
 
@@ -461,7 +461,7 @@ p {
   padding: 10px 9px 10px 12px;
   background: var(--reader-paper);
   color: var(--reader-ink);
-  text-align: left;
+  text-align: start;
 }
 
 .cover.is-page::before {
@@ -483,7 +483,7 @@ p {
   width: 12px;
   height: 12px;
   border-top: 1px solid color-mix(in srgb, var(--reader-ink) 24%, transparent);
-  border-right: 1px solid color-mix(in srgb, var(--reader-ink) 24%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--reader-ink) 24%, transparent);
   opacity: 1;
 }
 
@@ -494,7 +494,7 @@ p {
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  padding-right: 16px;
+  padding-inline-end: 16px;
   color: color-mix(in srgb, var(--reader-ink) 64%, var(--reader-paper));
   font-family: var(--sans);
   font-size: 7px;
@@ -560,7 +560,7 @@ p {
 }
 
 .continue-card .cover.is-page .cover-page-site {
-  padding-right: 8px;
+  padding-inline-end: 8px;
   font-size: 5.5px;
   letter-spacing: 0.04em;
 }
@@ -594,7 +594,7 @@ p {
 }
 
 .details-cover .cover.is-page .cover-page-site {
-  padding-right: 22px;
+  padding-inline-end: 22px;
   font-size: 11px;
 }
 
@@ -627,7 +627,7 @@ p {
 }
 
 .list-item .cover.is-page .cover-page-site {
-  padding-right: 4px;
+  padding-inline-end: 4px;
   font-size: 4px;
   letter-spacing: 0;
 }
@@ -702,7 +702,7 @@ p {
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   
 }
@@ -792,7 +792,7 @@ p {
   border-radius: var(--radius-xs);
   background: none;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -859,7 +859,7 @@ p {
 .card-meta .meta-percent {
   flex: 0 0 auto;
   min-width: 3ch;
-  text-align: right;
+  text-align: end;
 }
 
 .shelf-count {
@@ -1096,7 +1096,7 @@ p {
   border-radius: var(--radius-sm);
   background: none;
   color: var(--ink);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1205,7 +1205,7 @@ p {
 }
 
 .toolbar .button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .toolbar-note {
@@ -1249,7 +1249,7 @@ p {
   border-radius: var(--radius-sm);
   background: none;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1300,7 +1300,7 @@ p {
   background: none;
   color: inherit;
   font-size: var(--text-label);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1409,7 +1409,7 @@ menu .section-title {
   color: var(--ink);
   font-size: var(--text-label);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .field-row.is-slider .ctl-slider {
@@ -1467,7 +1467,7 @@ menu .section-title {
   border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   
 }
@@ -1623,7 +1623,7 @@ menu .section-title {
   background: none;
   color: inherit;
   font-size: var(--text-label);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1656,7 +1656,7 @@ menu .section-title {
   margin-bottom: var(--space-xl);
   padding: var(--space-md) var(--space-lg);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
@@ -1766,7 +1766,7 @@ menu .section-title {
     padding: calc(var(--space-lg) + env(safe-area-inset-top)) var(--space-md)
       calc(var(--space-lg) + env(safe-area-inset-bottom));
     border-top: 0;
-    border-right: 1px solid var(--line);
+    border-inline-end: 1px solid var(--line);
     box-shadow: var(--shadow-3);
     transform: translateX(-105%);
     visibility: hidden;
@@ -1834,7 +1834,7 @@ menu .section-title {
     padding: 0 var(--space-md);
     border-radius: var(--radius-sm);
     font-size: var(--text-label);
-    text-align: left;
+    text-align: start;
   }
 
   .rail-group-divider {
@@ -1954,7 +1954,7 @@ menu .section-title {
   .toolbar .button {
     grid-column: 3;
     grid-row: 2;
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .toolbar-note {
@@ -2366,7 +2366,7 @@ menu .section-title {
 }
 
 .browser-site {
-  margin-left: var(--space-xs);
+  margin-inline-start: var(--space-xs);
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2636,7 +2636,7 @@ menu .section-title {
 .browser-reader-column blockquote {
   margin: 1.2em 0;
   padding: 0 0 0 var(--space-lg);
-  border-left: 3px solid var(--reader-line);
+  border-inline-start: 3px solid var(--reader-line);
   font-style: italic;
 }
 
@@ -2658,7 +2658,7 @@ menu .section-title {
 .browser-plain-body ul,
 .browser-plain-body ol {
   margin: 0 0 1.1em;
-  padding-left: 1.4em;
+  padding-inline-start: 1.4em;
 }
 
 .browser-reader-column img,
@@ -2699,7 +2699,7 @@ menu .section-title {
 .browser-plain-body td {
   padding: var(--space-sm);
   border: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -2746,8 +2746,8 @@ menu .section-title {
 
 .browser-plain-body blockquote {
   margin: var(--space-md) 0;
-  padding-left: var(--space-md);
-  border-left: 3px solid var(--line);
+  padding-inline-start: var(--space-md);
+  border-inline-start: 3px solid var(--line);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2822,7 +2822,7 @@ menu .section-title {
     flex: 1 1 80px;
     min-width: 0;
     max-width: none;
-    margin-left: 0;
+    margin-inline-start: 0;
     font-size: var(--text-label);
   }
 

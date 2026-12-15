@@ -1,0 +1,77 @@
+/* Right-to-left layout for Arabic.
+ *
+ * The page keeps the same leather, cream paper and amber palette. Logical
+ * text alignment, margins, padding and borders in the sheets mirror the
+ * layout; these rules mirror the side panels and the phone drawer that use
+ * physical screen edges.
+ */
+
+html[dir="rtl"] body {
+  direction: rtl;
+}
+
+html[dir="rtl"] .site-nav,
+html[dir="rtl"] .site-auth,
+html[dir="rtl"] .site-foot-end,
+html[dir="rtl"] .account-top,
+html[dir="rtl"] .reader-head,
+html[dir="rtl"] .reader-foot {
+  direction: rtl;
+}
+
+/* Side panels switch sides on a wide window. A phone keeps full-width sheets. */
+@media (min-width: 761px) {
+  html[dir="rtl"] .panel {
+    left: auto;
+    right: 0;
+  }
+
+  html[dir="rtl"] .type-panel,
+  html[dir="rtl"] .listen-panel,
+  html[dir="rtl"] .ai-panel {
+    left: 0;
+    right: auto;
+  }
+}
+
+/* The phone drawer comes from the inline-start edge, which is the right edge
+   in Arabic. */
+@media (max-width: 760px) {
+  html[dir="rtl"] .rail {
+    left: auto;
+    right: 0;
+    transform: translateX(102%);
+  }
+
+  html[dir="rtl"] .shell.is-nav-open .rail {
+    transform: none;
+  }
+}
+
+/* Small physical positions that are not reading direction text. */
+html[dir="rtl"] .ctl-switch-knob {
+  left: auto;
+  right: 3px;
+}
+
+html[dir="rtl"] .ctl-switch[aria-checked="true"] .ctl-switch-knob {
+  left: auto;
+  right: calc(100% - 21px);
+}
+
+/* Avoid clipping the mirrored landing preview and keep the leather texture
+   symmetric on both edges. */
+html[dir="rtl"] .site-top,
+html[dir="rtl"] .site-foot,
+html[dir="rtl"] .account-top,
+html[dir="rtl"] .shell {
+  background-position: center;
+}
+
+html[dir="rtl"] .lang-menu {
+  inset-inline-end: 0;
+}
+
+html[dir="rtl"] .lang-chevron {
+  transform: rotate(45deg);
+}

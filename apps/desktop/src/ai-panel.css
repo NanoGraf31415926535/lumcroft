@@ -8,8 +8,8 @@
   left: auto;
   right: 0;
   font-family: var(--sans);
-  border-right: 0;
-  border-left: 1px solid var(--edge);
+  border-inline-end: 0;
+  border-inline-start: 1px solid var(--edge);
   width: min(400px, 94vw);
   box-shadow: -12px 0 32px -24px var(--shadow);
 }
@@ -114,7 +114,7 @@
 
 .ai-text ul {
   margin: 0;
-  padding-left: 1.1em;
+  padding-inline-start: 1.1em;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -136,5 +136,5 @@
   line-height: 1.45;
   color: var(--ink);
   padding: var(--space-sm) var(--space-md);
-  border-left: 2px solid var(--edge);
+  border-inline-start: 2px solid var(--edge);
 }

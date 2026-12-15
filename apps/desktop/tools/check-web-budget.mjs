@@ -6,7 +6,7 @@
 // for the shell and Newsreader for a book. The store index and the EPUB parser
 // are fetched later, so they are measured but not counted in the budget.
 
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -15,6 +15,10 @@ const root = fileURLToPath(new URL("../dist-web/", import.meta.url));
 /// 220 KiB gzipped. The measured first load is below this, and the CI job
 /// fails when it goes over.
 const BUDGET = 220 * 1024;
+
+function gzipSize(path) {
+  return gzipSync(readFileSync(path), { level: 9 }).length;
+}
 
 function size(path) {
   const bytes = readFileSync(`${root}${path}`);
@@ -34,6 +38,23 @@ for (const match of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
 first.add("/fonts/inter.woff2");
 first.add("/fonts/newsreader-400.woff2");
 first.add("/fonts/newsreader-500.woff2");
+
+// Only the active language file loads on first paint, so the worst case is
+// the largest locale file. The other files wait until the reader picks one.
+const localeDir = `${root}locales`;
+if (existsSync(localeDir)) {
+  let largest = "";
+  let largestSize = -1;
+  for (const name of readdirSync(localeDir)) {
+    if (!name.endsWith(".json") || name === "overrides.json") continue;
+    const bytes = gzipSize(`${localeDir}/${name}`);
+    if (bytes > largestSize) {
+      largestSize = bytes;
+      largest = name;
+    }
+  }
+  if (largest) first.add(`/locales/${largest}`);
+}
 
 let raw = 0;
 let gzip = 0;

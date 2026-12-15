@@ -9,6 +9,7 @@
 // Every colour comes from `themes.json` through `theme.ts`. The site wears the
 // paper palette of the brand.
 
+import { languagePicker } from "../language-picker";
 import { themeVariables } from "../theme";
 
 /// The real places of the product, in one list, so no address is typed twice.
@@ -155,6 +156,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
   end.append(
     el("p", "site-foot-note", `\u00a9 ${year} Pagefold, free and open source`),
     el("p", "site-foot-note", "Made in London"),
+    languagePicker({ compact: true }),
   );
   footer.append(end);
   return footer;

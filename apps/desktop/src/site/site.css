@@ -1072,7 +1072,7 @@ a.detail-value:hover {
   }
 
   .site-auth {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .site-auth .site-button {

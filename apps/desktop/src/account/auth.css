@@ -113,7 +113,7 @@
 }
 
 .shelf-who {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: var(--text-label);
   line-height: var(--text-label-lh);

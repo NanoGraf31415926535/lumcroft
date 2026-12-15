@@ -1,6 +1,7 @@
 // The Reading page: today, this week, the last 14 days, and a pace from the
 // reader's own sessions. Every number comes from the shelf on this machine.
 
+import { currentLanguage } from "../i18n";
 import { api, errorMessage } from "../api";
 import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
@@ -54,7 +55,7 @@ function chart(summary: ReadingSummary): HTMLElement {
     "aria-label",
     summary.days
       .map((day) => {
-        const label = day.date.toLocaleDateString(undefined, {
+        const label = day.date.toLocaleDateString(currentLanguage(), {
           day: "numeric",
           month: "short",
         });
@@ -72,11 +73,11 @@ function chart(summary: ReadingSummary): HTMLElement {
     bar.style.height = `${day.seconds > 0 ? Math.max(6, (day.seconds / max) * 100) : 2}%`;
     bar.title =
       day.seconds > 0
-        ? `${day.date.toLocaleDateString(undefined, {
+        ? `${day.date.toLocaleDateString(currentLanguage(), {
             day: "numeric",
             month: "short",
           })}: ${formatDuration(day.seconds)}`
-        : `${day.date.toLocaleDateString(undefined, {
+        : `${day.date.toLocaleDateString(currentLanguage(), {
             day: "numeric",
             month: "short",
           })}: no reading`;
@@ -92,7 +93,7 @@ function chart(summary: ReadingSummary): HTMLElement {
       "span",
       undefined,
       first
-        ? first.date.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+        ? first.date.toLocaleDateString(currentLanguage(), { day: "numeric", month: "short" })
         : "",
     ),
     element("span", undefined, "Today"),

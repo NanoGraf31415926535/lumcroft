@@ -33,6 +33,7 @@ export function defaultSettings(): Settings {
     voice: "",
     voice_speed: 1,
     voice_pitch: 1,
+    language: "",
   };
 }
 

@@ -3,6 +3,7 @@
 import { FONTS, faceOf, hasWeights, weightIn, weightStep, withFont } from "../fonts";
 import { icon, ICON_SIZE } from "../icons";
 import type { Alignment } from "../types";
+import { languagePicker } from "../language-picker";
 import { live } from "../platform";
 import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
@@ -83,6 +84,14 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   // read and write the same settings, through the one settings store.
   const look = element("section", "card-panel");
   look.append(element("h2", undefined, "Appearance"));
+  const languageRow = element("div", "field-row");
+  languageRow.append(element("label", undefined, "Language"));
+  languageRow.append(
+    languagePicker({
+      onChange: (code) => handlers.setLanguage?.(code),
+    }),
+  );
+  look.append(languageRow);
   const face = faceOf(state.settings);
   const fontRow = element("div", "field-row");
   fontRow.append(element("label", undefined, "Font"));

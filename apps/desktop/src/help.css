@@ -147,7 +147,7 @@
 .help-topic-button {
   justify-content: flex-start;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 
 .help-topic-button[aria-current="true"] {
@@ -178,7 +178,7 @@
 }
 
 .help-go {
-  margin-left: auto;
+  margin-inline-start: auto;
   flex: 0 0 auto;
 }
 
@@ -190,7 +190,7 @@
 
 .help-steps {
   margin: 0 0 var(--space-lg);
-  padding-left: 1.4em;
+  padding-inline-start: 1.4em;
 }
 
 .help-steps li {
@@ -218,7 +218,7 @@
 .help-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -270,6 +270,6 @@
   }
 
   .help-go {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 }

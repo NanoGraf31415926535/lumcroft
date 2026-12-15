@@ -5,6 +5,7 @@
 // through the Rust side, stays the one place the settings are kept.
 
 import { api } from "./api";
+import { adoptAccountLanguage, chosenLocalLanguage, currentLanguage, validLanguage } from "./i18n";
 import { defaultSettings, sameSettings } from "./settings-defaults";
 import type { Settings } from "./types";
 
@@ -28,7 +29,18 @@ export async function loadSettings(): Promise<Settings> {
   if (current) {
     return current;
   }
-  loading ??= api.loadSettings().then((settings) => {
+  loading ??= api.loadSettings().then(async (stored) => {
+    let settings = stored;
+    const adopted = await adoptAccountLanguage(settings.language);
+    // A choice made while signed out belongs to the account once signed in.
+    if (!adopted && !validLanguage(settings.language) && chosenLocalLanguage()) {
+      const synced = { ...settings, language: currentLanguage() };
+      try {
+        settings = await api.saveSettings(synced);
+      } catch {
+        settings = synced;
+      }
+    }
     announce(settings);
     return settings;
   });

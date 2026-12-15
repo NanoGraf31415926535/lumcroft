@@ -136,8 +136,8 @@
 }
 
 .admin-metric + .admin-metric {
-  padding-left: var(--space-md);
-  border-left: 1px solid var(--admin-line);
+  padding-inline-start: var(--space-md);
+  border-inline-start: 1px solid var(--admin-line);
 }
 
 .admin-metric-label {
@@ -311,7 +311,7 @@
   font-family: var(--serif);
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .admin-task-list {
@@ -345,7 +345,7 @@
   font-family: var(--sans);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .admin-task-tokens {
@@ -402,7 +402,7 @@
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .admin-loading {
@@ -552,7 +552,7 @@
   }
 
   .admin-metric + .admin-metric {
-    padding-left: var(--space-md);
+    padding-inline-start: var(--space-md);
   }
 
   .admin-metric-value {
@@ -577,7 +577,7 @@
   .admin-task-tokens {
     grid-column: 1 / -1;
     min-width: 0;
-    text-align: left;
+    text-align: start;
   }
 }
 
@@ -587,8 +587,8 @@
   }
 
   .admin-metric + .admin-metric {
-    padding-left: 0;
-    border-left: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
     border-top: 1px solid var(--admin-line);
   }
 }

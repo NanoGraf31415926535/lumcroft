@@ -4,8 +4,11 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { bootApp } from "./boot";
+import { initLanguage } from "./i18n";
 import { applyTheme, storedTheme } from "./theme";
 import { isWebviewLost, showWebviewLost } from "./webview-lost";
+
+await initLanguage();
 
 // The last theme paints at once, so a dark theme never opens on white paper.
 applyTheme(storedTheme());

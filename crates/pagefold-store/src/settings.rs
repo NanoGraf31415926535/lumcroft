@@ -95,6 +95,10 @@ pub struct Settings {
     pub voice_speed: f32,
     /// Pitch of the voice, from 0.5 to 2.0. Normal is 1.0.
     pub voice_pitch: f32,
+    /// The saved interface language code, or empty when the account has no
+    /// choice yet.
+    #[serde(default)]
+    pub language: String,
 }
 
 /// The reader service is on for a settings file that predates the key.
@@ -131,6 +135,7 @@ impl Default for Settings {
             voice: String::new(),
             voice_speed: 1.0,
             voice_pitch: 1.0,
+            language: String::new(),
         }
     }
 }

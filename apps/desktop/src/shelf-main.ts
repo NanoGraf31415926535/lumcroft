@@ -6,10 +6,12 @@
 // the sign in page.
 
 import { authLogout, authMe, API_BASE } from "./account/browser";
+import { adoptAccountLanguage, initLanguage } from "./i18n";
 import { playMotion } from "./motion";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
 
+await initLanguage();
 applyTheme(storedTheme());
 document.body.classList.add("account-open");
 
@@ -86,6 +88,29 @@ function frame(email: string): { main: HTMLElement; addButton: HTMLAnchorElement
 // The shelf row of the API, as the Worker keeps it.
 interface ShelfDocument {
   books?: { id: string; title: string; author?: string | null; format?: string; last_read?: number | null }[];
+  settings?: {
+    language?: unknown;
+    extra?: Record<string, unknown> | null;
+  } | null;
+}
+
+let shelfLanguage: string | null = null;
+
+function languageOf(document: ShelfDocument): string | null {
+  const settings = document.settings ?? {};
+  const extra = settings.extra ?? {};
+  const packed = extra.pagefold_web_settings;
+  if (typeof packed === "string") {
+    try {
+      const parsed = JSON.parse(packed) as { language?: unknown };
+      if (typeof parsed.language === "string") {
+        return parsed.language;
+      }
+    } catch {
+      // A shelf with no readable settings falls through to the plain field.
+    }
+  }
+  return typeof settings.language === "string" ? settings.language : null;
 }
 
 function readShelf(): Promise<ShelfRow[]> {
@@ -104,6 +129,7 @@ function readShelf(): Promise<ShelfRow[]> {
         );
       }
       const document = (await response.json()) as ShelfDocument;
+      shelfLanguage = languageOf(document);
       return (document.books ?? []).map((book) => ({
         id: book.id,
         title: book.title,
@@ -187,10 +213,17 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement)
   books.forEach((book, index) => {
     const item = el("li", "shelf-row");
     const words = el("div", "shelf-book-words");
-    words.append(
-      el("span", "shelf-book-title", book.title),
-      el("span", "shelf-book-meta", [book.author, book.format].filter(Boolean).join(" · ")),
-    );
+    const meta = el("span", "shelf-book-meta");
+    if (book.author) {
+      meta.append(el("span", "shelf-book-author", book.author));
+    }
+    if (book.author && book.format) {
+      meta.append(" · ");
+    }
+    if (book.format) {
+      meta.append(el("span", "shelf-book-format", book.format));
+    }
+    words.append(el("span", "shelf-book-title", book.title), meta);
     item.append(el("span", "shelf-spine"), words);
     // Soft stagger on first paint only, at most 8 rows; a newly added book
     // settles into place and the count ticks up.
@@ -229,6 +262,9 @@ async function start(): Promise<void> {
     revealPage();
     try {
       const books = await readShelf();
+      if (shelfLanguage) {
+        await adoptAccountLanguage(shelfLanguage);
+      }
       if (books.length === 0) {
         drawEmpty(main, addButton);
       } else {

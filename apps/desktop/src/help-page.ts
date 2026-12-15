@@ -5,6 +5,7 @@
 // `manual.json`, the same file the Help page of the app reads. The search field
 // filters the sections as the visitor types.
 
+import { initLanguage } from "./i18n";
 import { MANUAL } from "./manual";
 import { revealPage } from "./page-ready";
 import type { ManualTopic } from "./manual";
@@ -109,6 +110,8 @@ function topicSection(topic: ManualTopic): HTMLElement {
   }
   return section;
 }
+
+await initLanguage();
 
 const root = document.querySelector<HTMLElement>("#help");
 if (root) {

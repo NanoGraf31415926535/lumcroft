@@ -6,6 +6,7 @@
 
 import { api, errorMessage } from "../api";
 import { icon, ICON_SIZE } from "../icons";
+import { currentLanguage } from "../i18n";
 import {
   chapterPages,
   chapterPagesLeft,
@@ -58,7 +59,7 @@ function dateText(seconds: number | null): string | null {
   if (!seconds) {
     return null;
   }
-  return new Date(seconds * 1000).toLocaleDateString(undefined, {
+  return new Date(seconds * 1000).toLocaleDateString(currentLanguage(), {
     day: "numeric",
     month: "long",
     year: "numeric",

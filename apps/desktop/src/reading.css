@@ -398,7 +398,7 @@ html[data-reduce-motion="true"] [data-motion] {
 
   .footer-actions .time-left {
     flex-basis: 100%;
-    text-align: right;
+    text-align: end;
     font-size: 10px;
   }
 }
@@ -625,7 +625,7 @@ html[data-reduce-motion="true"] [data-motion] {
     gap: 1px;
     min-width: 0;
     max-width: 100%;
-    text-align: right;
+    text-align: end;
     font-size: 10px;
     line-height: 1.35;
     letter-spacing: 0.05em;
@@ -661,7 +661,7 @@ html[data-reduce-motion="true"] [data-motion] {
     order: 1;
     flex: 1 1 0;
     align-items: flex-start;
-    text-align: left;
+    text-align: start;
     min-width: 0;
   }
 

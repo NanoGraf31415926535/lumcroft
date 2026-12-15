@@ -6,10 +6,12 @@
 // straight there.
 
 import { authMe } from "./account/browser";
+import { initLanguage } from "./i18n";
 import { signInScreen, signInStatus } from "./account/screen";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
 
+await initLanguage();
 applyTheme(storedTheme());
 
 const root = document.querySelector<HTMLElement>("#app");

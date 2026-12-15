@@ -155,7 +155,7 @@ h4,
 
 .rail {
   background: var(--rail-bg);
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 
 .rail-brand,
@@ -164,7 +164,7 @@ h4,
 }
 
 .rail-item {
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
   border-radius: 0;
   color: var(--muted);
   font-size: 10px;
@@ -179,7 +179,7 @@ h4,
 .rail-item[aria-current="page"],
 .rail-item.is-active {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
   color: var(--ink);
 }
 
@@ -636,7 +636,7 @@ textarea::placeholder {
 }
 
 .flow blockquote {
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
   color: color-mix(in srgb, var(--reader-ink) 76%, var(--reader-paper));
 }
 
@@ -686,7 +686,7 @@ textarea::placeholder {
 
 .panel {
   background: var(--surface);
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   box-shadow: var(--shadow);
   color: var(--ink);
 }
@@ -717,7 +717,7 @@ textarea::placeholder {
 }
 
 .chapter-button {
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
   border-radius: 0;
 }
 
@@ -726,7 +726,7 @@ textarea::placeholder {
 }
 
 .chapter-button.is-active {
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
@@ -778,7 +778,7 @@ textarea::placeholder {
   border: 0;
   background: transparent;
   color: var(--ink);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1292,7 +1292,7 @@ textarea::placeholder {
 
 .page-notice {
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: 2px;
   background: var(--surface);
   color: var(--ink);

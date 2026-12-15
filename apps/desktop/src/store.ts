@@ -8,6 +8,7 @@
 import { api, errorMessage } from "./api";
 import { playMotion } from "./motion";
 import { icon, ICON_SIZE } from "./icons";
+import { currentLanguage } from "./i18n";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
@@ -298,7 +299,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     } else if (catalog && catalog.offline) {
       status.textContent = catalog.notice ?? "No network. The bundled list is shown.";
     } else if (catalog && catalog.cached) {
-      status.textContent = `From the kept list, gathered ${new Date(catalog.fetched_at * 1000).toLocaleDateString()}.`;
+      status.textContent = `From the kept list, gathered ${new Date(catalog.fetched_at * 1000).toLocaleDateString(currentLanguage())}.`;
     } else if (total > shown) {
       status.textContent = `${shown} of ${total} books`;
     } else {

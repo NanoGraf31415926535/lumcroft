@@ -5,13 +5,16 @@
 // admin gets the app shell and real numbers from Postgres,
 // with a date range picker and a refresh that asks again.
 
+import { currentLanguage } from "./i18n";
 import { API_BASE, authMe } from "./account/browser";
+import { initLanguage } from "./i18n";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { ADMIN_NAV_ITEM } from "./navigation";
 import { revealPage } from "./page-ready";
 import { applyTheme, storedTheme } from "./theme";
 
+await initLanguage();
 applyTheme(storedTheme());
 
 const root = document.querySelector<HTMLElement>("#app");
@@ -191,7 +194,7 @@ function formatDay(day: string): string {
   if (Number.isNaN(date.getTime())) {
     return day;
   }
-  return date.toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
+  return date.toLocaleDateString(currentLanguage(), { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 function rangeLabel(stats: AdminStats): string {

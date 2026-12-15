@@ -12,6 +12,7 @@ import "./ai-panel.css";
 import { askAi } from "./ai";
 import type { AiAnswer } from "./ai";
 import { button, listBox, textField } from "./controls";
+import { AI_LANGUAGES, aiLanguageName } from "./i18n";
 import { playMotion } from "./motion";
 
 /// What the reader tells the panel, and what the panel asks it to do.
@@ -37,21 +38,6 @@ export interface AiPanelControl {
   element: HTMLElement;
   refreshSelection(): void;
 }
-
-/// The languages the panel offers, with the name in English.
-const LANGUAGES: { value: string; label: string }[] = [
-  { value: "English", label: "English" },
-  { value: "Spanish", label: "Spanish" },
-  { value: "French", label: "French" },
-  { value: "German", label: "German" },
-  { value: "Italian", label: "Italian" },
-  { value: "Portuguese", label: "Portuguese" },
-  { value: "Dutch", label: "Dutch" },
-  { value: "Polish", label: "Polish" },
-  { value: "Ukrainian", label: "Ukrainian" },
-  { value: "Japanese", label: "Japanese" },
-  { value: "Chinese", label: "Chinese" },
-];
 
 function group(title: string): HTMLElement {
   const section = document.createElement("section");
@@ -253,11 +239,11 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
       show(answer, "The selection, in plainer words.");
     });
   });
-  let selectionLanguage = "Spanish";
+  let selectionLanguage = aiLanguageName();
   const look = listBox({
     label: "Language",
     value: selectionLanguage,
-    options: LANGUAGES,
+    options: AI_LANGUAGES,
     onChange: (value) => {
       selectionLanguage = value;
     },
@@ -286,11 +272,11 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
 
   // 3. The whole chapter, in another language.
   const chapterLanguage = group("This chapter in another language");
-  let chapterLanguageValue = "English";
+  let chapterLanguageValue = aiLanguageName();
   const chapterLook = listBox({
     label: "Language",
     value: chapterLanguageValue,
-    options: LANGUAGES,
+    options: AI_LANGUAGES,
     onChange: (value) => {
       chapterLanguageValue = value;
     },

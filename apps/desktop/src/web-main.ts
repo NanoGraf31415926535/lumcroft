@@ -4,12 +4,14 @@
 // sign in and create account buttons open `/signin.html`. The shelf keeps the
 // same header, with no landing footer, and its app fills the window.
 
-import { bootApp } from "./boot";
+import { initLanguage } from "./i18n";
 import { authMe } from "./account/browser";
 import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
+
+await initLanguage();
 
 // The service worker keeps the app shell and the default faces for the next
 // visit, when there is no network. It caches the store index only after the
@@ -49,7 +51,8 @@ void authMe()
     mountFrame({ portal: true });
     document.body.classList.add("is-portal");
     applyTheme(storedTheme());
-    void bootApp()
+    void import("./boot")
+      .then(({ bootApp }) => bootApp())
       .then(() => {
         // The skip link of the frame lands on the page that is open.
         const main = document.querySelector<HTMLElement>(".shell > main");

@@ -7,6 +7,7 @@ import { developerPage } from "./developer";
 import { mountFrame } from "./frame";
 import type { SitePage } from "./frame";
 import { privacyPage } from "./privacy";
+import { initLanguage } from "../i18n";
 import { revealPage } from "../page-ready";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -50,6 +51,8 @@ function notFoundPage(): HTMLElement {
   page.append(head);
   return page;
 }
+
+await initLanguage();
 
 const root = document.querySelector<HTMLElement>("#site");
 if (root) {

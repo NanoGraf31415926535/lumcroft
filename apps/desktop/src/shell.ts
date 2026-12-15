@@ -391,6 +391,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         paint();
       });
     },
+    setLanguage: (language) => {
+      state.settings = { ...state.settings, language };
+      void saveReaderSettings(state.settings)
+        .then((saved) => {
+          state.settings = saved;
+        })
+        .catch((error) => {
+          state.notice = errorMessage(error);
+        });
+    },
     setTheme: (theme) => {
       void applyTheme(theme);
     },
@@ -723,7 +733,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       topAction.append(openTop);
     }
     main.replaceChildren(page());
-    document.title = `Pagefold - ${route === "themes" ? "Themes" : route.charAt(0).toUpperCase() + route.slice(1)}`;
+    document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
   };
 
   /** The palette: a few actions, found by typing. */

@@ -338,7 +338,7 @@
   color: var(--ink);
   font-family: var(--sans);
   font-size: var(--text-label);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   appearance: none;
   
@@ -459,7 +459,7 @@
   color: var(--ink);
   font-family: var(--sans);
   font-size: var(--text-label);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   appearance: none;
 }
@@ -488,7 +488,7 @@
   color: var(--muted);
   font-family: var(--sans);
   font-size: var(--text-meta);
-  text-align: right;
+  text-align: end;
 }
 
 .ctl-menu-item.is-danger .ctl-menu-key {

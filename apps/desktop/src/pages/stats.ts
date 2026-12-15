@@ -1,6 +1,7 @@
 // The Stats screen: minutes read, books, pages, the current streak and a
 // small bar chart of the last 30 days. It is loaded only when it opens.
 
+import { currentLanguage } from "../i18n";
 import "../stats.css";
 import { api, errorMessage } from "../api";
 import { emptyDrawing } from "../empty-drawing";
@@ -46,7 +47,7 @@ function chart(summary: ReturnType<typeof summarizeStats>): HTMLElement {
     "aria-label",
     summary.days
       .map((day) => {
-        const label = day.date.toLocaleDateString(undefined, {
+        const label = day.date.toLocaleDateString(currentLanguage(), {
           day: "numeric",
           month: "short",
         });
@@ -62,7 +63,7 @@ function chart(summary: ReturnType<typeof summarizeStats>): HTMLElement {
     slot.classList.toggle("is-empty", day.seconds <= 0);
     const bar = element("span", "stats-bar");
     bar.style.height = `${day.seconds > 0 ? Math.max(6, (day.seconds / max) * 100) : 2}%`;
-    const label = day.date.toLocaleDateString(undefined, {
+    const label = day.date.toLocaleDateString(currentLanguage(), {
       day: "numeric",
       month: "short",
     });
@@ -82,7 +83,7 @@ function chart(summary: ReturnType<typeof summarizeStats>): HTMLElement {
       "span",
       undefined,
       first
-        ? first.date.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+        ? first.date.toLocaleDateString(currentLanguage(), { day: "numeric", month: "short" })
         : "",
     ),
     element("span", undefined, "Today"),

@@ -46,6 +46,9 @@ export interface Settings {
   voice_speed: number;
   /// Pitch of the voice, from 0.5 to 2.0. Normal is 1.0.
   voice_pitch: number;
+  /// The saved interface language code, or empty when the account has no
+  /// choice yet. The interface still follows the system and local choice.
+  language?: string;
 }
 
 /// One voice that the system gives the reader.

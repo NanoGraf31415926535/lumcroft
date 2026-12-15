@@ -4,6 +4,7 @@
 
 import { liftCover } from "../motion";
 import { starRow } from "../stars";
+import type { LanguageCode } from "../i18n";
 import type { Appearance, BookRating, Collection, Cover, LibraryEntry, Settings } from "../types";
 
 // The one list of themes lives in `theme.ts` and `themes.json`. The pages read
@@ -36,6 +37,8 @@ export interface PageHandlers {
   removeBook: (path: string) => void;
   addToCollection: (path: string, collection: string) => void;
   saveSettings: (settings: Settings) => void;
+  /// Save the chosen interface language in the account settings.
+  setLanguage?: (language: LanguageCode) => void;
   setTheme: (theme: string) => void;
   setName: (name: string) => void;
   goStore: () => void;

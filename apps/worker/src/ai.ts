@@ -38,6 +38,11 @@ export interface AiEnv {
 /// What a caller may ask for.
 type Task = "summarise" | "explain" | "translate" | "find" | "recap";
 
+/// The tokens spent by one request, added up across its model calls.
+interface AiUsage {
+  tokens: number;
+}
+
 /// The longest text that one request may carry, in characters.
 const MAX_TEXT = 400_000;
 /// The size of one part of a long text, in characters.
@@ -127,7 +132,9 @@ export async function handleAi(
         cors,
       );
     }
-    const answer = await answerFor(task, body as Record<string, unknown>, env, base, open);
+    const usage: AiUsage = { tokens: 0 };
+    const answer = await answerFor(task, body as Record<string, unknown>, env, base, open, usage);
+    await recordUse(task, usage.tokens, open);
     return json(200, answer, cors);
   } catch (error) {
     return refusal(error, cors);
@@ -248,7 +255,7 @@ async function countUse(
         values: [dayStart],
       },
       {
-        text: "delete from ai_use where window_start < $1 and bucket <> 'day'",
+        text: "delete from ai_use where window_start < $1 and bucket <> 'day' and bucket not like 'task:%'",
         values: [hourStart - 2 * 3_600_000],
       },
     ]);
@@ -259,6 +266,28 @@ async function countUse(
     };
   } catch {
     return null;
+  }
+}
+
+/// Add one answered request to the daily use row of its task, in Postgres.
+/// The row holds the calls in `used` and the tokens in `tokens`.
+async function recordUse(task: Task, tokens: number, open: () => Promise<Db>): Promise<void> {
+  try {
+    const db = await open();
+    const dayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    await db.run(null, [
+      {
+        text: `insert into ai_use (bucket, window_start, used, task, tokens)
+               values ($1, $2, 1, $3, $4)
+               on conflict (bucket, window_start) do update set
+                 used = ai_use.used + 1,
+                 tokens = ai_use.tokens + excluded.tokens,
+                 task = excluded.task`,
+        values: [`task:${task}`, dayStart, task, Math.max(0, Math.round(tokens))],
+      },
+    ]);
+  } catch {
+    // The usage row waits for the migration; the answer still stands.
   }
 }
 
@@ -294,6 +323,7 @@ async function answerFor(
   env: AiEnv,
   base: string,
   open: () => Promise<Db>,
+  usage: AiUsage,
 ): Promise<Record<string, unknown>> {
   if (task === "explain") {
     const text = selectionOf(body.text);
@@ -304,14 +334,14 @@ async function answerFor(
           "You explain a passage from a book to a reader. Answer in plain words, in one short answer of at most 60 words, in the language of the passage. Do not greet, do not repeat the passage, and do not add a heading.",
       },
       { role: "user", content: `Explain this passage:\n\n${text}` },
-    ], { temperature: 0.3, maxTokens: 220 });
+    ], { temperature: 0.3, maxTokens: 220 }, usage);
     return { text: answer.trim() };
   }
 
   if (task === "translate") {
     const text = selectionOf(body.text);
     const language = languageOf(body.language);
-    const answer = await translate(env, base, text, language);
+    const answer = await translate(env, base, text, language, usage);
     return { text: answer, language };
   }
 
@@ -334,8 +364,8 @@ async function answerFor(
                 "You sum up one chapter of a book for a reader in three short bullets. Each bullet is one sentence of at most 18 words. Answer with the three bullets only, each on its own line, and start each line with a dash.",
             },
             { role: "user", content: `Chapter: ${chapter}\nBook: ${book}\n\n${parts[0] ?? ""}` },
-          ], { temperature: 0.2, maxTokens: 320 })
-        : await summariseInParts(env, base, text, book, chapter);
+          ], { temperature: 0.2, maxTokens: 320 }, usage)
+        : await summariseInParts(env, base, text, book, chapter, usage);
     const clean = bullets(answer);
     await keep(key, clean, open);
     return { text: clean, cached: false };
@@ -345,7 +375,7 @@ async function answerFor(
     const text = chapterOf(body.text);
     const book = nameOf(body.book, "this book");
     const chapter = nameOf(body.chapterTitle, "here");
-    const notes = await mapParts(env, base, text, "recap");
+    const notes = await mapParts(env, base, text, "recap", usage);
     const answer = await chat(env, base, [
       {
         role: "system",
@@ -356,7 +386,8 @@ async function answerFor(
         role: "user",
         content: `Book: ${book}\nThe reader stopped at: ${chapter}\n\nNotes about the pages read so far:\n${notes.join("\n")}`,
       },
-    ], { temperature: 0.3, maxTokens: 300 });
+        ], { temperature: 0.3, maxTokens: 300 }, usage);
+
     return { text: answer.trim() };
   }
 
@@ -380,7 +411,7 @@ async function answerFor(
         "You find where a described passage sits in a book. You are given numbered chapters with a short excerpt of each. Answer with JSON only, in this shape: {\"chapter\": 3, \"quote\": \"six to twelve words copied exactly from the chapter\"}. The number must be one of the chapters given. The quote must be words that are in that chapter, so a reader can find it.",
     },
     { role: "user", content: `The reader looks for: ${query}\n\nChapters:\n${list}` },
-  ], { temperature: 0.1, maxTokens: 200 });
+  ], { temperature: 0.1, maxTokens: 200 }, usage);
   const found = foundPassage(answer, chapters);
   return found;
 }
@@ -487,6 +518,7 @@ async function chat(
   base: string,
   messages: { role: "system" | "user"; content: string }[],
   options: CallOptions,
+  usage?: AiUsage,
 ): Promise<string> {
   let last: { text: string; retry: boolean; refusal: AiRefusal | null } = {
     text: "",
@@ -497,7 +529,7 @@ async function chat(
     if (attempt === 1) {
       await sleep(RETRY_WAIT_MS);
     }
-    last = await askModel(env, base, messages, options);
+    last = await askModel(env, base, messages, options, usage);
     if (last.text) {
       return last.text;
     }
@@ -524,6 +556,7 @@ async function askModel(
   base: string,
   messages: { role: "system" | "user"; content: string }[],
   options: CallOptions,
+  usage?: AiUsage,
 ): Promise<{ text: string; retry: boolean; refusal: AiRefusal | null }> {
   const model = (env.AI_MODEL ?? "").trim();
   const body: Record<string, unknown> = {
@@ -592,11 +625,21 @@ async function askModel(
       | {
           text?: unknown;
           choices?: { message?: { content?: unknown } }[];
+          usage?: {
+            total_tokens?: unknown;
+            prompt_tokens?: unknown;
+            completion_tokens?: unknown;
+          };
+          total_tokens?: unknown;
+          tokens?: unknown;
           error?: unknown;
         }
       | null;
     const text = textOf(data);
     if (text) {
+      if (usage) {
+        usage.tokens += tokensOf(data, messages, text);
+      }
       return { text, retry: false, refusal: null };
     }
     // The free model tier sometimes answers "Empty response from model", or a
@@ -613,6 +656,9 @@ async function askModel(
   }
   const raw = await response.text();
   if (raw.trim()) {
+    if (usage) {
+      usage.tokens += estimatedTokens(messages, raw.trim());
+    }
     return { text: raw.trim(), retry: false, refusal: null };
   }
   return { text: "", retry: true, refusal: new AiRefusal(502, NO_WORDS) };
@@ -636,6 +682,44 @@ function errorNote(error: unknown): string {
     }
   }
   return "";
+}
+
+/// The tokens of one answer: the service's own usage when it gives one, and
+/// four characters to one token when the proxy returns words only.
+function tokensOf(
+  data: {
+    usage?: {
+      total_tokens?: unknown;
+      prompt_tokens?: unknown;
+      completion_tokens?: unknown;
+    };
+    total_tokens?: unknown;
+    tokens?: unknown;
+  } | null,
+  messages: { content: string }[],
+  answer: string,
+): number {
+  const usage = data?.usage;
+  if (usage && typeof usage === "object") {
+    const total = numberIn(usage.total_tokens);
+    if (total > 0) {
+      return Math.round(total);
+    }
+    const split = numberIn(usage.prompt_tokens) + numberIn(usage.completion_tokens);
+    if (split > 0) {
+      return Math.round(split);
+    }
+  }
+  const direct = numberIn(data?.total_tokens ?? data?.tokens);
+  if (direct > 0) {
+    return Math.round(direct);
+  }
+  return estimatedTokens(messages, answer);
+}
+
+function estimatedTokens(messages: { content: string }[], answer: string): number {
+  const asked = messages.reduce((total, message) => total + message.content.length, 0);
+  return Math.max(1, Math.ceil((asked + answer.length) / 4));
 }
 
 /// The words of an answer, from the proxy shape or from a chat completion.
@@ -690,8 +774,9 @@ async function summariseInParts(
   text: string,
   book: string,
   chapter: string,
+  usage: AiUsage,
 ): Promise<string> {
-  const notes = await mapParts(env, base, text, "summarise");
+  const notes = await mapParts(env, base, text, "summarise", usage);
   return chat(env, base, [
     {
       role: "system",
@@ -702,7 +787,7 @@ async function summariseInParts(
       role: "user",
       content: `Chapter: ${chapter}\nBook: ${book}\n\nNotes about the chapter:\n${notes.join("\n")}`,
     },
-  ], { temperature: 0.2, maxTokens: 320 });
+  ], { temperature: 0.2, maxTokens: 320 }, usage);
 }
 
 /// Sum up each part of a long text, in as few calls as the budget allows.
@@ -711,6 +796,7 @@ async function mapParts(
   base: string,
   text: string,
   task: "summarise" | "recap",
+  usage: AiUsage,
 ): Promise<string[]> {
   let parts = splitParts(text);
   const asked = task === "recap" ? "what happens, in order" : "what this part of the chapter says";
@@ -721,18 +807,24 @@ async function mapParts(
     const folded: string[] = [];
     for (let index = 0; index < parts.length; index += 2) {
       const pair = parts.slice(index, index + 2).join("\n\n");
-      const note = await oneNote(env, base, pair, asked);
+      const note = await oneNote(env, base, pair, asked, usage);
       folded.push(note);
     }
     parts = folded;
   }
   for (const part of parts) {
-    notes.push(await oneNote(env, base, part, asked));
+    notes.push(await oneNote(env, base, part, asked, usage));
   }
   return notes.filter((note) => note.length > 0);
 }
 
-async function oneNote(env: AiEnv, base: string, part: string, what: string): Promise<string> {
+async function oneNote(
+  env: AiEnv,
+  base: string,
+  part: string,
+  what: string,
+  usage: AiUsage,
+): Promise<string> {
   const answer = await chat(env, base, [
     {
       role: "system",
@@ -740,12 +832,18 @@ async function oneNote(env: AiEnv, base: string, part: string, what: string): Pr
         "You read one part of a book and write a short note about it. Keep names, places and what changes. One or two sentences of at most 45 words. Do not greet, do not add a heading, and do not comment on the writing.",
     },
     { role: "user", content: `Write a note about ${what} in this part:\n\n${part}` },
-  ], { temperature: 0.2, maxTokens: 200 });
+  ], { temperature: 0.2, maxTokens: 200 }, usage);
   return answer.trim();
 }
 
 /// Translate a text, part by part, so a whole chapter is not cut off.
-async function translate(env: AiEnv, base: string, text: string, language: string): Promise<string> {
+async function translate(
+  env: AiEnv,
+  base: string,
+  text: string,
+  language: string,
+  usage: AiUsage,
+): Promise<string> {
   const parts = splitParts(text, CHUNK);
   const out: string[] = [];
   for (const part of parts.slice(0, MAX_PARTS)) {
@@ -755,7 +853,7 @@ async function translate(env: AiEnv, base: string, text: string, language: strin
         content: `You translate a passage of a book into ${language}. Keep the paragraphs and the punctuation, translate every word, and add nothing of your own. Answer with the translation only.`,
       },
       { role: "user", content: part },
-    ], { temperature: 0.2, maxTokens: 1_200 });
+    ], { temperature: 0.2, maxTokens: 1_200 }, usage);
     out.push(answer.trim());
   }
   return out.join("\n\n");

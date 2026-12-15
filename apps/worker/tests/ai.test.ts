@@ -62,7 +62,16 @@ before(async () => {
   }) as typeof fetch;
 
   pg = await PGlite.create();
-  for (const name of ["0001_schema.sql", "0002_rls.sql", "0003_shelf.sql", "0004_ai.sql"]) {
+  for (const name of [
+    "0001_schema.sql",
+    "0002_rls.sql",
+    "0003_shelf.sql",
+    "0004_ai.sql",
+    "0005_auth.sql",
+    "0006_highlight_ranges.sql",
+    "0007_reading_stats.sql",
+    "0008_admin.sql",
+  ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
   db = pgliteDb(pg);
@@ -262,4 +271,42 @@ test("G: the hard daily cap counts every visitor together in Postgres", async ()
   );
   const day = await pg.query("select used from ai_use where bucket = 'day'");
   assert.equal(Number(day.rows[0]?.used), 3);
+});
+
+test("AI use keeps one daily row per task with calls and tokens for the stats", async () => {
+  reply = () => json({ text: "- one\n- two\n- three", usage: { total_tokens: 321 } });
+  const first = await ask({
+    task: "summarise",
+    book: "The Wind",
+    chapterTitle: "One",
+    text: "The wind rose over the empty field and the trees bent together.",
+  });
+  assert.equal(first.status, 200);
+  const rows = await pg.query<{ bucket: string; used: number; task: string; tokens: string }>(
+    "select bucket, used, task, tokens from ai_use where bucket = 'task:summarise'",
+  );
+  assert.equal(rows.rows.length, 1);
+  assert.equal(Number(rows.rows[0]?.used), 1);
+  assert.equal(rows.rows[0]?.task, "summarise");
+  assert.equal(Number(rows.rows[0]?.tokens), 321, "the service's own usage is kept");
+
+  // The proxy answers words only, so the tokens are estimated from the text.
+  calls = [];
+  reply = () => json({ text: "A short answer." });
+  const second = await ask({ task: "explain", text: "The rain fell on the quiet street." });
+  assert.equal(second.status, 200);
+  const fallback = await pg.query<{ used: number; tokens: string }>(
+    "select used, tokens from ai_use where bucket = 'task:explain'",
+  );
+  assert.equal(Number(fallback.rows[0]?.used), 1);
+  const chars =
+    calls[0]!.body.messages.reduce((total, message) => total + message.content.length, 0) +
+    "A short answer.".length;
+  assert.equal(Number(fallback.rows[0]?.tokens), Math.ceil(chars / 4));
+
+  const sum = await pg.query<{ used: number; tokens: string }>(
+    "select sum(used)::int as used, sum(tokens)::bigint as tokens from ai_use where bucket like 'task:%'",
+  );
+  assert.equal(Number(sum.rows[0]?.used), 2);
+  assert.equal(Number(sum.rows[0]?.tokens), 321 + Math.ceil(chars / 4));
 });

@@ -13,9 +13,7 @@ use std::process::Child;
 #[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-#[cfg(target_os = "macos")]
-use std::time::Duration;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 

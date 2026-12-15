@@ -125,6 +125,14 @@ interface LiveSession {
 /// for the chosen face with this line before a page is measured.
 const FACE_SAMPLE = "AaBbCc 0123";
 
+/// The short time wording for the narrow footer.
+function shortTimeLeft(text: string): string {
+  if (/^less than a minute/i.test(text)) {
+    return "Under a minute";
+  }
+  return text.replace(/ left$/i, "");
+}
+
 type Direction = "forward" | "backward";
 
 export interface ReaderHandlers {
@@ -1278,10 +1286,10 @@ export class BookView {
     for (let index = 0; index < this.sections.length; index += 1) {
       this.paintSection(index);
       await this.settleImages();
-      // The paint asks for every face that this part uses. The count of a part
-      // that is laid out while a face is still loading is a count of the
-      // fallback, so wait for the faces before the columns are measured.
-      await window.document.fonts.ready;
+      // The paint asks for every face that this part uses, including the
+      // chapter heading and its label. Wait for all of them and force the
+      // layout before the columns are measured.
+      await this.settleFlowFonts();
       if (run !== this.measureRun || !this.book) {
         return;
       }
@@ -1378,6 +1386,51 @@ export class BookView {
     await Promise.all(images.map((image) => this.settleImage(image)));
   }
 
+  /// Load every face that the painted part asks for, including the faces of
+  /// the chapter heading and its label, then lay the text out once before it
+  /// is measured. A later font swap would move the columns and can leave a
+  /// blank page at the old column offset.
+  private async settleFlowFonts(): Promise<void> {
+    // Force a style and layout pass so every face used by the text is asked
+    // for now, not after the measure.
+    void this.flow.offsetWidth;
+    const wanted = new Set<string>();
+    const add = (style: CSSStyleDeclaration | null | undefined) => {
+      if (!style || !style.fontFamily) {
+        return;
+      }
+      wanted.add(`${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`);
+    };
+    add(getComputedStyle(this.flow));
+    try {
+      wanted.add(this.faceSpec());
+    } catch {
+      // A face declaration the browser cannot parse is left to the document.
+    }
+    for (const element of this.flow.querySelectorAll<HTMLElement>(".chapter-heading")) {
+      add(getComputedStyle(element));
+      add(getComputedStyle(element, "::before"));
+    }
+    for (const element of this.flow.querySelectorAll<HTMLElement>(
+      "th, figcaption, .footnote-label, .inline-code, .block-code pre",
+    )) {
+      add(getComputedStyle(element));
+    }
+    const loads = [...wanted].map((font) => {
+      try {
+        return window.document.fonts.load(font, FACE_SAMPLE).catch(() => undefined);
+      } catch {
+        return Promise.resolve(undefined);
+      }
+    });
+    await Promise.all([
+      ...loads,
+      window.document.fonts.ready.catch(() => undefined),
+    ]);
+    // Read the layout once more with the loaded faces in place.
+    void this.flow.offsetWidth;
+  }
+
   /// Wait for one picture, but never for long.
   ///
   /// A picture far to the right of the flow is outside the window, so a
@@ -1425,7 +1478,17 @@ export class BookView {
 
     const measured = Math.round((flowWidth + this.pageGap) / (this.pageWidth + this.pageGap));
     const columns = Math.max(1, Number.isFinite(measured) ? measured : 1);
-    return this.measurePages(columns, this.pageWidth);
+    const found = this.measurePages(columns, this.pageWidth);
+    // Keep the box wide enough for the last column that holds text. Some
+    // engines report a width that stops a column short, and that clips a late
+    // page to blank cream paper.
+    const last = found[found.length - 1] ?? 0;
+    const needed = last * (this.pageWidth + this.pageGap) + this.pageWidth;
+    const width = Math.max(this.pageWindow, flowWidth, needed);
+    if (width > flowWidth) {
+      this.flow.style.width = `${width}px`;
+    }
+    return found;
   }
 
   /**
@@ -2173,6 +2236,25 @@ export class BookView {
     const part = timeLeftText(chapterLeft, speed);
     if (!whole) {
       this.timeLeft.textContent = "Time left after your first session";
+      return;
+    }
+    // On a phone the two pieces sit on clean lines of their own, with the
+    // short words, so the footer never breaks in the middle of a phrase.
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      const lines: HTMLElement[] = [];
+      if (part) {
+        const chapterLine = document.createElement("span");
+        chapterLine.className = "time-part";
+        chapterLine.textContent = `${shortTimeLeft(part.text)} here`;
+        lines.push(chapterLine);
+      }
+      const bookLine = document.createElement("span");
+      bookLine.className = "time-total";
+      bookLine.textContent = `${shortTimeLeft(whole.text)} left${
+        speed.estimate ? " (estimate)" : ""
+      }`;
+      lines.push(bookLine);
+      this.timeLeft.replaceChildren(...lines);
       return;
     }
     const chapterText = part ? `${part.text} in this chapter, ` : "";

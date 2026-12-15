@@ -8,7 +8,7 @@ import type { LibraryEntry } from "../types";
 import { filterBooks } from "../collection-filter";
 import { sortBooks } from "../shelf-order";
 import { starRow } from "../stars";
-import { element, bookButton, coverOf, percentOf, sourceMark, formatOf } from "./mod";
+import { element, bookButton, coverOf, percentOf, sourceMark, formatOf, displayAuthor } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
 import { listBox, openContextMenu } from "../controls";
@@ -311,7 +311,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         const row = element("button", "list-item");
         row.type = "button";
         row.append(coverOf(entry), element("span", "card-title", entry.title));
-        const author = element("span", "card-author", entry.author ?? "Unknown author");
+        const author = element("span", "card-author", displayAuthor(entry));
         const mark = sourceMark(entry);
         if (mark) {
           author.append(mark);

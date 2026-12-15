@@ -617,10 +617,26 @@ html[data-reduce-motion="true"] [data-motion] {
   }
 
   .reader .footer-actions .time-left {
+    display: flex;
     flex-basis: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    min-width: 0;
+    max-width: 100%;
     text-align: right;
     font-size: 10px;
-    line-height: 1.25;
+    line-height: 1.35;
+    letter-spacing: 0.05em;
+  }
+
+  .reader .footer-actions .time-left .time-part,
+  .reader .footer-actions .time-left .time-total {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* The reader header on a phone: one row for the back button, the cover and

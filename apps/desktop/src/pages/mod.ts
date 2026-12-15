@@ -122,13 +122,39 @@ export function siteLabelOf(url: string): string {
   }
 }
 
-/** Draw the designed cover of a saved page: its site and its title. */
+/** True when a value is a web address rather than a person's name. */
+export function isAddress(value: string | null | undefined): boolean {
+  const text = (value ?? "").trim();
+  if (!text) {
+    return false;
+  }
+  return (
+    /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i.test(text) ||
+    /^[^\s]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(text)
+  );
+}
+
+/** The line under a book title: a real author, or the saved page's site. */
+export function displayAuthor(entry: Pick<LibraryEntry, "author" | "path">): string {
+  const author = (entry.author ?? "").trim();
+  if (author && !isAddress(author)) {
+    return author;
+  }
+  if (/^https?:\/\//i.test(entry.path)) {
+    return siteLabelOf(entry.path);
+  }
+  return "Unknown author";
+}
+
+/** Draw the designed cover of a saved page: its site, title and page lines. */
 export function paintPageCover(cover: HTMLElement, title: string, site: string): void {
   cover.classList.add("is-page");
   const top = element("span", "cover-page-site", site);
   const rule = element("span", "cover-page-rule");
   const name = element("span", "cover-page-title", title);
-  cover.append(top, rule, name);
+  const lines = element("span", "cover-page-lines");
+  lines.setAttribute("aria-hidden", "true");
+  cover.append(top, rule, name, lines);
 }
 
 /** A cover as the eye sees it: an image when there is one, a designed page
@@ -185,10 +211,11 @@ export function sourceMark(entry: LibraryEntry): HTMLElement | null {
 export function bookButton(entry: LibraryEntry, handlers: PageHandlers): HTMLElement {
   const button = element("button", "book-card");
   button.type = "button";
-  button.title = `${entry.title} by ${entry.author ?? "an unknown author"}`;
+  const author = displayAuthor(entry);
+  button.title = `${entry.title} by ${author === "Unknown author" ? "an unknown author" : author}`;
   const text = element("span", "book-text");
   text.append(element("span", "card-title", entry.title));
-  text.append(element("span", "card-author", entry.author ?? "Unknown author"));
+  text.append(element("span", "card-author", author));
   const mark = sourceMark(entry);
   if (mark) {
     text.append(mark);

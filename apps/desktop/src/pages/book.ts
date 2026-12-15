@@ -15,7 +15,7 @@ import {
 } from "../reading";
 import { starRow, starsText } from "../stars";
 import type { BookDetails, BookRating, ReadingSession } from "../types";
-import { coverSource, element, paintPageCover, siteLabelOf } from "./mod";
+import { coverSource, element, paintPageCover, siteLabelOf, isAddress } from "./mod";
 
 export interface DetailsHooks {
   /// Back to the place the reader came from.
@@ -144,8 +144,9 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
     .join(" · ");
   body.append(element("p", "details-kicker", kicker));
   body.append(element("h1", "details-title", details.title));
-  if (details.author) {
-    body.append(element("p", "details-author", details.author));
+  const author = details.author && !isAddress(details.author) ? details.author : null;
+  if (author) {
+    body.append(element("p", "details-author", author));
   }
 
   // The stars and the private note.
@@ -267,7 +268,12 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   const chapterTimeValue = element("span", "details-chapter-time", "Counting");
   facts.append(...fact("This chapter", chapterTimeValue));
 
-  facts.append(...fact("Source", details.source_name ? linkOf(details.source_name, details.source_url) : null));
+  // A saved web page shows its real saved address, never a link found in
+  // author metadata. The reader header uses the same saved address.
+  const savedAddress =
+    details.source_url ?? (/^https?:\/\//i.test(details.path) ? details.path : null);
+  facts.append(...fact("Address", savedAddress ? linkOf(savedAddress, savedAddress) : null));
+  facts.append(...fact("Source", details.source_name ? linkOf(details.source_name, savedAddress) : null));
   facts.append(...fact("Licence", details.licence ? linkOf(details.licence, details.licence_url) : null));
 
   const added = dateText(details.added_at);

@@ -207,6 +207,23 @@ function formatOf(path: string): string {
   return dot === -1 ? "book" : name.slice(dot + 1).toLowerCase();
 }
 
+/// A stored author must be a person. Older saves kept a metadata link such as
+/// `https://www.facebook.com/bbcnews` there, so a link is dropped on load and
+/// the real saved page address stays in the book id.
+function cleanAuthor(value: string | null | undefined): string | null {
+  const text = (value ?? "").trim();
+  if (!text) {
+    return null;
+  }
+  if (/^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i.test(text)) {
+    return null;
+  }
+  if (/^[^\s]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(text)) {
+    return null;
+  }
+  return text;
+}
+
 /// The shelf keeps the text of a book, not the encoded pictures: a picture can
 /// be most of a book's file and makes every shelf call heavy. The reader shows
 /// the picture's alt text until the book is opened from its file.
@@ -478,7 +495,8 @@ function fromDocument(document: ShelfDocument): WebShelf {
     const rating = ratings.get(book.id);
     const page = pages.get(book.id);
     const known = documents.get(book.id);
-    const kept = known ?? (page ? documentOf(page, book.author ?? null) : null);
+    const author = cleanAuthor(book.author);
+    const kept = known ?? (page ? documentOf(page, author) : null);
     const storedCover = coverFromPath(book.cover_path);
     const rawCollections = book.collections ?? [];
     const membership: string[] = [];
@@ -494,7 +512,7 @@ function fromDocument(document: ShelfDocument): WebShelf {
       id: book.id,
       path: book.id,
       title: book.title,
-      author: book.author ?? null,
+      author,
       cover: storedCover ?? (kept ? coverOf(kept) : null),
       position: {
         chapter: position?.chapter ?? 0,
@@ -528,7 +546,7 @@ function fromDocument(document: ShelfDocument): WebShelf {
       schema_version: 2,
       metadata: {
         title: book.title,
-        author: book.author ?? null,
+        author,
         language: null,
         source: { kind: "path", path: book.id },
         cover: storedCover

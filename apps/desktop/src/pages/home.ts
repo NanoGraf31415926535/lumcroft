@@ -4,7 +4,7 @@ import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
 import { live } from "../platform";
-import { element, greeting, percentOf, coverOf, bookButton } from "./mod";
+import { element, greeting, percentOf, coverOf, bookButton, displayAuthor } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
 export function homePage(state: PageState, handlers: PageHandlers): HTMLElement {
@@ -91,7 +91,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     body.append(
       element("p", "section-title", percent > 0 ? "Continue reading" : "Start reading"),
       element("h2", undefined, current.title),
-      element("p", "byline", current.author ?? "Unknown author"),
+      element("p", "byline", displayAuthor(current)),
     );
     const side = element("div", "continue-side");
     const go = element("span", "button primary continue-go");

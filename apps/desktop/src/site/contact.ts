@@ -160,7 +160,7 @@ export function contactPage(): HTMLElement {
     { label: "Email", text: SITE.email, href: `mailto:${SITE.email}` },
     { label: "Phone", text: SITE.phone, href: `tel:${SITE.phone.replace(/\s+/g, "")}` },
     { label: "LinkedIn", text: "Artem Sakhniuk", href: SITE.linkedin, outside: true },
-    { label: "GitHub", text: "NanoGraf31415926535", href: SITE.github, outside: true },
+    { label: "GitHub", text: "NanoGraf31415926535", href: SITE.profile, outside: true },
   ];
   for (const row of rows) {
     const line = el("div", "detail-row");

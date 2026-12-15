@@ -15,6 +15,7 @@ import { themeVariables } from "../theme";
 export const SITE = {
   origin: "https://pagefold-23p.pages.dev",
   github: "https://github.com/NanoGraf31415926535/pagefold",
+  profile: "https://github.com/NanoGraf31415926535",
   licence: "https://github.com/NanoGraf31415926535/pagefold/blob/main/LICENSE",
   email: "artemsakhnyuk33@gmail.com",
   phone: "",
@@ -151,7 +152,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
   const end = el("div", "site-foot-end");
   const year = new Date().getFullYear();
   end.append(
-    el("p", "site-foot-note", `© ${year} Pagefold, free and open source`),
+    el("p", "site-foot-note", `\u00a9 ${year} Pagefold, free and open source`),
     el("p", "site-foot-note", "Made in London"),
   );
   footer.append(end);

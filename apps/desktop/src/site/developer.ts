@@ -73,7 +73,7 @@ export function developerPage(): HTMLElement {
   const links = el("div", "developer-links");
   links.append(
     link("Portfolio", SITE.portfolio, true),
-    link("GitHub", SITE.github, true),
+    link("GitHub", SITE.profile, true),
     link("LinkedIn", SITE.linkedin, true),
   );
   const mail = link(SITE.email, `mailto:${SITE.email}`);

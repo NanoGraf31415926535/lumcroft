@@ -8,7 +8,7 @@
     "dev:web": "npm run build:wasm && node tools/copy-store-index.mjs && vite --config vite.web.config.ts",
     "build": "tsc --noEmit && vite build",
     "build:wasm": "wasm-pack build ../../crates/pagefold-wasm --target web --release --out-dir ../../apps/desktop/public/wasm --out-name pagefold_wasm --no-typescript --no-pack --no-opt",
-    "build:web": "npm run build:wasm && node tools/copy-store-index.mjs && tsc --noEmit && vite build --config vite.web.config.ts && node tools/check-web-budget.mjs",
+    "build:web": "npm run build:wasm && node tools/copy-store-index.mjs && tsc --noEmit && vite build --config vite.web.config.ts && node tools/check-web-budget.mjs && node --experimental-strip-types --import ./tests/ts-paths.mjs --test tests/store-download-csp.test.ts",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --import ./tests/ts-paths.mjs --test tests/*.test.ts",
     "tauri": "tauri"

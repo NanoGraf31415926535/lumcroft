@@ -310,9 +310,7 @@ async function fetchBytes(url: string, id?: string): Promise<Uint8Array> {
       throw new Error("The book source took too long to answer.");
     }
     if (error instanceof TypeError) {
-      throw new Error(
-        "This source did not allow the browser to download the book. Try a Standard Ebooks title, or open the file from your Mac.",
-      );
+      throw new Error("Your browser blocked the download from this book site.");
     }
     throw error;
   } finally {

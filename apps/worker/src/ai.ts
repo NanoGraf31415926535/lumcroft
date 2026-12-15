@@ -177,18 +177,13 @@ async function withinLimit(request: Request, env: AiEnv, open: () => Promise<Db>
     return counted.hour <= perHour && counted.minute <= perMinute;
   }
   // No database: the count is kept for the life of this Worker process. It is
-  // a smaller promise, and it is never a crash.
+  // a smaller promise, and it is never a crash. Both windows count, so the
+  // minute limit holds even before the tables are made.
   const held = memoryUse.get(bucket);
-  const next =
-    held && held.hourStart === hourStart
-      ? { ...held, hour: held.hour + 1 }
-      : { hour: 1, hourStart, minute: 1, minuteStart };
-  if (next.minuteStart !== minuteStart) {
-    next.minute = 1;
-    next.minuteStart = minuteStart;
-  }
-  memoryUse.set(bucket, next);
-  return next.hour <= perHour && next.minute <= perMinute;
+  const hour = held && held.hourStart === hourStart ? held.hour + 1 : 1;
+  const minute = held && held.minuteStart === minuteStart ? held.minute + 1 : 1;
+  memoryUse.set(bucket, { hour, hourStart, minute, minuteStart });
+  return hour <= perHour && minute <= perMinute;
 }
 
 /// Add one question to the two counters of a visitor, and read them back.

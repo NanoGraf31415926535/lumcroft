@@ -4,7 +4,9 @@
 // network is not there.
 
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -55,11 +57,26 @@ test("a real Gutenberg book and a real Internet Archive book add and open on the
   const hadDocument = "document" in globals;
   const oldWindow = globals.window;
   const oldDocument = globals.document;
+  // The built WebAssembly parser lives in public/wasm after build:wasm. The
+  // frontend test job does not build it, so a tiny parser stand-in keeps the
+  // real fetch, add and open path running there.
+  const builtParser = join(root, "public", "wasm", "pagefold_wasm.js");
+  let stubFolder: string | null = null;
+  let baseURI = `${pathToFileURL(join(root, "public")).href}/`;
+  if (!existsSync(builtParser)) {
+    stubFolder = mkdtempSync(join(tmpdir(), "pagefold-web-store-"));
+    mkdirSync(join(stubFolder, "wasm"));
+    writeFileSync(
+      join(stubFolder, "wasm", "pagefold_wasm.js"),
+      `export default async function () {}\nexport function parse_epub() {\n  return JSON.stringify({\n    schema_version: 1,\n    metadata: {\n      title: null,\n      author: null,\n      language: "en",\n      source: null,\n      cover: { src: "", alt: null, media_type: "image/png", data_base64: "iVBORw0KGgo=" },\n    },\n    chapters: [{ title: "Chapter 1", blocks: [{ type: "paragraph", content: { text: "Text from the book.", spans: [] } }] }],\n  });\n}\n`,
+    );
+    baseURI = `${pathToFileURL(stubFolder).href}/`;
+  }
   globals.window = {
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
   };
-  globals.document = { baseURI: `${pathToFileURL(join(root, "public")).href}/` };
+  globals.document = { baseURI };
 
   let shelfDocument = emptyShelf();
   const cors = { "access-control-allow-origin": "*" };
@@ -165,6 +182,9 @@ test("a real Gutenberg book and a real Internet Archive book add and open on the
   } finally {
     forgetShelf();
     globalThis.fetch = originalFetch;
+    if (stubFolder) {
+      rmSync(stubFolder, { recursive: true, force: true });
+    }
     if (hadWindow) {
       globals.window = oldWindow;
     } else {

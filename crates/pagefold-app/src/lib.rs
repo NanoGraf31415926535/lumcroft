@@ -1157,12 +1157,19 @@ fn keep_cover_image(shelf: &Shelf, book: &Book, cover: &Cover) -> Result<Book, S
     Ok(saved)
 }
 
-fn cover_folder(shelf: &Shelf) -> Result<PathBuf, String> {
-    let folder = shelf
+/// The folder of the shelf that holds its covers. It is always absolute so a
+/// write can never land in the current folder, which the dev watchers watch.
+fn shelf_folder(shelf: &Shelf) -> PathBuf {
+    shelf
         .path()
         .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(COVERS_DIR);
+        .map(Path::to_path_buf)
+        .or_else(pagefold_shelf::data_dir)
+        .unwrap_or_else(|| std::env::temp_dir().join("pagefold"))
+}
+
+fn cover_folder(shelf: &Shelf) -> Result<PathBuf, String> {
+    let folder = shelf_folder(shelf).join(COVERS_DIR);
     std::fs::create_dir_all(&folder).map_err(|error| {
         format!(
             "cannot make the covers folder {}: {error}",
@@ -1179,11 +1186,7 @@ fn cover_of(shelf: &Shelf, book: &Book) -> Option<Cover> {
     let path = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        shelf
-            .path()
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(path)
+        shelf_folder(shelf).join(path)
     };
     let bytes = std::fs::read(&path).ok()?;
     if bytes.is_empty() || bytes.len() > pagefold_store::MAX_LIBRARY_COVER_BYTES {

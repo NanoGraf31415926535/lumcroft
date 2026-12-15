@@ -6,6 +6,8 @@
 //! thin shell over `pagefold-app`: the words of the window in, shelf work, the
 //! words of the window out.
 
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::Child;
 #[cfg(target_os = "macos")]
@@ -13,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::time::Duration;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 mod account;
 
@@ -146,11 +148,20 @@ struct PhoneFile {
 
 /// Start the window and the commands behind it.
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_deep_link::init());
+    // Without this hook Tauri's default on macOS and iOS is to reload the
+    // webview at once when the system ends its web process
+    // (tauri-runtime-wry/src/lib.rs, the web content process termination
+    // handler). The window then closes and opens by itself with no word to
+    // the reader. Take the hook over: log the reason and show the app's own
+    // failed state with Try again instead.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder.on_web_content_process_terminate(on_web_content_process_lost);
+    builder
         .setup(|app| {
             // macOS draws its own bar for the app. Keep only the items that a
             // keyboard needs: Hide and Quit for the app, Copy, Paste and
@@ -241,6 +252,76 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("cannot start the Pagefold window");
+}
+
+/// The failed state address: the app's own page with a mark that the frontend
+/// reads. Navigating here replaces the lost page; it does not reload it.
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+fn failed_state_url<R: tauri::Runtime>(webview: &tauri::Webview<R>) -> Option<tauri::Url> {
+    let mut url = webview.url().ok()?;
+    url.set_path("/");
+    url.set_query(Some("webview-lost=1"));
+    url.set_fragment(None);
+    Some(url)
+}
+
+/// One short line for the log file, with the time in Unix seconds.
+fn webview_lost_line(label: &str, reason: &str, at: u64) -> String {
+    format!("{at} webview lost ({label}): {reason}\n")
+}
+
+/// Write the reason to `<platform log folder>/webview.log`.
+///
+/// On macOS this is `~/Library/Logs/dev.pagefold.app/webview.log`. The write is
+/// best effort: a missing log folder must never stop the failed state.
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
+fn log_webview_lost<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, reason: &str) {
+    let Ok(folder) = app.path().app_log_dir() else {
+        return;
+    };
+    if std::fs::create_dir_all(&folder).is_err() {
+        return;
+    }
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let line = webview_lost_line(label, reason, at);
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("webview.log"))
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// The system ended the web process of the window.
+///
+/// The default Tauri hook reloads the page silently. This one logs the short
+/// reason and opens the in-app failed state, where the reader can press Try
+/// again. No native dialog is shown.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn on_web_content_process_lost<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
+    let label = webview.label().to_string();
+    let app = webview.app_handle();
+    log_webview_lost(app, &label, "the system ended the window web process");
+    match failed_state_url(webview) {
+        Some(url) => {
+            if let Err(error) = webview.navigate(url) {
+                log_webview_lost(
+                    app,
+                    &label,
+                    &format!("the failed state could not open: {error}"),
+                );
+            }
+        }
+        None => log_webview_lost(
+            app,
+            &label,
+            "the page address could not be read, so the failed state did not open",
+        ),
+    }
 }
 
 /// Take a sign in that comes back from the system browser.
@@ -807,12 +888,16 @@ fn add_to_collection(
 }
 
 /// The folder that holds the store cache and the books it adds.
+///
+/// It always resolves to an absolute platform folder outside the repository.
+/// A relative fallback would drop data into the folder the dev watchers watch.
 fn store_folder(shelf: &Shelf) -> PathBuf {
     shelf
         .path()
         .parent()
         .map(|folder| folder.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."))
+        .or_else(pagefold_shelf::data_dir)
+        .unwrap_or_else(|| std::env::temp_dir().join("pagefold"))
 }
 
 /// The free books for one word and one subject, from the bundled index and the

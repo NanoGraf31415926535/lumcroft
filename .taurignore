@@ -1,0 +1,20 @@
+# Pagefold desktop dev watcher.
+#
+# The app keeps its runtime data in the platform app-data and log folders,
+# outside the repository. These rules keep any shelf, settings, theme, cache or
+# log file out of the watcher if a copy is ever written inside the tree, and
+# keep the built-in ignores active for every watched crate and for src-tauri.
+node_modules/
+target/
+gen/
+Cargo.lock
+.DS_Store
+**/shelf.json
+**/settings.json
+**/store-cache.json
+**/account.json
+**/covers/
+**/store/
+**/logs/
+**/web-cache/
+**/*.log

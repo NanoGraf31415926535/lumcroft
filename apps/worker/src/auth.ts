@@ -356,19 +356,35 @@ export async function sessionOwner(request: Request, open: () => Promise<Db>): P
 async function startSession(db: Db, userId: string, cors: Record<string, string>, email: string): Promise<Response> {
   const { token, hash } = await newSessionToken();
   const expires = new Date(Date.now() + SESSION_SECONDS * 1000);
+  const account = await db.run(userId, [
+    {
+      text: `select u.is_admin, coalesce(nullif(c.email, ''), $1) as email
+             from pagefold_users u
+             left join auth_credentials c on c.user_id = u.id
+             where u.id = auth.user_id()`,
+      values: [email],
+    },
+  ]);
+  const admin = account[0]?.[0]?.is_admin === true;
+  const shownEmail = String(account[0]?.[0]?.email ?? email);
   // A new sign in rotates the token: every older session of this account ends
-  // here, so a copied old cookie stops working.
-  await db.run(null, [
+  // here, so a copied old cookie stops working. The session row keeps the role
+  // it was made with, and the account row keeps the last sign in time.
+  await db.run(userId, [
     { text: "delete from auth_sessions where user_id = $1", values: [userId] },
     {
-      text: "insert into auth_sessions (token_hash, user_id, expires_at) values ($1, $2, $3)",
-      values: [hash, userId, expires.toISOString()],
+      text: "insert into auth_sessions (token_hash, user_id, expires_at, is_admin) values ($1, $2, $3, $4)",
+      values: [hash, userId, expires.toISOString(), admin],
     },
+    { text: "update pagefold_users set last_sign_in_at = now() where id = auth.user_id()" },
     { text: "delete from auth_sessions where expires_at < now()" },
   ]);
-  return json(200, { ok: true, user: { id: userId, email }, message: "You are signed in." }, cors, [
-    sessionCookie(token),
-  ]);
+  return json(
+    200,
+    { ok: true, user: { id: userId, email: shownEmail, is_admin: admin }, message: "You are signed in." },
+    cors,
+    [sessionCookie(token)],
+  );
 }
 
 async function register(
@@ -516,9 +532,11 @@ async function me(
   const rows = await db.run(owner, [
     { text: "select pagefold_user_ensure() as user" },
     { text: "select email from auth_credentials where user_id = auth.user_id()" },
+    { text: "select is_admin from pagefold_users where id = auth.user_id()" },
   ]);
   const email = String(rows[1]?.[0]?.email ?? "");
-  return json(200, { signed_in: true, user: { id: owner, email } }, cors);
+  const admin = rows[2]?.[0]?.is_admin === true;
+  return json(200, { signed_in: true, user: { id: owner, email, is_admin: admin } }, cors);
 }
 
 // The emailed login code. Built, and hidden while mail is not set up.

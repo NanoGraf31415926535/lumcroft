@@ -9,6 +9,7 @@
 // query and replaced by one query, so a request stays well under the 10 ms of
 // CPU that the free Worker plan allows.
 
+import { handleAdmin } from "./admin.ts";
 import { handleAi } from "./ai.ts";
 import type { AiEnv } from "./ai.ts";
 import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
@@ -86,6 +87,9 @@ export async function handleApi(
     if (path === "/v1/stats") {
       return await handleStats(request, db, owner, cors);
     }
+    if (path === "/v1/admin/stats" || path === "/v1/admin/users") {
+      return await handleAdmin(request, path, db, owner, cors);
+    }
     const book = /^\/v1\/books\/([^/]+)$/.exec(path);
     if (book) {
       return await bookById(request, db, owner, decodeURIComponent(book[1] ?? ""), cors);
@@ -130,8 +134,17 @@ async function health(
 
 /// Who the caller is, and the row that makes them an owner.
 async function me(db: Db, owner: string, cors: Record<string, string>): Promise<Response> {
-  const rows = await db.run(owner, [{ text: "select pagefold_user_ensure() as user" }]);
-  return json(200, { user: value(rows, 0, "user") }, cors);
+  const rows = await db.run(owner, [
+    { text: "select pagefold_user_ensure() as user" },
+    { text: "select is_admin from pagefold_users where id = auth.user_id()" },
+  ]);
+  const user = value(rows, 0, "user");
+  const admin = rows[1]?.[0]?.is_admin === true;
+  const shown =
+    user && typeof user === "object" && !Array.isArray(user)
+      ? { ...(user as Record<string, unknown>), is_admin: admin }
+      : { is_admin: admin };
+  return json(200, { user: shown }, cors);
 }
 
 /// Erase the caller's account: the shelf, the sign in and every session.

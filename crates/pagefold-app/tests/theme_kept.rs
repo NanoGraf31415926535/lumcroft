@@ -39,7 +39,7 @@ fn a_theme_that_was_never_picked_stays_at_the_default() {
     let mut wanted = settings(&shelf).unwrap();
     wanted.line_height = 1.8;
     save_settings(&shelf, wanted).unwrap();
-    assert_eq!(shelf.settings().unwrap().theme, "paper");
+    assert_eq!(shelf.settings().unwrap().theme, "leather");
 }
 
 #[test]

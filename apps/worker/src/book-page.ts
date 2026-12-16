@@ -178,19 +178,27 @@ async function fetchAbout(title: string, author: string): Promise<AboutAnswer> {
   if (!chosen) {
     return { description: null, key: null, cached: false };
   }
-  const key = chosen.key as string;
-  let work: unknown;
-  try {
-    work = await openLibraryJson(`https://openlibrary.org${key}.json`);
-  } catch {
-    // The search answer still names the work. The page says there is no
-    // description rather than failing the whole book page.
-    return { description: null, key, cached: false };
+  // The best title match can be a bare edition record. Look at the next two
+  // works for a description before saying there is none.
+  let key = chosen.key as string;
+  let description: string | null = null;
+  for (const candidate of usable.slice(0, 3)) {
+    const candidateKey = candidate.key as string;
+    try {
+      const work = await openLibraryJson(`https://openlibrary.org${candidateKey}.json`);
+      const found =
+        work && typeof work === "object"
+          ? descriptionOf((work as { description?: unknown }).description)
+          : null;
+      if (found) {
+        key = candidateKey;
+        description = found;
+        break;
+      }
+    } catch {
+      // The search answer still names a work. Keep looking for a description.
+    }
   }
-  const description =
-    work && typeof work === "object"
-      ? descriptionOf((work as { description?: unknown }).description)
-      : null;
   return { description, key, cached: false };
 }
 
@@ -267,7 +275,7 @@ export async function handleAbout(
       return json(429, { error: "Too many book descriptions. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}`,
+      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|2`,
     );
     const kept = await cachedAbout(hash, open);
     if (kept) {

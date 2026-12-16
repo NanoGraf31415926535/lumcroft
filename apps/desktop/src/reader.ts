@@ -93,7 +93,8 @@ import type {
 
 const SAVE_DELAY = 350;
 /// A translation that has not finished by then fails with a retry note.
-const TRANSLATION_DEADLINE_MS = 25_000;
+/// A long chapter through the browser fallback on a phone needs more than 25 s.
+const TRANSLATION_DEADLINE_MS = 40_000;
 /// A session ends after this long without a page turn. The idle stretch is not
 /// counted as reading.
 const IDLE_LIMIT = 180_000;
@@ -1325,10 +1326,31 @@ export class BookView {
     if (!this.book) {
       return;
     }
+    const run = ++this.measureRun;
+    try {
+      await this.measureBookRun(run, keep);
+    } catch {
+      if (run !== this.measureRun || !this.book) {
+        return;
+      }
+      this.flow.style.visibility = "";
+      this.flow.classList.remove("is-translating");
+      this.hideTranslationNote();
+      const note = document.createElement("p");
+      note.className = "flow-note";
+      note.textContent = "The pages of this book could not be set. Open another book, or try again.";
+      this.flow.replaceChildren(note);
+      this.notifyReady();
+    }
+  }
+
+  private async measureBookRun(run: number, keep?: { section: number; ratio: number }): Promise<void> {
+    if (!this.book) {
+      return;
+    }
     if (this.listenState !== "idle") {
       this.stopListening();
     }
-    const run = ++this.measureRun;
     // A stage without a size cannot hold a page. Measure again when it has
     // one, and keep the count quiet until then.
     if (this.stage.clientWidth < 1 || this.stage.clientHeight < 1) {
@@ -2705,37 +2727,56 @@ export class BookView {
       this.setTranslating(true);
       this.showTranslatingNote();
     }
-    const deadline = window.setTimeout(() => this.abortTranslation(), TRANSLATION_DEADLINE_MS);
+    let deadline = 0;
+    // The race makes sure a fetch that never settles cannot keep the loading
+    // label on screen. An abort of the last answer is a failure as well.
+    const timedOut = new Promise<never>((_, reject) => {
+      deadline = window.setTimeout(() => {
+        if (run === this.translationRun) {
+          this.abortTranslation();
+        }
+        reject(new Error("Translation timed out."));
+      }, TRANSLATION_DEADLINE_MS);
+    });
     let answer: Awaited<ReturnType<typeof translateTexts>>;
     try {
-      answer = await translateTexts(pending, target, "auto", signal);
+      answer = await Promise.race([
+        translateTexts(pending, target, "auto", signal),
+        timedOut,
+      ]);
     } catch {
       window.clearTimeout(deadline);
       if (run !== this.translationRun) {
         return;
       }
-      this.translationAbort = null;
-      this.translationJobKey = "";
-      let restored = false;
-      for (const el of [...this.translationSources.keys()]) {
-        if (this.restoreOriginalBlock(el)) {
-          restored = true;
-        }
-      }
-      if (restored || forceReflow) {
-        this.reflowTranslatedSection();
-      }
-      this.setTranslating(false);
-      this.showTranslationNote();
+      this.finishTranslationFailure(forceReflow);
       return;
     }
     window.clearTimeout(deadline);
+    if (run !== this.translationRun) {
+      return;
+    }
+    if (signal.aborted) {
+      this.finishTranslationFailure(forceReflow);
+      return;
+    }
     if (
-      run !== this.translationRun ||
-      signal.aborted ||
       this.settings.translate_book !== true ||
       this.translationTarget !== target
     ) {
+      this.translationAbort = null;
+      this.translationJobKey = "";
+      this.setTranslating(false);
+      this.hideTranslationNote();
+      return;
+    }
+    const complete =
+      answer.texts.length === pending.length &&
+      answer.texts.every(
+        (value) => typeof value === "string" && value.trim().length > 0,
+      );
+    if (!complete) {
+      this.finishTranslationFailure(forceReflow);
       return;
     }
     this.translationAbort = null;
@@ -2785,6 +2826,23 @@ export class BookView {
     this.setTranslating(false);
     this.hideTranslationNote();
     this.rememberTranslatedLanguage(target);
+  }
+
+  /// Put the original text back, clear the loading label and offer a retry.
+  private finishTranslationFailure(forceReflow: boolean): void {
+    this.translationAbort = null;
+    this.translationJobKey = "";
+    let restored = false;
+    for (const el of [...this.translationSources.keys()]) {
+      if (this.restoreOriginalBlock(el)) {
+        restored = true;
+      }
+    }
+    if (restored || forceReflow) {
+      this.reflowTranslatedSection();
+    }
+    this.setTranslating(false);
+    this.showTranslationNote();
   }
 
   /// Measure the current part again after translated text changed its height.

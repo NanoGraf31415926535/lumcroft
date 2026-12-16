@@ -9,6 +9,7 @@ import {
   CONTACT_NOTE,
   CONTACT_ROWS,
   sendContactMessage,
+  validateContact,
 } from "../contact-form";
 import { SITE } from "./frame";
 
@@ -71,11 +72,15 @@ export function contactPage(): HTMLElement {
 
   const card = el("div", "site-card contact-card");
   const form = el("form", "contact-form");
-  form.noValidate = false;
+  form.noValidate = true;
   form.action = CONTACT_FORMSPREE;
   form.method = "POST";
+  const controls = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
   for (const spec of CONTACT_FIELDS) {
-    form.append(field(spec).wrapper);
+    const item = field(spec);
+    controls.set(spec.name, item.input);
+    item.input.addEventListener("input", () => item.input.removeAttribute("aria-invalid"));
+    form.append(item.wrapper);
   }
   const status = el("p", "form-status");
   status.setAttribute("role", "status");
@@ -91,13 +96,28 @@ export function contactPage(): HTMLElement {
     if (sending) {
       return;
     }
-    if (!form.reportValidity()) {
-      return;
-    }
     const data = new FormData(form);
     const body: Record<string, string> = {};
     for (const [name, value] of data.entries()) {
-      body[name] = String(value);
+      body[name] = String(value).trim();
+    }
+    const problem = validateContact(body);
+    if (problem) {
+      for (const control of controls.values()) {
+        control.removeAttribute("aria-invalid");
+      }
+      const control = controls.get(problem.field);
+      if (control) {
+        control.setAttribute("aria-invalid", "true");
+        control.focus();
+      }
+      status.classList.remove("is-done");
+      status.classList.add("is-error");
+      status.textContent = problem.message;
+      return;
+    }
+    for (const control of controls.values()) {
+      control.removeAttribute("aria-invalid");
     }
     sending = true;
     submit.disabled = true;

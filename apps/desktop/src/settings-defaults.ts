@@ -46,6 +46,21 @@ export function sameSettings(first: Settings | null, second: Settings | null): b
   return JSON.stringify(first) === JSON.stringify(second);
 }
 
+/// Set a new app language. A translation target that was following the old
+/// app language follows the new one; an explicit different target stays.
+/// An empty target already means "follow the app language".
+export function withAppLanguage(settings: Settings, language: string): Settings {
+  const previous = (settings.language ?? "").trim().toLowerCase();
+  const target = (settings.translate_target ?? "").trim();
+  const followsApp =
+    target !== "" && previous !== "" && target.toLowerCase() === previous;
+  return {
+    ...settings,
+    language,
+    translate_target: followsApp ? "" : target,
+  };
+}
+
 /// True when two settings show the same page. The voice settings do not move
 /// a word, so a change of voice, speed or pitch never measures the book again.
 export function samePageSettings(first: Settings | null, second: Settings | null): boolean {

@@ -11,6 +11,7 @@ import {
   CONTACT_NOTE,
   CONTACT_ROWS,
   sendContactMessage,
+  validateContact,
 } from "../contact-form";
 import { button } from "../controls";
 import { icon, ICON_SIZE } from "../icons";
@@ -19,7 +20,10 @@ import { element } from "./mod";
 
 /// One field in the app's control kit: a visible label above the box, never a
 /// placeholder alone.
-function field(spec: (typeof CONTACT_FIELDS)[number]): HTMLElement {
+function field(spec: (typeof CONTACT_FIELDS)[number]): {
+  wrapper: HTMLElement;
+  control: HTMLInputElement | HTMLTextAreaElement;
+} {
   const wrapper = element("div", "ctl-field");
   const id = `app-contact-${spec.name}`;
   const label = element("label", "ctl-field-label", spec.label);
@@ -42,7 +46,7 @@ function field(spec: (typeof CONTACT_FIELDS)[number]): HTMLElement {
   if (spec.hint) {
     wrapper.append(element("p", "contact-app-hint", spec.hint));
   }
-  return wrapper;
+  return { wrapper, control: input };
 }
 
 export function contactPage(): HTMLElement {
@@ -69,11 +73,15 @@ export function contactPage(): HTMLElement {
   const card = element("section", "contact-app-card");
   card.setAttribute("aria-label", "Contact form");
   const form = element("form", "contact-app-form");
-  form.noValidate = false;
+  form.noValidate = true;
   form.action = CONTACT_FORMSPREE;
   form.method = "POST";
+  const controls = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
   for (const spec of CONTACT_FIELDS) {
-    form.append(field(spec));
+    const item = field(spec);
+    controls.set(spec.name, item.control);
+    item.control.addEventListener("input", () => item.control.removeAttribute("aria-invalid"));
+    form.append(item.wrapper);
   }
   const status = element("p", "contact-app-status");
   status.setAttribute("role", "status");
@@ -92,13 +100,28 @@ export function contactPage(): HTMLElement {
     if (sending) {
       return;
     }
-    if (!form.reportValidity()) {
-      return;
-    }
     const data = new FormData(form);
     const body: Record<string, string> = {};
     for (const [name, value] of data.entries()) {
-      body[name] = String(value);
+      body[name] = String(value).trim();
+    }
+    const problem = validateContact(body);
+    if (problem) {
+      for (const control of controls.values()) {
+        control.removeAttribute("aria-invalid");
+      }
+      const control = controls.get(problem.field);
+      if (control) {
+        control.setAttribute("aria-invalid", "true");
+        control.focus();
+      }
+      status.classList.remove("is-done");
+      status.classList.add("is-error");
+      status.textContent = problem.message;
+      return;
+    }
+    for (const control of controls.values()) {
+      control.removeAttribute("aria-invalid");
     }
     sending = true;
     submit.disabled = true;

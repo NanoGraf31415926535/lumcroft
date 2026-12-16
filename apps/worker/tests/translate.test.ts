@@ -359,6 +359,58 @@ test("parseGoogleTranslation reads the translate_a/t pair shape", () => {
   assert.equal(answer.detected, "en");
 });
 
+test("parseGoogleTranslation reads the flat named-source shape", () => {
+  const answer = parseGoogleTranslation(["Hallo Welt"]);
+  assert.equal(answer.text, "Hallo Welt");
+  assert.equal(answer.detected, "");
+  assert.equal(parseGoogleTranslation(["Hallo Welt", "en"]).detected, "en");
+});
+
+test("a named source batch reads a flat list of translated strings", async () => {
+  googleAnswer = (url) => {
+    const qs = url.searchParams.getAll("q");
+    if (qs.length > 1) {
+      return json(qs.map((q) => `RU:${q}`));
+    }
+    const q = url.searchParams.get("q") ?? "";
+    return json([`RU:${q}`]);
+  };
+  const answer = await translate({
+    texts: ["First named paragraph.", "Second named paragraph."],
+    source: "en",
+    target: "ru",
+  });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { texts: string[]; detected: string };
+  assert.deepEqual(body.texts, ["RU:First named paragraph.", "RU:Second named paragraph."]);
+  assert.equal(body.detected, "en");
+  assert.ok(googleCalls.length > 0);
+  assert.ok(googleCalls.every((url) => new URL(url).searchParams.get("sl") === "en"));
+});
+
+test("a named source retries with auto when every named upstream fails", async () => {
+  let namedTries = 0;
+  googleAnswer = (url) => {
+    if (url.searchParams.get("sl") === "en") {
+      namedTries += 1;
+      return json({ error: "busy" }, 429);
+    }
+    const q = url.searchParams.get("q") ?? "";
+    return json([[[`AUTO:${q}`, q]], null, "en"]);
+  };
+  myMemoryAnswer = () => json({ error: "down" }, 500);
+  const answer = await translate({
+    texts: ["A named fallback sentence."],
+    source: "en",
+    target: "ru",
+  });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { texts: string[] };
+  assert.deepEqual(body.texts, ["AUTO:A named fallback sentence."]);
+  assert.equal(namedTries, 8);
+  assert.ok(googleCalls.some((url) => new URL(url).searchParams.get("sl") === "auto"));
+});
+
 test("Open Library edition languages are counted once and cached", async () => {
   const first = await editions("title=" + encodeURIComponent("We") + "&author=" + encodeURIComponent("Yevgeny Zamyatin"));
   assert.equal(first.status, 200);

@@ -265,9 +265,9 @@ export function settingsPanel(
     (value) => {
       update({
         translate_book: value,
-        translate_target: value
-          ? (current.translate_target ?? "").trim() || currentLanguage()
-          : (current.translate_target ?? ""),
+        // An empty target follows the app language. Turning translation on
+        // must not freeze today's app language into the target.
+        translate_target: (current.translate_target ?? "").trim(),
         show_original: value ? current.show_original === true : false,
       });
     },

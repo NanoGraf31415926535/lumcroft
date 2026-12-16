@@ -1149,6 +1149,10 @@ body.is-portal .shell {
   border-color: var(--accent);
 }
 
+.form-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .form-textarea {
   min-height: 160px;
   resize: vertical;
@@ -1372,8 +1376,16 @@ a.detail-value:hover {
   }
 
   .site-foot-top {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-xl);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xl) var(--space-lg);
+  }
+
+  .site-foot-about {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space-lg);
   }
 
   .demo-spread {

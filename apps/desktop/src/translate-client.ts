@@ -34,8 +34,15 @@ const BROWSER_REQUEST_CHARS = 1_500;
 /// The longest encoded query one browser fallback address should carry.
 const BROWSER_URL_BUDGET = 6_000;
 const BROWSER_ENDPOINT = "https://clients5.google.com/translate_a/t";
+/// Two browser requests at a time cut a long chapter in half without looking
+/// like a burst to the free endpoint.
+const BROWSER_CONCURRENCY = 2;
+/// After one Worker failure, later chapters skip it for a moment, so a phone
+/// does not lose several seconds on every chapter turn.
+const WORKER_COOLDOWN_MS = 30_000;
 const local = new Map<string, string>();
 let loaded = false;
+let workerCooldownUntil = 0;
 
 function cacheKey(source: string, target: string, text: string): string {
   return `${source}\u0000${target}\u0000${text}`;
@@ -59,7 +66,7 @@ function loadLocal(): void {
       return;
     }
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === "string") {
+      if (typeof value === "string" && value.trim()) {
         local.set(key, value);
       }
     }
@@ -90,6 +97,7 @@ function saveLocal(): void {
 export function clearTranslationCache(): void {
   local.clear();
   loaded = true;
+  workerCooldownUntil = 0;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(STORAGE_KEY);
@@ -429,29 +437,50 @@ async function translateMissing(
   flush();
 
   let detected = "";
-  let workerDown = false;
-  for (const group of groups) {
-    throwIfAborted(signal);
-    const pieces = group.map((item) => item.piece);
-    let answer: { texts: string[]; detected: string } | null = null;
-    if (!workerDown) {
-      try {
-        answer = await requestTranslation(pieces, target, source, signal);
-      } catch (error) {
-        if (signal?.aborted) {
-          throw error;
-        }
-        workerDown = true;
+  let workerDown = Date.now() < workerCooldownUntil;
+  const answers: { texts: string[]; detected: string }[] = new Array(groups.length);
+  let next = 0;
+  const runner = async () => {
+    for (;;) {
+      const at = next;
+      next += 1;
+      const group = groups[at];
+      if (!group) {
+        return;
       }
+      throwIfAborted(signal);
+      const pieces = group.map((item) => item.piece);
+      let answer: { texts: string[]; detected: string } | null = null;
+      if (!workerDown) {
+        try {
+          answer = await requestTranslation(pieces, target, source, signal);
+          workerCooldownUntil = 0;
+        } catch (error) {
+          if (signal?.aborted) {
+            throw error;
+          }
+          workerDown = true;
+          workerCooldownUntil = Date.now() + WORKER_COOLDOWN_MS;
+        }
+      }
+      if (!answer) {
+        answer = await requestBrowserWithRetry(pieces, target, source, signal);
+      }
+      answers[at] = answer;
     }
+  };
+  const lanes = Math.min(BROWSER_CONCURRENCY, Math.max(1, groups.length));
+  await Promise.all(Array.from({ length: lanes }, () => runner()));
+  groups.forEach((group, groupIndex) => {
+    const answer = answers[groupIndex];
     if (!answer) {
-      answer = await requestBrowserWithRetry(pieces, target, source, signal);
+      throw new Error("The translation service did not translate every paragraph.");
     }
     if (answer.detected && !detected) {
       detected = answer.detected;
     }
     group.forEach((item, index) => {
-      const translated = answer!.texts[index]?.trim() ?? "";
+      const translated = answer.texts[index]?.trim() ?? "";
       if (!translated) {
         throw new Error("The translation service did not translate every paragraph.");
       }
@@ -459,7 +488,7 @@ async function translateMissing(
       list.push(translated);
       parts.set(item.original, list);
     });
-  }
+  });
   for (const [original, list] of parts) {
     const joined = list.join(" ").trim();
     if (!joined) {

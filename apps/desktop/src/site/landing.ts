@@ -134,7 +134,7 @@ const FAQ: { ask: string; answer: string }[] = [
   },
   {
     ask: "How does translation work?",
-    answer: "Turn on translation for a book and pick a language. A chapter is translated in place, the original stays one tap away, and a failed request never blanks the page.",
+    answer: "Turn on translation for a book and pick a language. A chapter is translated in place. Turn on Show original text to read the original, and a failed request never blanks the page.",
   },
   {
     ask: "Where do the store books come from?",
@@ -166,7 +166,7 @@ const FEATURES: { name: IconName; title: string; line: string }[] = [
   {
     name: "globe",
     title: "Translate a book",
-    line: "Read a chapter in one of sixteen languages, with the original one tap away.",
+    line: "Read a chapter in one of sixteen languages. Turn on Show original text to read the original.",
   },
   {
     name: "ai",

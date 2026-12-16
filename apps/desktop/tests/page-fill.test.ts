@@ -41,6 +41,9 @@ test("a failed translation shows a retry note and never keeps the loading label"
   assert.ok(reader.includes("TRANSLATION_DEADLINE_MS"));
   assert.ok(reader.includes("window.clearTimeout(deadline)"));
   assert.equal(reader.includes("if (run !== this.translationRun || signal.aborted)"), false);
+  assert.equal(/this\.translationRun\s*\|\|\s*signal\.aborted/.test(reader), false);
+  assert.ok(reader.includes("Promise.race(["));
+  assert.ok(reader.includes("private finishTranslationFailure("));
   assert.ok(styles.includes(".reader > .translation-note[hidden]"));
   assert.ok(styles.includes(".translation-note-retry"));
 });

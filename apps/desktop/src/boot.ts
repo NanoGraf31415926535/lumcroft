@@ -184,7 +184,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     if (loader) {
       window.clearTimeout(openingTimer);
       openingTimer = 0;
-      opening = null;
+      opening = loader;
     }
     const bookView = new BookView(
       settings,
@@ -235,6 +235,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       // slow book from holding the screen forever.
       loader.classList.add("loading-overlay");
       app.append(loader);
+      opening = loader;
       openingTimer = window.setTimeout(() => finishOpening(loader), 15_000);
     }
     bookView.open(entry, book.document);

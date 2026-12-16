@@ -13,7 +13,7 @@ import { bookDetailsPage } from "./pages/book";
 import { contactPage } from "./pages/contact";
 import { storeBookPage } from "./pages/store-book";
 import { THEMES } from "./pages/mod";
-import { defaultSettings } from "./settings-defaults";
+import { defaultSettings, withAppLanguage } from "./settings-defaults";
 import {
   currentSettings,
   loadSettings,
@@ -403,7 +403,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       });
     },
     setLanguage: (language) => {
-      state.settings = { ...state.settings, language };
+      state.settings = withAppLanguage(state.settings, language);
       void saveReaderSettings(state.settings)
         .then((saved) => {
           state.settings = saved;
@@ -859,7 +859,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
-      { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
+      { label: "Go to Help", hint: "G ?", icon: "help", run: () => go("help") },
       { label: "Go to Contact", hint: "G C", icon: "mail", run: () => go("contact") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
       ...(adminVisible
@@ -949,14 +949,100 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     input.focus();
   };
 
+  const goKeys: Record<string, () => void> = {
+    h: () => go("home"),
+    l: () => go("library"),
+    f: () => go("folders"),
+    b: () => go("browser"),
+    r: () => go("reading"),
+    s: () => go("store"),
+    ",": () => go("settings"),
+    t: () => go("themes"),
+    "?": () => go("help"),
+    c: () => go("contact"),
+    a: () => go("account"),
+  };
+  let goPending = false;
+  let goTimer = 0;
+  const clearGo = () => {
+    goPending = false;
+    window.clearTimeout(goTimer);
+    goTimer = 0;
+  };
+  const typing = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+    return (
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable
+    );
+  };
+
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && navOpen) {
       setNavOpen(false);
+      clearGo();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
+      clearGo();
       palette();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) {
+      return;
+    }
+    if (typing(event.target)) {
+      clearGo();
+      return;
+    }
+    if (event.key === "Escape") {
+      clearGo();
+      return;
+    }
+    if (document.querySelector(".palette-backdrop, .ctl-scrim, .ctl-dialog")) {
+      clearGo();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (goPending) {
+      const action =
+        goKeys[key] ??
+        (key === "d" && adminVisible
+          ? () => window.location.assign(ADMIN_NAV_ITEM.href)
+          : undefined);
+      clearGo();
+      if (action) {
+        event.preventDefault();
+        action();
+      }
+      return;
+    }
+    if (key === "g") {
+      goPending = true;
+      goTimer = window.setTimeout(clearGo, 1500);
+      return;
+    }
+    if (key === "o") {
+      event.preventDefault();
+      hooks.openFile();
+      return;
+    }
+    if (key === "w") {
+      event.preventDefault();
+      openInBrowser();
+      return;
+    }
+    if (key === "c") {
+      const last = [...state.books].sort((a, b) => b.last_opened - a.last_opened)[0];
+      if (last) {
+        event.preventDefault();
+        hooks.openEntry(last);
+      }
     }
   });
 

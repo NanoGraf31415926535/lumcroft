@@ -661,7 +661,9 @@ export const webApi: Api = {
       title: entry.title,
       author: entry.author,
       cover: entry.cover,
-      language: entry.language ?? document.metadata.language,
+      // The book keeps its own language. A translation target is a reading
+      // choice, not the language of the file on the shelf.
+      language: document.metadata.language ?? null,
       description: null,
       format: extension(path),
       chapters: document.chapters.map((_, index) => titleOf(document, index)),
@@ -692,7 +694,7 @@ export const webApi: Api = {
         path: item.path,
         title: item.title,
         format: extension(item.path),
-        language: item.language ?? null,
+        language: state.books[item.path]?.document.metadata.language ?? item.language ?? null,
         chosen: (chosenCopyFor(state, path) ?? path) === item.path,
       })),
     };

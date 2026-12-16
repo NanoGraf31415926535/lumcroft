@@ -69,13 +69,14 @@ function decodeBasics(text: string): string {
 }
 
 /// The free Google endpoints. No key travels with them. The `translate_a/t`
-/// endpoints of the browser extension client are tried first, because the
-/// older `translate_a/single` endpoint is often rate limited for a Worker.
+/// endpoints of the browser extension client are tried first, with the older
+/// `translate_a/single` endpoint close behind because it often answers when
+/// the extension endpoints send an empty list.
 const GOOGLE_ENDPOINTS = [
   "https://clients5.google.com/translate_a/t",
+  "https://translate.googleapis.com/translate_a/single",
   "https://translate.googleapis.com/translate_a/t",
   "https://translate.google.com/translate_a/t",
-  "https://translate.googleapis.com/translate_a/single",
 ] as const;
 /// Google can refuse one call for a Worker address and allow the next one.
 const GOOGLE_ROUNDS = 2;
@@ -567,9 +568,10 @@ async function myMemoryChunk(
   return { text, detected };
 }
 
-/// Translate one chunk. Each Google endpoint is tried once, because a refusal
-/// is usually tied to the endpoint or client; MyMemory answers when all fail.
-async function translateChunk(
+/// Try one chunk with one source language. Each Google endpoint is tried
+/// once, because a refusal is usually tied to the endpoint or client;
+/// MyMemory answers when all fail.
+async function translateChunkFrom(
   chunk: string,
   source: string,
   target: string,
@@ -595,10 +597,36 @@ async function translateChunk(
   try {
     return await myMemoryChunk(chunk, source, target);
   } catch (error) {
-    console.error(
-      `pagefold translate: ${reasonOf(googleFailure)}; fallback: ${reasonOf(error)}`,
-    );
-    throw new TranslateRefusal(502, "Translation is not available right now.");
+    throw new UpstreamError(`${reasonOf(googleFailure)}; fallback: ${reasonOf(error)}`);
+  }
+}
+
+/// Translate one chunk. When a named source fails at every upstream, try once
+/// with `auto` as well, so a named source is no weaker than an automatic one.
+async function translateChunk(
+  chunk: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  if (source === "auto") {
+    try {
+      return await translateChunkFrom(chunk, "auto", target);
+    } catch (error) {
+      console.error(`pagefold translate: ${reasonOf(error)}`);
+      throw new TranslateRefusal(502, "Translation is not available right now.");
+    }
+  }
+  try {
+    return await translateChunkFrom(chunk, source, target);
+  } catch (namedFailure) {
+    try {
+      return await translateChunkFrom(chunk, "auto", target);
+    } catch (autoFailure) {
+      console.error(
+        `pagefold translate: ${reasonOf(namedFailure)}; auto retry: ${reasonOf(autoFailure)}`,
+      );
+      throw new TranslateRefusal(502, "Translation is not available right now.");
+    }
   }
 }
 

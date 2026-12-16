@@ -26,8 +26,12 @@ test("a browser batch answer is read for every paragraph", () => {
   assert.deepEqual(answer.texts, ["Hola", "Mundo"]);
   assert.equal(answer.detected, "en");
   assert.deepEqual(parseBrowserBatch([["Hola", "en"]], 1).texts, ["Hola"]);
+  assert.deepEqual(parseBrowserBatch(["Hola", "Mundo"], 2).texts, ["Hola", "Mundo"]);
+  assert.deepEqual(parseBrowserBatch(["Hola"], 1).texts, ["Hola"]);
+  assert.deepEqual(parseBrowserBatch(["Hola", "en"], 1).texts, ["Hola"]);
   assert.throws(() => parseBrowserBatch([["Hola", "en"]], 2));
   assert.throws(() => parseBrowserBatch([["", "en"]], 1));
+  assert.throws(() => parseBrowserBatch([""], 1));
 });
 
 test("a very long paragraph splits into pieces that fit one request", () => {

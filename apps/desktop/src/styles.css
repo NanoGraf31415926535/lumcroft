@@ -1749,7 +1749,9 @@ html[data-reduce-motion="true"] [data-motion] {
 
 /* A line of skeleton text for screens that are loading. */
 .skeleton-line {
+  position: relative;
   display: block;
+  overflow: hidden;
   height: 14px;
   margin: 0;
   border-radius: var(--radius-pill);
@@ -1781,11 +1783,6 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
 .loading-overlay.is-leaving {
   opacity: 0;
   pointer-events: none;
-}
-
-.skeleton-line {
-  position: relative;
-  overflow: hidden;
 }
 
 .skeleton-line::after {

@@ -42,6 +42,32 @@ export const CONTACT_ROWS: ContactRow[] = [
 export const CONTACT_NOTE =
   "Messages reach Artem Sakhniuk in London. Most get an answer within two days.";
 
+export interface ContactProblem {
+  field: "name" | "email" | "subject" | "message";
+  message: string;
+}
+
+/// Check the form in the app's own words, without the browser's popup.
+export function validateContact(body: Record<string, string>): ContactProblem | null {
+  if (!(body.name ?? "").trim()) {
+    return { field: "name", message: "Enter your name." };
+  }
+  const email = (body.email ?? "").trim();
+  if (!email) {
+    return { field: "email", message: "Enter your email address." };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { field: "email", message: "Enter an email address like you@example.com." };
+  }
+  if (!(body.subject ?? "").trim()) {
+    return { field: "subject", message: "Enter a subject." };
+  }
+  if (!(body.message ?? "").trim()) {
+    return { field: "message", message: "Enter your message." };
+  }
+  return null;
+}
+
 /// The sentence Formspree sends back, or a plain one when it sends none.
 function said(answer: unknown): string | null {
   const errors = (answer as { errors?: { message?: string; field?: string }[] } | null)?.errors;

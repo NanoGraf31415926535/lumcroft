@@ -56,6 +56,10 @@
   color: var(--danger);
 }
 
+.contact-app-form .ctl-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .contact-app-send {
   align-self: flex-start;
 }

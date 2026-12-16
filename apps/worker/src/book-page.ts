@@ -538,7 +538,13 @@ async function translatePosts(
       continue;
     }
     try {
-      const answer = await translateTexts([post.title, post.excerpt], "auto", lang, open);
+      let answer: { texts: string[] };
+      try {
+        answer = await translateTexts([post.title, post.excerpt], "auto", lang, open);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        answer = await translateTexts([post.title, post.excerpt], "auto", lang, open);
+      }
       const title = answer.texts[0] ?? post.title;
       const excerpt = answer.texts[1] ?? post.excerpt;
       const changed = title !== post.title || excerpt !== post.excerpt;
@@ -594,7 +600,7 @@ async function fetchTalk(
       ...(await fetchHackerNews("", english.author)),
     ]).slice(0, TALK_LIMIT);
   }
-  if (base !== "en" && hackerNews.length < 3 && english.title.trim().length > 3) {
+  if (base !== "en" && hackerNews.length < 3 && english.title.trim().length >= 2) {
     hackerNews = uniquePosts([
       ...hackerNews,
       ...(await fetchHackerNews(english.title, "")),
@@ -711,14 +717,20 @@ export async function handleReaderTalk(
       return json(429, { error: "Too many reader-talk requests. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|2`,
+      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|3`,
     );
     const kept = await cachedTalk(hash, open);
     if (kept) {
       return json(200, kept, cors);
     }
     const answer = await fetchTalk(title, author, lang, open);
-    await keepTalk(hash, title, author, lang, answer, open);
+    const failingTranslation =
+      answer.source === "hacker-news" &&
+      lang.split("-")[0] !== "en" &&
+      !answer.translated;
+    if (!failingTranslation) {
+      await keepTalk(hash, title, author, lang, answer, open);
+    }
     return json(200, answer, cors);
   } catch (error) {
     if (error instanceof TranslateRefusal) {

@@ -153,7 +153,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       {
         onSettings: persistSettings,
         onLibrary: () => {
-          showShell();
+          showShell({ route: "library" });
         },
         onOpenUrl: (url) => {
           void openUrl(url);

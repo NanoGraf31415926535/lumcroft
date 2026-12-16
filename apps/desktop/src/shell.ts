@@ -750,6 +750,33 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }
     main.replaceChildren(page());
     document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
+    // Keep the address in step with the page that is open, so a reload returns
+    // to the same place after a visit to the reader or another screen.
+    const addressRoutes: Route[] = [
+      "home",
+      "library",
+      "reading",
+      "stats",
+      "store",
+      "settings",
+      "themes",
+      "folders",
+      "help",
+      "browser",
+    ];
+    if (addressRoutes.includes(route)) {
+      try {
+        const url = new URL(window.location.href);
+        if (route === "home") {
+          url.searchParams.delete("page");
+        } else {
+          url.searchParams.set("page", route);
+        }
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+        // A browser that refuses the address still keeps the page open.
+      }
+    }
   };
 
   /** The palette: a few actions, found by typing. */

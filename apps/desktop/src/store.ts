@@ -244,7 +244,6 @@ function cardOf(
 
 /** The store page. It keeps its own word, subject and added books. */
 export function storePage(state: PageState, handlers: PageHandlers): HTMLElement {
-  void state;
   const page = element("div", "page");
   let query = "";
   let subject: string | null = null;
@@ -444,6 +443,13 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     paint();
     try {
       catalog = await api.storeSearch(query, subject);
+      const shelfPaths = new Set(state.books.map((entry) => entry.path));
+      for (const book of catalog.books) {
+        const ending = /\.pdf(?:\?|$)/i.test(book.download_url) ? "pdf" : "epub";
+        if (shelfPaths.has(`store:${book.id}.${ending}`)) {
+          added.add(book.id);
+        }
+      }
     } catch (error) {
       line = errorMessage(error);
     } finally {

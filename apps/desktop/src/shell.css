@@ -1412,9 +1412,24 @@ menu .section-title {
   text-align: end;
 }
 
+.field-row.is-slider {
+  gap: var(--space-sm);
+}
+
+.field-row.is-slider label {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+
 .field-row.is-slider .ctl-slider {
-  flex: 1 1 180px;
-  min-width: 120px;
+  flex: 1 1 120px;
+  min-width: 72px;
+}
+
+.field-row.is-slider output {
+  flex: 0 0 auto;
 }
 
 .library-sort .ctl-listbox-button {

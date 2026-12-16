@@ -274,6 +274,7 @@
   font-family: var(--serif);
   font-size: var(--text-body);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 760px) {

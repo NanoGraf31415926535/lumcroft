@@ -64,7 +64,13 @@
     "No system voices in Listen": "Keine Systemstimmen in „Anhören“",
     "Listen reads the book with a voice on your device and follows the words on the page.": "„Anhören“ liest das Buch mit einer Stimme auf Ihrem Gerät und folgt den Wörtern auf der Seite.",
     "Choose a saved page in Marks to jump there. Use the small x button on its row to remove that bookmark.": "Wählen Sie eine gespeicherte Seite in Markierungen aus, um dorthin zu springen. Verwenden Sie die kleine x-Schaltfläche in der entsprechenden Zeile, um dieses Lesezeichen zu entfernen.",
-    "Open Type in the reader and find Margins and Text width under Page.": "Öffnen Sie „Typ“ im Reader und suchen Sie unter „Seite“ nach „Ränder“ und „Textbreite“."
+    "Open Type in the reader and find Margins and Text width under Page.": "Öffnen Sie „Typ“ im Reader und suchen Sie unter „Seite“ nach „Ränder“ und „Textbreite“.",
+    "Public domain in the United States": "Gemeinfrei in den Vereinigten Staaten",
+    "Public domain (CC0 1.0). May still be in copyright outside the United States.": "Gemeinfrei (CC0 1.0). Außerhalb der Vereinigten Staaten kann es weiterhin urheberrechtlich geschützt sein.",
+    "Public domain in France": "Gemeinfrei in Frankreich",
+    "Public domain in France. Check the law of your own country.": "Gemeinfrei in Frankreich. Informieren Sie sich über die Gesetze Ihres Landes.",
+    "Public domain in the United States. Check the law of your own country.": "Gemeinfrei in den Vereinigten Staaten. Informieren Sie sich über die Gesetze Ihres Landes.",
+    "Public domain in the US": "Gemeinfrei in den USA"
   },
   "es": {
     "Read": "Leer",

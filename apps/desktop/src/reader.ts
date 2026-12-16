@@ -1208,6 +1208,10 @@ export class BookView {
       Number.parseFloat(stageStyle.paddingTop) + Number.parseFloat(stageStyle.paddingBottom);
     const availableWidth = Math.max(200, this.stage.clientWidth - paddingX);
     const availableHeight = Math.max(160, this.stage.clientHeight - paddingY);
+    const paddingLeft =
+      Number.parseFloat(stageStyle.paddingLeft) || 0;
+    const paddingTop =
+      Number.parseFloat(stageStyle.paddingTop) || 0;
 
     // The column that holds a comfortable line comes from the measured width
     // of a character in the font on the screen, not from a pixel breakpoint.
@@ -1230,6 +1234,18 @@ export class BookView {
     this.bookEl.dataset.spread = this.spread ? "true" : "false";
 
     const style = this.element.style;
+    // The paper fills the whole stage. The page window sits inside it where
+    // the text area used to be, so the page box never shrinks into the middle
+    // of the reader on a phone.
+    const paperWidth = this.stage.clientWidth;
+    const paperHeight = this.stage.clientHeight;
+    const insetLeft = paddingLeft + layout.side;
+    const insetRight = Math.max(0, paperWidth - insetLeft - layout.window);
+    style.setProperty("--paper-width", `${paperWidth}px`);
+    style.setProperty("--paper-height", `${paperHeight}px`);
+    style.setProperty("--page-inset-top", `${paddingTop}px`);
+    style.setProperty("--page-inset-left", `${insetLeft}px`);
+    style.setProperty("--page-inset-right", `${insetRight}px`);
     style.setProperty("--page-width", `${layout.column}px`);
     style.setProperty("--page-height", `${availableHeight}px`);
     style.setProperty("--window-width", `${layout.window}px`);

@@ -52,6 +52,18 @@ function row(label: string, control: HTMLElement, value: string): HTMLElement {
   return line;
 }
 
+/// One setting on one line: the label on the start side and its control on
+/// the end side. The translation switches and the language picker use it.
+function inlineRow(label: string, control: HTMLElement): HTMLElement {
+  const line = document.createElement("div");
+  line.className = "type-row type-inline-row";
+  const name = document.createElement("span");
+  name.className = "type-label";
+  name.textContent = label;
+  line.append(name, control);
+  return line;
+}
+
 interface SliderRow {
   element: HTMLElement;
   set: (value: number) => void;
@@ -120,6 +132,23 @@ function switchRow(
     if (output) {
       output.textContent = next ? "On" : "Off";
     }
+  };
+  return { element, set };
+}
+
+function inlineSwitchRow(
+  label: string,
+  value: boolean,
+  onPick: (value: boolean) => void,
+): ToggleRow {
+  const control = toggle({
+    label,
+    checked: value,
+    onChange: onPick,
+  });
+  const element = inlineRow(label, control);
+  const set = (next: boolean) => {
+    control.setAttribute("aria-checked", String(next));
   };
   return { element, set };
 }
@@ -230,7 +259,7 @@ export function settingsPanel(
       label: `${item.name} (${item.code === "zh-Hans" ? "zh-CN" : item.code})`,
     })),
   ];
-  const translateSwitch = switchRow(
+  const translateSwitch = inlineSwitchRow(
     "Translate this book",
     current.translate_book === true,
     (value) => {
@@ -249,13 +278,9 @@ export function settingsPanel(
     options: targetOptions,
     onChange: (value) => update({ translate_target: value }),
   });
-  const targetLabel = document.createElement("span");
-  targetLabel.className = "type-label";
-  targetLabel.textContent = "Target language";
-  const targetRow = document.createElement("div");
-  targetRow.className = "type-row type-translation-target";
-  targetRow.append(targetLabel, targetSelect.element);
-  const originalSwitch = switchRow(
+  const targetRow = inlineRow("Target language", targetSelect.element);
+  targetRow.classList.add("type-translation-target");
+  const originalSwitch = inlineSwitchRow(
     "Show original text",
     current.show_original === true,
     (value) => update({ show_original: value }),

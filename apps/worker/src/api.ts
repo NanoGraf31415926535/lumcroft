@@ -17,7 +17,6 @@ import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
 import type { AuthEnv } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
-import { handleTranslateDebug } from "./debug-translate.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
@@ -67,9 +66,6 @@ export async function handleApi(
     // endpoint is reached only here, and every visitor is counted by address.
     if (path === "/v1/translate") {
       return await handleTranslate(request, env, cors, open);
-    }
-    if (path === "/v1/translate-debug") {
-      return await handleTranslateDebug(request);
     }
     if (path === "/v1/editions") {
       return await handleEditions(request, env, cors, open);

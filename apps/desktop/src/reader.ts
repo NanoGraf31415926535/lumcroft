@@ -91,6 +91,8 @@ import type {
 } from "./types";
 
 const SAVE_DELAY = 350;
+/// A translation that has not finished by then fails with a retry note.
+const TRANSLATION_DEADLINE_MS = 25_000;
 /// A session ends after this long without a page turn. The idle stretch is not
 /// counted as reading.
 const IDLE_LIMIT = 180_000;
@@ -402,7 +404,10 @@ export class BookView {
           </div>
         </div>
       </main>
-      <p class="translation-note" hidden></p>
+      <div class="translation-note" hidden>
+        <span class="translation-note-text"></span>
+        <button class="translation-note-retry" type="button" hidden>Try again</button>
+      </div>
       <footer class="book-footer">
         <div class="scrubber">
           <span class="scrubber-bubble" hidden></span>
@@ -557,6 +562,9 @@ export class BookView {
     this.pdfStage = must(this.element, ".pdf-stage");
     this.bookFooter = must(this.element, ".book-footer");
     this.translationNote = must(this.element, ".translation-note");
+    this.translationNote
+      .querySelector<HTMLButtonElement>(".translation-note-retry")
+      ?.addEventListener("click", () => this.retryTranslation());
     this.headerCover = must<HTMLImageElement>(this.element, ".header-cover");
     this.scrubber = slider({
       label: "Page in the book",
@@ -2430,15 +2438,28 @@ export class BookView {
       return;
     }
     this.translationNote.hidden = true;
-    this.translationNote.textContent = "";
+    const text = this.translationNote.querySelector<HTMLElement>(".translation-note-text");
+    if (text) {
+      text.textContent = "";
+    }
+    const retry = this.translationNote.querySelector<HTMLButtonElement>(".translation-note-retry");
+    if (retry) {
+      retry.hidden = true;
+    }
   }
 
   private showTranslationNote(): void {
     if (!this.translationNote) {
       return;
     }
-    this.translationNote.textContent =
-      "Translation is not available right now. Showing the original text.";
+    const text = this.translationNote.querySelector<HTMLElement>(".translation-note-text");
+    if (text) {
+      text.textContent = "Translation failed. Showing the original text.";
+    }
+    const retry = this.translationNote.querySelector<HTMLButtonElement>(".translation-note-retry");
+    if (retry) {
+      retry.hidden = false;
+    }
     this.translationNote.hidden = false;
   }
 
@@ -2446,8 +2467,21 @@ export class BookView {
     if (!this.translationNote) {
       return;
     }
-    this.translationNote.textContent = "Translating this chapter\u2026";
+    const text = this.translationNote.querySelector<HTMLElement>(".translation-note-text");
+    if (text) {
+      text.textContent = "Translating this chapter\u2026";
+    }
+    const retry = this.translationNote.querySelector<HTMLButtonElement>(".translation-note-retry");
+    if (retry) {
+      retry.hidden = true;
+    }
     this.translationNote.hidden = false;
+  }
+
+  private retryTranslation(): void {
+    this.abortTranslation();
+    this.hideTranslationNote();
+    this.syncTranslation();
   }
 
   private setTranslating(active: boolean): void {
@@ -2635,13 +2669,17 @@ export class BookView {
       this.setTranslating(true);
       this.showTranslatingNote();
     }
+    const deadline = window.setTimeout(() => this.abortTranslation(), TRANSLATION_DEADLINE_MS);
     let answer: Awaited<ReturnType<typeof translateTexts>>;
     try {
       answer = await translateTexts(pending, target, "auto", signal);
     } catch {
-      if (run !== this.translationRun || signal.aborted) {
+      window.clearTimeout(deadline);
+      if (run !== this.translationRun) {
         return;
       }
+      this.translationAbort = null;
+      this.translationJobKey = "";
       let restored = false;
       for (const el of [...this.translationSources.keys()]) {
         if (this.restoreOriginalBlock(el)) {
@@ -2652,11 +2690,10 @@ export class BookView {
         this.reflowTranslatedSection();
       }
       this.setTranslating(false);
-      if (run === this.translationRun) {
-        this.showTranslationNote();
-      }
+      this.showTranslationNote();
       return;
     }
+    window.clearTimeout(deadline);
     if (
       run !== this.translationRun ||
       signal.aborted ||
@@ -2665,6 +2702,8 @@ export class BookView {
     ) {
       return;
     }
+    this.translationAbort = null;
+    this.translationJobKey = "";
     // A book without a named language may still turn out to be in the target
     // language when the service names what it detected. Leave it untouched.
     if (

@@ -2399,13 +2399,17 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
 }
 
 /* One small note while a page translates, or when translation is not
-   available; on failure the original page stays. */
+   available; on failure the original page stays and Try again is offered. */
 .reader > .translation-note {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   max-width: min(360px, calc(100% - 48px));
   margin: 0;
   padding: 10px 14px;
@@ -2418,5 +2422,25 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
   line-height: 1.4;
   text-align: center;
   box-shadow: var(--shadow-1);
-  pointer-events: none;
+  pointer-events: auto;
+}
+
+.reader > .translation-note[hidden] {
+  display: none;
+}
+
+.translation-note-retry {
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.translation-note-retry[hidden] {
+  display: none;
 }

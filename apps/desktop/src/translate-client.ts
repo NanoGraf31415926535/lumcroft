@@ -23,7 +23,15 @@ const LOCAL_LIMIT = 160;
 const REQUEST_TEXTS = 8;
 /// A long paragraph is split here before it reaches the Worker's size check.
 const LONG_TEXT = 12_000;
-const ATTEMPTS = 2;
+/// The Worker is tried first so its Postgres cache answers repeated pages.
+/// Its shared address is often refused by the free endpoint, so a failure
+/// falls back to the same free endpoint from the reader's own address.
+const WORKER_TIMEOUT_MS = 4_500;
+const BROWSER_TIMEOUT_MS = 12_000;
+const BROWSER_ATTEMPTS = 2;
+/// One browser request stays small enough for a GET address.
+const BROWSER_REQUEST_CHARS = 1_500;
+const BROWSER_ENDPOINT = "https://clients5.google.com/translate_a/t";
 const local = new Map<string, string>();
 let loaded = false;
 
@@ -137,7 +145,7 @@ async function requestTranslation(
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
-  const timer = window.setTimeout(() => controller.abort(), 30_000);
+  const timer = window.setTimeout(() => controller.abort(), WORKER_TIMEOUT_MS);
   try {
     const response = await fetch(`${workerBase()}/v1/translate`, {
       method: "POST",
@@ -154,13 +162,74 @@ async function requestTranslation(
       detected?: unknown;
     };
     const rows = Array.isArray(body.texts) ? body.texts : [];
-    if (rows.length !== texts.length || rows.some((row) => typeof row !== "string")) {
+    if (
+      rows.length !== texts.length ||
+      rows.some((row) => typeof row !== "string" || !row.trim())
+    ) {
       throw new Error("The translation service sent an answer that could not be read.");
     }
     return {
       texts: rows as string[],
       detected: typeof body.detected === "string" ? body.detected : "",
     };
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/// Read one answer of the free Google endpoint: one `[text, language]` pair
+/// for each `q` that was sent.
+export function parseBrowserBatch(
+  payload: unknown,
+  count: number,
+): { texts: string[]; detected: string } {
+  if (!Array.isArray(payload)) {
+    throw new Error("The translation service sent an answer that could not be read.");
+  }
+  const rows = payload;
+  const texts = rows.map((row) =>
+    Array.isArray(row) && typeof row[0] === "string" ? row[0].trim() : "",
+  );
+  if (texts.length !== count || texts.some((text) => !text)) {
+    throw new Error("The translation service sent an answer that could not be read.");
+  }
+  const first = rows[0];
+  const detected = Array.isArray(first) && typeof first[1] === "string" ? first[1] : "";
+  return { texts, detected };
+}
+
+/// Ask the free Google endpoint directly from the reader. The Worker's shared
+/// address is refused by that endpoint, while the reader's own address is not.
+async function requestBrowserTranslation(
+  texts: string[],
+  target: string,
+  source: string,
+  signal?: AbortSignal,
+): Promise<{ texts: string[]; detected: string }> {
+  throwIfAborted(signal);
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = window.setTimeout(() => controller.abort(), BROWSER_TIMEOUT_MS);
+  try {
+    const params = new URLSearchParams();
+    params.set("client", "dict-chrome-ex");
+    params.set("sl", source);
+    params.set("tl", target);
+    for (const text of texts) {
+      params.append("q", text);
+    }
+    const response = await fetch(`${BROWSER_ENDPOINT}?${params.toString()}`, {
+      method: "GET",
+      headers: { accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`The translation service answered ${response.status}.`);
+    }
+    const payload = (await response.json()) as unknown;
+    return parseBrowserBatch(payload, texts.length);
   } finally {
     window.clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
@@ -181,18 +250,18 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/// Split a very long paragraph into pieces that fit one request.
-export function splitLongText(text: string): string[] {
+/// Split a text into pieces that fit one request.
+function splitText(text: string, limit: number): string[] {
   const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= LONG_TEXT) {
+  if (clean.length <= limit) {
     return [clean];
   }
   const pieces: string[] = [];
   let rest = clean;
-  while (rest.length > LONG_TEXT) {
-    let cut = rest.lastIndexOf(" ", LONG_TEXT);
-    if (cut < Math.floor(LONG_TEXT * 0.5)) {
-      cut = LONG_TEXT;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf(" ", limit);
+    if (cut < Math.floor(limit * 0.5)) {
+      cut = limit;
     }
     const piece = rest.slice(0, cut).trim();
     if (piece) {
@@ -206,24 +275,29 @@ export function splitLongText(text: string): string[] {
   return pieces;
 }
 
-async function requestWithRetry(
+/// Split a very long paragraph into pieces that fit one request.
+export function splitLongText(text: string): string[] {
+  return splitText(text, LONG_TEXT);
+}
+
+async function requestBrowserWithRetry(
   texts: string[],
   target: string,
   source: string,
   signal?: AbortSignal,
 ): Promise<{ texts: string[]; detected: string }> {
   let last: unknown;
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < BROWSER_ATTEMPTS; attempt += 1) {
     throwIfAborted(signal);
     try {
-      return await requestTranslation(texts, target, source, signal);
+      return await requestBrowserTranslation(texts, target, source, signal);
     } catch (error) {
       last = error;
       if (signal?.aborted) {
         throw error;
       }
-      if (attempt < ATTEMPTS - 1) {
-        await pause(300, signal);
+      if (attempt < BROWSER_ATTEMPTS - 1) {
+        await pause(250, signal);
       }
     }
   }
@@ -232,9 +306,9 @@ async function requestWithRetry(
     : new Error("The translation service did not answer.");
 }
 
-/// Translate the missing texts in small groups. If one group fails, each
-/// paragraph in it gets its own retry, so one bad paragraph cannot block the
-/// rest of the page. Every returned text is non-empty.
+/// Translate the missing texts in small groups. The Worker is tried first;
+/// when its shared address is refused, the reader's own address asks the same
+/// free endpoint. Every returned text is non-empty.
 async function translateMissing(
   missing: string[],
   target: string,
@@ -242,88 +316,75 @@ async function translateMissing(
   signal?: AbortSignal,
 ): Promise<{ byText: Map<string, string>; detected: string }> {
   const byText = new Map<string, string>();
+  const parts = new Map<string, string[]>();
+  const items: { original: string; piece: string }[] = [];
+  for (const text of missing) {
+    const pieces =
+      text.length > BROWSER_REQUEST_CHARS ? splitText(text, BROWSER_REQUEST_CHARS) : [text];
+    for (const piece of pieces) {
+      if (piece.trim()) {
+        items.push({ original: text, piece });
+      }
+    }
+  }
+  const groups: { original: string; piece: string }[][] = [];
+  let current: { original: string; piece: string }[] = [];
+  let chars = 0;
+  const flush = () => {
+    if (current.length > 0) {
+      groups.push(current);
+      current = [];
+      chars = 0;
+    }
+  };
+  for (const item of items) {
+    if (current.length >= REQUEST_TEXTS || chars + item.piece.length > BROWSER_REQUEST_CHARS) {
+      flush();
+    }
+    current.push(item);
+    chars += item.piece.length;
+  }
+  flush();
+
   let detected = "";
-  let firstError: unknown = null;
-  for (let start = 0; start < missing.length; start += REQUEST_TEXTS) {
+  let workerDown = false;
+  for (const group of groups) {
     throwIfAborted(signal);
-    const chunk = missing.slice(start, start + REQUEST_TEXTS);
-    let values: string[] | null = null;
-    try {
-      const answer = await requestWithRetry(chunk, target, source, signal);
-      if (answer.detected && !detected) {
-        detected = answer.detected;
-      }
-      if (
-        answer.texts.length === chunk.length &&
-        answer.texts.every((value) => typeof value === "string" && value.trim())
-      ) {
-        values = answer.texts;
-      }
-    } catch (error) {
-      if (signal?.aborted) {
-        throw error;
-      }
-      firstError = error;
-    }
-    if (values) {
-      chunk.forEach((text, index) => {
-        const translated = values![index]!;
-        byText.set(text, translated);
-        local.set(cacheKey(source, target, text), translated);
-      });
-      continue;
-    }
-    // Retry one paragraph at a time in order, so a refused page never turns
-    // into a burst of parallel requests.
-    const results: (string | null)[] = [];
-    for (const text of chunk) {
-      throwIfAborted(signal);
-      let last: unknown = firstError;
-      let translatedFound: string | null = null;
-      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-        throwIfAborted(signal);
-        try {
-          const one = await requestTranslation([text], target, source, signal);
-          if (one.detected && !detected) {
-            detected = one.detected;
-          }
-          const translated = one.texts[0];
-          if (typeof translated === "string" && translated.trim()) {
-            translatedFound = translated;
-            break;
-          }
-        } catch (error) {
-          last = error;
-          if (signal?.aborted) {
-            throw error;
-          }
-          if (attempt < ATTEMPTS - 1) {
-            await pause(250, signal);
-          }
+    const pieces = group.map((item) => item.piece);
+    let answer: { texts: string[]; detected: string } | null = null;
+    if (!workerDown) {
+      try {
+        answer = await requestTranslation(pieces, target, source, signal);
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error;
         }
+        workerDown = true;
       }
-      if (translatedFound === null && firstError === null) {
-        firstError = last;
-      }
-      results.push(translatedFound);
     }
-    throwIfAborted(signal);
-    let complete = true;
-    chunk.forEach((text, index) => {
-      const translated = results[index];
-      if (typeof translated === "string" && translated.trim()) {
-        byText.set(text, translated);
-        local.set(cacheKey(source, target, text), translated);
-      } else {
-        complete = false;
+    if (!answer) {
+      answer = await requestBrowserWithRetry(pieces, target, source, signal);
+    }
+    if (answer.detected && !detected) {
+      detected = answer.detected;
+    }
+    group.forEach((item, index) => {
+      const translated = answer!.texts[index]?.trim() ?? "";
+      if (!translated) {
+        throw new Error("The translation service did not translate every paragraph.");
       }
+      const list = parts.get(item.original) ?? [];
+      list.push(translated);
+      parts.set(item.original, list);
     });
-    if (!complete) {
-      saveLocal();
-      throw firstError instanceof Error
-        ? firstError
-        : new Error("One paragraph could not be translated.");
+  }
+  for (const [original, list] of parts) {
+    const joined = list.join(" ").trim();
+    if (!joined) {
+      throw new Error("The translation service did not translate every paragraph.");
     }
+    byText.set(original, joined);
+    local.set(cacheKey(source, target, original), joined);
   }
   saveLocal();
   return { byText, detected };

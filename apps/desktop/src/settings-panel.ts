@@ -18,6 +18,7 @@ import type { FontFace } from "./fonts";
 import { defaultSettings } from "./settings-defaults";
 import type { Settings } from "./types";
 import { listBox, slider as kitSlider, toggle } from "./controls";
+import { LANGUAGES, currentLanguage, languageInfo } from "./i18n";
 
 type Patch = Partial<Settings>;
 
@@ -215,6 +216,69 @@ export function settingsPanel(
     }
     paintSample();
   };
+
+  // The translation. The target starts as the app language, and the reader
+  // keeps the original layout and place while the text changes.
+  const translation = group("Translation");
+  const targetOptions = [
+    {
+      value: "",
+      label: `App language (${languageInfo(currentLanguage()).name})`,
+    },
+    ...LANGUAGES.map((item) => ({
+      value: item.code,
+      label: `${item.name} (${item.code === "zh-Hans" ? "zh-CN" : item.code})`,
+    })),
+  ];
+  const translateSwitch = switchRow(
+    "Translate this book",
+    current.translate_book === true,
+    (value) => {
+      update({
+        translate_book: value,
+        translate_target: value
+          ? (current.translate_target ?? "").trim() || currentLanguage()
+          : (current.translate_target ?? ""),
+        show_original: value ? current.show_original === true : false,
+      });
+    },
+  );
+  const targetSelect = listBox({
+    label: "Target language",
+    value: current.translate_target ?? "",
+    options: targetOptions,
+    onChange: (value) => update({ translate_target: value }),
+  });
+  const targetLabel = document.createElement("span");
+  targetLabel.className = "type-label";
+  targetLabel.textContent = "Target language";
+  const targetRow = document.createElement("div");
+  targetRow.className = "type-row type-translation-target";
+  targetRow.append(targetLabel, targetSelect.element);
+  const originalSwitch = switchRow(
+    "Show original text",
+    current.show_original === true,
+    (value) => update({ show_original: value }),
+  );
+  const translateNote = document.createElement("p");
+  translateNote.className = "type-note";
+  translateNote.textContent =
+    "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.";
+  refreshers.push(
+    () => translateSwitch.set(current.translate_book === true),
+    () => targetSelect.set(current.translate_target ?? ""),
+    () => originalSwitch.set(current.show_original === true),
+    () => {
+      const on = current.translate_book === true;
+      targetRow.hidden = !on;
+      originalSwitch.element.hidden = !on;
+      translateNote.hidden = !on;
+    },
+  );
+  translation.append(translateSwitch.element, targetRow, originalSwitch.element, translateNote);
+  targetRow.hidden = current.translate_book !== true;
+  originalSwitch.element.hidden = current.translate_book !== true;
+  translateNote.hidden = current.translate_book !== true;
 
   // The face.
   const typeface = group("Typeface");
@@ -441,7 +505,7 @@ export function settingsPanel(
     paintSample();
   });
 
-  panel.append(typeface, text, page, turn, reset);
+  panel.append(translation, typeface, text, page, turn, reset);
   paintWeight();
   paintSample();
   return panel;

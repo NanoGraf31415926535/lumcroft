@@ -2276,3 +2276,108 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
   gap: var(--space-sm);
   margin-top: var(--space-md);
 }
+
+/* Copies of one work on the book details screen. */
+.details-copies {
+  margin-top: var(--space-lg);
+}
+
+.details-copy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-sm);
+}
+
+.details-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.details-copy:hover {
+  border-color: var(--muted);
+}
+
+.details-copy.is-chosen {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.details-copy-title {
+  font-size: var(--text-label);
+}
+
+.details-copy-meta {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+/* Translation sits over the measured original block, so the layout, page
+   count and anchors never move. The original words stay in the DOM. */
+.translated-block {
+  position: relative;
+}
+
+.translation-original {
+  display: inline;
+}
+
+.translation-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding-inline-start: inherit;
+  background: transparent;
+  color: var(--reader-ink);
+  text-indent: inherit;
+  text-align: inherit;
+  hyphens: inherit;
+  -webkit-hyphens: inherit;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.translated-block.is-translated > .translation-original {
+  visibility: hidden;
+}
+
+.translated-block.is-original > .translation-overlay,
+.flow.show-original .translated-block > .translation-overlay {
+  display: none;
+}
+
+.translated-block.is-original > .translation-original,
+.flow.show-original .translated-block > .translation-original {
+  visibility: visible;
+}
+
+/* One small note when translation is not available; the original stays. */
+.reader > .translation-note {
+  position: absolute;
+  left: 16px;
+  bottom: 64px;
+  z-index: 8;
+  max-width: min(360px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--dialog);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-1);
+}

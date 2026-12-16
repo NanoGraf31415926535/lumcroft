@@ -1,0 +1,303 @@
+// Book translation and edition counts, tested against a real Postgres and
+// stand-ins for the free Google endpoint and Open Library.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, before, beforeEach, test } from "node:test";
+
+import { PGlite } from "@electric-sql/pglite";
+
+import { handleApi, type ApiEnv } from "../src/api.ts";
+import { chunkText, parseGoogleTranslation, translationHash } from "../src/translate.ts";
+import type { Db, Query } from "../src/db.ts";
+
+const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
+
+let pg: PGlite;
+let db: Db;
+
+function pgliteDb(database: PGlite): Db {
+  return {
+    async run(_owner, queries: Query[]) {
+      const answers: Record<string, unknown>[][] = [];
+      for (const query of queries) {
+        const answer = await database.query(query.text, (query.values ?? []) as never[]);
+        answers.push(answer.rows as Record<string, unknown>[]);
+      }
+      return answers;
+    },
+  };
+}
+
+const realFetch = globalThis.fetch;
+let googleCalls: string[] = [];
+let editionCalls: string[] = [];
+let googleAnswer: (url: URL) => Response | Promise<Response> = (url) => {
+  const q = url.searchParams.get("q") ?? "";
+  return json([[["DE:" + q, q, null, null, 10]], null, "en"]);
+};
+let searchAnswer: () => Response | Promise<Response> = () =>
+  json({
+    docs: [
+      {
+        title: "We",
+        author_name: ["Yevgeny Zamyatin"],
+        first_publish_year: 1924,
+        edition_count: 42,
+        key: "/works/OL123W",
+      },
+    ],
+  });
+let editionsAnswer: () => Response | Promise<Response> = () =>
+  json({
+    entries: [
+      { languages: [{ key: "/languages/eng" }] },
+      { languages: [{ key: "/languages/ger" }] },
+      { languages: [{ key: "/languages/ger" }, { key: "/languages/eng" }] },
+    ],
+  });
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+before(async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith("https://translate.googleapis.com/")) {
+      googleCalls.push(url);
+      return googleAnswer(new URL(url));
+    }
+    if (url.startsWith("https://openlibrary.org/")) {
+      editionCalls.push(url);
+      if (url.includes("/search.json")) {
+        return searchAnswer();
+      }
+      if (url.includes("/editions.json")) {
+        return editionsAnswer();
+      }
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+
+  pg = await PGlite.create();
+  for (const name of [
+    "0001_schema.sql",
+    "0002_rls.sql",
+    "0003_shelf.sql",
+    "0004_ai.sql",
+    "0005_auth.sql",
+    "0006_highlight_ranges.sql",
+    "0007_reading_stats.sql",
+    "0008_admin.sql",
+    "0009_translate.sql",
+  "0010_chosen_copy.sql",
+  ]) {
+    await pg.exec(await readFile(join(folder, name), "utf8"));
+  }
+  db = pgliteDb(pg);
+});
+
+beforeEach(async () => {
+  googleCalls = [];
+  editionCalls = [];
+  googleAnswer = (url) => {
+    const q = url.searchParams.get("q") ?? "";
+    return json([[["DE:" + q, q, null, null, 10]], null, "en"]);
+  };
+  await pg.exec("delete from translations; delete from edition_counts; delete from ai_use;");
+});
+
+after(async () => {
+  globalThis.fetch = realFetch;
+  await pg.close();
+});
+
+const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({
+  TRANSLATE_RATE_PER_MINUTE: "1000",
+  TRANSLATE_RATE_PER_HOUR: "10000",
+  EDITIONS_RATE_PER_MINUTE: "1000",
+  EDITIONS_RATE_PER_HOUR: "10000",
+  ...extra,
+});
+
+async function translate(
+  body: unknown,
+  options: { env?: ApiEnv; ip?: string } = {},
+): Promise<Response> {
+  const request = new Request("https://shelf.test/v1/translate", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": options.ip ?? "203.0.113.10",
+    },
+    body: JSON.stringify(body),
+  });
+  const answer = await handleApi(request, options.env ?? env(), async () => db);
+  assert.ok(answer, "the translate address belongs to the API");
+  return answer;
+}
+
+async function editions(
+  query: string,
+  options: { env?: ApiEnv; ip?: string } = {},
+): Promise<Response> {
+  const request = new Request(`https://shelf.test/v1/editions?${query}`, {
+    method: "GET",
+    headers: { "cf-connecting-ip": options.ip ?? "203.0.113.11" },
+  });
+  const answer = await handleApi(request, options.env ?? env(), async () => db);
+  assert.ok(answer, "the editions address belongs to the API");
+  return answer;
+}
+
+test("a paragraph is translated once and the second call is a cache hit", async () => {
+  googleAnswer = (url) => {
+    const q = url.searchParams.get("q") ?? "";
+    return json([[["Hallo ", "Hello "], ["Welt", "world"]], null, "en"]);
+  };
+  const first = await translate({
+    texts: ["Hello world"],
+    source: "auto",
+    target: "de",
+  });
+  assert.equal(first.status, 200);
+  const firstBody = (await first.json()) as {
+    texts: string[];
+    detected: string;
+    cached: boolean;
+    hits: number;
+    total: number;
+  };
+  assert.deepEqual(firstBody.texts, ["Hallo Welt"]);
+  assert.equal(firstBody.detected, "en");
+  assert.equal(firstBody.cached, false);
+  assert.equal(firstBody.hits, 0);
+  assert.equal(firstBody.total, 1);
+  assert.equal(googleCalls.length, 1);
+  const called = new URL(googleCalls[0] ?? "");
+  assert.equal(called.searchParams.get("tl"), "de");
+  assert.equal(called.searchParams.get("sl"), "auto");
+  assert.equal(called.searchParams.get("q"), "Hello world");
+
+  const hash = await translationHash("Hello world", "auto", "de");
+  const rows = await pg.query("select source_lang, target_lang, translated, detected from translations where hash = $1", [hash]);
+  assert.equal(rows.rows.length, 1);
+  assert.equal((rows.rows[0] as { translated: string }).translated, "Hallo Welt");
+  assert.equal((rows.rows[0] as { target_lang: string }).target_lang, "de");
+
+  const second = await translate({ texts: ["Hello world"], source: "auto", target: "de" });
+  const again = (await second.json()) as { texts: string[]; cached: boolean; hits: number };
+  assert.equal(again.cached, true);
+  assert.equal(again.hits, 1);
+  assert.deepEqual(again.texts, ["Hallo Welt"]);
+  assert.equal(googleCalls.length, 1, "the cache answered, the free endpoint was not asked twice");
+});
+
+test("a long paragraph is split into chunks of about 1500 characters and joined", async () => {
+  googleAnswer = (url) => {
+    const q = url.searchParams.get("q") ?? "";
+    return json([[["[" + q.toUpperCase() + "]"]], null, "en"]);
+  };
+  const long = "The house was quiet and the rain went on. ".repeat(120).trim();
+  assert.ok(long.length > 3000);
+  const chunks = chunkText(long);
+  assert.ok(chunks.length >= 2);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= 1500, `chunk is ${String(chunk.length)} characters`);
+  }
+  const answer = await translate({ texts: [long], source: "auto", target: "de" });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { texts: string[]; detected: string };
+  assert.equal(googleCalls.length, chunks.length);
+  assert.equal(body.texts[0], chunks.map((chunk) => `[${chunk.toUpperCase()}]`).join(" "));
+  assert.equal(body.detected, "en");
+});
+
+test("a request with no texts or a bad language code is refused plainly", async () => {
+  const empty = await translate({ texts: [], target: "de" });
+  assert.equal(empty.status, 400);
+  const noTarget = await translate({ texts: ["Hello"], target: "" });
+  assert.equal(noTarget.status, 400);
+  const badTarget = await translate({ texts: ["Hello"], target: "not a code!" });
+  assert.equal(badTarget.status, 400);
+  const noList = await translate({ texts: "Hello", target: "de" });
+  assert.equal(noList.status, 400);
+  assert.equal(googleCalls.length, 0);
+});
+
+test("the free endpoint being down gives a plain 502", async () => {
+  googleAnswer = () => json({ error: "down" }, 500);
+  const answer = await translate({ texts: ["A new unique sentence."], target: "de" });
+  assert.equal(answer.status, 502);
+  const body = (await answer.json()) as { error: string };
+  assert.equal(body.error, "Translation is not available right now.");
+});
+
+test("the per-IP limit answers 429 after the allowed calls", async () => {
+  const tight = env({ TRANSLATE_RATE_PER_MINUTE: "1", TRANSLATE_RATE_PER_HOUR: "100" });
+  googleAnswer = () => json([[["eins"]], null, "en"]);
+  const ip = "203.0.113.55";
+  assert.equal((await translate({ texts: ["One"], target: "de" }, { env: tight, ip })).status, 200);
+  const second = await translate({ texts: ["Two"], target: "de" }, { env: tight, ip });
+  assert.equal(second.status, 429);
+  const body = (await second.json()) as { error: string };
+  assert.match(body.error, /a lot in a short time/);
+});
+
+test("parseGoogleTranslation reads segments and the detected language", () => {
+  const answer = parseGoogleTranslation([
+    [["Hallo ", "Hello ", null, null, 10], ["Welt", "world", null, null, 10]],
+    null,
+    "en",
+  ]);
+  assert.equal(answer.text, "Hallo Welt");
+  assert.equal(answer.detected, "en");
+});
+
+test("Open Library edition languages are counted once and cached", async () => {
+  const first = await editions("title=" + encodeURIComponent("We") + "&author=" + encodeURIComponent("Yevgeny Zamyatin"));
+  assert.equal(first.status, 200);
+  const firstBody = (await first.json()) as {
+    languages: number;
+    editions: number;
+    key: string | null;
+    cached: boolean;
+  };
+  assert.equal(firstBody.languages, 2, "eng and ger are two languages");
+  assert.equal(firstBody.editions, 42);
+  assert.equal(firstBody.key, "/works/OL123W");
+  assert.equal(firstBody.cached, false);
+  assert.equal(editionCalls.length, 2);
+  assert.match(editionCalls[0] ?? "", /search\.json\?q=We(?:\+|%20)Yevgeny(?:\+|%20)Zamyatin&fields=title,author_name,first_publish_year,edition_count,key/);
+  assert.match(editionCalls[1] ?? "", /openlibrary\.org\/works\/OL123W\/editions\.json/);
+
+  const second = await editions("title=" + encodeURIComponent("We") + "&author=" + encodeURIComponent("Yevgeny Zamyatin"));
+  const again = (await second.json()) as { languages: number; cached: boolean };
+  assert.equal(again.cached, true);
+  assert.equal(again.languages, 2);
+  assert.equal(editionCalls.length, 2, "the second look was answered by the cache");
+});
+
+test("a missing Open Library work answers zero instead of failing", async () => {
+  searchAnswer = () => json({ docs: [] });
+  const answer = await editions("title=NoSuchBookAnywhere&author=Nobody");
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { languages: number; editions: number; key: string | null };
+  assert.equal(body.languages, 0);
+  assert.equal(body.editions, 0);
+  assert.equal(body.key, null);
+});
+
+test("Open Library being down gives a plain 502", async () => {
+  searchAnswer = () => json({ error: "down" }, 503);
+  const answer = await editions("title=AnotherMissingBook&author=Somebody");
+  assert.equal(answer.status, 502);
+  const body = (await answer.json()) as { error: string };
+  assert.equal(body.error, "The edition count is not available right now.");
+});

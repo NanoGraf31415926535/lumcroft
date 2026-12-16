@@ -34,6 +34,9 @@ export function defaultSettings(): Settings {
     voice_speed: 1,
     voice_pitch: 1,
     language: "",
+    translate_book: false,
+    translate_target: "",
+    show_original: false,
   };
 }
 
@@ -50,6 +53,14 @@ export function samePageSettings(first: Settings | null, second: Settings | null
     return first === second;
   }
   const pageShape = (settings: Settings) =>
-    JSON.stringify({ ...settings, voice: "", voice_speed: 0, voice_pitch: 0 });
+    JSON.stringify({
+      ...settings,
+      voice: "",
+      voice_speed: 0,
+      voice_pitch: 0,
+      translate_book: false,
+      translate_target: "",
+      show_original: false,
+    });
   return pageShape(first) === pageShape(second);
 }

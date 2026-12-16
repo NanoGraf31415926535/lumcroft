@@ -23,6 +23,8 @@ const migrations = [
   "0006_highlight_ranges.sql",
   "0007_reading_stats.sql",
   "0008_admin.sql",
+  "0009_translate.sql",
+  "0010_chosen_copy.sql",
 ];
 
 let pg: PGlite;

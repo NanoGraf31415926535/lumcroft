@@ -110,6 +110,8 @@ export interface OpenedBook {
   next?: string | null;
   /// One line about the page, such as why it is not in the library.
   notice?: string | null;
+  /// The language of the chosen copy, when one was kept.
+  language?: string | null;
 }
 
 
@@ -474,6 +476,26 @@ export const desktopApi = {
     call<LibraryEntry>("store_add", { book }, () => {
       throw new Error("Downloading a book needs the window.");
     }),
+  editionsCount: async (title: string, author: string | null) => {
+    try {
+      const response = await fetch(
+        `https://pagefold-fetch.artemsakhnyuk33.workers.dev/v1/editions?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
+        { headers: { accept: "application/json" } },
+      );
+      if (!response.ok) {
+        return { languages: 1, editions: 0 };
+      }
+      const body = (await response.json()) as { languages?: unknown; editions?: unknown };
+      return {
+        languages: typeof body.languages === "number" && body.languages > 0 ? Math.floor(body.languages) : 1,
+        editions: typeof body.editions === "number" && body.editions > 0 ? Math.floor(body.editions) : 0,
+      };
+    } catch {
+      return { languages: 1, editions: 0 };
+    }
+  },
+  chooseCopy: async (_path: string, _language?: string | null) => [] as LibraryEntry[],
+  setBookLanguage: async (_path: string, _language: string | null) => [] as LibraryEntry[],
   openExternal: (url: string) =>
     call<void>("open_external", { url }, () => undefined),
   // The account. In a browser preview there is no account, so the pages show

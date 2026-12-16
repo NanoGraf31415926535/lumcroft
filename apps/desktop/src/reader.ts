@@ -72,6 +72,8 @@ import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
+import { currentLanguage } from "./i18n";
+import { translateTexts } from "./translate-client";
 import { coverSource } from "./pages/mod";
 import { starRow, starsText } from "./stars";
 import type {
@@ -222,6 +224,7 @@ export class BookView {
   private readonly searchPrev: HTMLButtonElement;
   private readonly searchNext: HTMLButtonElement;
   private readonly handlers: ReaderHandlers;
+  private readonly translationNote: HTMLElement;
 
   private settings: Settings;
   private book: Document | null = null;
@@ -288,6 +291,14 @@ export class BookView {
   private note = "";
   private ratingLoaded = false;
   private ratingTimer: number | null = null;
+  // Translation of the page: source text per block, translated text per target
+  // and paragraph, and the run token that drops an old answer.
+  private translationSources = new Map<HTMLElement, string>();
+  private translatedTexts = new Map<string, string>();
+  private translationTarget = "";
+  private translationRun = 0;
+  private translationLoading = false;
+  private translationSavedLanguage: string | null | undefined;
   // The place a book opens at, before its parts and pages are known. The saved
   // page counts inside a chapter, so it is put on a part after the measure.
   private pendingPlace: { chapter: number; page: number } | null = null;
@@ -389,6 +400,7 @@ export class BookView {
           </div>
         </div>
       </main>
+      <p class="translation-note" hidden></p>
       <footer class="book-footer">
         <div class="scrubber">
           <span class="scrubber-bubble" hidden></span>
@@ -542,6 +554,7 @@ export class BookView {
     this.pdfButton = must<HTMLButtonElement>(this.element, ".pdf-view-button");
     this.pdfStage = must(this.element, ".pdf-stage");
     this.bookFooter = must(this.element, ".book-footer");
+    this.translationNote = must(this.element, ".translation-note");
     this.headerCover = must<HTMLImageElement>(this.element, ".header-cover");
     this.scrubber = slider({
       label: "Page in the book",
@@ -742,6 +755,14 @@ export class BookView {
     this.paintRating();
     this.loadRating();
 
+    this.translationRun += 1;
+    this.translationSources = new Map();
+    this.translatedTexts.clear();
+    this.translationTarget = "";
+    this.translationLoading = false;
+    this.translationSavedLanguage = undefined;
+    this.flow.classList.remove("show-original");
+    this.hideTranslationNote();
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
     this.startAt(wanted, page);
@@ -981,6 +1002,10 @@ export class BookView {
       return;
     }
     const pageChanged = !samePageSettings(next, this.settings);
+    const translationChanged =
+      next.translate_book !== this.settings.translate_book ||
+      (next.translate_target ?? "") !== (this.settings.translate_target ?? "") ||
+      next.show_original !== this.settings.show_original;
     this.settings = next;
     if (!pageChanged) {
       // A voice, speed or pitch change does not move a word, so the book is
@@ -991,6 +1016,9 @@ export class BookView {
       this.speaker.setVoice(next.voice);
       this.speaker.setRate(next.voice_speed);
       this.speaker.setPitch(next.voice_pitch);
+      if (translationChanged) {
+        this.syncTranslation();
+      }
       return;
     }
     this.applySettings();
@@ -1076,7 +1104,9 @@ export class BookView {
       note.textContent = "This part of the book has no text to show.";
       this.flow.replaceChildren(note);
     } else {
-      this.flow.replaceChildren(chapterElement(part, false));
+      const chapterEl = chapterElement(part, false);
+      this.paintTranslationSources(chapterEl, part.blocks);
+      this.flow.replaceChildren(chapterEl);
     }
     if (this.book?.metadata.pdf_scanned && this.isPdfBook()) {
       const offer = document.createElement("button");
@@ -1599,6 +1629,9 @@ export class BookView {
     this.closeEnd();
     this.updateChrome();
     this.paintListenMark();
+    if (this.countFinal && this.settings.translate_book === true) {
+      this.syncTranslation();
+    }
     if (save) {
       this.scheduleSave();
       this.scheduleChromeHide();
@@ -2282,6 +2315,299 @@ export class BookView {
 
   private refreshTimeLeft(): void {
     this.paintTimeLeft(this.bookPageNow(), this.pagesOnScreen());
+  }
+
+  /// Tag every text block of the chapter with the original text it shows.
+  /// The original DOM stays untouched, so highlights, bookmarks and anchors
+  /// keep using the original words.
+  private paintTranslationSources(chapterEl: HTMLElement, blocks: Block[]): void {
+    this.translationSources = new Map();
+    const elements = Array.from(chapterEl.children) as HTMLElement[];
+    blocks.forEach((block, index) => {
+      const el = elements[index];
+      if (!el) {
+        return;
+      }
+      switch (block.type) {
+        case "paragraph":
+        case "heading":
+        case "quote":
+        case "footnote": {
+          const text = block.content.text.trim();
+          if (text) {
+            this.translationSources.set(el, block.content.text);
+          }
+          break;
+        }
+        case "list": {
+          const items = Array.from(el.querySelectorAll<HTMLElement>("li"));
+          items.forEach((item, itemIndex) => {
+            const text = block.items[itemIndex]?.text?.trim() ?? "";
+            if (text) {
+              this.translationSources.set(item, text);
+            }
+          });
+          break;
+        }
+        case "table": {
+          const cells = Array.from(el.querySelectorAll<HTMLElement>("th, td"));
+          const all = [...block.header, ...block.rows.flat()];
+          cells.forEach((cell, cellIndex) => {
+            const text = all[cellIndex]?.text?.trim() ?? "";
+            if (text) {
+              this.translationSources.set(cell, text);
+            }
+          });
+          break;
+        }
+        default:
+          break;
+      }
+    });
+  }
+
+  private translationTargetLanguage(): string {
+    const selected = (this.settings.translate_target ?? "").trim();
+    if (selected) {
+      return selected;
+    }
+    const original = (this.book?.metadata.language ?? "").trim().toLowerCase();
+    const saved = (this.entry?.language ?? "").trim();
+    if (saved && original && saved.toLowerCase() !== original) {
+      return saved;
+    }
+    return currentLanguage();
+  }
+
+  private translationKey(target: string, text: string): string {
+    return `${target}\u0000${text}`;
+  }
+
+  private hideTranslationNote(): void {
+    if (!this.translationNote) {
+      return;
+    }
+    this.translationNote.hidden = true;
+    this.translationNote.textContent = "";
+  }
+
+  private showTranslationNote(): void {
+    if (!this.translationNote) {
+      return;
+    }
+    this.translationNote.textContent =
+      "Translation is not available right now. Showing the original text.";
+    this.translationNote.hidden = false;
+  }
+
+  private applyOriginalMode(): void {
+    this.flow.classList.toggle(
+      "show-original",
+      this.settings.translate_book === true && this.settings.show_original === true,
+    );
+  }
+
+  /// Remove every translation node and put the original text back. The
+  /// measured layout never depended on the translation, so nothing moves.
+  private clearTranslationDom(): void {
+    for (const el of this.translationSources.keys()) {
+      const overlay = el.querySelector<HTMLElement>(":scope > .translation-overlay");
+      overlay?.remove();
+      const wrapper = el.querySelector<HTMLElement>(":scope > .translation-original");
+      if (wrapper) {
+        while (wrapper.firstChild) {
+          el.insertBefore(wrapper.firstChild, wrapper);
+        }
+        wrapper.remove();
+      }
+      el.classList.remove("translated-block", "is-translated", "is-original");
+    }
+  }
+
+  private clearTranslation(): void {
+    this.translationRun += 1;
+    this.translationLoading = false;
+    this.clearTranslationDom();
+    this.flow.classList.remove("show-original");
+    this.hideTranslationNote();
+    if (this.translationSavedLanguage && this.translationSavedLanguage !== undefined) {
+      this.translationSavedLanguage = undefined;
+      this.rememberBookLanguage(this.book?.metadata.language ?? null);
+    }
+    this.translationTarget = "";
+  }
+
+  private syncTranslation(): void {
+    if (!this.book || !this.countFinal) {
+      return;
+    }
+    this.applyOriginalMode();
+    if (this.settings.translate_book !== true) {
+      this.clearTranslation();
+      return;
+    }
+    const target = this.translationTargetLanguage();
+    if (target !== this.translationTarget) {
+      this.clearTranslationDom();
+      this.translationTarget = target;
+      this.translationSavedLanguage = undefined;
+    }
+    const elements = this.visibleTranslationBlocks();
+    const pending: Array<{ el: HTMLElement; text: string }> = [];
+    for (const el of elements) {
+      const text = (this.translationSources.get(el) ?? "").trim();
+      if (!text) {
+        continue;
+      }
+      const held = this.translatedTexts.get(this.translationKey(target, text));
+      if (held !== undefined) {
+        this.decorateTranslatedBlock(el, held);
+      } else {
+        pending.push({ el, text });
+      }
+    }
+    if (pending.length === 0) {
+      if (!this.translationLoading) {
+        this.hideTranslationNote();
+      }
+      return;
+    }
+    const unique = [...new Set(pending.map((item) => item.text))];
+    const run = ++this.translationRun;
+    this.translationLoading = true;
+    void translateTexts(unique, target)
+      .then((answer) => {
+        unique.forEach((text, index) => {
+          const value = answer.texts[index];
+          if (typeof value === "string" && value.trim()) {
+            this.translatedTexts.set(this.translationKey(target, text), value);
+          }
+        });
+        if (run !== this.translationRun || this.settings.translate_book !== true) {
+          return;
+        }
+        if (this.translationTarget !== target) {
+          return;
+        }
+        this.translationLoading = false;
+        this.hideTranslationNote();
+        for (const item of pending) {
+          if (!item.el.isConnected || !this.translationSources.has(item.el)) {
+            continue;
+          }
+          const value = this.translatedTexts.get(this.translationKey(target, item.text));
+          if (value !== undefined && value.trim()) {
+            this.decorateTranslatedBlock(item.el, value);
+          }
+        }
+        this.rememberTranslatedLanguage(target);
+      })
+      .catch(() => {
+        if (run !== this.translationRun) {
+          return;
+        }
+        this.translationLoading = false;
+        this.showTranslationNote();
+      });
+  }
+
+  /// The blocks of this part that touch the page or spread on the screen.
+  private visibleTranslationBlocks(): HTMLElement[] {
+    const flowRect = this.flow.getBoundingClientRect();
+    const band = this.pageWidth + this.pageGap;
+    const columns = new Set<number>();
+    const shown = this.pagesOnScreen();
+    for (let step = 0; step < shown; step += 1) {
+      const pageIndex = this.firstPage + step;
+      if (pageIndex < this.pageColumns.length) {
+        columns.add(this.pageColumns[pageIndex] ?? 0);
+      }
+    }
+    if (columns.size === 0) {
+      columns.add(0);
+    }
+    const visible: HTMLElement[] = [];
+    for (const el of this.translationSources.keys()) {
+      let onPage = false;
+      const rects = Array.from(el.getClientRects());
+      for (const rect of rects) {
+        if (rect.width < 1 || rect.height < 1) {
+          continue;
+        }
+        const column = Math.floor((rect.left - flowRect.left) / Math.max(1, band));
+        if (columns.has(column)) {
+          onPage = true;
+          break;
+        }
+      }
+      if (onPage) {
+        visible.push(el);
+      }
+    }
+    return visible;
+  }
+
+  private decorateTranslatedBlock(el: HTMLElement, translated: string): void {
+    if (!translated.trim()) {
+      return;
+    }
+    let overlay = el.querySelector<HTMLElement>(":scope > .translation-overlay");
+    if (!overlay) {
+      const wrapper = document.createElement("span");
+      wrapper.className = "translation-original";
+      while (el.firstChild) {
+        wrapper.append(el.firstChild);
+      }
+      overlay = document.createElement("span");
+      overlay.className = "translation-overlay";
+      overlay.dir = "auto";
+      el.append(wrapper, overlay);
+      el.classList.add("translated-block");
+    }
+    if (overlay.textContent !== translated) {
+      overlay.textContent = translated;
+      overlay.style.fontSize = "";
+      this.fitTranslationOverlay(el, overlay);
+    }
+    el.classList.add("is-translated");
+    el.classList.remove("is-original");
+  }
+
+  /// Shrink a translation just enough to fit the measured original block.
+  private fitTranslationOverlay(el: HTMLElement, overlay: HTMLElement): void {
+    const maxHeight = el.clientHeight;
+    if (maxHeight <= 0) {
+      return;
+    }
+    let scale = 1;
+    let guard = 0;
+    overlay.style.fontSize = "";
+    while (overlay.scrollHeight > maxHeight + 1 && scale > 0.62 && guard < 8) {
+      const ratio = maxHeight / Math.max(1, overlay.scrollHeight);
+      scale = Math.max(0.62, scale * Math.max(0.82, Math.min(0.98, ratio)));
+      overlay.style.fontSize = `${scale}em`;
+      guard += 1;
+    }
+  }
+
+  private rememberTranslatedLanguage(target: string): void {
+    if (this.translationSavedLanguage === target) {
+      return;
+    }
+    this.translationSavedLanguage = target;
+    this.rememberBookLanguage(target);
+  }
+
+  private rememberBookLanguage(language: string | null): void {
+    const path = this.bookPath;
+    if (!path || !this.entry) {
+      return;
+    }
+    if ((this.entry.language ?? null) === language) {
+      return;
+    }
+    this.entry = { ...this.entry, language };
+    void api.setBookLanguage(path, language).catch(() => undefined);
   }
 
   private scheduleSave(): void {
@@ -4443,15 +4769,38 @@ export class BookView {
     });
 
     this.stage.addEventListener("click", (event) => {
-      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
-      if (!anchor) {
+      const target = event.target as HTMLElement;
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
+      if (anchor) {
+        event.preventDefault();
+        const href = anchor.getAttribute("href");
+        if (href) {
+          void api.openExternal(href).catch(() => undefined);
+        }
+        return;
+      }
+      if (this.settings.translate_book !== true || this.settings.show_original === true) {
+        return;
+      }
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) {
+        return;
+      }
+      const block = target.closest<HTMLElement>(
+        ".translation-overlay, .translated-block.is-original",
+      );
+      if (!block) {
+        return;
+      }
+      const parent = block.classList.contains("translated-block")
+        ? block
+        : block.closest<HTMLElement>(".translated-block");
+      if (!parent) {
         return;
       }
       event.preventDefault();
-      const href = anchor.getAttribute("href");
-      if (href) {
-        void api.openExternal(href).catch(() => undefined);
-      }
+      event.stopPropagation();
+      parent.classList.toggle("is-original");
     });
 
     this.stage.addEventListener("pointerdown", (event) => {
@@ -4534,6 +4883,13 @@ export class BookView {
         !activeSelection.isCollapsed &&
         activeSelection.anchorNode &&
         this.flow.contains(activeSelection.anchorNode)
+      ) {
+        return;
+      }
+      if (
+        (event.target as Element | null)?.closest?.(
+          ".translation-overlay, .translated-block.is-original",
+        )
       ) {
         return;
       }

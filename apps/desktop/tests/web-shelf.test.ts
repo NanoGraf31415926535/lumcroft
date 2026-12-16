@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  chooseCopy,
+  chosenCopyFor,
+  copiesOf,
   entries,
   fileName,
   packShelfDocument,
@@ -13,6 +16,7 @@ import {
   shelfDocumentOf,
   shelfOfDocument,
   unpackShelfDocument,
+  workIdOf,
 } from "../src/platform/web-shelf.ts";
 import type { Document } from "../src/types.ts";
 
@@ -180,6 +184,31 @@ test("saved book text travels to the Worker gzipped and comes back whole", async
   // A shelf written by an older build keeps its plain chapter array.
   const plain = await unpackShelfDocument(raw);
   assert.equal(plain.saved_pages[0]?.chapters.length, 1);
+});
+
+test("an Arabic title has its own work id and a chosen copy wins after a reload", () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  const arabic = documentOf("نحن");
+  arabic.metadata.author = "يفغيني زامياتين";
+  putBook(state, "/books/arabic-one.epub", arabic);
+  putBook(state, "/books/arabic-two.epub", arabic);
+  assert.notEqual(workIdOf("نحن", "يفغيني زامياتين"), "|");
+  assert.equal(copiesOf(state, "/books/arabic-one.epub").length, 2);
+  chooseCopy(state, "/books/arabic-two.epub");
+  assert.equal(chosenCopyFor(state, "/books/arabic-one.epub"), "/books/arabic-two.epub");
+  const back = shelfOfDocument(shelfDocumentOf(state));
+  assert.equal(chosenCopyFor(back, "/books/arabic-one.epub"), "/books/arabic-two.epub");
 });
 
 test("a file name is the last part of a path", () => {

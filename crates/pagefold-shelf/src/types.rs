@@ -48,6 +48,13 @@ pub struct Book {
     /// A file that was opened from this machine has nothing here.
     #[serde(default)]
     pub from_store: Option<StoreSource>,
+    /// The language of the chosen copy, such as the target of a translation.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// The work this copy belongs to, shared by store editions, uploads and
+    /// translated views.
+    #[serde(default)]
+    pub work_id: Option<String>,
 }
 
 impl Book {
@@ -69,6 +76,8 @@ impl Book {
             cover_path: None,
             collections: Vec::new(),
             from_store: None,
+            language: None,
+            work_id: None,
         }
     }
 }
@@ -85,6 +94,20 @@ pub struct StoreSource {
     pub licence: String,
     #[serde(default)]
     pub licence_url: String,
+}
+
+/// The copy of one work that the reader chose, so every open gives it back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChosenCopy {
+    /// Normalized work id: the title and author of the same book.
+    pub work: String,
+    /// Id of the book on the shelf that holds the chosen copy.
+    pub book: String,
+    /// The language of that copy, such as the target of a translation.
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub updated_at: u64,
 }
 
 /// A star rating and a short private note for one book.

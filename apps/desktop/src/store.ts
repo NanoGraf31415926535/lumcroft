@@ -9,6 +9,7 @@ import { api, errorMessage } from "./api";
 import { playMotion } from "./motion";
 import { icon, ICON_SIZE } from "./icons";
 import { currentLanguage } from "./i18n";
+import { countsText } from "./counts";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
@@ -113,6 +114,7 @@ function cardOf(
   paint: () => void,
   retry: (book: CatalogBook) => void,
   saved: (entry: LibraryEntry) => void,
+  knownLanguages: Map<string, number>,
 ): HTMLElement {
   const card = element("article", "store-card");
   card.append(coverOf(book));
@@ -127,6 +129,14 @@ function cardOf(
   );
   const meta = [book.subject, book.language.toUpperCase(), book.licence].filter(Boolean).join(" · ");
   body.append(element("p", "store-meta", meta));
+
+  const counts = element(
+    "p",
+    "store-counts",
+    countsText(book.copies ?? 1, knownLanguages.get(book.id) ?? 1),
+  );
+  counts.dataset.book = book.id;
+  body.append(counts);
 
   const source = element("p", "store-source");
   const link = element("a", undefined, sourceOf(book).name);
@@ -222,6 +232,8 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const adding = new Set<string>();
   const failed = new Map<string, string>();
   const progress = new Map<string, { received: number; total: number | null }>();
+  const languages = new Map<string, number>();
+  const pendingLanguages = new Set<string>();
 
   const head = element("header", "page-head");
   const words = element("div", "page-title");
@@ -285,6 +297,37 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   foot.append(document.createTextNode(" and the book is removed the same day."));
   page.append(foot);
 
+  const paintCounts = (book: CatalogBook) => {
+    const value = countsText(book.copies ?? 1, languages.get(book.id) ?? 1);
+    for (const node of grid.querySelectorAll<HTMLElement>(".store-counts")) {
+      if (node.dataset.book === book.id) {
+        node.textContent = value;
+      }
+    }
+  };
+
+  const loadLanguages = (books: CatalogBook[]) => {
+    for (const book of books) {
+      if (languages.has(book.id) || pendingLanguages.has(book.id)) {
+        continue;
+      }
+      pendingLanguages.add(book.id);
+      void api
+        .editionsCount(book.title, book.authors[0] ?? null)
+        .then((answer) => {
+          languages.set(book.id, answer.languages);
+          paintCounts(book);
+        })
+        .catch(() => {
+          languages.set(book.id, 1);
+          paintCounts(book);
+        })
+        .finally(() => {
+          pendingLanguages.delete(book.id);
+        });
+    }
+  };
+
   const paint = () => {
     for (const chip of chips) {
       const name = chip.textContent ?? "";
@@ -332,9 +375,10 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       grid.append(
         cardOf(book, adding, failed, progress, paint, retry, (entry) => {
           handlers.storeAdded(entry);
-        }),
+        }, languages),
       );
     }
+    loadLanguages(catalog.books.slice(0, shown));
     if (total > shown) {
       const button = element("button", "button", `Show ${Math.min(PAGE, total - shown)} more`);
       button.type = "button";

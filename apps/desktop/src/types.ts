@@ -49,6 +49,13 @@ export interface Settings {
   /// The saved interface language code, or empty when the account has no
   /// choice yet. The interface still follows the system and local choice.
   language?: string;
+  /// True when the reader shows this book in the target language.
+  translate_book?: boolean;
+  /// The target language code of the translation, or empty for the app
+  /// display language.
+  translate_target?: string;
+  /// True when the translated page shows the original text again.
+  show_original?: boolean;
 }
 
 /// One voice that the system gives the reader.
@@ -100,6 +107,28 @@ export interface LibraryEntry {
   from_folder: boolean;
   /// True when the file in the watched folder is gone. The book stays.
   missing: boolean;
+  /// The language of the chosen copy, such as the target of a translation.
+  language?: string | null;
+  /// The work this copy belongs to, shared by store editions, uploads and
+  /// translated views.
+  work_id?: string;
+}
+
+/// One copy of one work that the account keeps chosen.
+export interface ChosenCopy {
+  work: string;
+  book: string;
+  language: string | null;
+  updated_at?: number;
+}
+
+/// One copy of a work that sits on the shelf, shown on the details screen.
+export interface BookCopy {
+  path: string;
+  title: string;
+  format: string;
+  language: string | null;
+  chosen: boolean;
 }
 
 /// One folder shortcut in the app's own folder picker.
@@ -232,6 +261,13 @@ export interface BookDetails {
   source_url: string | null;
   licence: string | null;
   licence_url: string | null;
+  /// For a store book: copies of the work in the store and languages across
+  /// Open Library editions.
+  copies?: number;
+  languages?: number;
+  /// Copies of this work on the shelf, and which one is chosen.
+  copies_list?: BookCopy[];
+  chosen_copy?: string | null;
 }
 
 export type Style =
@@ -367,6 +403,10 @@ export interface CatalogBook {
   cover_licence: string;
   /// One of Fiction, Poetry, History, Philosophy, Travel, Science, Drama, or null.
   subject: string | null;
+  /// Copies of the same work in the store index.
+  copies?: number;
+  /// Languages across Open Library editions, when it is known.
+  languages?: number;
 }
 
 /// What the store knows after one search.

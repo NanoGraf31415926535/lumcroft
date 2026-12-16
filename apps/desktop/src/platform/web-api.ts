@@ -36,14 +36,20 @@ import type {
 import type { OpenedBook } from "../desktop-api";
 import { parseEpub, parsePdf } from "./web-parse";
 import {
+  chooseCopy,
+  chosenCopyFor,
+  copiesOf,
   entries,
   fileName,
+  normalizeWorkText,
   putBook,
   savePageToShelf,
+  setBookLanguage,
   setPosition,
   forgetShelf,
   shelf,
   updateShelf,
+  workIdOf,
 } from "./web-shelf";
 import type { WebShelf } from "./web-shelf";
 
@@ -346,8 +352,70 @@ function chooseFile(): Promise<File | null> {
 
 
 
-function opened(path: string, document: Document, position: ReadingPosition): OpenedBook {
-  return { path, document, position };
+function opened(
+  path: string,
+  document: Document,
+  position: ReadingPosition,
+  language?: string | null,
+): OpenedBook {
+  return language === undefined ? { path, document, position } : { path, document, position, language };
+}
+
+/// Copies of the same work in the store index: same normalized title and an
+/// author in common.
+function sameStoreWork(
+  first: { title: string; authors?: string[] | null },
+  second: { title: string; authors?: string[] | null },
+): boolean {
+  const titleA = normalizeWorkText(first.title);
+  const titleB = normalizeWorkText(second.title);
+  if (!titleA || titleA !== titleB) {
+    return false;
+  }
+  const authorsA = (first.authors ?? []).map(normalizeWorkText).filter(Boolean);
+  const authorsB = (second.authors ?? []).map(normalizeWorkText).filter(Boolean);
+  if (authorsA.length === 0 || authorsB.length === 0) {
+    return true;
+  }
+  return authorsA.some((author) =>
+    authorsB.some(
+      (other) =>
+        author === other ||
+        author.split(" ").some((part) => part.length > 2 && other.split(" ").includes(part)),
+    ),
+  );
+}
+
+function storeCopiesOf(books: CatalogBook[], book: { title: string; authors?: string[] | null }): number {
+  return Math.max(1, books.filter((item) => sameStoreWork(item, book)).length);
+}
+
+const editionCache = new Map<string, { languages: number; editions: number }>();
+
+async function editionsFor(title: string, author: string | null): Promise<{ languages: number; editions: number }> {
+  const key = workIdOf(title, author);
+  const held = editionCache.get(key);
+  if (held) {
+    return held;
+  }
+  try {
+    const response = await fetch(
+      `/api/v1/editions?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
+      { credentials: "include", headers: { accept: "application/json" } },
+    );
+    if (!response.ok) {
+      throw new Error(`The edition service answered ${response.status}.`);
+    }
+    const body = (await response.json()) as { languages?: unknown; editions?: unknown };
+    const answer = {
+      languages: typeof body.languages === "number" && body.languages > 0 ? Math.floor(body.languages) : 1,
+      editions: typeof body.editions === "number" && body.editions > 0 ? Math.floor(body.editions) : 0,
+    };
+    editionCache.set(key, answer);
+    return answer;
+  } catch {
+    return { languages: 1, editions: 0 };
+  }
 }
 
 async function webStatsRequest(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
@@ -482,8 +550,13 @@ export const webApi: Api = {
       });
       return opened(path, document, { chapter: 0, page: 0, percent: 0 });
     }
-    const state = await shelf();
-    const book = state.books[path];
+    let state = await shelf();
+    let target = path;
+    const chosen = state.books[path] ? chosenCopyFor(state, path) : null;
+    if (chosen && chosen !== path && state.books[chosen]) {
+      target = chosen;
+    }
+    let book = state.books[target];
     if (!book) {
       throw new Error("This book is not in this browser's shelf. Add it from the Store or open a file.");
     }
@@ -496,9 +569,11 @@ export const webApi: Api = {
       );
     }
     await updateShelf((next) => {
-      setPosition(next, path, next.books[path]?.entry.position ?? book.entry.position);
+      setPosition(next, target, next.books[target]?.entry.position ?? book.entry.position);
     });
-    return opened(path, book.document, book.entry.position);
+    state = await shelf();
+    book = state.books[target] ?? book;
+    return opened(target, book.document, book.entry.position, book.entry.language ?? null);
   },
 
   readPdf: async (path: string): Promise<ArrayBuffer> => {
@@ -564,12 +639,25 @@ export const webApi: Api = {
     }
     const { document, entry } = book;
     const words = chapterWords(document);
+    let copies: number | undefined;
+    let languages: number | undefined;
+    if (path.startsWith("store:")) {
+      try {
+        const books = await loadCatalog();
+        const author = entry.author ?? document.metadata.author ?? null;
+        copies = storeCopiesOf(books, { title: entry.title, authors: author ? [author] : [] });
+        languages = (await editionsFor(entry.title, author)).languages;
+      } catch {
+        // The details screen still opens when the store index or Open Library
+        // cannot be reached; the line shows the count it did find.
+      }
+    }
     return {
       path,
       title: entry.title,
       author: entry.author,
       cover: entry.cover,
-      language: document.metadata.language,
+      language: entry.language ?? document.metadata.language,
       description: null,
       format: extension(path),
       chapters: document.chapters.map((_, index) => titleOf(document, index)),
@@ -593,6 +681,16 @@ export const webApi: Api = {
       source_url: path.startsWith("http") ? path : null,
       licence: null,
       licence_url: null,
+      copies,
+      languages,
+      chosen_copy: chosenCopyFor(state, path) ?? path,
+      copies_list: copiesOf(state, path).map((item) => ({
+        path: item.path,
+        title: item.title,
+        format: extension(item.path),
+        language: item.language ?? null,
+        chosen: (chosenCopyFor(state, path) ?? path) === item.path,
+      })),
     };
   },
 
@@ -993,7 +1091,10 @@ export const webApi: Api = {
       );
     });
     return {
-      books: found,
+      books: found.map((book) => ({
+        ...book,
+        copies: storeCopiesOf(books, book),
+      })),
       offline: false,
       cached: false,
       fetched_at: now(),
@@ -1034,6 +1135,25 @@ export const webApi: Api = {
       throw new Error("The book was not added.");
     }
     return entry;
+  },
+
+  editionsCount: async (
+    title: string,
+    author: string | null,
+  ): Promise<{ languages: number; editions: number }> => editionsFor(title, author),
+
+  chooseCopy: async (path: string, language?: string | null): Promise<LibraryEntry[]> => {
+    const state = await updateShelf((next) => {
+      chooseCopy(next, path, language);
+    });
+    return entries(state);
+  },
+
+  setBookLanguage: async (path: string, language: string | null): Promise<LibraryEntry[]> => {
+    const state = await updateShelf((next) => {
+      setBookLanguage(next, path, language);
+    });
+    return entries(state);
   },
 
   openExternal: async (url: string): Promise<void> => {

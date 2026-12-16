@@ -12,6 +12,7 @@
 
 import type {
   BookRating,
+  ChosenCopy,
   Collection,
   Cover,
   Document,
@@ -42,6 +43,7 @@ export interface WebShelf {
   name: string;
   collections: Collection[];
   members: Record<string, string[]>;
+  chosen?: Record<string, ChosenCopy>;
 }
 
 /// The shelf document that the Worker reads and writes.
@@ -57,6 +59,8 @@ interface ShelfBook {
   cover_path: string | null;
   collections: string[];
   from_store: unknown | null;
+  language?: string | null;
+  work_id?: string | null;
 }
 
 interface ShelfDocument {
@@ -97,6 +101,7 @@ interface ShelfDocument {
   /// The Worker keeps these columns; the whole reading page rides along as
   /// one JSON string in `extra`, which the database keeps as it is.
   settings?: Record<string, unknown> | null;
+  chosen_copies?: { work: string; book: string; language: string | null; updated_at?: number }[];
   saved_pages: {
     id: string;
     url: string;
@@ -145,6 +150,9 @@ function startSettings(): Settings {
     voice_speed: 1,
     voice_pitch: 1,
     language: "",
+    translate_book: false,
+    translate_target: "",
+    show_original: false,
   };
 }
 
@@ -162,7 +170,26 @@ function emptyShelf(): WebShelf {
     name: "",
     collections: [],
     members: {},
+    chosen: {},
   };
+}
+
+/// Normalize a title or author for matching the same work across editions.
+export function normalizeWorkText(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    // Keep letters and numbers of every script, so an Arabic or Cyrillic title
+    // has a work id of its own instead of collapsing to an empty string.
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/// The work id of a book: its normalized title and first author.
+export function workIdOf(title: string | null | undefined, author: string | null | undefined): string {
+  return `${normalizeWorkText(title)}|${normalizeWorkText(author)}`;
 }
 
 // The same origin as the page. The Pages worker passes `/api/...` to the
@@ -268,6 +295,8 @@ function toDocument(state: WebShelf): ShelfDocument {
         .filter((item) => (state.members[item.id] ?? []).includes(path))
         .map((item) => item.id),
       from_store: null,
+      language: entry.language ?? null,
+      work_id: entry.work_id ?? workIdOf(entry.title, entry.author),
     });
     positions.push({
       book: path,
@@ -340,6 +369,12 @@ function toDocument(state: WebShelf): ShelfDocument {
     bookmarks,
     ratings,
     settings: settingsColumn(state.settings, state.theme, state.name),
+    chosen_copies: Object.values(state.chosen ?? {}).map((copy) => ({
+      work: copy.work,
+      book: copy.book,
+      language: copy.language ?? null,
+      updated_at: copy.updated_at ?? 0,
+    })),
     saved_pages: saved,
     sessions: state.sessions.map((session) => ({
       id: session.id,
@@ -491,6 +526,17 @@ function fromDocument(document: ShelfDocument): WebShelf {
     created_at: note.created_at,
   }));
 
+  const chosen: Record<string, ChosenCopy> = {};
+  for (const item of document.chosen_copies ?? []) {
+    if (item.work && item.book) {
+      chosen[item.work] = {
+        work: item.work,
+        book: item.book,
+        language: item.language ?? null,
+        updated_at: item.updated_at ?? 0,
+      };
+    }
+  }
   for (const book of document.books ?? []) {
     const position = positions.get(book.id);
     const rating = ratings.get(book.id);
@@ -509,11 +555,14 @@ function fromDocument(document: ShelfDocument): WebShelf {
         state.members[collection.id] = [...(state.members[collection.id] ?? []), book.id];
       }
     }
+    const workId = book.work_id?.trim() || workIdOf(book.title, author);
     const entry: LibraryEntry = {
       id: book.id,
       path: book.id,
       title: book.title,
       author,
+      language: book.language ?? kept?.metadata.language ?? null,
+      work_id: workId,
       cover: storedCover ?? (kept ? coverOf(kept) : null),
       position: {
         chapter: position?.chapter ?? 0,
@@ -562,10 +611,20 @@ function fromDocument(document: ShelfDocument): WebShelf {
       chapters: [],
     } as Document;
     state.books[book.id] = { entry, document: documentForBook };
+    const fallbackWork = entry.work_id || workIdOf(entry.title, entry.author);
+    if (fallbackWork && !chosen[fallbackWork]) {
+      chosen[fallbackWork] = {
+        work: fallbackWork,
+        book: book.id,
+        language: entry.language ?? null,
+        updated_at: position?.updated_at ?? 0,
+      };
+    }
     if (kept) {
       documents.set(book.id, kept);
     }
   }
+  state.chosen = chosen;
 
   state.sessions = (document.sessions ?? []).map((session) => ({
     id: session.id,
@@ -797,11 +856,15 @@ export function newEntry(
   document: Document,
   at = Math.floor(Date.now() / 1000),
 ): LibraryEntry {
+  const title = document.metadata.title ?? fileName(path);
+  const author = document.metadata.author ?? null;
   return {
     id: path,
     path,
-    title: document.metadata.title ?? fileName(path),
-    author: document.metadata.author,
+    title,
+    author,
+    language: document.metadata.language ?? null,
+    work_id: workIdOf(title, author),
     cover: coverOf(document),
     position: { chapter: 0, page: 0, percent: 0 },
     added_at: at,
@@ -821,16 +884,33 @@ export function putBook(
 ): LibraryEntry {
   documents.set(path, document);
   const known = state.books[path]?.entry;
-  const entry: LibraryEntry = known
-    ? {
-        ...known,
-        title: document.metadata.title ?? known.title,
-        author: document.metadata.author ?? known.author,
-        cover: coverOf(document) ?? known.cover,
-        last_opened: options.open ? Math.floor(Date.now() / 1000) : known.last_opened,
-      }
-    : newEntry(path, document);
+  let entry: LibraryEntry;
+  if (known) {
+    const title = document.metadata.title ?? known.title;
+    const author = document.metadata.author ?? known.author;
+    entry = {
+      ...known,
+      title,
+      author,
+      cover: coverOf(document) ?? known.cover,
+      work_id: known.work_id ?? workIdOf(title, author),
+      language: known.language ?? document.metadata.language ?? null,
+      last_opened: options.open ? Math.floor(Date.now() / 1000) : known.last_opened,
+    };
+  } else {
+    entry = newEntry(path, document);
+  }
   state.books[path] = { entry, document };
+  const work = entry.work_id || workIdOf(entry.title, entry.author);
+  state.chosen ??= {};
+  if (work && !state.chosen[work]) {
+    state.chosen[work] = {
+      work,
+      book: path,
+      language: entry.language ?? null,
+      updated_at: Math.floor(Date.now() / 1000),
+    };
+  }
   return entry;
 }
 
@@ -844,6 +924,82 @@ export function savePageToShelf(
   const updated = Boolean(state.books[path]);
   const entry = putBook(state, path, document, { open: false });
   return { entry, updated };
+}
+
+/// Pick one copy of a work for this account. That copy wins on every open.
+export function chooseCopy(state: WebShelf, path: string, language?: string | null): LibraryEntry | null {
+  const book = state.books[path];
+  if (!book) {
+    return null;
+  }
+  state.chosen ??= {};
+  const entry = book.entry;
+  const work = entry.work_id || workIdOf(entry.title, entry.author);
+  if (!work) {
+    return entry;
+  }
+  const nextLanguage = language === undefined ? (entry.language ?? null) : language;
+  book.entry = { ...entry, work_id: work, language: nextLanguage };
+  state.chosen[work] = {
+    work,
+    book: path,
+    language: nextLanguage,
+    updated_at: Math.floor(Date.now() / 1000),
+  };
+  return book.entry;
+}
+
+/// Keep the language of the copy that is being read, such as a translation.
+export function setBookLanguage(state: WebShelf, path: string, language: string | null): void {
+  const book = state.books[path];
+  if (!book) {
+    return;
+  }
+  const entry = book.entry;
+  const work = entry.work_id || workIdOf(entry.title, entry.author);
+  book.entry = { ...entry, work_id: work, language };
+  state.chosen ??= {};
+  if (work && state.chosen[work]?.book === path) {
+    state.chosen[work] = {
+      ...state.chosen[work]!,
+      language,
+      updated_at: Math.floor(Date.now() / 1000),
+    };
+  } else if (work && !state.chosen[work]) {
+    state.chosen[work] = {
+      work,
+      book: path,
+      language,
+      updated_at: Math.floor(Date.now() / 1000),
+    };
+  }
+}
+
+/// The copy that wins for the work of `path`, when it is still on the shelf.
+export function chosenCopyFor(state: WebShelf, path: string): string | null {
+  const book = state.books[path];
+  if (!book) {
+    return null;
+  }
+  const work = book.entry.work_id || workIdOf(book.entry.title, book.entry.author);
+  const chosen = work ? state.chosen?.[work] : undefined;
+  if (chosen && state.books[chosen.book]) {
+    return chosen.book;
+  }
+  return null;
+}
+
+/// Every copy of the same work that sits on the shelf.
+export function copiesOf(state: WebShelf, path: string): LibraryEntry[] {
+  const book = state.books[path];
+  if (!book) {
+    return [];
+  }
+  const work = book.entry.work_id || workIdOf(book.entry.title, book.entry.author);
+  return Object.values(state.books)
+    .filter((item) => (item.entry.work_id || workIdOf(item.entry.title, item.entry.author)) === work)
+    .map((item) => item.entry)
+    .sort((first, second) => (second.last_opened ?? 0) - (first.last_opened ?? 0));
 }
 
 export function setPosition(state: WebShelf, path: string, position: ReadingPosition): void {

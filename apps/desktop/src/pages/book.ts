@@ -16,6 +16,7 @@ import {
 } from "../reading";
 import { starRow, starsText } from "../stars";
 import type { BookDetails, BookRating, ReadingSession } from "../types";
+import { countsText } from "../counts";
 import { coverSource, element, paintPageCover, siteLabelOf, isAddress } from "./mod";
 
 export interface DetailsHooks {
@@ -43,6 +44,7 @@ function languageName(code: string): string {
     en: "English",
     fr: "French",
     de: "German",
+    ar: "Arabic",
     es: "Spanish",
     it: "Italian",
     pt: "Portuguese",
@@ -260,6 +262,23 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   const facts = element("dl", "details-facts");
   facts.append(...fact("Language", details.language ? languageName(details.language) : null));
 
+  const storeBook = details.path.startsWith("store:") || details.source_name === "The store";
+  const copiesCount = details.copies && details.copies > 0 ? details.copies : 1;
+  if (storeBook) {
+    const countsValue = element(
+      "span",
+      "details-counts",
+      countsText(copiesCount, details.languages ?? 1),
+    );
+    facts.append(...fact("Copies and languages", countsValue));
+    void api
+      .editionsCount(details.title, details.author ?? null)
+      .then((answer) => {
+        countsValue.textContent = countsText(copiesCount, answer.languages);
+      })
+      .catch(() => undefined);
+  }
+
   const pagesValue = element("span", "details-pages", "Counting pages");
   facts.append(...fact("Pages", pagesValue));
 
@@ -282,6 +301,51 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   const lastRead = dateText(details.last_read);
   facts.append(...fact("Last read", lastRead ?? (started ? null : "Not read yet")));
   body.append(facts);
+
+  // Copies of the same work on the shelf: a store edition, an uploaded file
+  // or a translated view. One chosen copy wins on every open.
+  const copies = details.copies_list ?? [];
+  if (copies.length > 0) {
+    let chosenPath = details.chosen_copy ?? copies.find((copy) => copy.chosen)?.path ?? null;
+    const copiesBlock = element("section", "details-copies");
+    copiesBlock.append(element("h2", "section-title", "Copies on your shelf"));
+    const list = element("div", "details-copy-list");
+    const paintCopies = () => {
+      list.replaceChildren();
+      for (const copy of copies) {
+        const chosen = copy.path === chosenPath;
+        const row = element("button", `details-copy${chosen ? " is-chosen" : ""}`);
+        row.type = "button";
+        row.setAttribute("aria-pressed", String(chosen));
+        row.dataset.path = copy.path;
+        const name = element("span", "details-copy-title", copy.title);
+        const meta = element(
+          "span",
+          "details-copy-meta",
+          [copy.format.toUpperCase(), copy.language ? languageName(copy.language) : null, chosen ? "Chosen copy" : "Use this copy"]
+            .filter(Boolean)
+            .join(" · "),
+        );
+        row.append(name, meta);
+        row.addEventListener("click", () => {
+          if (chosenPath === copy.path) {
+            return;
+          }
+          const previous = chosenPath;
+          chosenPath = copy.path;
+          paintCopies();
+          void api.chooseCopy(copy.path).catch(() => {
+            chosenPath = previous;
+            paintCopies();
+          });
+        });
+        list.append(row);
+      }
+    };
+    paintCopies();
+    copiesBlock.append(list);
+    body.append(copiesBlock);
+  }
 
   // The place in the book, with the name of the chapter.
   const progress = element("div", "details-progress");

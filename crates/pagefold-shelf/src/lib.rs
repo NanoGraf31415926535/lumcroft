@@ -35,8 +35,8 @@ pub use mode::{
 pub use store::data_dir;
 use store::Database;
 pub use types::{
-    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession,
-    ReadingTotals, SavedPage, Settings, StoreSource,
+    Book, BookSource, Bookmark, ChosenCopy, Collection, Highlight, Note, Position, Rating,
+    ReadingSession, ReadingTotals, SavedPage, Settings, StoreSource,
 };
 
 /// Version of the file format that this crate writes.

@@ -7,7 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::types::{
-    Book, Bookmark, Collection, Highlight, Note, Position, Rating, ReadingSession, SavedPage,
+    Book, Bookmark, ChosenCopy, Collection, Highlight, Note, Position, Rating, ReadingSession,
+    SavedPage,
 };
 use crate::{Result, Settings, ShelfError, SCHEMA_VERSION};
 
@@ -35,6 +36,8 @@ pub(crate) struct Database {
     pub(crate) saved_pages: Vec<SavedPage>,
     #[serde(default)]
     pub(crate) sessions: Vec<ReadingSession>,
+    #[serde(default)]
+    pub(crate) chosen_copies: Vec<ChosenCopy>,
 }
 
 fn current_version() -> u32 {
@@ -55,6 +58,7 @@ impl Default for Database {
             settings: Settings::default(),
             saved_pages: Vec::new(),
             sessions: Vec::new(),
+            chosen_copies: Vec::new(),
         }
     }
 }

@@ -1,0 +1,734 @@
+// Book translation and edition counts for Pagefold.
+//
+// The browser never calls the free Google endpoint and never calls Open
+// Library for a count: this Worker does both, so there is no key in a page and
+// no cross-origin surprise. Every translated paragraph is cached in Postgres
+// under a hash of (source text + source language + target language), so a
+// paragraph is translated once ever. Edition language counts from Open Library
+// are cached the same way.
+//
+// The free endpoint is used only here. No AI service is called for a book
+// translation, because reading a whole book through a paid model costs too
+// much.
+
+import { asDbError } from "./db.ts";
+import type { Db, Query } from "./db.ts";
+
+export interface TranslateEnv {
+  /// Most translation requests one visitor may make in a minute. Default 120.
+  TRANSLATE_RATE_PER_MINUTE?: string;
+  /// Most translation requests one visitor may make in an hour. Default 2000.
+  TRANSLATE_RATE_PER_HOUR?: string;
+  /// Most edition-count requests one visitor may make in a minute. Default 300.
+  EDITIONS_RATE_PER_MINUTE?: string;
+  /// Most edition-count requests one visitor may make in an hour. Default 3000.
+  EDITIONS_RATE_PER_HOUR?: string;
+}
+
+/// One refusal with a status and a plain sentence for a reader.
+export class TranslateRefusal extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/// The free Google endpoint. No key travels with it.
+const GOOGLE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
+/// The size of one chunk sent to the free endpoint, in characters.
+export const CHUNK_SIZE = 1500;
+/// The most texts one request may carry, and the longest one text.
+const MAX_TEXTS = 200;
+const MAX_TEXT = 20_000;
+/// How long one upstream call may take before the reader is told it failed.
+const UPSTREAM_TIMEOUT_MS = 15_000;
+const EDITION_TIMEOUT_MS = 10_000;
+/// The in-memory cache of this isolate, in front of Postgres.
+const MEMORY_CACHE_SIZE = 500;
+const translationMemory = new Map<string, { translated: string; detected: string }>();
+const editionMemory = new Map<string, EditionCount>();
+const rateMemory = new Map<string, { minute: number; minuteUsed: number; hour: number; hourUsed: number }>();
+
+export interface EditionCount {
+  languages: number;
+  editions: number;
+  key: string | null;
+}
+
+type Json = Record<string, unknown>;
+
+function json(status: number, body: unknown, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...cors,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function hex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return hex(digest);
+}
+
+/// The cache key of one paragraph: the hash of its text, source and target.
+export async function translationHash(
+  text: string,
+  source: string,
+  target: string,
+): Promise<string> {
+  return await sha256Hex(`${text}\n${source}\n${target}`);
+}
+
+/// The address of the visitor, from the header Cloudflare sets, and from the
+/// origin when that header is not there.
+function visitorOf(request: Request): string {
+  const address = (request.headers.get("cf-connecting-ip") ?? "").trim();
+  if (address) {
+    return `ip:${address}`;
+  }
+  const forward = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
+  if (forward) {
+    return `ip:${forward}`;
+  }
+  return `site:${request.headers.get("origin") ?? "unknown"}`;
+}
+
+function positive(value: string | undefined, fallback: number): number {
+  const found = Number((value ?? "").trim());
+  return Number.isFinite(found) && found > 0 ? Math.floor(found) : fallback;
+}
+
+/// Count one request of one visitor in memory and in `ai_use`, then say if it
+/// is within the two limits. The database is the shared count between isolates;
+/// the memory count keeps a tight limit in one isolate even when the database
+/// is slow.
+async function allowVisitor(
+  request: Request,
+  kind: "translate" | "editions",
+  perMinute: number,
+  perHour: number,
+  open: () => Promise<Db>,
+): Promise<boolean> {
+  const visitor = visitorOf(request);
+  const now = Date.now();
+  const minute = Math.floor(now / 60_000);
+  const hour = Math.floor(now / 3_600_000);
+  const key = `${kind}:${visitor}`;
+  const held = rateMemory.get(key);
+  const next =
+    held && held.minute === minute && held.hour === hour
+      ? { minute, hour, minuteUsed: held.minuteUsed + 1, hourUsed: held.hourUsed + 1 }
+      : held && held.hour === hour
+        ? { minute, hour, minuteUsed: held.minute === minute ? held.minuteUsed + 1 : 1, hourUsed: held.hourUsed + 1 }
+        : { minute, hour, minuteUsed: 1, hourUsed: 1 };
+  rateMemory.set(key, next);
+  if (next.minuteUsed > perMinute || next.hourUsed > perHour) {
+    return false;
+  }
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      {
+        text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [`${kind}:minute:${visitor}`, minute],
+      },
+      {
+        text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [`${kind}:hour:${visitor}`, hour],
+      },
+    ]);
+    const minuteUsed = Number(rows[0]?.[0]?.used ?? 0);
+    const hourUsed = Number(rows[1]?.[0]?.used ?? 0);
+    if (minuteUsed > perMinute || hourUsed > perHour) {
+      return false;
+    }
+  } catch {
+    // The usage table may not be there yet; the memory count still stands.
+  }
+  return true;
+}
+
+async function readBody(request: Request): Promise<unknown> {
+  const stated = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(stated) && stated > 2 * 1024 * 1024) {
+    throw new TranslateRefusal(413, "That text is too long to translate.");
+  }
+  const raw = await request.text();
+  if (raw.length > 2 * 1024 * 1024) {
+    throw new TranslateRefusal(413, "That text is too long to translate.");
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new TranslateRefusal(400, "That request is not JSON.");
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TranslateRefusal(400, "That request must be a JSON object.");
+  }
+  return value;
+}
+
+function languageCode(value: unknown, fallback: string): string {
+  const clean = typeof value === "string" ? value.trim() : "";
+  if (!clean) {
+    return fallback;
+  }
+  if (clean.toLowerCase() === "auto") {
+    return "auto";
+  }
+  if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(clean)) {
+    throw new TranslateRefusal(400, "That language code is not valid.");
+  }
+  return clean.toLowerCase();
+}
+
+/// Split one paragraph into chunks of about `limit` characters, cutting at a
+/// word or sentence edge where possible.
+export function chunkText(text: string, limit = CHUNK_SIZE): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) {
+    return [""];
+  }
+  if (clean.length <= limit) {
+    return [clean];
+  }
+  const chunks: string[] = [];
+  let rest = clean;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf(" ", limit);
+    if (cut < Math.floor(limit * 0.5)) {
+      cut = limit;
+    }
+    const piece = rest.slice(0, cut).trim();
+    if (piece) {
+      chunks.push(piece);
+    }
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) {
+    chunks.push(rest);
+  }
+  return chunks;
+}
+
+/// Read one answer of the free Google endpoint: its segments and detected
+/// language. The shape is `[[["translated", "source", ...], ...], null, "en", ...]`.
+export function parseGoogleTranslation(payload: unknown): { text: string; detected: string } {
+  if (!Array.isArray(payload)) {
+    throw new TranslateRefusal(502, "Translation is not available right now.");
+  }
+  const segments = Array.isArray(payload[0]) ? (payload[0] as unknown[]) : [];
+  const text = segments
+    .map((segment) =>
+      Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : "",
+    )
+    .join("");
+  const detected = typeof payload[2] === "string" ? payload[2] : "";
+  if (!text.trim()) {
+    throw new TranslateRefusal(502, "Translation is not available right now.");
+  }
+  return { text: text.trim(), detected };
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/// Ask the free Google endpoint for one chunk. No key is sent or needed.
+async function translateChunk(
+  chunk: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  const url =
+    `${GOOGLE_ENDPOINT}?client=gtx&sl=${encodeURIComponent(source)}` +
+    `&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(chunk)}`;
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      url,
+      { method: "GET", headers: { accept: "application/json" } },
+      UPSTREAM_TIMEOUT_MS,
+    );
+  } catch {
+    throw new TranslateRefusal(502, "Translation is not available right now.");
+  }
+  if (!response.ok) {
+    throw new TranslateRefusal(502, "Translation is not available right now.");
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new TranslateRefusal(502, "Translation is not available right now.");
+  }
+  return parseGoogleTranslation(payload);
+}
+
+/// Translate one text through the free endpoint, chunk by chunk.
+export async function translateText(
+  text: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  const chunks = chunkText(text);
+  const parts: string[] = [];
+  let detected = "";
+  for (const chunk of chunks) {
+    const answer = await translateChunk(chunk, source, target);
+    if (chunk.trim()) {
+      parts.push(answer.text);
+    }
+    if (!detected && answer.detected) {
+      detected = answer.detected;
+    }
+  }
+  return { text: parts.join(" ").trim(), detected };
+}
+
+async function cachedTranslation(
+  hash: string,
+  open: () => Promise<Db>,
+): Promise<{ translated: string; detected: string } | null> {
+  const memory = translationMemory.get(hash);
+  if (memory) {
+    return memory;
+  }
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      { text: "select translated, detected from translations where hash = $1", values: [hash] },
+    ]);
+    const row = rows[0]?.[0];
+    if (row && typeof row.translated === "string") {
+      const found = {
+        translated: row.translated,
+        detected: typeof row.detected === "string" ? row.detected : "",
+      };
+      rememberTranslation(hash, found);
+      return found;
+    }
+  } catch {
+    // A cache that cannot be read is not a failed translation.
+  }
+  return null;
+}
+
+function rememberTranslation(hash: string, value: { translated: string; detected: string }): void {
+  if (translationMemory.size >= MEMORY_CACHE_SIZE) {
+    const oldest = translationMemory.keys().next().value;
+    if (typeof oldest === "string") {
+      translationMemory.delete(oldest);
+    }
+  }
+  translationMemory.set(hash, value);
+}
+
+async function keepTranslation(
+  hash: string,
+  source: string,
+  sourceLang: string,
+  target: string,
+  translated: string,
+  detected: string,
+  open: () => Promise<Db>,
+): Promise<void> {
+  rememberTranslation(hash, { translated, detected });
+  try {
+    const db = await open();
+    const query: Query = {
+      text: `insert into translations (hash, source, source_lang, target_lang, translated, detected)
+             values ($1, $2, $3, $4, $5, $6)
+             on conflict (hash) do update set translated = excluded.translated,
+               detected = excluded.detected, made_at = now()`,
+      values: [hash, source, sourceLang, target, translated, detected],
+    };
+    await db.run(null, [query]);
+  } catch {
+    // A cache that cannot be written is not a failed translation.
+  }
+}
+
+/// Translate a list of paragraphs for POST /v1/translate.
+export async function translateTexts(
+  texts: string[],
+  source: string,
+  target: string,
+  open: () => Promise<Db>,
+): Promise<{ texts: string[]; detected: string; cached: boolean; hits: number; total: number }> {
+  const hashes = await Promise.all(texts.map((text) => translationHash(text, source, target)));
+  const kept = await Promise.all(hashes.map((hash) => cachedTranslation(hash, open)));
+  const output: string[] = new Array(texts.length);
+  const missing: number[] = [];
+  let hits = 0;
+  let detected = "";
+  for (let index = 0; index < texts.length; index += 1) {
+    const hit = kept[index];
+    if (hit) {
+      output[index] = hit.translated;
+      hits += 1;
+      if (!detected && hit.detected) {
+        detected = hit.detected;
+      }
+    } else {
+      missing.push(index);
+    }
+  }
+  for (const index of missing) {
+    const text = texts[index] ?? "";
+    const answer = await translateText(text, source, target);
+    output[index] = answer.text;
+    if (!detected && answer.detected) {
+      detected = answer.detected;
+    }
+    await keepTranslation(
+      hashes[index] ?? "",
+      text,
+      source,
+      target,
+      answer.text,
+      answer.detected,
+      open,
+    );
+  }
+  if (!detected) {
+    detected = source === "auto" ? "" : source;
+  }
+  return {
+    texts: output,
+    detected,
+    cached: hits === texts.length,
+    hits,
+    total: texts.length,
+  };
+}
+
+export async function handleTranslate(
+  request: Request,
+  env: TranslateEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "Translation is asked for with POST." }, cors);
+  }
+  let body: Json;
+  try {
+    body = (await readBody(request)) as Json;
+    const target = languageCode(body.target, "");
+    if (!target) {
+      throw new TranslateRefusal(400, "Choose a language to translate into.");
+    }
+    const source = languageCode(body.source, "auto") || "auto";
+    if (!Array.isArray(body.texts)) {
+      throw new TranslateRefusal(400, "Send a list of texts to translate.");
+    }
+    const raw = body.texts as unknown[];
+    if (raw.length === 0 || raw.length > MAX_TEXTS) {
+      throw new TranslateRefusal(400, "Send between one and 200 texts to translate.");
+    }
+    const texts: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== "string" || !item.trim()) {
+        throw new TranslateRefusal(400, "Every text to translate must be a non-empty string.");
+      }
+      if (item.length > MAX_TEXT) {
+        throw new TranslateRefusal(413, "One text is too long to translate.");
+      }
+      texts.push(item);
+    }
+    const allowed = await allowVisitor(
+      request,
+      "translate",
+      positive(env.TRANSLATE_RATE_PER_MINUTE, 120),
+      positive(env.TRANSLATE_RATE_PER_HOUR, 2000),
+      open,
+    );
+    if (!allowed) {
+      return json(
+        429,
+        { error: "You have translated a lot in a short time. Try again in a few minutes." },
+        cors,
+      );
+    }
+    const answer = await translateTexts(texts, source, target, open);
+    return json(200, answer, cors);
+  } catch (error) {
+    if (error instanceof TranslateRefusal) {
+      return json(error.status, { error: error.message }, cors);
+    }
+    console.error("pagefold translate:", error instanceof Error ? error.message : String(error));
+    return json(502, { error: "Translation is not available right now." }, cors);
+  }
+}
+
+// Open Library edition language counts.
+
+/// A short normalized form of a title or author for matching and the cache key.
+export function normalizeEditionText(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function languagesOfEdition(entry: unknown): string[] {
+  if (!entry || typeof entry !== "object") {
+    return [];
+  }
+  const list = (entry as { languages?: unknown }).languages;
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  const codes: string[] = [];
+  for (const item of list) {
+    if (typeof item === "string") {
+      codes.push(item.trim().toLowerCase());
+    } else if (item && typeof item === "object") {
+      const key = (item as { key?: unknown }).key;
+      if (typeof key === "string" && key.trim()) {
+        codes.push(key.split("/").filter(Boolean).pop()!.toLowerCase());
+      }
+      const code = (item as { code?: unknown }).code;
+      if (typeof code === "string" && code.trim()) {
+        codes.push(code.trim().toLowerCase());
+      }
+    }
+  }
+  return codes.filter((code) => code.length > 0);
+}
+
+async function openLibraryGet(url: string): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          "user-agent": "Pagefold/1.0 (https://pagefold.app; book edition counts)",
+        },
+      },
+      EDITION_TIMEOUT_MS,
+    );
+  } catch {
+    throw new TranslateRefusal(502, "The edition count is not available right now.");
+  }
+  if (!response.ok) {
+    throw new TranslateRefusal(502, "The edition count is not available right now.");
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new TranslateRefusal(502, "The edition count is not available right now.");
+  }
+}
+
+function scoreWork(doc: Json, titleKey: string, authorKeys: string[]): number {
+  const docTitle = normalizeEditionText(typeof doc.title === "string" ? doc.title : "");
+  let score = 0;
+  if (docTitle && docTitle === titleKey) {
+    score += 4;
+  } else if (docTitle && (docTitle.includes(titleKey) || titleKey.includes(docTitle))) {
+    score += 2;
+  }
+  const authors = Array.isArray(doc.author_name)
+    ? (doc.author_name as unknown[]).filter((name): name is string => typeof name === "string")
+    : [];
+  const normalizedAuthors = authors.map(normalizeEditionText);
+  if (authorKeys.length > 0 && normalizedAuthors.some((name) => authorKeys.includes(name))) {
+    score += 2;
+  } else if (
+    authorKeys.length > 0 &&
+    normalizedAuthors.some((name) =>
+      authorKeys.some((asked) => name.includes(asked) || asked.includes(name)),
+    )
+  ) {
+    score += 1;
+  }
+  return score;
+}
+
+async function fetchEditionCount(title: string, author: string): Promise<EditionCount> {
+  const titleKey = normalizeEditionText(title);
+  const authorKeys = author
+    .split(/[,;&]/)
+    .map(normalizeEditionText)
+    .filter(Boolean);
+  const query = [title, author].filter(Boolean).join(" ").trim();
+  const searchUrl =
+    `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}` +
+    `&fields=title,author_name,first_publish_year,edition_count,key&limit=5`;
+  const payload = await openLibraryGet(searchUrl);
+  const docs =
+    payload && typeof payload === "object" && Array.isArray((payload as { docs?: unknown }).docs)
+      ? ((payload as { docs: unknown[] }).docs.filter(
+          (doc): doc is Json => Boolean(doc) && typeof doc === "object",
+        ) as Json[])
+      : [];
+  const usable = docs.filter(
+    (doc) => typeof doc.key === "string" && (doc.key as string).startsWith("/works/"),
+  );
+  usable.sort((left, right) => scoreWork(right, titleKey, authorKeys) - scoreWork(left, titleKey, authorKeys));
+  const chosen = usable[0];
+  if (!chosen) {
+    return { languages: 0, editions: 0, key: null };
+  }
+  const workKey = chosen.key as string;
+  const editionCount =
+    typeof chosen.edition_count === "number" && Number.isFinite(chosen.edition_count)
+      ? Math.max(0, Math.trunc(chosen.edition_count))
+      : 0;
+  const editionsUrl = `https://openlibrary.org${workKey}/editions.json?limit=100`;
+  let editionsPayload: unknown;
+  try {
+    editionsPayload = await openLibraryGet(editionsUrl);
+  } catch {
+    // The search answer still names the work. Return its edition count with no
+    // known languages rather than failing the whole card.
+    return { languages: 0, editions: editionCount, key: workKey };
+  }
+  const entries =
+    editionsPayload &&
+    typeof editionsPayload === "object" &&
+    Array.isArray((editionsPayload as { entries?: unknown }).entries)
+      ? ((editionsPayload as { entries: unknown[] }).entries as unknown[])
+      : [];
+  const languages = new Set<string>();
+  for (const entry of entries) {
+    for (const code of languagesOfEdition(entry)) {
+      languages.add(code);
+    }
+  }
+  return {
+    languages: languages.size,
+    editions: editionCount || entries.length,
+    key: workKey,
+  };
+}
+
+async function cachedEdition(
+  hash: string,
+  open: () => Promise<Db>,
+): Promise<EditionCount | null> {
+  const memory = editionMemory.get(hash);
+  if (memory) {
+    return memory;
+  }
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      {
+        text: "select languages, editions, work_key from edition_counts where hash = $1",
+        values: [hash],
+      },
+    ]);
+    const row = rows[0]?.[0];
+    if (row) {
+      const found: EditionCount = {
+        languages: Number(row.languages ?? 0),
+        editions: Number(row.editions ?? 0),
+        key: typeof row.work_key === "string" ? row.work_key : null,
+      };
+      editionMemory.set(hash, found);
+      return found;
+    }
+  } catch {
+    // A cache that cannot be read is not a failed count.
+  }
+  return null;
+}
+
+async function keepEdition(
+  hash: string,
+  title: string,
+  author: string,
+  count: EditionCount,
+  open: () => Promise<Db>,
+): Promise<void> {
+  editionMemory.set(hash, count);
+  try {
+    const db = await open();
+    await db.run(null, [
+      {
+        text: `insert into edition_counts (hash, title, author, languages, editions, work_key)
+               values ($1, $2, $3, $4, $5, $6)
+               on conflict (hash) do update set languages = excluded.languages,
+                 editions = excluded.editions, work_key = excluded.work_key, made_at = now()`,
+        values: [hash, title, author, count.languages, count.editions, count.key],
+      },
+    ]);
+  } catch {
+    // A cache that cannot be written is not a failed count.
+  }
+}
+
+/// Read Open Library's edition language count for GET /v1/editions.
+export async function handleEditions(
+  request: Request,
+  env: TranslateEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return json(405, { error: "Edition counts are read with GET." }, cors);
+  }
+  const url = new URL(request.url);
+  const title = (url.searchParams.get("title") ?? "").trim();
+  const author = (url.searchParams.get("author") ?? "").trim();
+  if (!title) {
+    return json(400, { error: "A title is needed for the edition count." }, cors);
+  }
+  try {
+    const allowed = await allowVisitor(
+      request,
+      "editions",
+      positive(env.EDITIONS_RATE_PER_MINUTE, 300),
+      positive(env.EDITIONS_RATE_PER_HOUR, 3000),
+      open,
+    );
+    if (!allowed) {
+      return json(429, { error: "Too many edition count requests. Try again in a few minutes." }, cors);
+    }
+    const normalizedTitle = normalizeEditionText(title);
+    const normalizedAuthor = normalizeEditionText(author);
+    const hash = await sha256Hex(`${normalizedTitle}|${normalizedAuthor}`);
+    const kept = await cachedEdition(hash, open);
+    if (kept) {
+      return json(200, { ...kept, cached: true }, cors);
+    }
+    const count = await fetchEditionCount(title, author);
+    await keepEdition(hash, normalizedTitle, normalizedAuthor, count, open);
+    return json(200, { ...count, cached: false }, cors);
+  } catch (error) {
+    if (error instanceof TranslateRefusal) {
+      return json(error.status, { error: error.message }, cors);
+    }
+    console.error("pagefold editions:", asDbError(error).message);
+    return json(502, { error: "The edition count is not available right now." }, cors);
+  }
+}

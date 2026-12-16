@@ -20,10 +20,12 @@ import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
 import { handleStats } from "./stats.ts";
+import { handleEditions, handleTranslate } from "./translate.ts";
+import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv {
+export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -58,6 +60,14 @@ export async function handleApi(
     // address, so a reader who has not signed in can still ask.
     if (path === "/v1/ai") {
       return await handleAi(request, env, cors, open);
+    }
+    // Book translation and edition language counts need no account: the free
+    // endpoint is reached only here, and every visitor is counted by address.
+    if (path === "/v1/translate") {
+      return await handleTranslate(request, env, cors, open);
+    }
+    if (path === "/v1/editions") {
+      return await handleEditions(request, env, cors, open);
     }
     // Book files from Project Gutenberg and the Internet Archive have no
     // account of their own: anyone may download a free book file.
@@ -267,17 +277,18 @@ async function bookById(
   const query: Query = {
     text: `insert into pagefold_books as b (
              user_id, id, title, author, format, location, source, added_at,
-             last_read, cover_path, collections, from_store
+             last_read, cover_path, collections, from_store, language, work_id
            ) values (
              auth.user_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9,
-             array(select jsonb_array_elements_text($10::jsonb)), $11::jsonb
+             array(select jsonb_array_elements_text($10::jsonb)), $11::jsonb, $12, $13
            )
            on conflict (user_id, id) do update set
              title = excluded.title, author = excluded.author, format = excluded.format,
              location = excluded.location, source = excluded.source,
              added_at = excluded.added_at, last_read = excluded.last_read,
              cover_path = excluded.cover_path, collections = excluded.collections,
-             from_store = excluded.from_store, updated_at = now()
+             from_store = excluded.from_store, language = excluded.language,
+             work_id = excluded.work_id, updated_at = now()
            returning pagefold_book_json(b) as book`,
     values: [
       id,
@@ -291,6 +302,8 @@ async function bookById(
       found.cover_path === null || found.cover_path === undefined ? null : text(found.cover_path),
       JSON.stringify(collections),
       JSON.stringify(found.from_store ?? null),
+      found.language === null || found.language === undefined ? null : text(found.language),
+      found.work_id === null || found.work_id === undefined ? null : text(found.work_id),
     ],
   };
   const rows = await db.run(owner, [ensure, query]);

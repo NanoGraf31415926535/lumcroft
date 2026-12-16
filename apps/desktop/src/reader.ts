@@ -73,6 +73,7 @@ import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
 import { currentLanguage } from "./i18n";
+import { detectTextLanguage, languageTag, sameLanguage } from "./language-detect";
 import { translateTexts } from "./translate-client";
 import { coverSource } from "./pages/mod";
 import { starRow, starsText } from "./stars";
@@ -1006,7 +1007,8 @@ export class BookView {
     const translationChanged =
       next.translate_book !== this.settings.translate_book ||
       (next.translate_target ?? "") !== (this.settings.translate_target ?? "") ||
-      next.show_original !== this.settings.show_original;
+      next.show_original !== this.settings.show_original ||
+      (next.language ?? "") !== (this.settings.language ?? "");
     this.settings = next;
     if (pageChanged || translationChanged) {
       this.abortTranslation();
@@ -2388,15 +2390,29 @@ export class BookView {
 
   private translationTargetLanguage(): string {
     const selected = (this.settings.translate_target ?? "").trim();
-    if (selected) {
-      return selected;
+    return selected || currentLanguage();
+  }
+
+  /// The language named by the book file, or an empty string when it has none.
+  private bookLanguage(): string {
+    return languageTag(this.book?.metadata.language ?? "");
+  }
+
+  /// Texts of a section whose own language is already the target. This is used
+  /// only when the book names no language, so a paragraph that is already in
+  /// the target language is left alone.
+  private alreadyTargetTexts(target: string): Set<string> {
+    const skip = new Set<string>();
+    if (this.bookLanguage() !== "") {
+      return skip;
     }
-    const original = (this.book?.metadata.language ?? "").trim().toLowerCase();
-    const saved = (this.entry?.language ?? "").trim();
-    if (saved && original && saved.toLowerCase() !== original) {
-      return saved;
+    for (const source of this.translationSources.values()) {
+      const text = source.trim();
+      if (text && sameLanguage(detectTextLanguage(text), target)) {
+        skip.add(text);
+      }
     }
-    return currentLanguage();
+    return skip;
   }
 
   private translationKey(target: string, text: string): string {
@@ -2504,6 +2520,26 @@ export class BookView {
       return;
     }
     const target = this.translationTargetLanguage();
+    const bookLanguage = this.bookLanguage();
+    const sources = [...this.translationSources.values()]
+      .map((source) => source.trim())
+      .filter(Boolean);
+    // A known book language is used first. Without one, the text itself is
+    // read: text already in the target language needs no translation.
+    const detectedSource = bookLanguage || detectTextLanguage(sources.join("\n "));
+    const skipTexts = this.alreadyTargetTexts(target);
+    const allAlreadyTarget =
+      sources.length > 0 && sources.every((text) => skipTexts.has(text));
+    if (
+      (detectedSource !== "" && sameLanguage(detectedSource, target)) ||
+      allAlreadyTarget
+    ) {
+      const changed = this.clearTranslation();
+      if (changed) {
+        this.reflowTranslatedSection();
+      }
+      return;
+    }
     const modeChanged = this.applyOriginalMode();
     let targetChanged = false;
     if (target !== this.translationTarget) {
@@ -2520,7 +2556,10 @@ export class BookView {
     const missing = new Set<string>();
     for (const source of this.translationSources.values()) {
       const text = source.trim();
-      if (text && this.translatedTexts.get(this.translationKey(target, text)) === undefined) {
+      if (!text || skipTexts.has(text)) {
+        continue;
+      }
+      if (this.translatedTexts.get(this.translationKey(target, text)) === undefined) {
         missing.add(text);
       }
     }
@@ -2533,9 +2572,10 @@ export class BookView {
           continue;
         }
         const text = source.trim();
-        const value = text
-          ? this.translatedTexts.get(this.translationKey(target, text))
-          : undefined;
+        if (!text || skipTexts.has(text)) {
+          continue;
+        }
+        const value = this.translatedTexts.get(this.translationKey(target, text));
         if (value !== undefined && this.decorateTranslatedBlock(el, value)) {
           decorated = true;
         }
@@ -2570,6 +2610,7 @@ export class BookView {
       [...missing],
       forceReflow,
       controller.signal,
+      skipTexts,
     );
   }
 
@@ -2586,6 +2627,7 @@ export class BookView {
     pending: string[],
     forceReflow: boolean,
     signal: AbortSignal,
+    skipTexts: ReadonlySet<string>,
   ): Promise<void> {
     // The flow stays hidden behind one loading note until every paragraph of
     // the part has its answer and the reflow has settled.
@@ -2623,6 +2665,25 @@ export class BookView {
     ) {
       return;
     }
+    // A book without a named language may still turn out to be in the target
+    // language when the service names what it detected. Leave it untouched.
+    if (
+      this.bookLanguage() === "" &&
+      sameLanguage(languageTag(answer.detected), target)
+    ) {
+      let restored = false;
+      for (const el of [...this.translationSources.keys()]) {
+        if (this.restoreOriginalBlock(el)) {
+          restored = true;
+        }
+      }
+      if (restored || forceReflow) {
+        this.reflowTranslatedSection();
+      }
+      this.setTranslating(false);
+      this.hideTranslationNote();
+      return;
+    }
     pending.forEach((text, index) => {
       const value = answer.texts[index];
       if (typeof value === "string" && value.trim()) {
@@ -2635,7 +2696,7 @@ export class BookView {
         continue;
       }
       const text = source.trim();
-      if (!text) {
+      if (!text || skipTexts.has(text)) {
         continue;
       }
       const value = this.translatedTexts.get(this.translationKey(target, text));

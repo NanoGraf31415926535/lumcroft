@@ -25,6 +25,7 @@ const migrations = [
   "0008_admin.sql",
   "0009_translate.sql",
   "0010_chosen_copy.sql",
+    "0011_book_page.sql",
 ];
 
 let pg: PGlite;

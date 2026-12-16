@@ -11,6 +11,7 @@
 
 import { handleAdmin } from "./admin.ts";
 import { handleAi } from "./ai.ts";
+import { handleAbout, handleReaderTalk } from "./book-page.ts";
 import type { AiEnv } from "./ai.ts";
 import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
 import type { AuthEnv } from "./auth.ts";
@@ -68,6 +69,12 @@ export async function handleApi(
     }
     if (path === "/v1/editions") {
       return await handleEditions(request, env, cors, open);
+    }
+    if (path === "/v1/about") {
+      return await handleAbout(request, env, cors, open);
+    }
+    if (path === "/v1/reader-talk") {
+      return await handleReaderTalk(request, env, cors, open);
     }
     // Book files from Project Gutenberg and the Internet Archive have no
     // account of their own: anyone may download a free book file.

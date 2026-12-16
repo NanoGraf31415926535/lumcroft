@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import { signedOut } from "./account/types";
-import { fetchedPageOf } from "./fetch-service";
+import { fetchedPageOf, workerEndpoint } from "./fetch-service";
 import type { AccountView, DeleteReport, ImportReport } from "./account/types";
 import {
   demoBooks,
@@ -24,6 +24,7 @@ import { OPENABLE_EXTENSIONS } from "./openable";
 import { live } from "./platform";
 import type {
   Appearance,
+  BookAbout,
   BookDetails,
   BookRating,
   Catalog,
@@ -41,8 +42,10 @@ import type {
   ReadingPosition,
   ReadingSession,
   ReadingStatsDay,
+  ReaderTalk,
   SavedWebPage,
   Settings,
+  StoreBookDetails,
   SystemVoice,
 } from "./types";
 
@@ -476,10 +479,77 @@ export const desktopApi = {
     call<LibraryEntry>("store_add", { book }, () => {
       throw new Error("Downloading a book needs the window.");
     }),
+  storeBook: async (book: CatalogBook): Promise<StoreBookDetails> => ({
+    book,
+    copies: 1,
+    languages: 1,
+    in_library: false,
+    entry: null,
+    chosen_copy: null,
+    copies_list: [],
+  }),
+  bookAbout: async (title: string, author: string | null): Promise<BookAbout> => {
+    const response = await fetch(
+      `${workerEndpoint()}/v1/about?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
+      { headers: { accept: "application/json" } },
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      description?: unknown;
+      key?: unknown;
+      cached?: unknown;
+      error?: unknown;
+    };
+    if (!response.ok) {
+      throw new Error(
+        typeof body.error === "string" ? body.error : `The book description answered ${response.status}.`,
+      );
+    }
+    return {
+      description: typeof body.description === "string" ? body.description : null,
+      key: typeof body.key === "string" ? body.key : null,
+      cached: body.cached === true,
+    };
+  },
+  readerTalk: async (title: string, author: string | null, lang: string): Promise<ReaderTalk> => {
+    const response = await fetch(
+      `${workerEndpoint()}/v1/reader-talk?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}&lang=${encodeURIComponent(lang)}`,
+      { headers: { accept: "application/json" } },
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      posts?: unknown;
+      source?: unknown;
+      translated?: unknown;
+      cached?: unknown;
+      fetched_at?: unknown;
+      error?: unknown;
+    };
+    if (!response.ok) {
+      throw new Error(
+        typeof body.error === "string" ? body.error : `Reader talk answered ${response.status}.`,
+      );
+    }
+    const posts = Array.isArray(body.posts)
+      ? (body.posts as ReaderTalk["posts"]).filter(
+          (post) =>
+            post &&
+            typeof post.title === "string" &&
+            typeof post.url === "string" &&
+            typeof post.excerpt === "string",
+        )
+      : [];
+    return {
+      posts,
+      source:
+        body.source === "reddit" || body.source === "hacker-news" ? body.source : "none",
+      translated: body.translated === true,
+      cached: body.cached === true,
+      fetched_at: typeof body.fetched_at === "number" ? body.fetched_at : 0,
+    };
+  },
   editionsCount: async (title: string, author: string | null) => {
     try {
       const response = await fetch(
-        `https://pagefold-fetch.artemsakhnyuk33.workers.dev/v1/editions?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
+        `${workerEndpoint()}/v1/editions?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
         { headers: { accept: "application/json" } },
       );
       if (!response.ok) {

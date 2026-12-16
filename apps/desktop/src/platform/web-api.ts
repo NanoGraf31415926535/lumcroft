@@ -10,6 +10,7 @@ import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-wa
 import type {
   Appearance,
   Block,
+  BookAbout,
   BookDetails,
   BookRating,
   Catalog,
@@ -28,8 +29,10 @@ import type {
   ReadingPosition,
   ReadingSession,
   ReadingStatsDay,
+  ReaderTalk,
   SavedWebPage,
   Settings,
+  StoreBookDetails,
   StyledText,
   SystemVoice,
 } from "../types";
@@ -1135,6 +1138,96 @@ export const webApi: Api = {
       throw new Error("The book was not added.");
     }
     return entry;
+  },
+
+  storeBook: async (book: CatalogBook): Promise<StoreBookDetails> => {
+    const books = await loadCatalog().catch(() => [book]);
+    const author = book.authors[0] ?? null;
+    const copies = storeCopiesOf(books, book);
+    const languages = (await editionsFor(book.title, author)).languages;
+    const state = await shelf();
+    const work = workIdOf(book.title, author);
+    const shelfCopies = entries(state).filter(
+      (entry) => (entry.work_id || workIdOf(entry.title, entry.author)) === work,
+    );
+    const chosenPath = shelfCopies.length > 0 ? chosenCopyFor(state, shelfCopies[0]!.path) : null;
+    const chosenEntry = shelfCopies.find((entry) => entry.path === chosenPath) ?? shelfCopies[0] ?? null;
+    const copyOf = (entry: LibraryEntry) => ({
+      path: entry.path,
+      title: entry.title,
+      format: extension(entry.path),
+      language: entry.language ?? null,
+      chosen: entry.path === chosenEntry?.path,
+    });
+    return {
+      book,
+      copies,
+      languages,
+      in_library: shelfCopies.length > 0,
+      entry: chosenEntry,
+      chosen_copy: chosenEntry ? copyOf(chosenEntry) : null,
+      copies_list: shelfCopies.map(copyOf),
+    };
+  },
+
+  bookAbout: async (title: string, author: string | null): Promise<BookAbout> => {
+    const response = await fetch(
+      `/api/v1/about?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
+      { credentials: "include", headers: { accept: "application/json" } },
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      description?: unknown;
+      key?: unknown;
+      cached?: unknown;
+      error?: unknown;
+    };
+    if (!response.ok) {
+      throw new Error(
+        typeof body.error === "string" ? body.error : `The book description answered ${response.status}.`,
+      );
+    }
+    return {
+      description: typeof body.description === "string" ? body.description : null,
+      key: typeof body.key === "string" ? body.key : null,
+      cached: body.cached === true,
+    };
+  },
+
+  readerTalk: async (title: string, author: string | null, lang: string): Promise<ReaderTalk> => {
+    const response = await fetch(
+      `/api/v1/reader-talk?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}&lang=${encodeURIComponent(lang)}`,
+      { credentials: "include", headers: { accept: "application/json" } },
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      posts?: unknown;
+      source?: unknown;
+      translated?: unknown;
+      cached?: unknown;
+      fetched_at?: unknown;
+      error?: unknown;
+    };
+    if (!response.ok) {
+      throw new Error(
+        typeof body.error === "string" ? body.error : `Reader talk answered ${response.status}.`,
+      );
+    }
+    const posts = Array.isArray(body.posts)
+      ? (body.posts as ReaderTalk["posts"]).filter(
+          (post) =>
+            post &&
+            typeof post.title === "string" &&
+            typeof post.url === "string" &&
+            typeof post.excerpt === "string",
+        )
+      : [];
+    return {
+      posts,
+      source:
+        body.source === "reddit" || body.source === "hacker-news" ? body.source : "none",
+      translated: body.translated === true,
+      cached: body.cached === true,
+      fetched_at: typeof body.fetched_at === "number" ? body.fetched_at : 0,
+    };
   },
 
   editionsCount: async (

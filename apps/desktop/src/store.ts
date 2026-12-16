@@ -115,8 +115,31 @@ function cardOf(
   retry: (book: CatalogBook) => void,
   saved: (entry: LibraryEntry) => void,
   knownLanguages: Map<string, number>,
+  openBook: (book: CatalogBook) => void,
 ): HTMLElement {
   const card = element("article", "store-card");
+  card.tabIndex = 0;
+  card.setAttribute("role", "link");
+  card.setAttribute(
+    "aria-label",
+    [book.title, book.authors.join(", ")].filter(Boolean).join(", "),
+  );
+  const open = () => openBook(book);
+  card.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("button, a")) {
+      return;
+    }
+    open();
+  });
+  card.addEventListener("keydown", (event) => {
+    if ((event.target as HTMLElement).closest("button, a")) {
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      open();
+    }
+  });
   card.append(coverOf(book));
   const body = element("div", "store-body");
   body.append(element("h3", undefined, book.title));
@@ -375,7 +398,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       grid.append(
         cardOf(book, adding, failed, progress, paint, retry, (entry) => {
           handlers.storeAdded(entry);
-        }, languages),
+        }, languages, handlers.openStoreBook),
       );
     }
     loadLanguages(catalog.books.slice(0, shown));

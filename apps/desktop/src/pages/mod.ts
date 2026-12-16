@@ -5,7 +5,15 @@
 import { liftCover } from "../motion";
 import { starRow } from "../stars";
 import type { LanguageCode } from "../i18n";
-import type { Appearance, BookRating, Collection, Cover, LibraryEntry, Settings } from "../types";
+import type {
+  Appearance,
+  BookRating,
+  CatalogBook,
+  Collection,
+  Cover,
+  LibraryEntry,
+  Settings,
+} from "../types";
 
 // The one list of themes lives in `theme.ts` and `themes.json`. The pages read
 // it from here, and the viewer never keeps a second list.
@@ -60,6 +68,8 @@ export interface PageHandlers {
   replayGuide: () => void;
   /// A book that came from the store is now on the shelf.
   storeAdded: (entry: LibraryEntry) => void;
+  /// Open the page of one store book, before it is added.
+  openStoreBook: (book: CatalogBook) => void;
 }
 
 export interface PageState {

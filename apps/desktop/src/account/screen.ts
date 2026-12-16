@@ -101,6 +101,7 @@ async function openHelpOverlay(): Promise<void> {
       goStats: noop,
       replayGuide: noop,
       storeAdded: noop,
+      openStoreBook: noop,
     };
     host.replaceChildren(helpPage({} as PageState, handlers, { signedOut: true }));
   } catch {

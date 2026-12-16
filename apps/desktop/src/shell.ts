@@ -10,6 +10,7 @@ import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { countKey, knownPages, measurePages } from "./measure";
 import { bookDetailsPage } from "./pages/book";
+import { storeBookPage } from "./pages/store-book";
 import { THEMES } from "./pages/mod";
 import { defaultSettings } from "./settings-defaults";
 import {
@@ -26,7 +27,7 @@ import { settingsPage } from "./pages/settings";
 import { themesPage } from "./pages/themes";
 import { storePage } from "./store";
 import type { PageHandlers, PageState } from "./pages/mod";
-import type { BookRating, LibraryEntry, Settings } from "./types";
+import type { BookRating, CatalogBook, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
 import { ADMIN_NAV_ITEM, adminNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
@@ -43,7 +44,8 @@ export type Route =
   | "help"
   | "account"
   | "browser"
-  | "book";
+  | "book"
+  | "store-book";
 
 /// Where the shell opens, and which book details to show when it does.
 export interface ShellStart {
@@ -88,6 +90,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
   let selected: LibraryEntry | null = start?.entry ?? null;
+  let selectedStore: CatalogBook | null = null;
   let accountView: AccountView = signedOut();
   let adminVisible = false;
   let adminLink: HTMLAnchorElement | null = null;
@@ -437,6 +440,12 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       // Library shows the new book when the reader goes there.
       state.books = [entry, ...state.books.filter((book) => book.path !== entry.path)];
     },
+    openStoreBook: (book) => {
+      selectedStore = book;
+      route = "store-book";
+      lastRoute = "store-book";
+      paint();
+    },
   };
 
   const applyTheme = async (theme: string) => {
@@ -523,6 +532,12 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const page = (): HTMLElement => {
+    if (route === "store-book" && selectedStore) {
+      return storeBookPage(selectedStore, handlers);
+    }
+    if (route === "store-book") {
+      route = "store";
+    }
     if (route === "book" && selected) {
       return detailsPage(selected);
     }
@@ -712,6 +727,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     account: "Account",
     browser: "Browser",
     book: "Book details",
+    "store-book": "Book",
   };
 
   const paint = () => {

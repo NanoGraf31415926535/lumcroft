@@ -409,6 +409,49 @@ export interface CatalogBook {
   languages?: number;
 }
 
+/// One store book as its page shows it, with the shelf copies of the work.
+export interface StoreBookDetails {
+  book: CatalogBook;
+  /// Copies of the same work in the store index.
+  copies: number;
+  /// Languages across Open Library editions.
+  languages: number;
+  /// True when at least one copy of the work is on the shelf.
+  in_library: boolean;
+  /// The chosen copy, or the first shelf copy when none is chosen yet.
+  entry: LibraryEntry | null;
+  chosen_copy: BookCopy | null;
+  copies_list: BookCopy[];
+}
+
+/// The Open Library description of one work.
+export interface BookAbout {
+  description: string | null;
+  key: string | null;
+  cached: boolean;
+}
+
+/// One real post about a book, from Reddit or the fallback source.
+export interface ReaderTalkPost {
+  title: string;
+  subreddit: string;
+  score: number;
+  excerpt: string;
+  date: string;
+  url: string;
+  translated: boolean;
+  source: "reddit" | "hacker-news";
+}
+
+/// What readers say about one book in one language.
+export interface ReaderTalk {
+  posts: ReaderTalkPost[];
+  source: "reddit" | "hacker-news" | "none";
+  translated: boolean;
+  cached: boolean;
+  fetched_at: number;
+}
+
 /// What the store knows after one search.
 export interface Catalog {
   books: CatalogBook[];

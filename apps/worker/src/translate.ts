@@ -23,6 +23,14 @@ export interface TranslateEnv {
   EDITIONS_RATE_PER_MINUTE?: string;
   /// Most edition-count requests one visitor may make in an hour. Default 3000.
   EDITIONS_RATE_PER_HOUR?: string;
+  /// Most book-description requests one visitor may make in a minute. Default 120.
+  ABOUT_RATE_PER_MINUTE?: string;
+  /// Most book-description requests one visitor may make in an hour. Default 1200.
+  ABOUT_RATE_PER_HOUR?: string;
+  /// Most reader-talk requests one visitor may make in a minute. Default 60.
+  TALK_RATE_PER_MINUTE?: string;
+  /// Most reader-talk requests one visitor may make in an hour. Default 600.
+  TALK_RATE_PER_HOUR?: string;
 }
 
 /// One refusal with a status and a plain sentence for a reader.
@@ -74,7 +82,7 @@ function hex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function sha256Hex(text: string): Promise<string> {
+export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return hex(digest);
 }
@@ -111,9 +119,9 @@ function positive(value: string | undefined, fallback: number): number {
 /// is within the two limits. The database is the shared count between isolates;
 /// the memory count keeps a tight limit in one isolate even when the database
 /// is slow.
-async function allowVisitor(
+export async function allowVisitor(
   request: Request,
-  kind: "translate" | "editions",
+  kind: "translate" | "editions" | "about" | "talk",
   perMinute: number,
   perHour: number,
   open: () => Promise<Db>,
@@ -182,7 +190,7 @@ async function readBody(request: Request): Promise<unknown> {
   return value;
 }
 
-function languageCode(value: unknown, fallback: string): string {
+export function languageCode(value: unknown, fallback: string): string {
   const clean = typeof value === "string" ? value.trim() : "";
   if (!clean) {
     return fallback;
@@ -244,7 +252,7 @@ export function parseGoogleTranslation(payload: unknown): { text: string; detect
   return { text: text.trim(), detected };
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+export async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
@@ -548,7 +556,7 @@ async function openLibraryGet(url: string): Promise<unknown> {
   }
 }
 
-function scoreWork(doc: Json, titleKey: string, authorKeys: string[]): number {
+export function scoreWork(doc: Json, titleKey: string, authorKeys: string[]): number {
   const docTitle = normalizeEditionText(typeof doc.title === "string" ? doc.title : "");
   let score = 0;
   if (docTitle && docTitle === titleKey) {

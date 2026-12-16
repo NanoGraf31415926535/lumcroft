@@ -36,15 +36,18 @@ body.is-portal {
 }
 
 body.is-portal #app {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
 
-/* The book view fills the app area as a flex child, so iOS Safari does not
-   have to resolve a percentage height inside a flex item (which can make the
-   page collapse into a centred band). */
-body.is-portal #app > .reader {
+/* The book view and the shell fill the app area as flex children, so iOS
+   Safari does not have to resolve a percentage height inside a flex item
+   (which can make the page collapse into a centred band). */
+body.is-portal #app > .reader,
+body.is-portal #app > .shell {
   flex: 1 1 0;
   height: auto;
   min-height: 0;

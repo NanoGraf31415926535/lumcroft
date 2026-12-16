@@ -318,6 +318,30 @@ test("the per-IP limit answers 429 after the allowed calls", async () => {
   assert.match(body.error, /a lot in a short time/);
 });
 
+test("several small paragraphs are translated in one batch request", async () => {
+  googleAnswer = (url) => {
+    const qs = url.searchParams.getAll("q");
+    if (url.pathname.endsWith("/translate_a/t") && qs.length > 1) {
+      return json(qs.map((q) => [`B:${q}`, "en"]));
+    }
+    const q = url.searchParams.get("q") ?? "";
+    return json([[[`DE:${q}`, q]], null, "en"]);
+  };
+  const answer = await translate({
+    texts: ["First batch probe.", "Second batch probe.", "Third batch probe."],
+    target: "de",
+  });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { texts: string[] };
+  assert.deepEqual(body.texts, [
+    "B:First batch probe.",
+    "B:Second batch probe.",
+    "B:Third batch probe.",
+  ]);
+  assert.equal(googleCalls.length, 1);
+  assert.ok((googleCalls[0] ?? "").startsWith("https://clients5.google.com/translate_a/t"));
+});
+
 test("parseGoogleTranslation reads segments and the detected language", () => {
   const answer = parseGoogleTranslation([
     [["Hallo ", "Hello ", null, null, 10], ["Welt", "world", null, null, 10]],

@@ -309,6 +309,20 @@ export async function fetchWithTimeout(url: string, init: RequestInit, ms: numbe
   }
 }
 
+/// Google refuses bursts of calls from one Worker address, so upstream calls
+/// from this isolate go out one at a time. The queue is shared by every
+/// request in the isolate, not just by one page.
+let googleTail: Promise<void> = Promise.resolve();
+
+function serialGoogle<T>(task: () => Promise<T>): Promise<T> {
+  const answer = googleTail.then(task, task);
+  googleTail = answer.then(
+    () => undefined,
+    () => undefined,
+  );
+  return answer;
+}
+
 /// Ask one free Google endpoint for one chunk. No key is sent or needed.
 async function googleChunk(
   chunk: string,
@@ -323,10 +337,12 @@ async function googleChunk(
     `&tl=${encodeURIComponent(target)}${extra}&q=${encodeURIComponent(chunk)}`;
   let response: Response;
   try {
-    response = await fetchWithTimeout(
-      url,
-      { method: "GET", headers: { accept: "application/json" } },
-      UPSTREAM_TIMEOUT_MS,
+    response = await serialGoogle(() =>
+      fetchWithTimeout(
+        url,
+        { method: "GET", headers: { accept: "application/json" } },
+        UPSTREAM_TIMEOUT_MS,
+      ),
     );
   } catch (error) {
     throw new UpstreamError(`google fetch: ${reasonOf(error)}`);
@@ -345,6 +361,83 @@ async function googleChunk(
   } catch (error) {
     throw new UpstreamError(`google answer: ${reasonOf(error)}`);
   }
+}
+
+/// Read a multi-paragraph translate_a/t answer: one `[text, language]` pair
+/// for each `q` that was sent.
+function parseGoogleBatch(
+  payload: unknown,
+  count: number,
+): { texts: string[]; detected: string } {
+  if (!Array.isArray(payload)) {
+    throw new UpstreamError("google sent a batch that is not a list");
+  }
+  const rows = payload;
+  const texts = rows.map((row) =>
+    Array.isArray(row) && typeof row[0] === "string" ? row[0].trim() : "",
+  );
+  if (texts.length !== count || texts.some((text) => !text)) {
+    throw new UpstreamError("google sent an incomplete batch");
+  }
+  const first = rows[0];
+  const detected = Array.isArray(first) && typeof first[1] === "string" ? first[1] : "";
+  return { texts, detected };
+}
+
+/// Translate several small paragraphs in one `translate_a/t` request. This is
+/// the normal path for a page, so a page of four paragraphs is one call, not
+/// four calls that Google may refuse as a burst.
+async function googleBatchChunk(
+  pieces: string[],
+  source: string,
+  target: string,
+): Promise<{ texts: string[]; detected: string }> {
+  let failure: unknown = null;
+  for (const endpoint of GOOGLE_ENDPOINTS) {
+    if (!endpoint.endsWith("/translate_a/t")) {
+      continue;
+    }
+    const params = new URLSearchParams();
+    params.set("client", "dict-chrome-ex");
+    params.set("sl", source);
+    params.set("tl", target);
+    for (const piece of pieces) {
+      params.append("q", piece);
+    }
+    const url = `${endpoint}?${params.toString()}`;
+    let response: Response;
+    try {
+      response = await serialGoogle(() =>
+        fetchWithTimeout(
+          url,
+          { method: "GET", headers: { accept: "application/json" } },
+          UPSTREAM_TIMEOUT_MS,
+        ),
+      );
+    } catch (error) {
+      failure = new UpstreamError(`google batch fetch: ${reasonOf(error)}`);
+      continue;
+    }
+    if (!response.ok) {
+      failure = new UpstreamError(`google batch answered ${response.status}`);
+      continue;
+    }
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      failure = new UpstreamError("google batch sent a non-JSON answer");
+      continue;
+    }
+    try {
+      return parseGoogleBatch(payload, pieces.length);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure instanceof Error
+    ? failure
+    : new UpstreamError("google batch failed");
 }
 
 /// Ask MyMemory for one small piece. It needs a source language or `autodetect`.
@@ -563,29 +656,84 @@ export async function translateTexts(
       missing.push(index);
     }
   }
-  // Translate a few paragraphs at once, so a page of eight paragraphs does
-  // not wait for eight separate upstream calls in a row.
-  for (let start = 0; start < missing.length; start += 4) {
-    const batch = missing.slice(start, start + 4);
-    await Promise.all(
-      batch.map(async (index) => {
-        const text = texts[index] ?? "";
-        const answer = await translateText(text, source, target);
-        output[index] = answer.text;
-        if (!detected && answer.detected) {
-          detected = answer.detected;
+  // Small paragraphs are sent together in one upstream call. A long
+  // paragraph or a failed batch falls back to one paragraph at a time.
+  let cursor = 0;
+  while (cursor < missing.length) {
+    const index = missing[cursor] ?? 0;
+    const text = texts[index] ?? "";
+    const pieces = chunkText(text);
+    if (pieces.length === 1) {
+      const batch: { index: number; text: string; piece: string }[] = [
+        { index, text, piece: pieces[0] ?? "" },
+      ];
+      let total = (pieces[0] ?? "").length;
+      let next = cursor + 1;
+      while (next < missing.length && batch.length < 8) {
+        const nextIndex = missing[next] ?? 0;
+        const nextText = texts[nextIndex] ?? "";
+        const nextPieces = chunkText(nextText);
+        if (nextPieces.length !== 1) {
+          break;
         }
-        await keepTranslation(
-          hashes[index] ?? "",
-          text,
-          source,
-          target,
-          answer.text,
-          answer.detected,
-          open,
-        );
-      }),
+        const nextPiece = nextPieces[0] ?? "";
+        if (total + nextPiece.length > 2500) {
+          break;
+        }
+        batch.push({ index: nextIndex, text: nextText, piece: nextPiece });
+        total += nextPiece.length;
+        next += 1;
+      }
+      if (batch.length > 1) {
+        let answer: { texts: string[]; detected: string } | null = null;
+        try {
+          answer = await googleBatchChunk(
+            batch.map((item) => item.piece),
+            source,
+            target,
+          );
+        } catch {
+          answer = null;
+        }
+        if (answer) {
+          for (let item = 0; item < batch.length; item += 1) {
+            const entry = batch[item]!;
+            const translated = answer.texts[item] ?? "";
+            const detectedOne = answer.detected;
+            output[entry.index] = translated;
+            if (!detected && detectedOne) {
+              detected = detectedOne;
+            }
+            await keepTranslation(
+              hashes[entry.index] ?? "",
+              entry.text,
+              source,
+              target,
+              translated,
+              detectedOne,
+              open,
+            );
+          }
+          cursor = next;
+          continue;
+        }
+      }
+    }
+    const answer = await translateText(text, source, target);
+    output[index] = answer.text;
+    if (!detected && answer.detected) {
+      detected = answer.detected;
+    }
+    await keepTranslation(
+      hashes[index] ?? "",
+      text,
+      source,
+      target,
+      answer.text,
+      answer.detected,
+      open,
     );
+    cursor += 1;
   }
   if (!detected) {
     detected = source === "auto" ? "" : source;

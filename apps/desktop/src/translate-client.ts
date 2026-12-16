@@ -273,37 +273,40 @@ async function translateMissing(
       });
       continue;
     }
-    const results = await Promise.all(
-      chunk.map(async (text): Promise<string | null> => {
+    // Retry one paragraph at a time in order, so a refused page never turns
+    // into a burst of parallel requests.
+    const results: (string | null)[] = [];
+    for (const text of chunk) {
+      throwIfAborted(signal);
+      let last: unknown = firstError;
+      let translatedFound: string | null = null;
+      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
         throwIfAborted(signal);
-        let last: unknown = firstError;
-        for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-          throwIfAborted(signal);
-          try {
-            const one = await requestTranslation([text], target, source, signal);
-            if (one.detected && !detected) {
-              detected = one.detected;
-            }
-            const translated = one.texts[0];
-            if (typeof translated === "string" && translated.trim()) {
-              return translated;
-            }
-          } catch (error) {
-            last = error;
-            if (signal?.aborted) {
-              throw error;
-            }
-            if (attempt < ATTEMPTS - 1) {
-              await pause(250, signal);
-            }
+        try {
+          const one = await requestTranslation([text], target, source, signal);
+          if (one.detected && !detected) {
+            detected = one.detected;
+          }
+          const translated = one.texts[0];
+          if (typeof translated === "string" && translated.trim()) {
+            translatedFound = translated;
+            break;
+          }
+        } catch (error) {
+          last = error;
+          if (signal?.aborted) {
+            throw error;
+          }
+          if (attempt < ATTEMPTS - 1) {
+            await pause(250, signal);
           }
         }
-        if (firstError === null) {
-          firstError = last;
-        }
-        return null;
-      }),
-    );
+      }
+      if (translatedFound === null && firstError === null) {
+        firstError = last;
+      }
+      results.push(translatedFound);
+    }
     throwIfAborted(signal);
     let complete = true;
     chunk.forEach((text, index) => {

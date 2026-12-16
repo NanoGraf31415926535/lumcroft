@@ -45,6 +45,7 @@ import {
   copiesOf,
   entries,
   fileName,
+  languageOfDocument,
   normalizeWorkText,
   putBook,
   savePageToShelf,
@@ -663,7 +664,7 @@ export const webApi: Api = {
       cover: entry.cover,
       // The book keeps its own language. A translation target is a reading
       // choice, not the language of the file on the shelf.
-      language: document.metadata.language ?? null,
+      language: languageOfDocument(document),
       description: null,
       format: extension(path),
       chapters: document.chapters.map((_, index) => titleOf(document, index)),
@@ -694,7 +695,7 @@ export const webApi: Api = {
         path: item.path,
         title: item.title,
         format: extension(item.path),
-        language: state.books[item.path]?.document.metadata.language ?? item.language ?? null,
+        language: languageOfDocument(state.books[item.path]?.document) ?? item.language ?? null,
         chosen: (chosenCopyFor(state, path) ?? path) === item.path,
       })),
     };
@@ -1159,7 +1160,7 @@ export const webApi: Api = {
       path: entry.path,
       title: entry.title,
       format: extension(entry.path),
-      language: entry.language ?? null,
+      language: languageOfDocument(state.books[entry.path]?.document) ?? entry.language ?? null,
       chosen: entry.path === chosenEntry?.path,
     });
     return {

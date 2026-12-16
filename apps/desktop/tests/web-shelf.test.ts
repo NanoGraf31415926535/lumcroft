@@ -10,8 +10,11 @@ import {
   copiesOf,
   entries,
   fileName,
+  forgetShelf,
+  languageOfDocument,
   packShelfDocument,
   putBook,
+  setBookLanguage,
   setPosition,
   shelfDocumentOf,
   shelfOfDocument,
@@ -209,6 +212,46 @@ test("an Arabic title has its own work id and a chosen copy wins after a reload"
   assert.equal(chosenCopyFor(state, "/books/arabic-one.epub"), "/books/arabic-two.epub");
   const back = shelfOfDocument(shelfDocumentOf(state));
   assert.equal(chosenCopyFor(back, "/books/arabic-one.epub"), "/books/arabic-two.epub");
+});
+
+test("a translated shelf entry keeps the book's own language after a reload", () => {
+  const state = {
+    version: 1 as const,
+    books: {},
+    marks: {},
+    ratings: {},
+    sessions: [],
+    settings: {},
+    theme: "paper",
+    name: "",
+    collections: [],
+    members: {},
+  };
+  const path = "/store-book/we.epub";
+  const book = documentOf("We");
+  book.metadata.language = null;
+  book.chapters = [
+    {
+      title: "I",
+      blocks: [
+        {
+          type: "paragraph",
+          content: {
+            text: "I was born in Detroit, Michigan, on February 4, 1902. My father was practicing law in Little Falls, Minnesota, at the time. When I was less than two months old my parents took me to their farm in Little Falls, and I stayed there with my grandmother while my mother and father went to Detroit.",
+            spans: [],
+          },
+        },
+      ],
+    },
+  ];
+  putBook(state, path, book);
+  setBookLanguage(state, path, "fr");
+  const kept = shelfDocumentOf(state);
+  forgetShelf();
+  const back = shelfOfDocument(kept);
+  assert.equal(back.books[path]?.entry.language, "fr");
+  assert.equal(back.books[path]?.document.metadata.language, "en");
+  assert.equal(languageOfDocument(back.books[path]?.document), "en");
 });
 
 test("a file name is the last part of a path", () => {

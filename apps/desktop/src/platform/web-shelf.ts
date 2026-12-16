@@ -10,7 +10,9 @@
 // to be opened again on the device that has it.
 
 
+import { detectTextLanguage, languageTag } from "../language-detect";
 import type {
+  Block,
   BookRating,
   ChosenCopy,
   Collection,
@@ -410,6 +412,64 @@ function settingsColumn(
   };
 }
 
+/// The words of one block, for the small language sample.
+function blockText(block: Block): string {
+  switch (block.type) {
+    case "heading":
+    case "paragraph":
+    case "quote":
+    case "footnote":
+      return block.content.text;
+    case "list":
+      return block.items.map((item) => item.text).join("\n");
+    case "code":
+      return block.text;
+    case "table":
+      return [...block.header, ...block.rows.flat()].map((cell) => cell.text).join("\n");
+    default:
+      return "";
+  }
+}
+
+/// The language of the book text itself, from a short sample of its first
+/// chapters. The shelf keeps the reading language of a copy, which changes
+/// with a translation, so the file text is the reliable source of the book's
+/// own language after a reload.
+function languageFromChapters(chapters: Document["chapters"]): string | null {
+  const parts: string[] = [];
+  let total = 0;
+  for (const chapter of chapters) {
+    for (const block of chapter.blocks) {
+      const text = blockText(block).trim();
+      if (!text) {
+        continue;
+      }
+      parts.push(text);
+      total += text.length;
+      if (total >= 4_000) {
+        break;
+      }
+    }
+    if (total >= 4_000) {
+      break;
+    }
+  }
+  return languageTag(detectTextLanguage(parts.join("\n"))) || null;
+}
+
+/// The book's own language: the language the file names, or the language its
+/// text is written in when the saved page no longer carries the file metadata.
+export function languageOfDocument(document: Document | null | undefined): string | null {
+  if (!document) {
+    return null;
+  }
+  const declared = languageTag(document.metadata.language);
+  if (declared) {
+    return declared;
+  }
+  return languageFromChapters(document.chapters);
+}
+
 /// A document from a kept web page, so the book reads again after a reload.
 function documentOf(
   page: NonNullable<ShelfDocument["saved_pages"]>[number],
@@ -433,7 +493,7 @@ function documentOf(
     metadata: {
       title: page.title || page.url,
       author,
-      language: null,
+      language: languageFromChapters(chapters),
       source: isWeb ? { kind: "url", url: page.url } : { kind: "path", path: page.url },
       cover: null,
       fetched_at: page.saved_at ?? 0,

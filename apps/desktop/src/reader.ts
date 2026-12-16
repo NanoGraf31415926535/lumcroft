@@ -2913,11 +2913,10 @@ export class BookView {
   }
 
   private rememberTranslatedLanguage(target: string): void {
-    if (this.translationSavedLanguage === target) {
-      return;
-    }
+    // A translation target is a reading choice, not the book's own language.
+    // Keep the shelf entry on the book's language; the target lives in the
+    // reading settings and follows the app language when it is not explicit.
     this.translationSavedLanguage = target;
-    this.rememberBookLanguage(target);
   }
 
   private rememberBookLanguage(language: string | null): void {

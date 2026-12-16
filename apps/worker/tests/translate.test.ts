@@ -80,6 +80,7 @@ before(async () => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (
       url.startsWith("https://translate.googleapis.com/") ||
+      url.startsWith("https://translate.google.com/") ||
       url.startsWith("https://clients5.google.com/")
     ) {
       googleCalls.push(url);
@@ -284,7 +285,7 @@ test("when Google refuses, MyMemory answers and the answer is cached", async () 
   assert.deepEqual(body.texts, ["MM:A fallback sentence."]);
   assert.equal(body.detected, "en");
   assert.equal(body.cached, false);
-  assert.equal(googleCalls.length, 3);
+  assert.equal(googleCalls.length, 8);
   assert.equal(myMemoryCalls.length, 1);
   assert.ok((myMemoryCalls[0] ?? "").includes("langpair=autodetect%7Cde"));
 
@@ -292,7 +293,7 @@ test("when Google refuses, MyMemory answers and the answer is cached", async () 
   const again = (await second.json()) as { texts: string[]; cached: boolean };
   assert.equal(again.cached, true);
   assert.deepEqual(again.texts, ["MM:A fallback sentence."]);
-  assert.equal(googleCalls.length, 3, "the second call was answered by the cache");
+  assert.equal(googleCalls.length, 8, "the second call was answered by the cache");
   assert.equal(myMemoryCalls.length, 1);
 });
 
@@ -303,7 +304,7 @@ test("both free endpoints being down gives a plain 502", async () => {
   assert.equal(answer.status, 502);
   const body = (await answer.json()) as { error: string };
   assert.equal(body.error, "Translation is not available right now.");
-  assert.equal(googleCalls.length, 3);
+  assert.equal(googleCalls.length, 8);
   assert.equal(myMemoryCalls.length, 1);
 });
 

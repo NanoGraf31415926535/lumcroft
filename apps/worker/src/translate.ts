@@ -74,8 +74,12 @@ function decodeBasics(text: string): string {
 const GOOGLE_ENDPOINTS = [
   "https://clients5.google.com/translate_a/t",
   "https://translate.googleapis.com/translate_a/t",
+  "https://translate.google.com/translate_a/t",
   "https://translate.googleapis.com/translate_a/single",
 ] as const;
+/// Google can refuse one call for a Worker address and allow the next one.
+const GOOGLE_ROUNDS = 2;
+const GOOGLE_RETRY_PAUSE_MS = 250;
 /// The second free endpoint, used only when Google refuses or fails.
 const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
 /// MyMemory accepts about 500 characters in one query.
@@ -393,46 +397,51 @@ async function googleBatchChunk(
   target: string,
 ): Promise<{ texts: string[]; detected: string }> {
   let failure: unknown = null;
-  for (const endpoint of GOOGLE_ENDPOINTS) {
-    if (!endpoint.endsWith("/translate_a/t")) {
-      continue;
+  for (let round = 0; round < GOOGLE_ROUNDS; round += 1) {
+    if (round > 0) {
+      await new Promise((resolve) => setTimeout(resolve, GOOGLE_RETRY_PAUSE_MS));
     }
-    const params = new URLSearchParams();
-    params.set("client", "dict-chrome-ex");
-    params.set("sl", source);
-    params.set("tl", target);
-    for (const piece of pieces) {
-      params.append("q", piece);
-    }
-    const url = `${endpoint}?${params.toString()}`;
-    let response: Response;
-    try {
-      response = await serialGoogle(() =>
-        fetchWithTimeout(
-          url,
-          { method: "GET", headers: { accept: "application/json" } },
-          UPSTREAM_TIMEOUT_MS,
-        ),
-      );
-    } catch (error) {
-      failure = new UpstreamError(`google batch fetch: ${reasonOf(error)}`);
-      continue;
-    }
-    if (!response.ok) {
-      failure = new UpstreamError(`google batch answered ${response.status}`);
-      continue;
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      failure = new UpstreamError("google batch sent a non-JSON answer");
-      continue;
-    }
-    try {
-      return parseGoogleBatch(payload, pieces.length);
-    } catch (error) {
-      failure = error;
+    for (const endpoint of GOOGLE_ENDPOINTS) {
+      if (!endpoint.endsWith("/translate_a/t")) {
+        continue;
+      }
+      const params = new URLSearchParams();
+      params.set("client", "dict-chrome-ex");
+      params.set("sl", source);
+      params.set("tl", target);
+      for (const piece of pieces) {
+        params.append("q", piece);
+      }
+      const url = `${endpoint}?${params.toString()}`;
+      let response: Response;
+      try {
+        response = await serialGoogle(() =>
+          fetchWithTimeout(
+            url,
+            { method: "GET", headers: { accept: "application/json" } },
+            UPSTREAM_TIMEOUT_MS,
+          ),
+        );
+      } catch (error) {
+        failure = new UpstreamError(`google batch fetch: ${reasonOf(error)}`);
+        continue;
+      }
+      if (!response.ok) {
+        failure = new UpstreamError(`google batch answered ${response.status}`);
+        continue;
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        failure = new UpstreamError("google batch sent a non-JSON answer");
+        continue;
+      }
+      try {
+        return parseGoogleBatch(payload, pieces.length);
+      } catch (error) {
+        failure = error;
+      }
     }
   }
   throw failure instanceof Error
@@ -528,12 +537,17 @@ async function translateChunk(
   target: string,
 ): Promise<{ text: string; detected: string }> {
   let googleFailure: unknown = null;
-  for (const endpoint of GOOGLE_ENDPOINTS) {
-    try {
-      return await googleChunk(chunk, source, target, endpoint);
-    } catch (error) {
-      if (googleFailure === null) {
-        googleFailure = error;
+  for (let round = 0; round < GOOGLE_ROUNDS; round += 1) {
+    if (round > 0) {
+      await new Promise((resolve) => setTimeout(resolve, GOOGLE_RETRY_PAUSE_MS));
+    }
+    for (const endpoint of GOOGLE_ENDPOINTS) {
+      try {
+        return await googleChunk(chunk, source, target, endpoint);
+      } catch (error) {
+        if (googleFailure === null) {
+          googleFailure = error;
+        }
       }
     }
   }

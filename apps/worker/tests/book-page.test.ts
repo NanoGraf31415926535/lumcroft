@@ -92,6 +92,7 @@ before(async () => {
     }
     if (
       url.startsWith("https://translate.googleapis.com/") ||
+      url.startsWith("https://translate.google.com/") ||
       url.startsWith("https://clients5.google.com/")
     ) {
       return googleAnswer(new URL(url));

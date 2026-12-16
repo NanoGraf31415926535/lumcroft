@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "पुस्तक का विवरण अभी उपलब्ध नहीं है.",
   "The edition count is not available right now.": "संस्करण संख्या अभी उपलब्ध नहीं है.",
   "The edition service answered {0}.": "संस्करण सेवा ने उत्तर दिया {0}.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "पृष्ठ मूल पुस्तक का लेआउट और स्थान बनाए रखते हैं। किसी अनुच्छेद का मूल पाठ देखने के लिए उस पर टैप करें।",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "अनुवादित पाठ वही फ़ॉन्ट रखता है और पृष्ठ भरता है। किसी अनुच्छेद का मूल पाठ देखने के लिए उस पर टैप करें।",
   "The translation service answered {0}.": "अनुवाद सेवा ने उत्तर दिया {0}.",
   "The translation service sent an answer that could not be read.": "अनुवाद सेवा ने ऐसा उत्तर भेजा जिसे पढ़ा नहीं जा सका।",
   "Too many book descriptions. Try again in a few minutes.": "बहुत सारे पुस्तक विवरण. कुछ मिनटों में पुनः प्रयास करें.",

@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "وصف الكتاب غير متوفر حاليا.",
   "The edition count is not available right now.": "عدد الطبعات غير متوفر في الوقت الحالي.",
   "The edition service answered {0}.": "أجابت خدمة الإصدار {0}.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "تحتفظ الصفحات بالتخطيط ومكان الكتاب الأصلي. اضغط على فقرة لرؤية نصها الأصلي.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "يحتفظ النص المترجم بالخط نفسه ويملأ الصفحة. اضغط على فقرة لرؤية نصها الأصلي.",
   "The translation service answered {0}.": "أجابت خدمة الترجمة بـ {0}.",
   "The translation service sent an answer that could not be read.": "أرسلت خدمة الترجمة إجابة لا يمكن قراءتها.",
   "Too many book descriptions. Try again in a few minutes.": "أوصاف الكتب كثيرة جدًا. حاول مرة أخرى خلال بضع دقائق.",

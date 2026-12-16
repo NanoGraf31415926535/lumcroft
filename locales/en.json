@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "The book description is not available right now.",
   "The edition count is not available right now.": "The edition count is not available right now.",
   "The edition service answered {0}.": "The edition service answered {0}.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.",
   "The translation service answered {0}.": "The translation service answered {0}.",
   "The translation service sent an answer that could not be read.": "The translation service sent an answer that could not be read.",
   "Too many book descriptions. Try again in a few minutes.": "Too many book descriptions. Try again in a few minutes.",

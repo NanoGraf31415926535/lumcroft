@@ -17,6 +17,13 @@ export interface TranslatedTexts {
 
 const STORAGE_KEY = "pagefold.translate.v1";
 const LOCAL_LIMIT = 160;
+/// The most paragraphs in one request. A short list keeps one stubborn
+/// paragraph from failing a whole page and keeps the request inside the
+/// Worker's time budget.
+const REQUEST_TEXTS = 8;
+/// A long paragraph is split here before it reaches the Worker's size check.
+const LONG_TEXT = 12_000;
+const ATTEMPTS = 2;
 const local = new Map<string, string>();
 let loaded = false;
 
@@ -145,6 +152,141 @@ async function requestTranslation(
   }
 }
 
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/// Split a very long paragraph into pieces that fit one request.
+export function splitLongText(text: string): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= LONG_TEXT) {
+    return [clean];
+  }
+  const pieces: string[] = [];
+  let rest = clean;
+  while (rest.length > LONG_TEXT) {
+    let cut = rest.lastIndexOf(" ", LONG_TEXT);
+    if (cut < Math.floor(LONG_TEXT * 0.5)) {
+      cut = LONG_TEXT;
+    }
+    const piece = rest.slice(0, cut).trim();
+    if (piece) {
+      pieces.push(piece);
+    }
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) {
+    pieces.push(rest);
+  }
+  return pieces;
+}
+
+async function requestWithRetry(
+  texts: string[],
+  target: string,
+  source: string,
+): Promise<{ texts: string[]; detected: string }> {
+  let last: unknown;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    try {
+      return await requestTranslation(texts, target, source);
+    } catch (error) {
+      last = error;
+      if (attempt < ATTEMPTS - 1) {
+        await pause(300);
+      }
+    }
+  }
+  throw last instanceof Error
+    ? last
+    : new Error("The translation service did not answer.");
+}
+
+/// Translate the missing texts in small groups. If one group fails, each
+/// paragraph in it gets its own retry, so one bad paragraph cannot block the
+/// rest of the page. Every returned text is non-empty.
+async function translateMissing(
+  missing: string[],
+  target: string,
+  source: string,
+): Promise<{ byText: Map<string, string>; detected: string }> {
+  const byText = new Map<string, string>();
+  let detected = "";
+  let firstError: unknown = null;
+  for (let start = 0; start < missing.length; start += REQUEST_TEXTS) {
+    const chunk = missing.slice(start, start + REQUEST_TEXTS);
+    let values: string[] | null = null;
+    try {
+      const answer = await requestWithRetry(chunk, target, source);
+      if (answer.detected && !detected) {
+        detected = answer.detected;
+      }
+      if (
+        answer.texts.length === chunk.length &&
+        answer.texts.every((value) => typeof value === "string" && value.trim())
+      ) {
+        values = answer.texts;
+      }
+    } catch (error) {
+      firstError = error;
+    }
+    if (values) {
+      chunk.forEach((text, index) => {
+        const translated = values![index]!;
+        byText.set(text, translated);
+        local.set(cacheKey(source, target, text), translated);
+      });
+      continue;
+    }
+    const results = await Promise.all(
+      chunk.map(async (text): Promise<string | null> => {
+        let last: unknown = firstError;
+        for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+          try {
+            const one = await requestTranslation([text], target, source);
+            if (one.detected && !detected) {
+              detected = one.detected;
+            }
+            const translated = one.texts[0];
+            if (typeof translated === "string" && translated.trim()) {
+              return translated;
+            }
+          } catch (error) {
+            last = error;
+            if (attempt < ATTEMPTS - 1) {
+              await pause(250);
+            }
+          }
+        }
+        if (firstError === null) {
+          firstError = last;
+        }
+        return null;
+      }),
+    );
+    let complete = true;
+    chunk.forEach((text, index) => {
+      const translated = results[index];
+      if (typeof translated === "string" && translated.trim()) {
+        byText.set(text, translated);
+        local.set(cacheKey(source, target, text), translated);
+      } else {
+        complete = false;
+      }
+    });
+    if (!complete) {
+      saveLocal();
+      throw firstError instanceof Error
+        ? firstError
+        : new Error("One paragraph could not be translated.");
+    }
+  }
+  saveLocal();
+  return { byText, detected };
+}
+
 /// Translate a list of paragraphs into `target`. The local cache answers
 /// repeated paragraphs at once; only the missing paragraphs reach the Worker.
 export async function translateTexts(
@@ -156,6 +298,7 @@ export async function translateTexts(
   const cleanTarget = googleLanguage(target || "en");
   const cleanSource = source.trim() || "auto";
   const answer = new Array<string>(texts.length);
+  const piecesByIndex = new Map<number, string[]>();
   const missing: string[] = [];
   let hits = 0;
 
@@ -170,30 +313,58 @@ export async function translateTexts(
     if (held !== undefined) {
       answer[index] = held;
       hits += 1;
-    } else if (!missing.includes(clean)) {
-      missing.push(clean);
+      return;
+    }
+    const pieces = splitLongText(clean);
+    piecesByIndex.set(index, pieces);
+    for (const piece of pieces) {
+      const heldPiece = local.get(cacheKey(cleanSource, cleanTarget, piece));
+      if (heldPiece === undefined && !missing.includes(piece)) {
+        missing.push(piece);
+      }
     }
   });
 
   if (missing.length === 0) {
+    for (const [index, pieces] of piecesByIndex) {
+      if (answer[index] !== undefined) {
+        continue;
+      }
+      const parts = pieces.map((piece) => local.get(cacheKey(cleanSource, cleanTarget, piece)));
+      if (parts.every((part): part is string => typeof part === "string" && part.trim().length > 0)) {
+        answer[index] = parts.join(" ");
+        if (parts.length > 1) {
+          local.set(cacheKey(cleanSource, cleanTarget, texts[index]!.trim()), answer[index]!);
+        }
+      }
+    }
+    saveLocal();
     return { texts: answer, detected: "", cached: true };
   }
 
-  const fetched = await requestTranslation(missing, cleanTarget, cleanSource);
-  const byText = new Map<string, string>();
-  missing.forEach((text, index) => {
-    const translated = fetched.texts[index] ?? text;
-    byText.set(text, translated);
-    local.set(cacheKey(cleanSource, cleanTarget, text), translated);
-  });
-  saveLocal();
+  const fetched = await translateMissing(missing, cleanTarget, cleanSource);
   texts.forEach((text, index) => {
     const clean = text.trim();
     if (answer[index] !== undefined) {
       return;
     }
-    answer[index] = byText.get(clean) ?? text;
+    const pieces = piecesByIndex.get(index) ?? [clean];
+    const parts = pieces.map(
+      (piece) =>
+        local.get(cacheKey(cleanSource, cleanTarget, piece)) ?? fetched.byText.get(piece),
+    );
+    if (parts.every((part): part is string => typeof part === "string" && part.trim().length > 0)) {
+      const joined = parts.join(" ");
+      answer[index] = joined;
+      if (pieces.length > 1) {
+        local.set(cacheKey(cleanSource, cleanTarget, clean), joined);
+      }
+    } else {
+      saveLocal();
+      throw new Error("The translation service did not translate every paragraph.");
+    }
   });
+  saveLocal();
   return {
     texts: answer,
     detected: fetched.detected,

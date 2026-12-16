@@ -297,7 +297,6 @@ export class BookView {
   private translatedTexts = new Map<string, string>();
   private translationTarget = "";
   private translationRun = 0;
-  private translationLoading = false;
   private translationSavedLanguage: string | null | undefined;
   // The place a book opens at, before its parts and pages are known. The saved
   // page counts inside a chapter, so it is put on a part after the measure.
@@ -759,7 +758,6 @@ export class BookView {
     this.translationSources = new Map();
     this.translatedTexts.clear();
     this.translationTarget = "";
-    this.translationLoading = false;
     this.translationSavedLanguage = undefined;
     this.flow.classList.remove("show-original");
     this.hideTranslationNote();
@@ -1626,7 +1624,7 @@ export class BookView {
     return this.sectionPages[this.sectionIndex] ?? 1;
   }
 
-  private showPage(index: number, save = true): void {
+  private showPage(index: number, save = true, translate = true): void {
     const clamped = Math.max(0, Math.min(index, this.partPages - 1));
     const previous = this.statsPlace;
     if (
@@ -1645,7 +1643,7 @@ export class BookView {
     this.closeEnd();
     this.updateChrome();
     this.paintListenMark();
-    if (this.countFinal && this.settings.translate_book === true) {
+    if (translate && this.countFinal && this.settings.translate_book === true) {
       this.syncTranslation();
     }
     if (save) {
@@ -2416,34 +2414,47 @@ export class BookView {
     this.translationNote.hidden = false;
   }
 
-  private applyOriginalMode(): void {
-    this.flow.classList.toggle(
-      "show-original",
-      this.settings.translate_book === true && this.settings.show_original === true,
-    );
+  private applyOriginalMode(): boolean {
+    const showOriginal =
+      this.settings.translate_book === true && this.settings.show_original === true;
+    const changed = this.flow.classList.contains("show-original") !== showOriginal;
+    this.flow.classList.toggle("show-original", showOriginal);
+    return changed;
   }
 
-  /// Remove every translation node and put the original text back. The
-  /// measured layout never depended on the translation, so nothing moves.
-  private clearTranslationDom(): void {
-    for (const el of this.translationSources.keys()) {
-      const overlay = el.querySelector<HTMLElement>(":scope > .translation-overlay");
-      overlay?.remove();
-      const wrapper = el.querySelector<HTMLElement>(":scope > .translation-original");
-      if (wrapper) {
-        while (wrapper.firstChild) {
-          el.insertBefore(wrapper.firstChild, wrapper);
-        }
-        wrapper.remove();
+  /// Put one block back the way the chapter painted it. The wrapper is
+  /// unwrapped so the original inline nodes and their classes stay in place.
+  private restoreOriginalBlock(el: HTMLElement): boolean {
+    const overlay = el.querySelector<HTMLElement>(":scope > .translation-overlay");
+    const wrapper = el.querySelector<HTMLElement>(":scope > .translation-original");
+    const hadTranslation =
+      overlay !== null || wrapper !== null || el.classList.contains("translated-block");
+    overlay?.remove();
+    if (wrapper) {
+      while (wrapper.firstChild) {
+        el.insertBefore(wrapper.firstChild, wrapper);
       }
-      el.classList.remove("translated-block", "is-translated", "is-original");
+      wrapper.remove();
     }
+    el.classList.remove("translated-block", "is-translated", "is-original");
+    return hadTranslation;
   }
 
-  private clearTranslation(): void {
+  /// Remove every translation node and put the original text back.
+  private clearTranslationDom(): boolean {
+    let changed = false;
+    for (const el of [...this.translationSources.keys()]) {
+      if (this.restoreOriginalBlock(el)) {
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private clearTranslation(): boolean {
     this.translationRun += 1;
-    this.translationLoading = false;
-    this.clearTranslationDom();
+    const changed = this.clearTranslationDom();
+    const modeChanged = this.flow.classList.contains("show-original");
     this.flow.classList.remove("show-original");
     this.hideTranslationNote();
     if (this.translationSavedLanguage && this.translationSavedLanguage !== undefined) {
@@ -2451,80 +2462,155 @@ export class BookView {
       this.rememberBookLanguage(this.book?.metadata.language ?? null);
     }
     this.translationTarget = "";
+    return changed || modeChanged;
   }
 
   private syncTranslation(): void {
     if (!this.book || !this.countFinal) {
       return;
     }
-    this.applyOriginalMode();
     if (this.settings.translate_book !== true) {
-      this.clearTranslation();
+      const changed = this.clearTranslation();
+      if (changed) {
+        this.reflowTranslatedSection();
+      }
       return;
     }
     const target = this.translationTargetLanguage();
+    const modeChanged = this.applyOriginalMode();
+    let targetChanged = false;
     if (target !== this.translationTarget) {
-      this.clearTranslationDom();
+      targetChanged = this.clearTranslationDom();
       this.translationTarget = target;
       this.translationSavedLanguage = undefined;
     }
-    const elements = this.visibleTranslationBlocks();
-    const pending: Array<{ el: HTMLElement; text: string }> = [];
-    for (const el of elements) {
-      const text = (this.translationSources.get(el) ?? "").trim();
-      if (!text) {
-        continue;
-      }
-      const held = this.translatedTexts.get(this.translationKey(target, text));
-      if (held !== undefined) {
-        this.decorateTranslatedBlock(el, held);
-      } else {
-        pending.push({ el, text });
-      }
-    }
-    if (pending.length === 0) {
-      if (!this.translationLoading) {
-        this.hideTranslationNote();
-      }
-      return;
-    }
-    const unique = [...new Set(pending.map((item) => item.text))];
     const run = ++this.translationRun;
-    this.translationLoading = true;
-    void translateTexts(unique, target)
-      .then((answer) => {
-        unique.forEach((text, index) => {
+    void this.translateVisiblePage(run, target, modeChanged || targetChanged);
+  }
+
+  /// Translate every visible block, then let the section measure again.
+  ///
+  /// Decorating all visible blocks waits until each has an answer, so a
+  /// failed paragraph never leaves a page with some paragraphs translated and
+  /// others not. On failure the whole visible page returns to the original.
+  private async translateVisiblePage(
+    run: number,
+    target: string,
+    forceReflow: boolean,
+  ): Promise<void> {
+    let reflow = forceReflow;
+    for (let round = 0; round < 60; round += 1) {
+      if (
+        run !== this.translationRun ||
+        this.settings.translate_book !== true ||
+        this.translationTarget !== target
+      ) {
+        return;
+      }
+      const elements = this.visibleTranslationBlocks();
+      const pending = new Set<string>();
+      for (const el of elements) {
+        const text = (this.translationSources.get(el) ?? "").trim();
+        if (text && this.translatedTexts.get(this.translationKey(target, text)) === undefined) {
+          pending.add(text);
+        }
+      }
+      if (pending.size > 0) {
+        let answer: Awaited<ReturnType<typeof translateTexts>>;
+        try {
+          answer = await translateTexts([...pending], target);
+        } catch {
+          if (run !== this.translationRun) {
+            return;
+          }
+          let restored = false;
+          for (const el of [...this.translationSources.keys()]) {
+            if (this.restoreOriginalBlock(el)) {
+              restored = true;
+            }
+          }
+          if (restored || reflow) {
+            this.reflowTranslatedSection();
+          }
+          if (run === this.translationRun) {
+            this.showTranslationNote();
+          }
+          return;
+        }
+        if (
+          run !== this.translationRun ||
+          this.settings.translate_book !== true ||
+          this.translationTarget !== target
+        ) {
+          return;
+        }
+        [...pending].forEach((text, index) => {
           const value = answer.texts[index];
           if (typeof value === "string" && value.trim()) {
             this.translatedTexts.set(this.translationKey(target, text), value);
           }
         });
-        if (run !== this.translationRun || this.settings.translate_book !== true) {
-          return;
+        continue;
+      }
+      let decorated = false;
+      for (const el of elements) {
+        if (!el.isConnected || !this.translationSources.has(el)) {
+          continue;
         }
-        if (this.translationTarget !== target) {
-          return;
+        const text = (this.translationSources.get(el) ?? "").trim();
+        if (!text) {
+          continue;
         }
-        this.translationLoading = false;
-        this.hideTranslationNote();
-        for (const item of pending) {
-          if (!item.el.isConnected || !this.translationSources.has(item.el)) {
-            continue;
-          }
-          const value = this.translatedTexts.get(this.translationKey(target, item.text));
-          if (value !== undefined && value.trim()) {
-            this.decorateTranslatedBlock(item.el, value);
-          }
+        const value = this.translatedTexts.get(this.translationKey(target, text));
+        if (value !== undefined && this.decorateTranslatedBlock(el, value)) {
+          decorated = true;
         }
-        this.rememberTranslatedLanguage(target);
-      })
-      .catch(() => {
-        if (run !== this.translationRun) {
-          return;
-        }
-        this.translationLoading = false;
-        this.showTranslationNote();
-      });
+      }
+      if (decorated || reflow) {
+        this.reflowTranslatedSection();
+        reflow = false;
+        continue;
+      }
+      this.hideTranslationNote();
+      this.rememberTranslatedLanguage(target);
+      return;
+    }
+    if (run === this.translationRun) {
+      this.hideTranslationNote();
+      this.rememberTranslatedLanguage(target);
+    }
+  }
+
+  /// Measure the current part again after translated text changed its height.
+  /// The translation lives in the normal column flow, so the page count, the
+  /// column breaks and the page fill are measured with the words on screen.
+  private reflowTranslatedSection(): void {
+    if (!this.book || !this.countFinal) {
+      return;
+    }
+    const section = this.sectionIndex;
+    if (!this.sections[section]) {
+      return;
+    }
+    const pageBefore = this.page;
+    const found = this.measureFlow();
+    if (found.length === 0) {
+      return;
+    }
+    this.sectionColumns[section] = found;
+    this.sectionPages[section] = found.length;
+    this.totalPages = pagesInBook(this.sectionPages);
+    this.rows = contentsRows(this.book, this.sections, this.sectionPages);
+    this.renderChapterList();
+    this.renderMarkList();
+    this.pageColumns = found;
+    const count = found.length;
+    const shown = pagesInSpread(count, this.spread);
+    this.bookEl.dataset.pages = String(shown);
+    this.pageStarts = spreadStarts(count, shown);
+    this.showPage(Math.min(Math.max(pageBefore, 0), count - 1), false, false);
+    this.collectSentences();
+    this.paintListenMark();
   }
 
   /// The blocks of this part that touch the page or spread on the screen.
@@ -2545,8 +2631,7 @@ export class BookView {
     const visible: HTMLElement[] = [];
     for (const el of this.translationSources.keys()) {
       let onPage = false;
-      const rects = Array.from(el.getClientRects());
-      for (const rect of rects) {
+      for (const rect of Array.from(el.getClientRects())) {
         if (rect.width < 1 || rect.height < 1) {
           continue;
         }
@@ -2563,10 +2648,11 @@ export class BookView {
     return visible;
   }
 
-  private decorateTranslatedBlock(el: HTMLElement, translated: string): void {
+  private decorateTranslatedBlock(el: HTMLElement, translated: string): boolean {
     if (!translated.trim()) {
-      return;
+      return false;
     }
+    let changed = false;
     let overlay = el.querySelector<HTMLElement>(":scope > .translation-overlay");
     if (!overlay) {
       const wrapper = document.createElement("span");
@@ -2579,31 +2665,23 @@ export class BookView {
       overlay.dir = "auto";
       el.append(wrapper, overlay);
       el.classList.add("translated-block");
+      changed = true;
     }
     if (overlay.textContent !== translated) {
       overlay.textContent = translated;
       overlay.style.fontSize = "";
-      this.fitTranslationOverlay(el, overlay);
+      el.classList.add("is-translated");
+      el.classList.remove("is-original");
+      changed = true;
+    } else if (!el.classList.contains("is-translated") && !el.classList.contains("is-original")) {
+      el.classList.add("is-translated");
+      changed = true;
     }
-    el.classList.add("is-translated");
-    el.classList.remove("is-original");
-  }
-
-  /// Shrink a translation just enough to fit the measured original block.
-  private fitTranslationOverlay(el: HTMLElement, overlay: HTMLElement): void {
-    const maxHeight = el.clientHeight;
-    if (maxHeight <= 0) {
-      return;
+    if (overlay.style.fontSize) {
+      overlay.style.fontSize = "";
+      changed = true;
     }
-    let scale = 1;
-    let guard = 0;
-    overlay.style.fontSize = "";
-    while (overlay.scrollHeight > maxHeight + 1 && scale > 0.62 && guard < 8) {
-      const ratio = maxHeight / Math.max(1, overlay.scrollHeight);
-      scale = Math.max(0.62, scale * Math.max(0.82, Math.min(0.98, ratio)));
-      overlay.style.fontSize = `${scale}em`;
-      guard += 1;
-    }
+    return changed;
   }
 
   private rememberTranslatedLanguage(target: string): void {
@@ -4817,6 +4895,7 @@ export class BookView {
       event.preventDefault();
       event.stopPropagation();
       parent.classList.toggle("is-original");
+      this.reflowTranslatedSection();
     });
 
     this.stage.addEventListener("pointerdown", (event) => {

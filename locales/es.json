@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "La descripción del libro no está disponible en este momento.",
   "The edition count is not available right now.": "El recuento de ediciones no está disponible en este momento.",
   "The edition service answered {0}.": "El servicio de edición respondió {0}.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "Las páginas mantienen la disposición y el lugar del libro original. Toca un párrafo para ver su texto original.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "El texto traducido mantiene la misma fuente y llena la página. Toca un párrafo para ver su texto original.",
   "The translation service answered {0}.": "El servicio de traducción respondió {0}.",
   "The translation service sent an answer that could not be read.": "El servicio de traducción envió una respuesta que no se pudo leer.",
   "Too many book descriptions. Try again in a few minutes.": "Demasiadas descripciones de libros. Inténtalo de nuevo en unos minutos.",

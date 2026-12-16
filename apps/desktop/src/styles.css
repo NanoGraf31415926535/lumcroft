@@ -2357,36 +2357,29 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
   font-size: var(--text-meta);
 }
 
-/* Translation sits over the measured original block, so the layout, page
-   count and anchors never move. The original words stay in the DOM. */
-.translated-block {
-  position: relative;
-}
-
+/* Translation replaces the visible words inside the measured block. The
+   original nodes stay in the DOM for highlights and anchors, and the overlay
+   flows as ordinary inline text so it keeps the block's exact typography,
+   fills the column and splits across pages like the original. */
 .translation-original {
   display: inline;
 }
 
 .translation-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: block;
-  box-sizing: border-box;
-  overflow: hidden;
-  padding-inline-start: inherit;
+  display: inline;
   background: transparent;
-  color: var(--reader-ink);
+  color: inherit;
+  font: inherit;
   text-indent: inherit;
   text-align: inherit;
   hyphens: inherit;
   -webkit-hyphens: inherit;
-  overflow-wrap: break-word;
+  overflow-wrap: inherit;
   cursor: pointer;
 }
 
 .translated-block.is-translated > .translation-original {
-  visibility: hidden;
+  display: none;
 }
 
 .translated-block.is-original > .translation-overlay,
@@ -2396,7 +2389,7 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
 
 .translated-block.is-original > .translation-original,
 .flow.show-original .translated-block > .translation-original {
-  visibility: visible;
+  display: inline;
 }
 
 /* One small note when translation is not available; the original stays. */

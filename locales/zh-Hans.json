@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "该书的描述目前不可用。",
   "The edition count is not available right now.": "目前无法获得版本计数。",
   "The edition service answered {0}.": "版本服务回答了{0}。",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "这些页面保留了原书的布局和位置。点击一个段落即可查看其原始文本。",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "翻译后的文本保持相同字体并填满页面。点击一个段落即可查看其原始文本。",
   "The translation service answered {0}.": "翻译服务回答了{0}。",
   "The translation service sent an answer that could not be read.": "翻译服务发送了无法读取的答案。",
   "Too many book descriptions. Try again in a few minutes.": "书上的描述太多了。几分钟后重试。",

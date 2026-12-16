@@ -288,7 +288,7 @@ export function settingsPanel(
   const translateNote = document.createElement("p");
   translateNote.className = "type-note";
   translateNote.textContent =
-    "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.";
+    "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.";
   refreshers.push(
     () => translateSwitch.set(current.translate_book === true),
     () => targetSelect.set(current.translate_target ?? ""),

@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "Kitap açıklaması şu anda mevcut değil.",
   "The edition count is not available right now.": "Sürüm sayısı şu anda mevcut değil.",
   "The edition service answered {0}.": "Sürüm hizmeti {0} yanıtını verdi.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "Sayfalar orijinal kitabın düzenini ve yerini korur. Orijinal metnini görmek için bir paragrafa dokunun.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "Çevrilen metin aynı yazı tipini korur ve sayfayı doldurur. Orijinal metnini görmek için bir paragrafa dokunun.",
   "The translation service answered {0}.": "Çeviri hizmeti {0} yanıtını verdi.",
   "The translation service sent an answer that could not be read.": "Çeviri hizmeti okunamayan bir yanıt gönderdi.",
   "Too many book descriptions. Try again in a few minutes.": "Çok fazla kitap açıklaması var. Birkaç dakika sonra tekrar deneyin.",

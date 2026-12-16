@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "지금은 책 설명을 볼 수 없습니다.",
   "The edition count is not available right now.": "현재 에디션 수를 확인할 수 없습니다.",
   "The edition service answered {0}.": "에디션 서비스가 {0}에 응답했습니다.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "페이지는 원본 책의 레이아웃과 위치를 유지합니다. 단락을 탭하면 원본 텍스트를 볼 수 있습니다.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "번역된 텍스트는 같은 글꼴을 유지하며 페이지를 채웁니다. 단락을 탭하면 원본 텍스트를 볼 수 있습니다.",
   "The translation service answered {0}.": "번역 서비스가 {0}에 응답했습니다.",
   "The translation service sent an answer that could not be read.": "번역 서비스에서 읽을 수 없는 답변을 보냈습니다.",
   "Too many book descriptions. Try again in a few minutes.": "책 설명이 너무 많습니다. 몇 분 후에 다시 시도해 보세요.",

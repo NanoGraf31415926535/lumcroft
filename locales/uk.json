@@ -1706,7 +1706,7 @@
   "The book description is not available right now.": "Опис книги зараз недоступний.",
   "The edition count is not available right now.": "Кількість видань зараз недоступна.",
   "The edition service answered {0}.": "Служба видання відповіла {0}.",
-  "The pages keep the layout and the place of the original book. Tap a paragraph to see its original text.": "Сторінки зберігають макет і місце оригіналу книги. Торкніться абзацу, щоб переглянути його вихідний текст.",
+  "The translated text keeps the same font and fills the page. Tap a paragraph to see its original text.": "Перекладений текст зберігає той самий шрифт і заповнює сторінку. Торкніться абзацу, щоб переглянути його вихідний текст.",
   "The translation service answered {0}.": "Служба перекладу відповіла {0}.",
   "The translation service sent an answer that could not be read.": "Служба перекладу надіслала відповідь, яку не вдалося прочитати.",
   "Too many book descriptions. Try again in a few minutes.": "Забагато описів книг. Повторіть спробу через кілька хвилин.",

@@ -51,7 +51,7 @@ export interface ReaderTalkAnswer {
 const OPEN_LIBRARY_TIMEOUT_MS = 10_000;
 const REDDIT_TIMEOUT_MS = 10_000;
 const HACKER_NEWS_TIMEOUT_MS = 10_000;
-const TALK_LIMIT = 8;
+const TALK_LIMIT = 5;
 const TALK_TTL_DAYS = 7;
 const REDDIT_UA = "Pagefold/1.0 (https://pagefold.app; reader talk; rights@pagefold.app)";
 
@@ -291,16 +291,35 @@ function relevant(post: ReaderTalkPost, title: string, author: string): boolean 
   const hay = normalizeEditionText(`${post.title} ${post.excerpt}`);
   const titleKey = normalizeEditionText(title);
   const authorKey = normalizeEditionText(author);
-  if (titleKey && hay.includes(titleKey)) {
+  const authorTokens = authorKey.split(" ").filter((word) => word.length >= 4);
+  if (authorKey && (hay.includes(authorKey) || authorTokens.some((word) => hay.includes(word)))) {
     return true;
   }
-  if (authorKey && hay.includes(authorKey)) {
-    return true;
+  const words = titleKey.split(" ").filter((word) => word.length > 2);
+  if (titleKey.includes(" ") && words.length >= 2) {
+    // A long title must match all its meaningful words. One common word such
+    // as "arms" alone is not enough to call a comment about the book.
+    if (hay.includes(titleKey) || words.every((word) => hay.includes(word))) {
+      return true;
+    }
+  } else if (titleKey && !titleKey.includes(" ") && titleKey.length > 3) {
+    if (hay.includes(titleKey)) {
+      return true;
+    }
   }
-  return titleKey
-    .split(" ")
-    .filter((word) => word.length > 2)
-    .some((word) => hay.includes(word));
+  if (titleKey && titleKey.length <= 3) {
+    // "We" is also an ordinary pronoun. Ask for the whole word near a book
+    // word, so a post about something else does not slip in.
+    const escaped = titleKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const word = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`);
+    return (
+      word.test(hay) &&
+      /\b(book|books|novel|by|read|reading|recommend|author|buch|buecher|gelesen|roman|libro|livre|libros|книга|كتاب|قراءة)\b/.test(
+        hay,
+      )
+    );
+  }
+  return words.some((word) => hay.includes(word));
 }
 
 function uniquePosts(posts: ReaderTalkPost[]): ReaderTalkPost[] {
@@ -510,26 +529,28 @@ async function translatePosts(
   if (lang.split("-")[0] === "en" || posts.length === 0) {
     return { posts, translated: false };
   }
-  const texts: string[] = [];
-  for (const post of posts) {
-    texts.push(post.title, post.excerpt);
-  }
-  let answer: { texts: string[] };
-  try {
-    answer = await translateTexts(texts, "auto", lang, open);
-  } catch {
-    return { posts, translated: false };
-  }
   let any = false;
-  const next = posts.map((post, index) => {
-    const title = answer.texts[index * 2] ?? post.title;
-    const excerpt = answer.texts[index * 2 + 1] ?? post.excerpt;
-    const changed = title !== post.title || excerpt !== post.excerpt;
-    if (changed) {
-      any = true;
+  const next: ReaderTalkPost[] = [];
+  let failures = 0;
+  for (const post of posts) {
+    if (failures >= 2) {
+      next.push(post);
+      continue;
     }
-    return { ...post, title, excerpt, translated: changed };
-  });
+    try {
+      const answer = await translateTexts([post.title, post.excerpt], "auto", lang, open);
+      const title = answer.texts[0] ?? post.title;
+      const excerpt = answer.texts[1] ?? post.excerpt;
+      const changed = title !== post.title || excerpt !== post.excerpt;
+      if (changed) {
+        any = true;
+      }
+      next.push({ ...post, title, excerpt, translated: changed });
+    } catch {
+      failures += 1;
+      next.push(post);
+    }
+  }
   return { posts: next, translated: any };
 }
 
@@ -565,6 +586,18 @@ async function fetchTalk(
     hackerNews = uniquePosts([
       ...hackerNews,
       ...(await fetchHackerNews(english.title, english.author)),
+    ]).slice(0, TALK_LIMIT);
+  }
+  if (base !== "en" && hackerNews.length < 3 && english.author) {
+    hackerNews = uniquePosts([
+      ...hackerNews,
+      ...(await fetchHackerNews("", english.author)),
+    ]).slice(0, TALK_LIMIT);
+  }
+  if (base !== "en" && hackerNews.length < 3 && english.title.trim().length > 3) {
+    hackerNews = uniquePosts([
+      ...hackerNews,
+      ...(await fetchHackerNews(english.title, "")),
     ]).slice(0, TALK_LIMIT);
   }
   if (hackerNews.length > 0) {
@@ -678,7 +711,7 @@ export async function handleReaderTalk(
       return json(429, { error: "Too many reader-talk requests. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}`,
+      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|2`,
     );
     const kept = await cachedTalk(hash, open);
     if (kept) {

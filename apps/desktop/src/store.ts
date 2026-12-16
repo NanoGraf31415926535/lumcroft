@@ -150,27 +150,63 @@ function cardOf(
       book.authors.length > 0 ? book.authors.join(", ") : "Unknown author",
     ),
   );
-  const meta = [book.subject, book.language.toUpperCase(), book.licence].filter(Boolean).join(" · ");
+  const isPublisher = book.source === "publisher";
+  const isFree = book.is_free !== false;
+  const priceLabel = isFree ? "Free" : `£${((book.price_pence ?? 0) / 100).toFixed(2)}`;
+  const meta = [
+    isPublisher ? priceLabel : null,
+    isPublisher ? (book.format ?? "epub").toUpperCase() : book.subject,
+    book.language.toUpperCase(),
+    isPublisher ? null : book.licence,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   body.append(element("p", "store-meta", meta));
 
-  const counts = element(
-    "p",
-    "store-counts",
-    countsText(book.copies ?? 1, knownLanguages.get(book.id) ?? 1),
-  );
-  counts.dataset.book = book.id;
-  body.append(counts);
+  if (isPublisher) {
+    const rating =
+      (book.rating_count ?? 0) > 0
+        ? `★ ${(book.average_rating ?? 0).toFixed(1)} (${String(book.rating_count)})`
+        : "No ratings yet";
+    const counts = element(
+      "p",
+      "store-counts",
+      `${book.publisher_name ?? "Pagefold publisher"} · ${rating}`,
+    );
+    counts.dataset.book = book.id;
+    body.append(counts);
+    const source = element("p", "store-source");
+    source.append(element("span", "store-publisher-tag", "Published on Pagefold"));
+    body.append(source);
+    body.append(
+      element(
+        "p",
+        "store-rights",
+        isFree
+          ? "Free from the publisher. Add it straight to your shelf."
+          : "One-time card payment in GBP. Pagefold and the publisher split net revenue 50/50.",
+      ),
+    );
+  } else {
+    const counts = element(
+      "p",
+      "store-counts",
+      countsText(book.copies ?? 1, knownLanguages.get(book.id) ?? 1),
+    );
+    counts.dataset.book = book.id;
+    body.append(counts);
 
-  const source = element("p", "store-source");
-  const link = element("a", undefined, sourceOf(book).name);
-  link.href = book.source_url;
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    void api.openExternal(book.source_url).catch(() => undefined);
-  });
-  source.append(link);
-  body.append(source);
-  body.append(element("p", "store-rights", sourceOf(book).rights));
+    const source = element("p", "store-source");
+    const link = element("a", undefined, sourceOf(book).name);
+    link.href = book.source_url;
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      void api.openExternal(book.source_url).catch(() => undefined);
+    });
+    source.append(link);
+    body.append(source);
+    body.append(element("p", "store-rights", sourceOf(book).rights));
+  }
 
   const inLibrary = added.has(book.id);
   const isAdding = adding.has(book.id);
@@ -191,21 +227,29 @@ function cardOf(
 
   const add = element("button", "button store-add");
   add.type = "button";
+  const buyInDetail = isPublisher && !isFree;
   const label = inLibrary
     ? "In your library"
-    : isAdding
-      ? "Adding"
-      : problem
-        ? "Retry"
-        : "Add";
+    : buyInDetail
+      ? "View & buy"
+      : isAdding
+        ? "Adding"
+        : problem
+          ? "Retry"
+          : "Add";
   add.replaceChildren(
-    icon(inLibrary ? "check" : isAdding ? "refresh" : problem ? "refresh" : "plus", {
-      size: ICON_SIZE.inline,
-    }),
+    icon(
+      inLibrary ? "check" : isAdding || problem ? "refresh" : buyInDetail ? "store" : "plus",
+      { size: ICON_SIZE.inline },
+    ),
     document.createTextNode(label),
   );
-  add.disabled = inLibrary || isAdding;
+  add.disabled = inLibrary || (!buyInDetail && isAdding);
   add.addEventListener("click", () => {
+    if (buyInDetail) {
+      openBook(book);
+      return;
+    }
     if (problem) {
       retry(book);
     } else {
@@ -330,6 +374,9 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
 
   const loadLanguages = (books: CatalogBook[]) => {
     for (const book of books) {
+      if (book.source === "publisher") {
+        continue;
+      }
       if (languages.has(book.id) || pendingLanguages.has(book.id)) {
         continue;
       }
@@ -445,7 +492,12 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       catalog = await api.storeSearch(query, subject);
       const shelfPaths = new Set(state.books.map((entry) => entry.path));
       for (const book of catalog.books) {
-        const ending = /\.pdf(?:\?|$)/i.test(book.download_url) ? "pdf" : "epub";
+        const ending =
+          book.source === "publisher" && (book.format === "pdf" || book.format === "epub")
+            ? book.format
+            : /\.pdf(?:\?|$)/i.test(book.download_url)
+              ? "pdf"
+              : "epub";
         if (shelfPaths.has(`store:${book.id}.${ending}`)) {
           added.add(book.id);
         }

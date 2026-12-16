@@ -11,6 +11,7 @@
 // translation, because reading a whole book through a paid model costs too
 // much.
 
+import { sessionOwner } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 
@@ -848,6 +849,34 @@ export async function handleTranslate(
   let body: Json;
   try {
     body = (await readBody(request)) as Json;
+    // A publisher book can be translated only by its publisher, an admin, a
+    // buyer or through its free preview. The full paid text is refused here.
+    const bookId = typeof body.book_id === "string" ? body.book_id.trim() : "";
+    if (bookId) {
+      try {
+        const owner = await sessionOwner(request, open);
+        const db = await open();
+        const rows = await db.run(owner, [
+          {
+            text: "select pagefold_publisher_access($1) as access",
+            values: [bookId],
+          },
+        ]);
+        const access = String(rows[0]?.[0]?.access ?? "missing");
+        if (access === "preview" || access === "none") {
+          return json(
+            403,
+            { error: "Buy this book before translating its text.", locked: true },
+            cors,
+          );
+        }
+      } catch (error) {
+        const failure = asDbError(error);
+        if (failure.code !== "42883" && failure.code !== "42P01") {
+          throw error;
+        }
+      }
+    }
     const target = languageCode(body.target, "");
     if (!target) {
       throw new TranslateRefusal(400, "Choose a language to translate into.");

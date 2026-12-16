@@ -46,6 +46,8 @@ export interface ReaderTalkAnswer {
   translated: boolean;
   cached: boolean;
   fetched_at: number;
+  allowed?: boolean;
+  book_id?: string;
 }
 
 const OPEN_LIBRARY_TIMEOUT_MS = 10_000;
@@ -754,11 +756,52 @@ export async function handleReaderTalk(
   const url = new URL(request.url);
   const title = (url.searchParams.get("title") ?? "").trim();
   const author = (url.searchParams.get("author") ?? "").trim();
-  if (!title) {
+  const bookId = (url.searchParams.get("book_id") ?? "").trim();
+  if (!title && !bookId) {
     return json(400, { error: "A title is needed for reader talk." }, cors);
   }
   try {
     const lang = languageCode(url.searchParams.get("lang"), "en") || "en";
+    // A publisher book carries its own Reddit consent. When consent is off,
+    // no Reddit or Hacker News lookup is made for that book at all.
+    let lookupTitle = title;
+    let lookupAuthor = author;
+    let consentAllowed: boolean | null = null;
+    if (bookId) {
+      try {
+        const db = await open();
+        const rows = await db.run(null, [
+          { text: "select pagefold_publisher_talk_policy($1) as policy", values: [bookId] },
+        ]);
+        const held = rows[0]?.[0]?.policy;
+        const policy = (typeof held === "string" ? JSON.parse(held) : held) as
+          | { allowed?: boolean; title?: string; author?: string }
+          | null;
+        if (policy && typeof policy === "object") {
+          consentAllowed = policy.allowed === true;
+          if (!lookupTitle && typeof policy.title === "string") lookupTitle = policy.title;
+          if (!lookupAuthor && typeof policy.author === "string") lookupAuthor = policy.author;
+          if (!consentAllowed) {
+            return json(200, {
+              posts: [],
+              source: "none",
+              translated: false,
+              cached: false,
+              fetched_at: Math.floor(Date.now() / 1000),
+              allowed: false,
+              book_id: bookId,
+            }, cors);
+          }
+        }
+      } catch {
+        // Without the policy row, fall through to the normal lookup.
+      }
+    }
+    if (!lookupTitle) {
+      return json(400, { error: "A title is needed for reader talk." }, cors);
+    }
+    const title2 = lookupTitle;
+    const author2 = lookupAuthor;
     const allowed = await allowVisitor(
       request,
       "talk",
@@ -770,21 +813,27 @@ export async function handleReaderTalk(
       return json(429, { error: "Too many reader-talk requests. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|4`,
+      `${normalizeEditionText(title2)}|${normalizeEditionText(author2)}|${lang}|4`,
     );
     const kept = await cachedTalk(hash, open);
     if (kept) {
-      return json(200, kept, cors);
+      return json(200, {
+        ...kept,
+        ...(bookId ? { allowed: consentAllowed !== false, book_id: bookId } : {}),
+      }, cors);
     }
-    const answer = await fetchTalk(title, author, lang, open);
+    const answer = await fetchTalk(title2, author2, lang, open);
     const failingTranslation =
       answer.source === "hacker-news" &&
       lang.split("-")[0] !== "en" &&
       !answer.translated;
     if (!failingTranslation && answer.posts.length > 0 && answer.source !== "none") {
-      await keepTalk(hash, title, author, lang, answer, open);
+      await keepTalk(hash, title2, author2, lang, answer, open);
     }
-    return json(200, answer, cors);
+    return json(200, {
+      ...answer,
+      ...(bookId ? { allowed: consentAllowed !== false, book_id: bookId } : {}),
+    }, cors);
   } catch (error) {
     if (error instanceof TranslateRefusal) {
       return json(error.status, { error: error.message }, cors);

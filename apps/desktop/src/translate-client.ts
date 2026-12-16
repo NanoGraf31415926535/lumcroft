@@ -15,6 +15,15 @@ export interface TranslatedTexts {
   cached: boolean;
 }
 
+/// A paid publisher book's full text cannot be translated before it is bought.
+/// This error is never retried through the browser fallback.
+export class TranslationLockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TranslationLockedError";
+  }
+}
+
 const STORAGE_KEY = "pagefold.translate.v1";
 const LOCAL_LIMIT = 160;
 /// The most paragraphs in one request. A short list keeps one stubborn
@@ -150,6 +159,7 @@ async function requestTranslation(
   target: string,
   source: string,
   signal?: AbortSignal,
+  bookId?: string,
 ): Promise<{ texts: string[]; detected: string }> {
   throwIfAborted(signal);
   const controller = new AbortController();
@@ -161,10 +171,20 @@ async function requestTranslation(
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       credentials: "include",
-      body: JSON.stringify({ texts, source, target }),
+      body: JSON.stringify({ texts, source, target, ...(bookId ? { book_id: bookId } : {}) }),
       signal: controller.signal,
     });
     if (!response.ok) {
+      if (response.status === 403) {
+        const held = (await response.json().catch(() => ({}))) as { error?: unknown; locked?: unknown };
+        if (held.locked === true) {
+          throw new TranslationLockedError(
+            typeof held.error === "string" && held.error.trim()
+              ? held.error.trim()
+              : "Buy this book before translating its text.",
+          );
+        }
+      }
       throw new Error(`The translation service answered ${response.status}.`);
     }
     const body = (await response.json()) as {
@@ -397,6 +417,7 @@ async function translateMissing(
   target: string,
   source: string,
   signal?: AbortSignal,
+  bookId?: string,
 ): Promise<{ byText: Map<string, string>; detected: string }> {
   const byText = new Map<string, string>();
   const parts = new Map<string, string[]>();
@@ -453,10 +474,10 @@ async function translateMissing(
       let answer: { texts: string[]; detected: string } | null = null;
       if (!workerDown) {
         try {
-          answer = await requestTranslation(pieces, target, source, signal);
+          answer = await requestTranslation(pieces, target, source, signal, bookId);
           workerCooldownUntil = 0;
         } catch (error) {
-          if (signal?.aborted) {
+          if (signal?.aborted || error instanceof TranslationLockedError) {
             throw error;
           }
           workerDown = true;
@@ -508,6 +529,7 @@ export async function translateTexts(
   target: string,
   source = "auto",
   signal?: AbortSignal,
+  bookId?: string,
 ): Promise<TranslatedTexts> {
   throwIfAborted(signal);
   loadLocal();
@@ -560,7 +582,7 @@ export async function translateTexts(
     return { texts: answer, detected: "", cached: true };
   }
 
-  const fetched = await translateMissing(missing, cleanTarget, cleanSource, signal);
+  const fetched = await translateMissing(missing, cleanTarget, cleanSource, signal, bookId);
   throwIfAborted(signal);
   texts.forEach((text, index) => {
     const clean = text.trim();

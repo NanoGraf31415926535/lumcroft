@@ -599,6 +599,7 @@ function mountAdmin(): void {
   addRail("Browser", "globe", "/?page=browser");
   addRail("Reading", "chart", "/?page=reading");
   addRail(ADMIN_NAV_ITEM.label, ADMIN_NAV_ITEM.icon, ADMIN_NAV_ITEM.href, true);
+  addRail("Publisher", "store", "/publisher.html");
   rail.append(el("div", "rail-divider rail-group-divider"));
   addRail("Settings", "settings", "/?page=settings");
   addRail("Themes", "themes", "/?page=themes");

@@ -287,3 +287,67 @@
     transform: none;
   }
 }
+
+/* ---------- Reader or Publisher at sign up ---------- */
+
+.account-role-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.account-role-field[hidden] {
+  display: none;
+}
+
+.account-role-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin-top: 6px;
+}
+
+.account-role-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  font-family: var(--sans);
+  transition: opacity 120ms ease;
+}
+
+.account-role-choice:hover {
+  border-color: var(--accent);
+}
+
+.account-role-choice[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.account-role-name {
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.account-role-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.account-role-choice[aria-checked="true"] .account-role-name {
+  color: var(--accent);
+}

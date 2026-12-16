@@ -29,7 +29,7 @@ export interface SignInOptions {
   /// Sign in with our own Worker. The window passes a Rust command here.
   signIn?: (email: string, password: string) => Promise<AccountView | void>;
   /// Make an account with our own Worker. The window passes a Rust command here.
-  register?: (email: string, password: string) => Promise<string>;
+  register?: (email: string, password: string, role?: "reader" | "publisher") => Promise<string>;
 }
 
 /// A plain sentence from either an Error or a command rejection.
@@ -251,6 +251,40 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   password.required = true;
   passwordField.append(password);
 
+  // Reader or Publisher: two clear choices, defaulting to Reader. Admin is
+  // never offered here and the Worker never accepts it from a request.
+  const roleField = el("fieldset", "account-field account-role-field");
+  roleField.hidden = true;
+  roleField.append(el("legend", "account-label", "Account type"));
+  const roleChoices = el("div", "account-role-choices");
+  roleChoices.setAttribute("role", "radiogroup");
+  roleChoices.setAttribute("aria-label", "Account type");
+  let chosenRole: "reader" | "publisher" = "reader";
+  const roleButtons: { role: "reader" | "publisher"; button: HTMLButtonElement }[] = [];
+  for (const choice of [
+    { role: "reader" as const, label: "Reader", note: "Read, add and buy books." },
+    { role: "publisher" as const, label: "Publisher", note: "Also upload and sell your books." },
+  ]) {
+    const button = el("button", "account-role-choice");
+    button.type = "button";
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(choice.role === "reader"));
+    button.setAttribute("aria-label", `${choice.label}: ${choice.note}`);
+    button.append(
+      el("span", "account-role-name", choice.label),
+      el("span", "account-role-note", choice.note),
+    );
+    button.addEventListener("click", () => {
+      chosenRole = choice.role;
+      for (const item of roleButtons) {
+        item.button.setAttribute("aria-checked", String(item.role === chosenRole));
+      }
+    });
+    roleButtons.push({ role: choice.role, button });
+    roleChoices.append(button);
+  }
+  roleField.append(roleChoices);
+
   const codeField = el("label", "account-field");
   codeField.hidden = true;
   codeField.append(el("span", "account-label", "Six digit code"));
@@ -275,7 +309,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   submit.type = "submit";
   submit.dataset.tone = "primary";
 
-  form.append(emailField, passwordField, codeField, waiting, error, submit);
+  form.append(emailField, passwordField, roleField, codeField, waiting, error, submit);
 
   const switchMode = el("button", "account-link", "Create an account");
   switchMode.type = "button";
@@ -364,10 +398,11 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     line.textContent = codeMode
       ? "Type the six digit code we sent to your email."
       : creating
-        ? "An email and a password of at least 10 characters. Your shelf follows you."
+        ? "Choose Reader or Publisher, then an email and a password of at least 10 characters."
         : "Sign in with your email and password. Your shelf follows you to every device.";
     passwordField.hidden = codeMode;
     emailField.hidden = codeMode;
+    roleField.hidden = !creating || codeMode;
     codeField.hidden = !codeMode;
     submit.textContent = codeMode ? "Verify code" : creating ? "Create account" : "Sign in";
     password.autocomplete = creating ? "new-password" : "current-password";
@@ -474,8 +509,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         }
         if (creating) {
           const sentence = options.register
-            ? await options.register(address, secret)
-            : await authRegister(address, secret);
+            ? await options.register(address, secret, chosenRole)
+            : await authRegister(address, secret, chosenRole);
           creating = false;
           codeMode = false;
           password.value = "";

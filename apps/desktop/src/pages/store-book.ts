@@ -6,9 +6,16 @@ import { api, errorMessage } from "../api";
 import { countsText } from "../counts";
 import { currentLanguage, languageInfo, validLanguage } from "../i18n";
 import { icon, ICON_SIZE } from "../icons";
-import type { CatalogBook, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
+import type { Block, CatalogBook, Chapter, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
 import { element } from "./mod";
 import type { PageHandlers } from "./mod";
+import {
+  PublisherApiError,
+  startCheckout,
+  talkForPublisherBook,
+  trackPreviewRead,
+  rawPublisherId,
+} from "../publisher-api";
 
 function languageName(code: string | null): string | null {
   if (!code) {
@@ -149,6 +156,9 @@ function postOf(post: ReaderTalkPost): HTMLElement {
 /// The store book page. `book` comes from the card, so the cover and title are
 /// on screen before any network call.
 export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLElement {
+  if (book.source === "publisher" || book.publisher_book_id) {
+    return publisherStoreBookPage(book, handlers);
+  }
   const page = element("div", "page details-page store-book-page");
   const head = element("header", "page-head");
   const back = element("button", "back-link");
@@ -391,6 +401,417 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
           }
           talkNote.textContent = "Reader talk is not available right now.";
         });
+    }, 0);
+  });
+
+  return page;
+}
+
+// ---------------------------------------------------------------------------
+// Publisher books in the store: price, free preview, consent and Checkout
+// ---------------------------------------------------------------------------
+
+function pounds(pence: number): string {
+  return `£${(Math.max(0, pence) / 100).toFixed(2)}`;
+}
+
+function renderBlock(block: Block): HTMLElement | null {
+  switch (block.type) {
+    case "heading":
+      return element("h4", "publisher-preview-heading", block.content.text);
+    case "paragraph":
+      return element("p", "publisher-preview-paragraph", block.content.text);
+    case "quote":
+      return element("blockquote", "publisher-preview-quote", block.content.text);
+    case "code": {
+      const pre = element("pre", "publisher-preview-code");
+      pre.textContent = block.text;
+      return pre;
+    }
+    case "list": {
+      const list = element(block.ordered ? "ol" : "ul", "publisher-preview-list");
+      for (const item of block.items) {
+        list.append(element("li", undefined, item.text));
+      }
+      return list;
+    }
+    case "table": {
+      const table = element("table", "publisher-preview-table");
+      if (block.header.length > 0) {
+        const head = element("thead");
+        const row = element("tr");
+        for (const cell of block.header) row.append(element("th", undefined, cell.text));
+        head.append(row);
+        table.append(head);
+      }
+      const body = element("tbody");
+      for (const cells of block.rows) {
+        const row = element("tr");
+        for (const cell of cells) row.append(element("td", undefined, cell.text));
+        body.append(row);
+      }
+      table.append(body);
+      return table;
+    }
+    case "footnote":
+      return element("p", "publisher-preview-footnote", block.content.text);
+    case "divider":
+      return element("hr", "publisher-preview-divider");
+    default:
+      return null;
+  }
+}
+
+function renderPreviewChapters(chapters: Chapter[]): HTMLElement {
+  const host = element("div", "publisher-preview-chapters");
+  for (const chapter of chapters) {
+    const section = element("section", "publisher-preview-chapter");
+    if (chapter.title) section.append(element("h3", "publisher-preview-chapter-title", chapter.title));
+    for (const block of chapter.blocks) {
+      const node = renderBlock(block);
+      if (node) section.append(node);
+    }
+    if (section.childElementCount > 0) host.append(section);
+  }
+  return host;
+}
+
+function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTMLElement {
+  const rawId = rawPublisherId(book.publisher_book_id ?? book.id);
+  const page = element("div", "page details-page store-book-page publisher-book-page");
+  const head = element("header", "page-head");
+  const back = element("button", "back-link");
+  back.type = "button";
+  back.append(icon("back", { size: ICON_SIZE.inline }), document.createTextNode("Store"));
+  back.addEventListener("click", handlers.goStore);
+  head.append(back, element("p", "section-title", "Book"));
+  page.append(head);
+
+  const layout = element("div", "details");
+  const coverSide = element("div", "details-cover");
+  coverSide.append(coverOf(book));
+  layout.append(coverSide);
+  const body = element("div", "details-body");
+
+  const kicker = [
+    (book.format ?? "epub").toUpperCase(),
+    languageName(book.language),
+    book.is_free === false ? pounds(book.price_pence ?? 0) : "Free",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  body.append(element("p", "details-kicker", kicker));
+  body.append(element("h1", "details-title", book.title));
+  const author = (book.authors ?? []).join(", ");
+  if (author) body.append(element("p", "details-author", author));
+  const publisherLine = element(
+    "p",
+    "publisher-book-byline",
+    `Published by ${book.publisher_name ?? "a Pagefold publisher"}`,
+  );
+  body.append(publisherLine);
+
+  const priceRow = element("div", "publisher-book-price-row");
+  const priceTag = element(
+    "span",
+    `publisher-book-price${book.is_free === false ? " is-paid" : " is-free"}`,
+    book.is_free === false ? pounds(book.price_pence ?? 0) : "Free",
+  );
+  priceRow.append(priceTag);
+  const ratingText = element("span", "publisher-book-rating", "");
+  priceRow.append(ratingText);
+  body.append(priceRow);
+
+  const actions = element("div", "details-actions publisher-book-actions");
+  const read = element("button", "primary-button store-book-read", "Read");
+  read.type = "button";
+  const add = element("button", "button store-book-add", "Add to library");
+  add.type = "button";
+  const buy = element("button", "primary-button store-book-buy", "Buy");
+  buy.type = "button";
+  actions.append(read, add, buy);
+  body.append(actions);
+
+  const status = element("p", "store-book-status", "Checking this book in the store.");
+  status.setAttribute("role", "status");
+  body.append(status);
+
+  const facts = element("dl", "details-facts");
+  facts.append(...fact("Language", languageName(book.language)));
+  facts.append(...fact("Publisher", book.publisher_name ?? "Pagefold publisher"));
+  facts.append(...fact("Format", (book.format ?? "epub").toUpperCase()));
+  if ((book.word_count ?? 0) > 0) {
+    facts.append(...fact("Length", `${Number(book.word_count).toLocaleString("en-US")} words`));
+  }
+  if ((book.categories ?? []).length > 0) {
+    facts.append(...fact("Categories", (book.categories ?? []).join(", ")));
+  }
+  if ((book.tags ?? []).length > 0) {
+    facts.append(...fact("Tags", (book.tags ?? []).join(", ")));
+  }
+  body.append(facts);
+
+  const about = element("section", "details-about store-book-about");
+  about.append(element("h2", "section-title", "About this book"));
+  const description = element(
+    "p",
+    "details-description store-book-description",
+    book.description?.trim() || "The publisher did not add a description.",
+  );
+  description.setAttribute("data-i18n-skip", "");
+  about.append(description);
+  body.append(about);
+
+  const previewSection = element("section", "publisher-preview");
+  previewSection.hidden = true;
+  body.append(previewSection);
+
+  const talk = element("section", "reader-talk publisher-talk");
+  talk.append(element("h2", "section-title", "What readers say"));
+  const talkConsent = element("p", "publisher-talk-consent", "");
+  const talkNote = element("p", "reader-talk-note", "");
+  const talkList = element("div", "reader-talk-list");
+  talk.append(talkConsent, talkNote, talkList);
+  body.append(talk);
+
+  layout.append(body);
+  page.append(layout);
+
+  let details: StoreBookDetails | null = null;
+  let entry: LibraryEntry | null = null;
+  let inLibrary = false;
+  let canRead = book.is_free !== false;
+  let owned = false;
+  let busy = false;
+  let ready = false;
+  let previewTracked = false;
+
+  const priceOf = () => pounds(details?.publisher?.price_pence ?? book.price_pence ?? 0);
+  const isFree = () => (details?.publisher?.is_free ?? book.is_free) !== false;
+
+  const setStatus = (text: string, link?: { label: string; href: string }) => {
+    status.replaceChildren(document.createTextNode(text));
+    if (link) {
+      status.append(document.createTextNode(" "));
+      const anchor = element("a", "store-status-link", link.label);
+      anchor.href = link.href;
+      status.append(anchor);
+    }
+  };
+
+  const paintActions = () => {
+    const paid = !isFree();
+    const unlocked = inLibrary || canRead || (paid && owned);
+    read.hidden = paid && !unlocked;
+    add.hidden = paid && !unlocked;
+    buy.hidden = !paid || unlocked;
+    read.disabled = !ready || busy || !unlocked;
+    add.disabled = !ready || busy || inLibrary || !unlocked;
+    buy.disabled = !ready || busy;
+    read.textContent = inLibrary ? "Read" : "Read";
+    add.textContent = inLibrary ? "In your library" : busy ? "Adding" : "Add to library";
+    buy.textContent = busy ? "Starting checkout…" : `Buy for ${priceOf()}`;
+  };
+
+  const trackPreview = (chapters: Chapter[], percent: number) => {
+    if (previewTracked || !chapters.length) return;
+    previewTracked = true;
+    previewSection.hidden = false;
+    previewSection.replaceChildren();
+    previewSection.append(element("h2", "section-title", "Free preview"));
+    previewSection.append(
+      element(
+        "p",
+        "publisher-preview-note",
+        `A small look inside: about ${String(Math.max(1, percent))}% of the book. Buy the book to read all of it.`,
+      ),
+    );
+    previewSection.append(renderPreviewChapters(chapters));
+    void trackPreviewRead(rawId);
+  };
+
+  const addBook = async (openAfter: boolean): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    setStatus("Adding this book to your shelf.");
+    paintActions();
+    try {
+      const saved = await api.storeAdd(book);
+      entry = saved;
+      inLibrary = true;
+      handlers.storeAdded(saved);
+      setStatus("Added to your library.");
+      paintActions();
+      if (openAfter) handlers.openEntry(saved);
+    } catch (error) {
+      setStatus(errorMessage(error));
+    } finally {
+      busy = false;
+      paintActions();
+    }
+  };
+
+  const refreshDetails = async (quiet = false): Promise<StoreBookDetails | null> => {
+    try {
+      const answer = await api.storeBook(book);
+      details = answer;
+      entry = answer.entry;
+      inLibrary = answer.in_library;
+      const info = answer.publisher;
+      if (info) {
+        owned = info.owned === true;
+        canRead = info.can_read === true;
+        priceTag.textContent = info.is_free ? "Free" : pounds(info.price_pence);
+        priceTag.className = `publisher-book-price${info.is_free ? " is-free" : " is-paid"}`;
+        ratingText.textContent =
+          info.rating_count > 0
+            ? `★ ${info.average_rating.toFixed(1)} from ${String(info.rating_count)} ${info.rating_count === 1 ? "rating" : "ratings"}`
+            : "No ratings yet";
+        description.textContent = info.description?.trim() || "The publisher did not add a description.";
+        if (!info.is_free && !info.owned && !inLibrary && info.preview) {
+          trackPreview(info.preview.chapters ?? [], info.preview.percent ?? 10);
+        } else {
+          previewSection.hidden = true;
+        }
+        talkConsent.textContent = info.feedback_consent_reddit
+          ? "Reddit feedback: allowed. The publisher lets Pagefold pull public reader feedback about this book from Reddit."
+          : "Reddit feedback: not allowed. The publisher did not allow Pagefold to pull public feedback about this book from Reddit, so no Reddit lookup is made.";
+        talkConsent.classList.toggle("is-off", !info.feedback_consent_reddit);
+        if (info.feedback_consent_reddit) {
+          topicTalk(info);
+        } else {
+          talkNote.textContent = "Reader talk is off for this book.";
+          talkList.replaceChildren();
+        }
+      }
+      ready = true;
+      paintActions();
+      return answer;
+    } catch (error) {
+      ready = true;
+      if (!quiet) setStatus(errorMessage(error));
+      paintActions();
+      return null;
+    }
+  };
+
+  const topicTalk = (info: NonNullable<StoreBookDetails["publisher"]>) => {
+    talkNote.textContent = "Looking for what readers say.";
+    void talkForPublisherBook(rawId, info.title, info.author, currentLanguage())
+      .then((answer) => {
+        if (!page.isConnected) return;
+        talkList.replaceChildren();
+        if (answer.allowed === false) {
+          talkNote.textContent = "Reader talk is off for this book.";
+          return;
+        }
+        if (answer.posts.length === 0) {
+          talkNote.textContent = "No posts were found for this book.";
+          return;
+        }
+        talkNote.textContent =
+          answer.source === "hacker-news" ? "From Hacker News. Reddit did not answer." : "From Reddit.";
+        if (answer.translated) talkNote.textContent += " Some posts are translated.";
+        for (const post of answer.posts) talkList.append(postOf(post));
+      })
+      .catch(() => {
+        if (!page.isConnected) return;
+        talkNote.textContent = "Reader talk is not available right now.";
+      });
+  };
+
+  const startBuy = async (): Promise<void> => {
+    if (busy || !ready) return;
+    busy = true;
+    setStatus("Opening secure Stripe checkout in GBP…");
+    paintActions();
+    try {
+      const answer = await startCheckout(rawId);
+      setStatus("Taking you to Stripe Checkout…");
+      window.location.assign(answer.url);
+    } catch (error) {
+      busy = false;
+      if (error instanceof PublisherApiError) {
+        if (error.status === 401) {
+          setStatus("Sign in to buy this book.", { label: "Sign in", href: "/signin.html" });
+        } else if (error.status === 409 && error.body.already_owned === true) {
+          await refreshDetails(true);
+          setStatus("You already own this book.");
+        } else {
+          setStatus(error.message);
+        }
+      } else {
+        setStatus(errorMessage(error));
+      }
+      paintActions();
+    }
+  };
+
+  read.addEventListener("click", () => {
+    if (!ready || busy) return;
+    if (entry) handlers.openEntry(entry);
+    else void addBook(true);
+  });
+  add.addEventListener("click", () => {
+    if (!ready || busy || inLibrary) return;
+    void addBook(false);
+  });
+  buy.addEventListener("click", () => {
+    void startBuy();
+  });
+
+  // A return from Stripe Checkout: confirm the purchase from the server. A
+  // payment is only real once the signed webhook has recorded it; this poll
+  // never marks the book bought on its own.
+  const params = new URLSearchParams(window.location.search);
+  const purchase = params.get("purchase");
+  if (purchase === "cancelled") {
+    setStatus("Payment was cancelled. Nothing was charged.");
+  } else if (purchase === "success") {
+    setStatus("Payment received. Confirming your purchase with Stripe…");
+  }
+
+  paintActions();
+  window.requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      if (!page.isConnected) return;
+      void refreshDetails().then(async (answer) => {
+        if (!page.isConnected || !answer) return;
+        if (purchase === "success") {
+          let confirmed = answer.publisher?.owned === true || answer.publisher?.can_read === true || answer.in_library;
+          for (let attempt = 0; !confirmed && attempt < 6; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1500));
+            if (!page.isConnected) return;
+            const next = await refreshDetails(true);
+            confirmed = next?.publisher?.owned === true || next?.publisher?.can_read === true || next?.in_library === true;
+          }
+          if (confirmed) {
+            if (!inLibrary) {
+              try {
+                const saved = await api.storeAdd(book);
+                entry = saved;
+                inLibrary = true;
+                handlers.storeAdded(saved);
+              } catch (error) {
+                setStatus(errorMessage(error));
+                return;
+              }
+            }
+            setStatus("Payment confirmed. This book is in your library.");
+            paintActions();
+          } else {
+            setStatus("Your payment is still being confirmed by Stripe. Refresh this page in a moment.");
+          }
+        } else if (purchase === "cancelled") {
+          setStatus("Payment was cancelled. Nothing was charged.");
+        } else if (inLibrary) {
+          setStatus("This book is in your library.");
+        } else if (owned || canRead) {
+          setStatus("You can read this book.");
+        } else {
+          setStatus("A free preview is below. Buy the book to read all of it.");
+        }
+      });
     }, 0);
   });
 

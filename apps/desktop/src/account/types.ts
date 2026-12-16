@@ -10,6 +10,8 @@ export interface AccountView {
   user_id: string | null;
   /// True when the live account is on the admin list in `pagefold_users`.
   is_admin: boolean;
+  /// reader, publisher or admin. Read from the live account answer.
+  role?: "reader" | "publisher" | "admin" | string;
   /// Where the shelf lives for this account.
   storage: { mode: string; place: string; reason: string | null };
   /// One sentence about the shelf.
@@ -45,6 +47,7 @@ export function signedOut(): AccountView {
     email: null,
     user_id: null,
     is_admin: false,
+    role: "reader",
     storage: { mode: "none", place: "", reason: "No account is signed in." },
     sentence: "Sign in to use Pagefold.",
     can_delete_user: null,

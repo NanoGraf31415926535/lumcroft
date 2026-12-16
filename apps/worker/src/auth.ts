@@ -358,7 +358,7 @@ async function startSession(db: Db, userId: string, cors: Record<string, string>
   const expires = new Date(Date.now() + SESSION_SECONDS * 1000);
   const account = await db.run(userId, [
     {
-      text: `select u.is_admin, coalesce(nullif(c.email, ''), $1) as email
+      text: `select u.is_admin, u.role, coalesce(nullif(c.email, ''), $1) as email
              from pagefold_users u
              left join auth_credentials c on c.user_id = u.id
              where u.id = auth.user_id()`,
@@ -366,6 +366,7 @@ async function startSession(db: Db, userId: string, cors: Record<string, string>
     },
   ]);
   const admin = account[0]?.[0]?.is_admin === true;
+  const role = admin ? "admin" : String(account[0]?.[0]?.role ?? "reader");
   const shownEmail = String(account[0]?.[0]?.email ?? email);
   // A new sign in rotates the token: every older session of this account ends
   // here, so a copied old cookie stops working. The session row keeps the role
@@ -373,15 +374,15 @@ async function startSession(db: Db, userId: string, cors: Record<string, string>
   await db.run(userId, [
     { text: "delete from auth_sessions where user_id = $1", values: [userId] },
     {
-      text: "insert into auth_sessions (token_hash, user_id, expires_at, is_admin) values ($1, $2, $3, $4)",
-      values: [hash, userId, expires.toISOString(), admin],
+      text: "insert into auth_sessions (token_hash, user_id, expires_at, is_admin, role) values ($1, $2, $3, $4, $5)",
+      values: [hash, userId, expires.toISOString(), admin, role],
     },
     { text: "update pagefold_users set last_sign_in_at = now() where id = auth.user_id()" },
     { text: "delete from auth_sessions where expires_at < now()" },
   ]);
   return json(
     200,
-    { ok: true, user: { id: userId, email: shownEmail, is_admin: admin }, message: "You are signed in." },
+    { ok: true, user: { id: userId, email: shownEmail, is_admin: admin, role }, message: "You are signed in." },
     cors,
     [sessionCookie(token)],
   );
@@ -407,6 +408,12 @@ async function register(
   if (password.length > 512) {
     return json(400, { error: "That password is too long." }, cors);
   }
+  // A new account may be a reader or a publisher. Admin is never accepted
+  // from a request: it comes only from the listed admin emails in Postgres.
+  const askedRole = typeof body.role === "string" ? body.role.trim().toLowerCase() : "reader";
+  if (askedRole !== "reader" && askedRole !== "publisher") {
+    return json(400, { error: "Choose reader or publisher for a new account." }, cors);
+  }
   const db = await open();
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   if (!(await countTry(db, `register:ip:${visitorOf(request)}`, hourStart, 5))) {
@@ -421,8 +428,12 @@ async function register(
   }
   const secret = await hashPassword(password);
   const userId = `u_${hex(crypto.getRandomValues(new Uint8Array(12)))}`;
+  const displayName = email.split("@")[0]?.slice(0, 80) ?? "";
   const queries: Query[] = [
-    { text: "insert into pagefold_users (id, email) values (auth.user_id(), $1)", values: [email] },
+    {
+      text: "insert into pagefold_users (id, email, role, display_name) values (auth.user_id(), $1, $2, $3)",
+      values: [email, askedRole, askedRole === "publisher" ? displayName : null],
+    },
     {
       text: `insert into auth_credentials (user_id, email, password_hash, salt, iterations)
              values ($1, $2, $3, $4, $5)
@@ -532,11 +543,15 @@ async function me(
   const rows = await db.run(owner, [
     { text: "select pagefold_user_ensure() as user" },
     { text: "select email from auth_credentials where user_id = auth.user_id()" },
-    { text: "select is_admin from pagefold_users where id = auth.user_id()" },
+    {
+      text: "select (select is_admin from pagefold_users where id = auth.user_id()) as is_admin, role, display_name from pagefold_users where id = auth.user_id()",
+    },
   ]);
   const email = String(rows[1]?.[0]?.email ?? "");
   const admin = rows[2]?.[0]?.is_admin === true;
-  return json(200, { signed_in: true, user: { id: owner, email, is_admin: admin } }, cors);
+  const role = admin ? "admin" : String(rows[2]?.[0]?.role ?? "reader");
+  const displayName = typeof rows[2]?.[0]?.display_name === "string" ? rows[2]?.[0]?.display_name : null;
+  return json(200, { signed_in: true, user: { id: owner, email, is_admin: admin, role, display_name: displayName } }, cors);
 }
 
 // The emailed login code. Built, and hidden while mail is not set up.

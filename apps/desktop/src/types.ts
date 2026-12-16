@@ -407,6 +407,50 @@ export interface CatalogBook {
   copies?: number;
   /// Languages across Open Library editions, when it is known.
   languages?: number;
+  /// The raw publisher book id (without the `pub-` store id prefix).
+  publisher_book_id?: string | null;
+  publisher_id?: string | null;
+  publisher_name?: string | null;
+  description?: string | null;
+  price_pence?: number;
+  is_free?: boolean;
+  feedback_consent_reddit?: boolean;
+  format?: string | null;
+  word_count?: number;
+  categories?: string[];
+  tags?: string[];
+  average_rating?: number;
+  rating_count?: number;
+}
+
+/// One book published by a Pagefold publisher as its store page shows it.
+export interface PublisherBookInfo {
+  id: string;
+  title: string;
+  author: string;
+  description: string;
+  language: string;
+  categories: string[];
+  tags: string[];
+  format: string;
+  price_pence: number;
+  is_free: boolean;
+  feedback_consent_reddit: boolean;
+  publisher_id: string;
+  publisher_name: string;
+  word_count: number;
+  cover_url: string | null;
+  preview: {
+    chapters: Chapter[];
+    words: number;
+    total_words: number;
+    percent: number;
+  } | null;
+  owned: boolean;
+  can_read: boolean;
+  average_rating: number;
+  rating_count: number;
+  status?: string;
 }
 
 /// One store book as its page shows it, with the shelf copies of the work.
@@ -422,6 +466,8 @@ export interface StoreBookDetails {
   entry: LibraryEntry | null;
   chosen_copy: BookCopy | null;
   copies_list: BookCopy[];
+  /// Set for a publisher book from the Pagefold store.
+  publisher?: PublisherBookInfo;
 }
 
 /// The Open Library description of one work.

@@ -31,7 +31,8 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, CatalogBook, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
-import { ADMIN_NAV_ITEM, adminNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
+import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
+import { publisherCatalogFromServer } from "./publisher-api";
 
 export type Route =
   | "home"
@@ -86,7 +87,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     isAdmin: false,
   };
 
-  const wanted = new URLSearchParams(window.location.search).get("page");
+  const searchParams = new URLSearchParams(window.location.search);
+  const wanted = searchParams.get("page");
+  const wantedBook = searchParams.get("book");
   const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "contact", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
@@ -96,6 +99,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let accountView: AccountView = signedOut();
   let adminVisible = false;
   let adminLink: HTMLAnchorElement | null = null;
+  let publisherVisible = false;
+  let publisherLink: HTMLAnchorElement | null = null;
   let groupDivider: HTMLElement | null = null;
   let helpModule: typeof import("./pages/help").helpPage | null = null;
   let helpLoading = false;
@@ -198,6 +203,31 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }
   };
 
+  /// Add or remove the Publisher link for a live publisher or admin account.
+  /// `/publisher.html` keeps its own server-side guard.
+  const showPublisherItem = (visible: boolean) => {
+    publisherVisible = visible;
+    if (visible && !publisherLink) {
+      publisherLink = document.createElement("a");
+      publisherLink.className = "rail-item rail-publisher";
+      publisherLink.href = PUBLISHER_NAV_ITEM.href;
+      publisherLink.dataset.route = "publisher";
+      publisherLink.append(
+        icon(PUBLISHER_NAV_ITEM.icon, { size: ICON_SIZE.rail }),
+        document.createTextNode(PUBLISHER_NAV_ITEM.label),
+      );
+      publisherLink.addEventListener("click", () => setNavOpen(false));
+      if (groupDivider) {
+        rail.insertBefore(publisherLink, groupDivider);
+      } else {
+        rail.append(publisherLink);
+      }
+    } else if (!visible && publisherLink) {
+      publisherLink.remove();
+      publisherLink = null;
+    }
+  };
+
   const refreshAccount = () => {
     void api
       .account()
@@ -206,6 +236,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         const admin = adminNavVisible(next);
         state.isAdmin = admin;
         showAdminItem(admin);
+        const publisher = publisherNavVisible(next);
+        showPublisherItem(publisher);
         if (route === "account" || route === "library") {
           paint();
         }
@@ -214,6 +246,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         accountView = signedOut();
         state.isAdmin = false;
         showAdminItem(false);
+        showPublisherItem(false);
         if (route === "account" || route === "library") {
           paint();
         }
@@ -862,6 +895,16 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Help", hint: "G ?", icon: "help", run: () => go("help") },
       { label: "Go to Contact", hint: "G C", icon: "mail", run: () => go("contact") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
+      ...(publisherVisible
+        ? [
+            {
+              label: `Go to ${PUBLISHER_NAV_ITEM.label}`,
+              hint: "G P",
+              icon: PUBLISHER_NAV_ITEM.icon,
+              run: () => window.location.assign(PUBLISHER_NAV_ITEM.href),
+            },
+          ]
+        : []),
       ...(adminVisible
         ? [
             {
@@ -1014,7 +1057,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         goKeys[key] ??
         (key === "d" && adminVisible
           ? () => window.location.assign(ADMIN_NAV_ITEM.href)
-          : undefined);
+          : key === "p" && publisherVisible
+            ? () => window.location.assign(PUBLISHER_NAV_ITEM.href)
+            : undefined);
       clearGo();
       if (action) {
         event.preventDefault();
@@ -1047,6 +1092,19 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   });
 
   paint();
+
+  // A link from the store or from Checkout: `?page=store&book=pub-...` opens
+  // that publisher book's page, and keeps the purchase flag for the return.
+  if (wanted === "store" && wantedBook && (wantedBook.startsWith("pub-") || wantedBook.startsWith("pb_"))) {
+    void publisherCatalogFromServer(wantedBook)
+      .then((book) => {
+        selectedStore = book;
+        route = "store-book";
+        lastRoute = "store-book";
+        paint();
+      })
+      .catch(() => undefined);
+  }
 
   void (async () => {
     try {

@@ -2739,9 +2739,15 @@ export class BookView {
       }, TRANSLATION_DEADLINE_MS);
     });
     let answer: Awaited<ReturnType<typeof translateTexts>>;
+    // A paid publisher book carries its id so the Worker can refuse the full
+    // text before purchase. Other books have no gate on translation.
+    const publisherBookId =
+      this.bookPath.startsWith("store:pub-")
+        ? this.bookPath.slice("store:pub-".length).replace(/\.[^.]+$/, "")
+        : undefined;
     try {
       answer = await Promise.race([
-        translateTexts(pending, target, "auto", signal),
+        translateTexts(pending, target, "auto", signal, publisherBookId),
         timedOut,
       ]);
     } catch {

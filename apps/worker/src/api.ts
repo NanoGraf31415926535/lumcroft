@@ -20,13 +20,16 @@ import type { Db, Query } from "./db.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
+import { handlePublisher, handleStorePublic } from "./publisher.ts";
+import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
+import { handleStripeWebhook, stripeConfigured, stripeWebhookConfigured } from "./stripe.ts";
 import { handleEditions, handleTranslate } from "./translate.ts";
 import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv {
+export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -81,6 +84,19 @@ export async function handleApi(
     if (path === "/v1/fetch") {
       return await handleFileFetch(request, cors);
     }
+    // Stripe tells this Worker about a paid Checkout Session, a refund or a
+    // dispute with a signed event. Only a valid signature can change a purchase.
+    if (path === "/v1/stripe/webhook") {
+      return await handleStripeWebhook(request, env, open, cors);
+    }
+    // Publisher books in the store: list, details, cover, preview, gated file
+    // and text, and one-time GBP Checkout. Listing and previews are open.
+    if (path === "/v1/store/books" || path.startsWith("/v1/store/books/")) {
+      const store = await handleStorePublic(request, path, env, cors, open);
+      if (store) {
+        return store;
+      }
+    }
     // Sign in, sign out, the session itself and the emailed code. These
     // routes need no session of their own.
     const auth = await handleAuth(request, path, env, cors, open);
@@ -89,6 +105,12 @@ export async function handleApi(
     }
     const owner = await signIn(request, open);
     const db = await open();
+    // Hidden publisher page and the publisher part of the admin page. Roles are
+    // read from Postgres in the handler, never from the request body.
+    const publisher = await handlePublisher(request, path, env, db, owner, cors);
+    if (publisher) {
+      return publisher;
+    }
     if (path === "/v1/me") {
       if (request.method === "GET") {
         return await me(db, owner, cors);
@@ -144,6 +166,8 @@ async function health(
       database,
       sign_in: "set",
       mail: mailReady(env) ? "on" : "off",
+      stripe_key: stripeConfigured(env) ? "set" : "unset",
+      stripe_webhook: stripeWebhookConfigured(env) ? "set" : "unset",
     },
     cors,
   );
@@ -153,14 +177,16 @@ async function health(
 async function me(db: Db, owner: string, cors: Record<string, string>): Promise<Response> {
   const rows = await db.run(owner, [
     { text: "select pagefold_user_ensure() as user" },
-    { text: "select is_admin from pagefold_users where id = auth.user_id()" },
+    { text: "select is_admin, role, display_name from pagefold_users where id = auth.user_id()" },
   ]);
   const user = value(rows, 0, "user");
   const admin = rows[1]?.[0]?.is_admin === true;
+  const role = admin ? "admin" : String(rows[1]?.[0]?.role ?? "reader");
+  const displayName = typeof rows[1]?.[0]?.display_name === "string" ? rows[1]?.[0]?.display_name : null;
   const shown =
     user && typeof user === "object" && !Array.isArray(user)
-      ? { ...(user as Record<string, unknown>), is_admin: admin }
-      : { is_admin: admin };
+      ? { ...(user as Record<string, unknown>), is_admin: admin, role, display_name: displayName }
+      : { is_admin: admin, role, display_name: displayName };
   return json(200, { user: shown }, cors);
 }
 

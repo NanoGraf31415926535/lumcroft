@@ -5,6 +5,12 @@ import { authDelete, authLogin, authLogout, authMe, authRegister } from "../acco
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
 import { safeExternalUrl } from "../external-link";
+import {
+  serverStoreBook,
+  serverStoreBooks,
+  storeContent,
+  storeFileBytes,
+} from "../publisher-api";
 import { fetchedPageOf, needsWorkerBookFetch, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
 import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
@@ -83,12 +89,14 @@ function accountView(me: {
   email: string | null;
   user_id: string | null;
   is_admin?: boolean;
+  role?: string;
 }): AccountView {
   return {
     signed_in: me.signed_in,
     email: me.email,
     user_id: me.user_id,
     is_admin: me.signed_in === true && me.is_admin === true,
+    role: me.signed_in === true ? me.role ?? (me.is_admin === true ? "admin" : "reader") : "reader",
     storage: { mode: "database", place: "Your Pagefold account", reason: null },
     sentence: me.signed_in
       ? "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser."
@@ -136,7 +144,12 @@ function normalizeUrl(raw: string): string {
 }
 
 function storePath(book: CatalogBook): string {
-  const ending = /\.pdf(?:\?|$)/i.test(book.download_url) ? "pdf" : "epub";
+  const ending =
+    book.source === "publisher" && (book.format === "pdf" || book.format === "epub")
+      ? book.format
+      : /\.pdf(?:\?|$)/i.test(book.download_url)
+        ? "pdf"
+        : "epub";
   return `store:${book.id}.${ending}`;
 }
 
@@ -583,6 +596,11 @@ export const webApi: Api = {
 
   readPdf: async (path: string): Promise<ArrayBuffer> => {
     let bytes = pdfBytes.get(path);
+    if (!bytes && path.startsWith("store:pub-")) {
+      const rawId = path.slice("store:pub-".length).replace(/\.pdf$/i, "");
+      bytes = await storeFileBytes(rawId);
+      pdfBytes.set(path, bytes.slice());
+    }
     if (!bytes && path.startsWith("store:")) {
       const books = await loadCatalog();
       const book = books.find((candidate) => storePath(candidate) === path);
@@ -646,7 +664,10 @@ export const webApi: Api = {
     const words = chapterWords(document);
     let copies: number | undefined;
     let languages: number | undefined;
-    if (path.startsWith("store:")) {
+    if (path.startsWith("store:pub-")) {
+      copies = 1;
+      languages = 1;
+    } else if (path.startsWith("store:")) {
       try {
         const books = await loadCatalog();
         const author = entry.author ?? document.metadata.author ?? null;
@@ -1082,9 +1103,33 @@ export const webApi: Api = {
   },
 
   storeSearch: async (query: string, subject: string | null): Promise<Catalog> => {
-    const books = await loadCatalog();
+    const bundled = await loadCatalog();
+    const published = await serverStoreBooks();
+    const books = [...published, ...bundled];
     const needle = query.trim().toLowerCase();
     const found = books.filter((book) => {
+      if (book.source === "publisher") {
+        if (subject) {
+          const categories = book.categories ?? [];
+          const words = [book.title, book.publisher_name ?? ""];
+          if (!categories.some((name) => name.toLowerCase() === subject.toLowerCase())) {
+            return false;
+          }
+          if (needle && !words.some((word) => word.toLowerCase().includes(needle))) {
+            return false;
+          }
+          return true;
+        }
+        if (!needle) return true;
+        return (
+          book.title.toLowerCase().includes(needle) ||
+          book.authors.some((author) => author.toLowerCase().includes(needle)) ||
+          (book.publisher_name ?? "").toLowerCase().includes(needle) ||
+          (book.description ?? "").toLowerCase().includes(needle) ||
+          (book.categories ?? []).some((name) => name.toLowerCase().includes(needle)) ||
+          (book.tags ?? []).some((tag) => tag.toLowerCase().includes(needle))
+        );
+      }
       if (subject && book.subject !== subject) {
         return false;
       }
@@ -1121,8 +1166,37 @@ export const webApi: Api = {
   },
 
   storeAdd: async (book: CatalogBook): Promise<LibraryEntry> => {
-    const bytes = await fetchBytes(book.download_url, book.id);
     const path = storePath(book);
+    if (book.source === "publisher") {
+      const rawId = book.publisher_book_id ?? String(book.id).replace(/^pub-/, "");
+      const content = await storeContent(rawId);
+      if (!content.full || !content.document) {
+        throw new Error("Buy this book before adding it to your shelf.");
+      }
+      const document = content.document;
+      if (!document.metadata.title?.trim()) document.metadata.title = book.title;
+      if (!document.metadata.author && book.authors?.[0]) document.metadata.author = book.authors[0];
+      const publisherInfo = await serverStoreBook(rawId).catch(() => null);
+      if (publisherInfo) {
+        document.metadata.language = document.metadata.language || publisherInfo.language;
+        if (publisherInfo.cover_url) {
+          document.metadata.cover = {
+            src: publisherInfo.cover_url,
+            alt: publisherInfo.title,
+            media_type: "image/jpeg",
+          };
+        }
+      }
+      let entry: LibraryEntry | null = null;
+      await updateShelf((state) => {
+        entry = putBook(state, path, document);
+      });
+      if (!entry) {
+        throw new Error("The book was not added.");
+      }
+      return entry;
+    }
+    const bytes = await fetchBytes(book.download_url, book.id);
     const pdf = isPdfFile(book.download_url) || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
     const document = pdf ? await parsePdf(bytes, book.title) : await parseEpub(bytes);
     // The store card knows the title and author even when the file carries no
@@ -1145,6 +1219,50 @@ export const webApi: Api = {
   },
 
   storeBook: async (book: CatalogBook): Promise<StoreBookDetails> => {
+    if (book.source === "publisher") {
+      const rawId = book.publisher_book_id ?? String(book.id).replace(/^pub-/, "");
+      const info = await serverStoreBook(rawId);
+      const state = await shelf();
+      const path = storePath(book);
+      const entry = state.books[path]?.entry ?? null;
+      const updated: CatalogBook = {
+        ...book,
+        title: info.title,
+        authors: [info.author],
+        language: info.language,
+        description: info.description,
+        categories: info.categories ?? [],
+        tags: info.tags ?? [],
+        price_pence: info.price_pence,
+        is_free: info.is_free,
+        feedback_consent_reddit: info.feedback_consent_reddit,
+        publisher_name: info.publisher_name,
+        publisher_id: info.publisher_id,
+        publisher_book_id: info.id,
+        format: info.format,
+        word_count: info.word_count,
+        cover_url: info.cover_url,
+        average_rating: info.average_rating,
+        rating_count: info.rating_count,
+      };
+      const copyOf = (shelfEntry: LibraryEntry) => ({
+        path: shelfEntry.path,
+        title: shelfEntry.title,
+        format: extension(shelfEntry.path),
+        language: languageOfDocument(state.books[shelfEntry.path]?.document) ?? shelfEntry.language ?? null,
+        chosen: true,
+      });
+      return {
+        book: updated,
+        copies: 1,
+        languages: 1,
+        in_library: entry !== null,
+        entry,
+        chosen_copy: entry ? copyOf(entry) : null,
+        copies_list: entry ? [copyOf(entry)] : [],
+        publisher: info,
+      };
+    }
     const books = await loadCatalog().catch(() => [book]);
     const author = book.authors[0] ?? null;
     const copies = storeCopiesOf(books, book);
@@ -1281,8 +1399,12 @@ export const webApi: Api = {
     await authLogin(email, password);
     return accountView(await authMe());
   },
-  accountRegister: async (email: string, password: string): Promise<string> => {
-    return authRegister(email, password);
+  accountRegister: async (
+    email: string,
+    password: string,
+    role: "reader" | "publisher" = "reader",
+  ): Promise<string> => {
+    return authRegister(email, password, role);
   },
   accountSignOut: async (): Promise<AccountView> => {
     await authLogout();

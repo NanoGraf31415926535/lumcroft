@@ -52,6 +52,31 @@ export function adminNavVisible(
   return account?.signed_in === true && account?.is_admin === true;
 }
 
+/// The hidden Publisher page entry. Only publisher and admin accounts see it;
+/// `/publisher.html` keeps its own server-side guard.
+export const PUBLISHER_NAV_ITEM = {
+  label: "Publisher",
+  icon: "store" as IconName,
+  href: "/publisher.html",
+};
+
+/// True when the live account may publish: a publisher or an admin.
+export function publisherNavVisible(
+  account: { signed_in?: boolean; is_admin?: boolean; role?: string } | null | undefined,
+): boolean {
+  return (
+    account?.signed_in === true &&
+    (account?.is_admin === true || account?.role === "admin" || account?.role === "publisher")
+  );
+}
+
+/// True when the live account is a publisher only (not an admin).
+export function isPublisherOnly(
+  account: { signed_in?: boolean; is_admin?: boolean; role?: string } | null | undefined,
+): boolean {
+  return account?.signed_in === true && account?.is_admin !== true && account?.role === "publisher";
+}
+
 /// The rail button that opens the last book, or the file picker.
 export const RAIL_READ = {
   label: "Read",

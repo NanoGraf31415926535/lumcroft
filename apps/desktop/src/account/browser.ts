@@ -5,11 +5,14 @@
 // plain sentence.
 
 /// The account as the sign in routes describe it.
+export type AccountRole = "reader" | "publisher" | "admin";
+
 export interface WebAccount {
   signed_in: boolean;
   email: string | null;
   user_id: string | null;
   is_admin: boolean;
+  role: AccountRole;
 }
 
 /// The address of the service on this site. The Pages worker on the same
@@ -50,25 +53,37 @@ export async function authMe(): Promise<WebAccount> {
   // answer or a value from local storage for the Admin item.
   const answer = await call("/v1/auth/me", { cache: "no-store" });
   if (answer.status === 401) {
-    return { signed_in: false, email: null, user_id: null, is_admin: false };
+    return { signed_in: false, email: null, user_id: null, is_admin: false, role: "reader" };
   }
   if (answer.status !== 200) {
     throw new Error(sentenceOf(answer.body, answer.status));
   }
-  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown; is_admin?: unknown };
+  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown; is_admin?: unknown; role?: unknown };
+  const isAdmin = user.is_admin === true;
+  const rawRole = typeof user.role === "string" ? user.role : "";
+  const role: AccountRole = isAdmin
+    ? "admin"
+    : rawRole === "publisher"
+      ? "publisher"
+      : "reader";
   return {
     signed_in: answer.body?.signed_in === true,
     email: typeof user.email === "string" ? user.email : null,
     user_id: typeof user.id === "string" ? user.id : null,
-    is_admin: user.is_admin === true,
+    is_admin: isAdmin,
+    role,
   };
 }
 
-/// Make an account. Answers the sentence to show.
-export async function authRegister(email: string, password: string): Promise<string> {
+/// Make an account as a reader or a publisher. Answers the sentence to show.
+export async function authRegister(
+  email: string,
+  password: string,
+  role: "reader" | "publisher" = "reader",
+): Promise<string> {
   const answer = await call("/v1/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, role: role === "publisher" ? "publisher" : "reader" }),
   });
   if (answer.status !== 200) {
     throw new Error(sentenceOf(answer.body, answer.status));

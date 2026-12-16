@@ -4,7 +4,7 @@
 // The store index is not part of the install. It is fetched when the Store
 // page opens, and this worker keeps that answer for the next visit.
 
-const CACHE = "pagefold-v14";
+const CACHE = "pagefold-v15";
 const SHELL = [
   "/",
   "/index.html",
@@ -161,8 +161,8 @@ async function networkFirst(request, fallback) {
   } catch {
     answer = null;
   }
-  // A server that cannot answer, or a proxy in front of it, must not take the
-  // app away from a reader who has it already. A 4xx answer is real, so it is
+  // A server that cannot answer, or a proxy behind it, must not take the app
+  // away from a reader who has it already. A 4xx answer is real, so it is
   // passed on; a 5xx answer and a network failure use the kept copy.
   if (answer && answer.status < 500) {
     return answer;

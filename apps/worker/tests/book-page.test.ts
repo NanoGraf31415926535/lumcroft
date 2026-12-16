@@ -445,7 +445,7 @@ test("decorative quotes in the title do not stop the search", async () => {
   redditAnswer = () => json({ error: "blocked" }, 403);
   hackerNewsAnswer = (url) => {
     const query = url.searchParams.get("query") ?? "";
-    if (query === "We Charles A. Lindbergh") {
+    if (query === "We Charles Lindbergh") {
       return json({
         hits: [
           {

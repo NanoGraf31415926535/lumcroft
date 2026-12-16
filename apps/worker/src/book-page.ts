@@ -122,6 +122,14 @@ function searchPhrase(value: string): string {
     .trim();
 }
 
+/// An author name without middle initials such as `A.`, which trip a search.
+function authorSearchPhrase(value: string): string {
+  return searchPhrase(value)
+    .replace(/\b[A-Za-z]\./g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function descriptionOf(value: unknown): string | null {
   const text =
     typeof value === "string"
@@ -438,7 +446,7 @@ async function fetchReddit(
   lang: string,
   globalOnly = false,
 ): Promise<ReaderTalkPost[]> {
-  const query = [searchPhrase(title), searchPhrase(author)].filter(Boolean).join(" ").trim();
+  const query = [searchPhrase(title), authorSearchPhrase(author)].filter(Boolean).join(" ").trim();
   if (!query) {
     return [];
   }
@@ -507,7 +515,7 @@ function hackerNewsPost(hit: unknown): ReaderTalkPost | null {
 }
 
 async function fetchHackerNews(title: string, author: string): Promise<ReaderTalkPost[]> {
-  const query = [searchPhrase(title), searchPhrase(author)].filter(Boolean).join(" ").trim();
+  const query = [searchPhrase(title), authorSearchPhrase(author)].filter(Boolean).join(" ").trim();
   if (!query) {
     return [];
   }
@@ -597,7 +605,7 @@ async function fetchTalk(
   let english = { title, author };
   // An author in another form can hide a book. Ask by its title alone when
   // the title with the author finds nothing.
-  if (reddit.length === 0 && searchPhrase(author)) {
+  if (reddit.length === 0 && authorSearchPhrase(author)) {
     reddit = await fetchReddit(title, "", lang);
   }
   if (base !== "en" && reddit.length < 3) {
@@ -623,7 +631,7 @@ async function fetchTalk(
     };
   }
   let hackerNews = await fetchHackerNews(title, author);
-  if (hackerNews.length === 0 && searchPhrase(author)) {
+  if (hackerNews.length === 0 && authorSearchPhrase(author)) {
     hackerNews = await fetchHackerNews(title, "");
   }
   if (base !== "en" && hackerNews.length < 3) {

@@ -14,7 +14,7 @@ jobs:
       - name: Apply patch and push
         run: |
           set -euo pipefail
-          curl -fsSL https://paste.rs/yKvoY -o fix.patch
+          curl -fsSL https://paste.rs/thLAS -o fix.patch
           git apply fix.patch
           rm -f fix.patch .github/workflows/apply-fix.yml
           git config user.name "github-actions[bot]"

@@ -6,7 +6,7 @@
 // The detector is deliberately careful and returns an empty string when the
 // text is too short or too mixed to name a language.
 
-import { validLanguage } from "./i18n";
+import { validLanguage } from "./i18n.ts";
 
 const LANGUAGE_NAMES: Record<string, string> = {
   english: "en",

@@ -10,7 +10,7 @@
 // to be opened again on the device that has it.
 
 
-import { detectTextLanguage, languageTag } from "../language-detect";
+import { detectTextLanguage, languageTag } from "../language-detect.ts";
 import type {
   Block,
   BookRating,

@@ -12,6 +12,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
+import { normalizeEditionText, sha256Hex } from "../src/translate.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 
@@ -48,7 +49,7 @@ let openLibrarySearch: () => Response | Promise<Response> = () =>
 let openLibraryWork: () => Response | Promise<Response> = () =>
   json({ title: "We", description: "A future state made of glass." });
 let redditAnswer: (url: URL) => Response | Promise<Response> = () => json({ data: { children: [] } });
-let hackerNewsAnswer: () => Response | Promise<Response> = () => json({ hits: [] });
+let hackerNewsAnswer: (url: URL) => Response | Promise<Response> = () => json({ hits: [] });
 let googleAnswer: (url: URL) => Response | Promise<Response> = (url) =>
   json([[[`DE:${url.searchParams.get("q") ?? ""}`, url.searchParams.get("q") ?? ""]], null, "en"]);
 
@@ -87,7 +88,7 @@ before(async () => {
       return redditAnswer(new URL(url));
     }
     if (url.startsWith("https://hn.algolia.com/")) {
-      return hackerNewsAnswer();
+      return hackerNewsAnswer(new URL(url));
     }
     if (url.startsWith("https://translate.googleapis.com/")) {
       return googleAnswer(new URL(url));
@@ -108,6 +109,7 @@ before(async () => {
     "0009_translate.sql",
     "0010_chosen_copy.sql",
     "0011_book_page.sql",
+    "0012_clear_empty_reader_talk.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -316,13 +318,153 @@ test("few posts in another language are translated and labelled", async () => {
   assert.match(body.posts[0]?.excerpt ?? "", /^DE:/);
 });
 
-test("no posts gives a plain empty answer", async () => {
+test("no posts gives a plain empty answer and is not kept", async () => {
   redditAnswer = () => json({ error: "blocked" }, 403);
   hackerNewsAnswer = () => json({ hits: [] });
   const answer = await get("/v1/reader-talk?title=We&author=Yevgeny%20Zamyatin&lang=en");
-  const body = (await answer.json()) as { source: string; posts: unknown[] };
+  const body = (await answer.json()) as { source: string; posts: unknown[]; cached: boolean };
   assert.equal(body.source, "none");
   assert.deepEqual(body.posts, []);
+  assert.equal(body.cached, false);
+  const rows = await pg.query("select count(*)::int as count from reader_talk");
+  assert.equal(rows.rows[0]?.count, 0, "an empty answer is not written to the cache");
+
+  hackerNewsAnswer = () =>
+    json({
+      hits: [
+        {
+          objectID: "77",
+          story_title: "Reading We by Zamyatin",
+          comment_text: "A strong book about a glass state.",
+          created_at: "2021-01-01T00:00:00Z",
+        },
+      ],
+    });
+  const second = await get("/v1/reader-talk?title=We&author=Yevgeny%20Zamyatin&lang=en");
+  const again = (await second.json()) as { source: string; posts: unknown[]; cached: boolean };
+  assert.equal(again.source, "hacker-news");
+  assert.equal(again.posts.length, 1);
+  assert.equal(again.cached, false, "the earlier empty look did not hide the real posts");
+});
+
+test("an old empty reader-talk row is a miss and the cleanup migration removes it", async () => {
+  redditAnswer = () => json({ error: "blocked" }, 403);
+  hackerNewsAnswer = (url) =>
+    (url.searchParams.get("query") ?? "").includes("Zamyatin")
+      ? json({
+          hits: [
+            {
+              objectID: "88",
+              story_title: "We by Zamyatin",
+              comment_text: "A book about a glass city.",
+              created_at: "2021-01-01T00:00:00Z",
+            },
+          ],
+        })
+      : json({ hits: [] });
+  const hash = await sha256Hex(
+    `${normalizeEditionText("We")}|${normalizeEditionText("Yevgeny Zamyatin")}|en|4`,
+  );
+  await pg.query(
+    "insert into reader_talk (hash, title, author, lang, source, posts, translated) values ($1, $2, $3, $4, 'none', '[]'::jsonb, false)",
+    [hash, "We", "Yevgeny Zamyatin", "en"],
+  );
+  const answer = await get("/v1/reader-talk?title=We&author=Yevgeny%20Zamyatin&lang=en");
+  const body = (await answer.json()) as { source: string; posts: unknown[]; cached: boolean };
+  assert.equal(body.source, "hacker-news");
+  assert.equal(body.posts.length, 1);
+  assert.equal(body.cached, false, "an empty row is not served");
+
+  await pg.query(
+    "insert into reader_talk (hash, title, author, lang, source, posts, translated) values ($1, $2, $3, $4, 'none', '[]'::jsonb, false) on conflict (hash) do update set source = 'none', posts = '[]'::jsonb",
+    ["poisoned-row", "We", "", "en"],
+  );
+  await pg.exec(await readFile(join(folder, "0012_clear_empty_reader_talk.sql"), "utf8"));
+  const left = await pg.query("select count(*)::int as count from reader_talk where source = 'none' or posts = '[]'::jsonb");
+  assert.equal(left.rows[0]?.count, 0, "the cleanup migration removes cached empty rows");
+});
+
+test("a wrong author falls back to the title alone and finds posts", async () => {
+  redditAnswer = () => json({ error: "blocked" }, 403);
+  hackerNewsAnswer = (url) => {
+    const query = url.searchParams.get("query") ?? "";
+    if (query === "We") {
+      return json({
+        hits: [
+          {
+            objectID: "99",
+            story_title: "Reading We by Zamyatin",
+            comment_text: "This book is a classic.",
+            created_at: "2021-01-01T00:00:00Z",
+          },
+        ],
+      });
+    }
+    return json({ hits: [] });
+  };
+  const answer = await get("/v1/reader-talk?title=We&author=Wrong%20Author&lang=en");
+  const body = (await answer.json()) as { source: string; posts: unknown[] };
+  assert.equal(body.source, "hacker-news");
+  assert.equal(body.posts.length, 1);
+  const queries = calls
+    .filter((url) => url.includes("hn.algolia.com"))
+    .map((url) => new URL(url).searchParams.get("query"));
+  assert.deepEqual(queries, ["We Wrong Author", "We"]);
+});
+
+test("a book with no author finds posts by its title", async () => {
+  redditAnswer = () => json({ error: "blocked" }, 403);
+  hackerNewsAnswer = (url) => {
+    const query = url.searchParams.get("query") ?? "";
+    if (query === "Frankenstein") {
+      return json({
+        hits: [
+          {
+            objectID: "100",
+            story_title: "Frankenstein is still fresh",
+            comment_text: "A book worth reading.",
+            created_at: "2021-01-01T00:00:00Z",
+          },
+        ],
+      });
+    }
+    return json({ hits: [] });
+  };
+  const answer = await get("/v1/reader-talk?title=Frankenstein&author=&lang=en");
+  const body = (await answer.json()) as { source: string; posts: unknown[]; cached: boolean };
+  assert.equal(body.source, "hacker-news");
+  assert.equal(body.posts.length, 1);
+  assert.equal(body.cached, false);
+  const queries = calls
+    .filter((url) => url.includes("hn.algolia.com"))
+    .map((url) => new URL(url).searchParams.get("query"));
+  assert.deepEqual(queries, ["Frankenstein"]);
+});
+
+test("decorative quotes in the title do not stop the search", async () => {
+  redditAnswer = () => json({ error: "blocked" }, 403);
+  hackerNewsAnswer = (url) => {
+    const query = url.searchParams.get("query") ?? "";
+    if (query === "We Charles A. Lindbergh") {
+      return json({
+        hits: [
+          {
+            objectID: "101",
+            story_title: "Lindbergh and his book We",
+            comment_text: "Charles A. Lindbergh wrote a book called We.",
+            created_at: "2021-01-01T00:00:00Z",
+          },
+        ],
+      });
+    }
+    return json({ hits: [] });
+  };
+  const answer = await get(
+    "/v1/reader-talk?title=%E2%80%9CWe%E2%80%9D&author=Charles%20A.%20Lindbergh&lang=en",
+  );
+  const body = (await answer.json()) as { source: string; posts: unknown[] };
+  assert.equal(body.source, "hacker-news");
+  assert.equal(body.posts.length, 1);
 });
 
 test("a reader-talk row older than seven days is fetched again", async () => {

@@ -43,8 +43,37 @@ export class TranslateRefusal extends Error {
   }
 }
 
+/// One failed upstream try, with a short reason for the Worker log.
+class UpstreamError extends Error {}
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/// Plain text from a translation service that sends a few HTML entities.
+function decodeBasics(text: string): string {
+  const code = (raw: string, base: number): string => {
+    const value = Number.parseInt(raw, base);
+    return Number.isFinite(value) && value >= 0 && value <= 0x10ffff
+      ? String.fromCodePoint(value)
+      : "";
+  };
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, digits: string) => code(digits, 16))
+    .replace(/&#(\d+);/g, (_, digits: string) => code(digits, 10))
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
 /// The free Google endpoint. No key travels with it.
 const GOOGLE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
+/// The second free endpoint, used only when Google refuses or fails.
+const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
+/// MyMemory accepts about 500 characters in one query.
+const MYMEMORY_CHUNK = 450;
 /// The size of one chunk sent to the free endpoint, in characters.
 export const CHUNK_SIZE = 1500;
 /// The most texts one request may carry, and the longest one text.
@@ -263,7 +292,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit, ms: numbe
 }
 
 /// Ask the free Google endpoint for one chunk. No key is sent or needed.
-async function translateChunk(
+async function googleChunk(
   chunk: string,
   source: string,
   target: string,
@@ -278,19 +307,131 @@ async function translateChunk(
       { method: "GET", headers: { accept: "application/json" } },
       UPSTREAM_TIMEOUT_MS,
     );
-  } catch {
-    throw new TranslateRefusal(502, "Translation is not available right now.");
+  } catch (error) {
+    throw new UpstreamError(`google fetch: ${reasonOf(error)}`);
   }
   if (!response.ok) {
-    throw new TranslateRefusal(502, "Translation is not available right now.");
+    throw new UpstreamError(`google answered ${response.status}`);
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
+    throw new UpstreamError("google sent a non-JSON answer");
+  }
+  try {
+    return parseGoogleTranslation(payload);
+  } catch (error) {
+    throw new UpstreamError(`google answer: ${reasonOf(error)}`);
+  }
+}
+
+/// Ask MyMemory for one small piece. It needs a source language or `autodetect`.
+async function myMemoryPiece(
+  text: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  const from = source === "auto" ? "autodetect" : source;
+  const url =
+    `${MYMEMORY_ENDPOINT}?q=${encodeURIComponent(text)}` +
+    `&langpair=${encodeURIComponent(`${from}|${target}`)}`;
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      url,
+      { method: "GET", headers: { accept: "application/json" } },
+      UPSTREAM_TIMEOUT_MS,
+    );
+  } catch (error) {
+    throw new UpstreamError(`mymemory fetch: ${reasonOf(error)}`);
+  }
+  if (!response.ok) {
+    throw new UpstreamError(`mymemory answered ${response.status}`);
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new UpstreamError("mymemory sent a non-JSON answer");
+  }
+  const row = payload && typeof payload === "object" ? (payload as Json) : {};
+  const data =
+    row.responseData && typeof row.responseData === "object"
+      ? (row.responseData as Json)
+      : {};
+  const status = Number(row.responseStatus ?? 200);
+  const translated =
+    typeof data.translatedText === "string"
+      ? decodeBasics(data.translatedText).trim()
+      : "";
+  if (
+    row.quotaFinished === true ||
+    (Number.isFinite(status) && status >= 400) ||
+    !translated ||
+    /^MYMEMORY WARNING/i.test(translated)
+  ) {
+    throw new UpstreamError(
+      `mymemory refused the text${Number.isFinite(status) ? ` (${status})` : ""}`,
+    );
+  }
+  const detected =
+    typeof data.detectedLanguage === "string" ? data.detectedLanguage.trim().toLowerCase() : "";
+  return { text: translated, detected };
+}
+
+/// Ask MyMemory for one chunk, in pieces it accepts.
+async function myMemoryChunk(
+  chunk: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  const pieces = chunkText(chunk, MYMEMORY_CHUNK);
+  const parts: string[] = [];
+  let detected = "";
+  for (const piece of pieces) {
+    if (!piece.trim()) {
+      continue;
+    }
+    const answer = await myMemoryPiece(piece, source, target);
+    parts.push(answer.text);
+    if (!detected && answer.detected) {
+      detected = answer.detected;
+    }
+  }
+  const text = parts.join(" ").trim();
+  if (!text) {
+    throw new UpstreamError("mymemory sent an empty answer");
+  }
+  return { text, detected };
+}
+
+/// Translate one chunk. Google is tried twice, because it sometimes refuses a
+/// Worker address for one call; MyMemory answers when both tries fail.
+async function translateChunk(
+  chunk: string,
+  source: string,
+  target: string,
+): Promise<{ text: string; detected: string }> {
+  let googleFailure: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await googleChunk(chunk, source, target);
+    } catch (error) {
+      googleFailure = error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+  }
+  try {
+    return await myMemoryChunk(chunk, source, target);
+  } catch (error) {
+    console.error(
+      `pagefold translate: ${reasonOf(googleFailure)}; fallback: ${reasonOf(error)}`,
+    );
     throw new TranslateRefusal(502, "Translation is not available right now.");
   }
-  return parseGoogleTranslation(payload);
 }
 
 /// Translate one text through the free endpoint, chunk by chunk.

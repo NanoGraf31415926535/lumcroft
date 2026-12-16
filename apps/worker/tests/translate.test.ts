@@ -33,10 +33,19 @@ function pgliteDb(database: PGlite): Db {
 
 const realFetch = globalThis.fetch;
 let googleCalls: string[] = [];
+let myMemoryCalls: string[] = [];
 let editionCalls: string[] = [];
 let googleAnswer: (url: URL) => Response | Promise<Response> = (url) => {
   const q = url.searchParams.get("q") ?? "";
   return json([[["DE:" + q, q, null, null, 10]], null, "en"]);
+};
+let myMemoryAnswer: (url: URL) => Response | Promise<Response> = (url) => {
+  const q = url.searchParams.get("q") ?? "";
+  return json({
+    responseData: { translatedText: `MM:${q}`, detectedLanguage: "en" },
+    responseStatus: 200,
+    quotaFinished: false,
+  });
 };
 let searchAnswer: () => Response | Promise<Response> = () =>
   json({
@@ -73,6 +82,10 @@ before(async () => {
       googleCalls.push(url);
       return googleAnswer(new URL(url));
     }
+    if (url.startsWith("https://api.mymemory.translated.net/")) {
+      myMemoryCalls.push(url);
+      return myMemoryAnswer(new URL(url));
+    }
     if (url.startsWith("https://openlibrary.org/")) {
       editionCalls.push(url);
       if (url.includes("/search.json")) {
@@ -98,6 +111,7 @@ before(async () => {
     "0009_translate.sql",
   "0010_chosen_copy.sql",
     "0011_book_page.sql",
+    "0012_clear_empty_reader_talk.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -106,10 +120,19 @@ before(async () => {
 
 beforeEach(async () => {
   googleCalls = [];
+  myMemoryCalls = [];
   editionCalls = [];
   googleAnswer = (url) => {
     const q = url.searchParams.get("q") ?? "";
     return json([[["DE:" + q, q, null, null, 10]], null, "en"]);
+  };
+  myMemoryAnswer = (url) => {
+    const q = url.searchParams.get("q") ?? "";
+    return json({
+      responseData: { translatedText: `MM:${q}`, detectedLanguage: "en" },
+      responseStatus: 200,
+      quotaFinished: false,
+    });
   };
   await pg.exec("delete from translations; delete from edition_counts; delete from ai_use;");
 });
@@ -232,12 +255,53 @@ test("a request with no texts or a bad language code is refused plainly", async 
   assert.equal(googleCalls.length, 0);
 });
 
-test("the free endpoint being down gives a plain 502", async () => {
+test("a refused free endpoint is tried again and then answered", async () => {
+  let tries = 0;
+  googleAnswer = (url) => {
+    tries += 1;
+    if (tries === 1) {
+      return json({ error: "busy" }, 429);
+    }
+    const q = url.searchParams.get("q") ?? "";
+    return json([[[`DE:${q}`, q]], null, "en"]);
+  };
+  const answer = await translate({ texts: ["A retried sentence."], target: "de" });
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as { texts: string[] };
+  assert.deepEqual(body.texts, ["DE:A retried sentence."]);
+  assert.equal(googleCalls.length, 2);
+  assert.equal(myMemoryCalls.length, 0);
+});
+
+test("when Google refuses twice, MyMemory answers and the answer is cached", async () => {
+  googleAnswer = () => json({ error: "busy" }, 429);
+  const first = await translate({ texts: ["A fallback sentence."], target: "de" });
+  assert.equal(first.status, 200);
+  const body = (await first.json()) as { texts: string[]; cached: boolean; detected: string };
+  assert.deepEqual(body.texts, ["MM:A fallback sentence."]);
+  assert.equal(body.detected, "en");
+  assert.equal(body.cached, false);
+  assert.equal(googleCalls.length, 2);
+  assert.equal(myMemoryCalls.length, 1);
+  assert.ok((myMemoryCalls[0] ?? "").includes("langpair=autodetect%7Cde"));
+
+  const second = await translate({ texts: ["A fallback sentence."], target: "de" });
+  const again = (await second.json()) as { texts: string[]; cached: boolean };
+  assert.equal(again.cached, true);
+  assert.deepEqual(again.texts, ["MM:A fallback sentence."]);
+  assert.equal(googleCalls.length, 2, "the second call was answered by the cache");
+  assert.equal(myMemoryCalls.length, 1);
+});
+
+test("both free endpoints being down gives a plain 502", async () => {
   googleAnswer = () => json({ error: "down" }, 500);
+  myMemoryAnswer = () => json({ error: "down" }, 500);
   const answer = await translate({ texts: ["A new unique sentence."], target: "de" });
   assert.equal(answer.status, 502);
   const body = (await answer.json()) as { error: string };
   assert.equal(body.error, "Translation is not available right now.");
+  assert.equal(googleCalls.length, 2);
+  assert.equal(myMemoryCalls.length, 1);
 });
 
 test("the per-IP limit answers 429 after the allowed calls", async () => {

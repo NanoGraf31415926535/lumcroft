@@ -86,6 +86,17 @@ function linkOf(text: string, url: string | null): HTMLElement {
   return link;
 }
 
+/// The real title and first author the card carries, trimmed for the Worker.
+function bookQuery(book: CatalogBook): { title: string; author: string | null } {
+  const title = (typeof book.title === "string" ? book.title : "").replace(/\s+/g, " ").trim();
+  const author = Array.isArray(book.authors)
+    ? book.authors
+        .map((name) => (typeof name === "string" ? name.replace(/\s+/g, " ").trim() : ""))
+        .find((name) => name.length > 0) ?? null
+    : null;
+  return { title, author };
+}
+
 function dateText(value: string): string | null {
   if (!value) {
     return null;
@@ -153,7 +164,8 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   layout.append(coverSide);
 
   const body = element("div", "details-body");
-  const author = book.authors.length > 0 ? book.authors.join(", ") : null;
+  const query = bookQuery(book);
+  const author = Array.isArray(book.authors) && book.authors.length > 0 ? book.authors.join(", ") : null;
   const format = /\.pdf(?:\?|$)/i.test(book.download_url) ? "PDF" : "EPUB";
   const kicker = [format, languageName(book.language)].filter(Boolean).join(" · ");
   body.append(element("p", "details-kicker", kicker));
@@ -321,7 +333,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
         return;
       }
       void api
-        .bookAbout(book.title, book.authors[0] ?? null)
+        .bookAbout(query.title, query.author)
         .then((answer) => {
           if (!page.isConnected) {
             return;
@@ -352,7 +364,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
         return;
       }
       void api
-        .readerTalk(book.title, book.authors[0] ?? null, currentLanguage())
+        .readerTalk(query.title, query.author, currentLanguage())
         .then((answer: ReaderTalk) => {
           if (!page.isConnected) {
             return;

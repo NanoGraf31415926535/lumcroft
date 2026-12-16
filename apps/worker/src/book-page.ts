@@ -113,6 +113,15 @@ function cleanText(value: unknown): string {
     .trim();
 }
 
+/// A title or author with decorative quotes removed, for a search query.
+function searchPhrase(value: string): string {
+  return value
+    .replace(/[“”„«»]/g, " ")
+    .replace(/^["'\s]+|["'\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function descriptionOf(value: unknown): string | null {
   const text =
     typeof value === "string"
@@ -157,7 +166,10 @@ async function fetchAbout(title: string, author: string): Promise<AboutAnswer> {
     .split(/[,;&]/)
     .map(normalizeEditionText)
     .filter(Boolean);
-  const query = [title, author].filter(Boolean).join(" ").trim();
+  const query = [searchPhrase(title), searchPhrase(author)].filter(Boolean).join(" ").trim();
+  if (!query) {
+    return { description: null, key: null, cached: false };
+  }
   const searchUrl =
     `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}` +
     `&fields=title,author_name,first_publish_year,edition_count,key&limit=5`;
@@ -426,7 +438,10 @@ async function fetchReddit(
   lang: string,
   globalOnly = false,
 ): Promise<ReaderTalkPost[]> {
-  const query = [title, author].filter(Boolean).join(" ").trim();
+  const query = [searchPhrase(title), searchPhrase(author)].filter(Boolean).join(" ").trim();
+  if (!query) {
+    return [];
+  }
   const base = lang.split("-")[0] ?? "en";
   const subs = SUBREDDITS[lang] ?? SUBREDDITS[base] ?? [];
   const found: ReaderTalkPost[] = [];
@@ -492,7 +507,10 @@ function hackerNewsPost(hit: unknown): ReaderTalkPost | null {
 }
 
 async function fetchHackerNews(title: string, author: string): Promise<ReaderTalkPost[]> {
-  const query = [title, author].filter(Boolean).join(" ").trim();
+  const query = [searchPhrase(title), searchPhrase(author)].filter(Boolean).join(" ").trim();
+  if (!query) {
+    return [];
+  }
   const url =
     `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}` +
     `&tags=comment&hitsPerPage=25`;
@@ -577,10 +595,19 @@ async function fetchTalk(
   const base = lang.split("-")[0] ?? "en";
   let reddit = await fetchReddit(title, author, lang);
   let english = { title, author };
+  // An author in another form can hide a book. Ask by its title alone when
+  // the title with the author finds nothing.
+  if (reddit.length === 0 && searchPhrase(author)) {
+    reddit = await fetchReddit(title, "", lang);
+  }
   if (base !== "en" && reddit.length < 3) {
     english = await englishQuery(title, author, open);
     const more = await fetchReddit(english.title, english.author, lang, true);
     reddit = uniquePosts([...reddit, ...more]).slice(0, TALK_LIMIT);
+    if (reddit.length === 0 && searchPhrase(english.title)) {
+      const byTitle = await fetchReddit(english.title, "", lang, true);
+      reddit = uniquePosts([...reddit, ...byTitle]).slice(0, TALK_LIMIT);
+    }
   }
   if (reddit.length > 0) {
     const translated =
@@ -596,6 +623,9 @@ async function fetchTalk(
     };
   }
   let hackerNews = await fetchHackerNews(title, author);
+  if (hackerNews.length === 0 && searchPhrase(author)) {
+    hackerNews = await fetchHackerNews(title, "");
+  }
   if (base !== "en" && hackerNews.length < 3) {
     hackerNews = uniquePosts([
       ...hackerNews,
@@ -608,7 +638,7 @@ async function fetchTalk(
       ...(await fetchHackerNews("", english.author)),
     ]).slice(0, TALK_LIMIT);
   }
-  if (base !== "en" && hackerNews.length < 3 && english.title.trim().length >= 2) {
+  if (base !== "en" && hackerNews.length < 3 && searchPhrase(english.title).length >= 2) {
     hackerNews = uniquePosts([
       ...hackerNews,
       ...(await fetchHackerNews(english.title, "")),
@@ -652,10 +682,14 @@ async function cachedTalk(
       return null;
     }
     const posts = Array.isArray(row.posts) ? (row.posts as ReaderTalkPost[]) : [];
+    // An empty answer is not kept. Older rows that still have one are a miss,
+    // so the next visit asks again instead of hiding posts for seven days.
+    if (posts.length === 0 || row.source === "none") {
+      return null;
+    }
     return {
       posts,
-      source:
-        row.source === "reddit" || row.source === "hacker-news" ? row.source : "none",
+      source: row.source === "reddit" || row.source === "hacker-news" ? row.source : "none",
       translated: row.translated === true,
       cached: true,
       fetched_at: Number(row.made_at ?? 0),
@@ -673,6 +707,9 @@ async function keepTalk(
   answer: ReaderTalkAnswer,
   open: () => Promise<Db>,
 ): Promise<void> {
+  if (answer.posts.length === 0 || answer.source === "none") {
+    return;
+  }
   try {
     const db = await open();
     const query: Query = {
@@ -725,7 +762,7 @@ export async function handleReaderTalk(
       return json(429, { error: "Too many reader-talk requests. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|3`,
+      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|${lang}|4`,
     );
     const kept = await cachedTalk(hash, open);
     if (kept) {
@@ -736,7 +773,7 @@ export async function handleReaderTalk(
       answer.source === "hacker-news" &&
       lang.split("-")[0] !== "en" &&
       !answer.translated;
-    if (!failingTranslation) {
+    if (!failingTranslation && answer.posts.length > 0 && answer.source !== "none") {
       await keepTalk(hash, title, author, lang, answer, open);
     }
     return json(200, answer, cors);

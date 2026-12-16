@@ -131,6 +131,33 @@ jobs:
           printf '%s' "$PAGEFOLD_DATABASE_URL" | npx wrangler secret put DATABASE_URL
           echo "The Worker has its database address."
 
+      # Stripe is optional for deploy: the whole site still ships without it,
+      # paid Checkout stays off and no payment is ever faked. Add both
+      # repository secrets to turn paid books on; the webhook endpoint is
+      # https://<worker>/v1/stripe/webhook (STRIPE_WEBHOOK_SECRET from Stripe).
+      - name: Set the Stripe Worker secrets when present
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -n "${STRIPE_SECRET_KEY:-}" ]; then
+            printf '%s' "$STRIPE_SECRET_KEY" | npx wrangler secret put STRIPE_SECRET_KEY
+            echo "STRIPE_SECRET_KEY is set on the Worker."
+          else
+            echo "::notice title=Stripe secret key missing::STRIPE_SECRET_KEY is not a repository secret, so paid Checkout stays off."
+          fi
+          if [ -n "${STRIPE_WEBHOOK_SECRET:-}" ]; then
+            printf '%s' "$STRIPE_WEBHOOK_SECRET" | npx wrangler secret put STRIPE_WEBHOOK_SECRET
+            echo "STRIPE_WEBHOOK_SECRET is set on the Worker."
+          else
+            echo "::notice title=Stripe webhook secret missing::STRIPE_WEBHOOK_SECRET is not a repository secret, so purchases cannot be confirmed yet."
+          fi
+
       - name: Install the web packages
         if: steps.preflight.outputs.ready == '1'
         working-directory: apps/desktop
@@ -225,7 +252,7 @@ jobs:
             sleep 5
           done
           if [ "$site_ok" != "1" ]; then
-            echo "::error title=Site down::$SITE_ORIGIN did not answer the Pagefold page."
+            echo "::error title=Site down::$SITE_ORIGIN did not answer the Pagefold page.";
             exit 1
           fi
           echo "$SITE_ORIGIN answered the Pagefold page."
@@ -245,7 +272,7 @@ jobs:
           fi
           echo "$SITE_ORIGIN/api/health answers 200 through the Pages worker."
 
-          for page in contact.html privacy.html developer.html help.html; do
+          for page in contact.html privacy.html developer.html help.html publisher.html; do
             page_code=$(curl -sL -o /dev/null -w '%{http_code}' "$SITE_ORIGIN/$page")
             if [ "$page_code" != "200" ]; then
               echo "::error title=Page missing::$SITE_ORIGIN/$page answered $page_code. It must answer 200."

@@ -374,7 +374,15 @@ export function listBox(options: {
     control.removeAttribute("aria-activedescendant");
     document.removeEventListener("pointerdown", outside, true);
     window.removeEventListener("resize", place);
-    window.removeEventListener("scroll", close, true);
+    window.removeEventListener("scroll", onScroll, true);
+  };
+
+  const onScroll = (event: Event) => {
+    // Scrolling the list itself to show the chosen option must not close it.
+    if (popup && event.target instanceof Node && popup.contains(event.target)) {
+      return;
+    }
+    close();
   };
 
   const outside = (event: Event) => {
@@ -433,7 +441,7 @@ export function listBox(options: {
     markActive();
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", onScroll, true);
   };
 
   const pick = (next: string) => {

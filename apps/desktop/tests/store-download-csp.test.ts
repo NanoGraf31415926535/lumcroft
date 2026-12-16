@@ -81,3 +81,12 @@ test("the built CSP allows the WebAssembly book parser", () => {
     `script-src must allow the WebAssembly parser in ${headersPath}`,
   );
 });
+
+test("the built CSP allows the browser translation endpoint", () => {
+  const headers = readFileSync(headersPath, "utf8");
+  const allowed = directiveSources(headers, "connect-src");
+  assert.ok(
+    allowed.includes("https://clients5.google.com"),
+    `connect-src must allow the browser translation endpoint in ${headersPath}`,
+  );
+});

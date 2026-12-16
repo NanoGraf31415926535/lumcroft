@@ -4,7 +4,7 @@
 // The store index is not part of the install. It is fetched when the Store
 // page opens, and this worker keeps that answer for the next visit.
 
-const CACHE = "pagefold-v16";
+const CACHE = "pagefold-v17";
 const SHELL = [
   "/",
   "/index.html",
@@ -137,7 +137,10 @@ async function cacheFirst(request) {
     return known;
   }
   try {
-    const answer = await fetch(request);
+    // The WASM file keeps one address across releases and the host marks it
+    // immutable, so a new cache version must read it past the browser cache.
+    const fresh = new URL(request.url).pathname.startsWith("/wasm/") ? { cache: "reload" } : undefined;
+    const answer = await fetch(request, fresh);
     if (answer.ok) {
       await cache.put(request, answer.clone());
     }

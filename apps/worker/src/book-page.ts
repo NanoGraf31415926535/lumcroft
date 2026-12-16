@@ -178,11 +178,11 @@ async function fetchAbout(title: string, author: string): Promise<AboutAnswer> {
   if (!chosen) {
     return { description: null, key: null, cached: false };
   }
-  // The best title match can be a bare edition record. Look at the next two
-  // works for a description before saying there is none.
+  // The best title match can be a bare edition record. Look at every work in
+  // the search answer for a description before saying there is none.
   let key = chosen.key as string;
   let description: string | null = null;
-  for (const candidate of usable.slice(0, 3)) {
+  for (const candidate of usable) {
     const candidateKey = candidate.key as string;
     try {
       const work = await openLibraryJson(`https://openlibrary.org${candidateKey}.json`);
@@ -275,7 +275,7 @@ export async function handleAbout(
       return json(429, { error: "Too many book descriptions. Try again in a few minutes." }, cors);
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|2`,
+      `${normalizeEditionText(title)}|${normalizeEditionText(author)}|3`,
     );
     const kept = await cachedAbout(hash, open);
     if (kept) {

@@ -30,6 +30,8 @@ body.has-site-frame #help {
 /* The shelf fills the window under the site header and scrolls itself, like
    an app. The header keeps its own height and the app takes the rest. */
 body.is-portal {
+  position: fixed;
+  inset: 0;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;

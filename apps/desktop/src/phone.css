@@ -15,8 +15,11 @@
 }
 
 .stage {
-  padding-top: var(--margin);
-  padding-bottom: var(--margin);
+  /* Margins narrow the text column on a phone; they never push the page into
+     a band in the middle of the screen. The top and bottom inset stays small,
+     so every screen page fills from the top margin to the bottom margin. */
+  padding-top: min(var(--margin), 24px);
+  padding-bottom: min(var(--margin), 24px);
   padding-inline-start: calc(min(var(--margin), 24px) + env(safe-area-inset-left));
   padding-inline-end: calc(min(var(--margin), 24px) + env(safe-area-inset-right));
 }

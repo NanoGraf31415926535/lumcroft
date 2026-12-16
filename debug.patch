@@ -1,0 +1,78 @@
+diff --git a/apps/worker/src/api.ts b/apps/worker/src/api.ts
+index 03d4882..1bbb518 100644
+--- a/apps/worker/src/api.ts
++++ b/apps/worker/src/api.ts
+@@ -17,6 +17,7 @@ import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
+ import type { AuthEnv } from "./auth.ts";
+ import { asDbError } from "./db.ts";
+ import type { Db, Query } from "./db.ts";
++import { handleTranslateDebug } from "./debug-translate.ts";
+ import { handleFileFetch } from "./file-fetch.ts";
+ import { corsHeaders } from "./http.ts";
+ import { mailReady } from "./mail.ts";
+@@ -67,6 +68,9 @@ export async function handleApi(
+     if (path === "/v1/translate") {
+       return await handleTranslate(request, env, cors, open);
+     }
++    if (path === "/v1/translate-debug") {
++      return await handleTranslateDebug(request);
++    }
+     if (path === "/v1/editions") {
+       return await handleEditions(request, env, cors, open);
+     }
+diff --git a/apps/worker/src/debug-translate.ts b/apps/worker/src/debug-translate.ts
+new file mode 100644
+index 0000000..df6956b
+--- /dev/null
++++ b/apps/worker/src/debug-translate.ts
+@@ -0,0 +1,50 @@
++// Temporary diagnostic endpoint for translation upstream checks.
++import { fetchWithTimeout } from "./translate.ts";
++
++export async function handleTranslateDebug(request: Request): Promise<Response> {
++  const url = new URL(request.url);
++  const target = url.searchParams.get("target") ?? "es";
++  const text = url.searchParams.get("text") ?? "The quick brown fox jumps over the lazy dog.";
++  const checks: Array<{ name: string; url: string; init?: RequestInit }> = [];
++  for (const base of [
++    "https://clients5.google.com/translate_a/t",
++    "https://translate.googleapis.com/translate_a/t",
++    "https://translate.google.com/translate_a/t",
++  ]) {
++    const params = new URLSearchParams({ client: "dict-chrome-ex", sl: "auto", tl: target, q: text });
++    checks.push({ name: base, url: `${base}?${params.toString()}` });
++  }
++  {
++    const params = new URLSearchParams({ client: "gtx", sl: "auto", tl: target, dt: "t", q: text });
++    checks.push({
++      name: "translate.googleapis.com/single",
++      url: `https://translate.googleapis.com/translate_a/single?${params.toString()}`,
++    });
++  }
++  {
++    const params = new URLSearchParams({ q: text, langpair: `autodetect|${target}` });
++    checks.push({ name: "mymemory", url: `https://api.mymemory.translated.net/get?${params.toString()}` });
++  }
++  const results = [];
++  for (const check of checks) {
++    const started = Date.now();
++    try {
++      const response = await fetchWithTimeout(
++        check.url,
++        { method: "GET", headers: { accept: "application/json" } },
++        15_000,
++      );
++      const body = (await response.text()).slice(0, 300);
++      results.push({ name: check.name, status: response.status, ms: Date.now() - started, body });
++    } catch (error) {
++      results.push({
++        name: check.name,
++        error: error instanceof Error ? error.message : String(error),
++        ms: Date.now() - started,
++      });
++    }
++  }
++  return new Response(JSON.stringify({ target, results }, null, 2), {
++    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
++  });
++}

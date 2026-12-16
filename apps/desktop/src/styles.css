@@ -2378,19 +2378,16 @@ html[data-reduce-motion="true"] .skeleton-line { animation: none; }
   hyphens: inherit;
   -webkit-hyphens: inherit;
   overflow-wrap: inherit;
-  cursor: pointer;
 }
 
 .translated-block.is-translated > .translation-original {
   display: none;
 }
 
-.translated-block.is-original > .translation-overlay,
 .flow.show-original .translated-block > .translation-overlay {
   display: none;
 }
 
-.translated-block.is-original > .translation-original,
 .flow.show-original .translated-block > .translation-original {
   display: inline;
 }

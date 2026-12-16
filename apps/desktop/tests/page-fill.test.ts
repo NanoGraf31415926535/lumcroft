@@ -10,6 +10,7 @@ import test from "node:test";
 const phone = readFileSync(new URL("../src/phone.css", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const reader = readFileSync(new URL("../src/reader.ts", import.meta.url), "utf8");
+const settingsPanel = readFileSync(new URL("../src/settings-panel.ts", import.meta.url), "utf8");
 
 test("a phone page keeps its top and bottom inset small", () => {
   const stage = /\.stage\s*\{([^}]*)\}/.exec(phone)?.[1] ?? "";
@@ -30,4 +31,15 @@ test("translation measures the whole part before a page turn", () => {
   assert.ok(reader.includes("private async translateSection("));
   assert.equal(reader.includes("translateVisiblePage"), false);
   assert.ok(reader.includes("this.translationJobKey = jobKey;"));
+});
+
+test("a tap on translated text keeps the normal menu and page turn", () => {
+  assert.equal(reader.includes("is-original"), false);
+  assert.equal(styles.includes("is-original"), false);
+  assert.equal(reader.includes("translated-block.is-original"), false);
+  assert.ok(reader.includes("tapZone(event.clientX, rect.left, rect.width)"));
+  assert.ok(reader.includes('closest<HTMLAnchorElement>("a[href]")'));
+  assert.ok(reader.includes("show-original"));
+  assert.equal(settingsPanel.includes("Tap a paragraph"), false);
+  assert.ok(settingsPanel.includes("Show original text"));
 });

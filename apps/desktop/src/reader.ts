@@ -2476,7 +2476,7 @@ export class BookView {
       }
       wrapper.remove();
     }
-    el.classList.remove("translated-block", "is-translated", "is-original");
+    el.classList.remove("translated-block", "is-translated");
     return hadTranslation;
   }
 
@@ -2767,9 +2767,8 @@ export class BookView {
       overlay.textContent = translated;
       overlay.style.fontSize = "";
       el.classList.add("is-translated");
-      el.classList.remove("is-original");
       changed = true;
-    } else if (!el.classList.contains("is-translated") && !el.classList.contains("is-original")) {
+    } else if (!el.classList.contains("is-translated")) {
       el.classList.add("is-translated");
       changed = true;
     }
@@ -4969,29 +4968,6 @@ export class BookView {
         }
         return;
       }
-      if (this.settings.translate_book !== true || this.settings.show_original === true) {
-        return;
-      }
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) {
-        return;
-      }
-      const block = target.closest<HTMLElement>(
-        ".translation-overlay, .translated-block.is-original",
-      );
-      if (!block) {
-        return;
-      }
-      const parent = block.classList.contains("translated-block")
-        ? block
-        : block.closest<HTMLElement>(".translated-block");
-      if (!parent) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      parent.classList.toggle("is-original");
-      this.reflowTranslatedSection();
     });
 
     this.stage.addEventListener("pointerdown", (event) => {
@@ -5074,13 +5050,6 @@ export class BookView {
         !activeSelection.isCollapsed &&
         activeSelection.anchorNode &&
         this.flow.contains(activeSelection.anchorNode)
-      ) {
-        return;
-      }
-      if (
-        (event.target as Element | null)?.closest?.(
-          ".translation-overlay, .translated-block.is-original",
-        )
       ) {
         return;
       }

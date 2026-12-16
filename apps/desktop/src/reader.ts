@@ -8,6 +8,7 @@
 
 import { api } from "./api";
 import { searchBookChunked } from "./book-search";
+import { safeExternalUrl } from "./external-link";
 import type { SearchHit } from "./book-search";
 import {
   blocksHaveContent,
@@ -152,6 +153,8 @@ export interface ReaderHandlers {
   onDetails: (entry: LibraryEntry) => void;
   /// Open Help from the ? in the reader header.
   onHelp?: () => void;
+  /// The first page is measured and on the screen, so a loading overlay can go.
+  onReady?: () => void;
 }
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -170,6 +173,13 @@ function pagesWord(count: number): string {
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
+  });
+}
+
+/// Let the browser paint and handle input between heavy parts of a measure.
+function breathe(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
   });
 }
 
@@ -287,6 +297,7 @@ export class BookView {
   private measureTimer: number | null = null;
   private settingsTimer: number | null = null;
   private measureRun = 0;
+  private readySent = false;
   // The book on the screen, for its details screen, and the stars and the note
   // that the shelf keeps for it.
   private entry: LibraryEntry | null = null;
@@ -765,6 +776,7 @@ export class BookView {
     this.paintRating();
     this.loadRating();
 
+    this.readySent = false;
     this.translationRun += 1;
     this.abortTranslation();
     this.translationSources = new Map();
@@ -1340,6 +1352,7 @@ export class BookView {
       // that a setting hid is shown again.
       this.flow.style.visibility = "";
       this.showPage(this.page, false);
+      this.notifyReady();
       return;
     }
 
@@ -1350,6 +1363,11 @@ export class BookView {
     this.applyLayout();
     const columns: number[][] = [];
     const counts: number[] = [];
+    // Let the loading screen paint once before the heavy measure begins.
+    await breathe();
+    if (run !== this.measureRun || !this.book) {
+      return;
+    }
     for (let index = 0; index < this.sections.length; index += 1) {
       this.paintSection(index);
       await this.settleImages();
@@ -1369,6 +1387,14 @@ export class BookView {
       const found = this.measureFlow();
       columns.push(found);
       counts.push(found.length);
+      // Each part can be heavy in a long book. Give the screen a turn between
+      // parts so the loading animation and input never freeze.
+      if (index + 1 < this.sections.length) {
+        await breathe();
+        if (run !== this.measureRun || !this.book) {
+          return;
+        }
+      }
     }
 
     const fontsSettled = window.document.fonts.status === "loaded";
@@ -1406,6 +1432,16 @@ export class BookView {
       this.bookPath,
       this.headerCover.hidden ? null : this.headerCover,
     );
+    this.notifyReady();
+  }
+
+  /// Tell the shell once that the first page is really on the screen.
+  private notifyReady(): void {
+    if (this.readySent) {
+      return;
+    }
+    this.readySent = true;
+    this.handlers.onReady?.();
   }
 
   /// The CSS font of the chosen face at the chosen weight and size.
@@ -5002,8 +5038,9 @@ export class BookView {
       if (anchor) {
         event.preventDefault();
         const href = anchor.getAttribute("href");
-        if (href) {
-          void api.openExternal(href).catch(() => undefined);
+        const safe = href ? safeExternalUrl(href) : null;
+        if (safe) {
+          void api.openExternal(safe).catch(() => undefined);
         }
         return;
       }

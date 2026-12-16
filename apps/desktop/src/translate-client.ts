@@ -31,6 +31,8 @@ const BROWSER_TIMEOUT_MS = 12_000;
 const BROWSER_ATTEMPTS = 2;
 /// One browser request stays small enough for a GET address.
 const BROWSER_REQUEST_CHARS = 1_500;
+/// The longest encoded query one browser fallback address should carry.
+const BROWSER_URL_BUDGET = 6_000;
 const BROWSER_ENDPOINT = "https://clients5.google.com/translate_a/t";
 const local = new Map<string, string>();
 let loaded = false;
@@ -178,8 +180,33 @@ async function requestTranslation(
   }
 }
 
-/// Read one answer of the free Google endpoint: one `[text, language]` pair
-/// for each `q` that was sent.
+interface BrowserRow {
+  text: string;
+  detected: string;
+}
+
+function browserRow(row: unknown): BrowserRow | null {
+  if (typeof row === "string") {
+    return { text: row.trim(), detected: "" };
+  }
+  if (!Array.isArray(row)) {
+    return null;
+  }
+  if (typeof row[0] === "string") {
+    return {
+      text: row[0].trim(),
+      detected: typeof row[1] === "string" ? row[1].trim() : "",
+    };
+  }
+  if (Array.isArray(row[0])) {
+    return browserRow(row[0]);
+  }
+  return null;
+}
+
+/// Read one answer of the free Google endpoint. With `sl=auto` it sends one
+/// `[text, language]` pair per `q`; with a named source language it sends a
+/// flat list of translated strings. Both shapes answer the same way here.
 export function parseBrowserBatch(
   payload: unknown,
   count: number,
@@ -187,15 +214,22 @@ export function parseBrowserBatch(
   if (!Array.isArray(payload)) {
     throw new Error("The translation service sent an answer that could not be read.");
   }
-  const rows = payload;
-  const texts = rows.map((row) =>
-    Array.isArray(row) && typeof row[0] === "string" ? row[0].trim() : "",
-  );
-  if (texts.length !== count || texts.some((text) => !text)) {
+  let rows: unknown[] = payload;
+  if (
+    count === 1 &&
+    rows.length === 2 &&
+    typeof rows[0] === "string" &&
+    typeof rows[1] === "string" &&
+    /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i.test(rows[1].trim())
+  ) {
+    rows = [[rows[0], rows[1]]];
+  }
+  const parsed = rows.map(browserRow);
+  const texts = parsed.map((row) => row?.text ?? "");
+  if (parsed.some((row) => row === null) || texts.length !== count || texts.some((text) => !text)) {
     throw new Error("The translation service sent an answer that could not be read.");
   }
-  const first = rows[0];
-  const detected = Array.isArray(first) && typeof first[1] === "string" ? first[1] : "";
+  const detected = parsed.find((row) => row?.detected)?.detected ?? "";
   return { texts, detected };
 }
 
@@ -306,6 +340,47 @@ async function requestBrowserWithRetry(
     : new Error("The translation service did not answer.");
 }
 
+/// Split a text into pieces that fit both the character limit and a GET
+/// address, since non-Latin scripts encode to several bytes per letter.
+function splitForBrowser(text: string, limit: number): string[] {
+  const pieces = splitText(text, limit);
+  const fitted: string[] = [];
+  for (const piece of pieces) {
+    if (encodeURIComponent(piece).length <= BROWSER_URL_BUDGET) {
+      fitted.push(piece);
+      continue;
+    }
+    let rest = piece;
+    while (rest.length > 0) {
+      let low = 1;
+      let high = rest.length;
+      let best = 1;
+      while (low <= high) {
+        const middle = (low + high) >> 1;
+        if (encodeURIComponent(rest.slice(0, middle)).length <= BROWSER_URL_BUDGET) {
+          best = middle;
+          low = middle + 1;
+        } else {
+          high = middle - 1;
+        }
+      }
+      if (best < rest.length && /[\uD800-\uDBFF]/.test(rest[best - 1] ?? "")) {
+        best -= 1;
+      }
+      let cut = rest.lastIndexOf(" ", best);
+      if (cut < Math.floor(best * 0.5)) {
+        cut = best;
+      }
+      const part = rest.slice(0, cut).trim();
+      if (part) {
+        fitted.push(part);
+      }
+      rest = rest.slice(cut).trim();
+    }
+  }
+  return fitted;
+}
+
 /// Translate the missing texts in small groups. The Worker is tried first;
 /// when its shared address is refused, the reader's own address asks the same
 /// free endpoint. Every returned text is non-empty.
@@ -319,8 +394,7 @@ async function translateMissing(
   const parts = new Map<string, string[]>();
   const items: { original: string; piece: string }[] = [];
   for (const text of missing) {
-    const pieces =
-      text.length > BROWSER_REQUEST_CHARS ? splitText(text, BROWSER_REQUEST_CHARS) : [text];
+    const pieces = splitForBrowser(text, BROWSER_REQUEST_CHARS);
     for (const piece of pieces) {
       if (piece.trim()) {
         items.push({ original: text, piece });
@@ -330,19 +404,27 @@ async function translateMissing(
   const groups: { original: string; piece: string }[][] = [];
   let current: { original: string; piece: string }[] = [];
   let chars = 0;
+  let encoded = 0;
   const flush = () => {
     if (current.length > 0) {
       groups.push(current);
       current = [];
       chars = 0;
+      encoded = 0;
     }
   };
   for (const item of items) {
-    if (current.length >= REQUEST_TEXTS || chars + item.piece.length > BROWSER_REQUEST_CHARS) {
+    const size = encodeURIComponent(item.piece).length;
+    if (
+      current.length >= REQUEST_TEXTS ||
+      (current.length > 0 &&
+        (chars + item.piece.length > BROWSER_REQUEST_CHARS || encoded + size > BROWSER_URL_BUDGET))
+    ) {
       flush();
     }
     current.push(item);
     chars += item.piece.length;
+    encoded += size;
   }
   flush();
 
@@ -401,7 +483,9 @@ export async function translateTexts(
   throwIfAborted(signal);
   loadLocal();
   const cleanTarget = googleLanguage(target || "en");
-  const cleanSource = source.trim() || "auto";
+  const rawSource = source.trim();
+  const cleanSource =
+    !rawSource || rawSource.toLowerCase() === "auto" ? "auto" : googleLanguage(rawSource);
   const answer = new Array<string>(texts.length);
   const piecesByIndex = new Map<number, string[]>();
   const missing: string[] = [];

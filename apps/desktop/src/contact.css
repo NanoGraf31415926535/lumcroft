@@ -1,0 +1,135 @@
+/* Contact inside the app: the same form as the public page, in the app's own
+   look. Every colour comes from `themes.json` through `theme.ts`. */
+
+.contact-app {
+  max-width: 1120px;
+}
+
+.contact-app-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+.contact-app-card,
+.contact-app-details {
+  padding: var(--space-xl);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.contact-app-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.contact-app-message {
+  min-height: 160px;
+  padding: var(--space-md);
+  line-height: var(--text-body-lh);
+  resize: vertical;
+}
+
+.contact-app-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.contact-app-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-body-lh);
+}
+
+.contact-app-status.is-done {
+  color: var(--accent);
+}
+
+.contact-app-status.is-error {
+  color: var(--danger);
+}
+
+.contact-app-send {
+  align-self: flex-start;
+}
+
+.contact-app-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.contact-app-details-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-section);
+  line-height: var(--text-section-lh);
+}
+
+.contact-app-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+
+.contact-app-label {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.contact-app-value {
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.contact-app-value:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.contact-app-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.contact-app-about {
+  color: var(--accent);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-soft);
+}
+
+.contact-app-about:hover {
+  border-bottom-color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .contact-app-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .contact-app-card,
+  .contact-app-details {
+    padding: var(--space-lg);
+  }
+}

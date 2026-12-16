@@ -1,5 +1,6 @@
 // Turn StyledText with byte offsets into safe DOM nodes.
 
+import { safeExternalUrl } from "./external-link";
 import type { Span, Style, StyledText } from "./types";
 
 /**
@@ -29,10 +30,11 @@ function wrap(text: string, styles: Style[]): Node {
   const link = styles.find(
     (style): style is Extract<Style, { kind: "link" }> => style.kind === "link",
   );
-  if (link) {
+  const href = link ? safeExternalUrl(link.href) : null;
+  if (href) {
     const anchor = document.createElement("a");
     anchor.className = "text-link";
-    anchor.href = link.href;
+    anchor.href = href;
     anchor.rel = "noreferrer";
     anchor.append(node);
     node = anchor;

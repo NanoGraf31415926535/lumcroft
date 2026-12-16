@@ -229,6 +229,18 @@ async function readBody(request: Request): Promise<unknown> {
   return value;
 }
 
+/// The language code the free endpoints use for one app language tag.
+export function googleLanguage(value: string): string {
+  const clean = value.trim().toLowerCase();
+  if (clean === "zh" || clean === "zh-hans" || clean === "zh-cn") {
+    return "zh-cn";
+  }
+  if (clean === "zh-hant" || clean === "zh-tw" || clean === "zh-hk" || clean === "zh-mo") {
+    return "zh-tw";
+  }
+  return clean;
+}
+
 export function languageCode(value: unknown, fallback: string): string {
   const clean = typeof value === "string" ? value.trim() : "";
   if (!clean) {
@@ -240,7 +252,7 @@ export function languageCode(value: unknown, fallback: string): string {
   if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(clean)) {
     throw new TranslateRefusal(400, "That language code is not valid.");
   }
-  return clean.toLowerCase();
+  return googleLanguage(clean);
 }
 
 /// Split one paragraph into chunks of about `limit` characters, cutting at a
@@ -278,24 +290,30 @@ export function chunkText(text: string, limit = CHUNK_SIZE): string[] {
 ///   `translate_a/single`;
 /// - `[["translated", "en"]]` from `translate_a/t` with the browser client.
 export function parseGoogleTranslation(payload: unknown): { text: string; detected: string } {
-  if (!Array.isArray(payload) || !Array.isArray(payload[0])) {
+  if (!Array.isArray(payload) || payload.length === 0) {
     throw new TranslateRefusal(502, "Translation is not available right now.");
   }
-  const first = payload[0] as unknown[];
   let text = "";
   let detected = "";
-  if (typeof first[0] === "string") {
-    // translate_a/t: one pair of the translated text and the detected language.
-    text = first[0];
-    detected = typeof first[1] === "string" ? first[1] : "";
-  } else {
-    // translate_a/single: one segment array per sentence.
-    text = first
-      .map((segment) =>
-        Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : "",
-      )
-      .join("");
-    detected = typeof payload[2] === "string" ? payload[2] : "";
+  if (typeof payload[0] === "string") {
+    // translate_a/t with a named source language: a flat list of strings.
+    text = payload[0];
+    detected = typeof payload[1] === "string" ? payload[1] : "";
+  } else if (Array.isArray(payload[0])) {
+    const first = payload[0] as unknown[];
+    if (typeof first[0] === "string") {
+      // translate_a/t: one pair of the translated text and the detected language.
+      text = first[0];
+      detected = typeof first[1] === "string" ? first[1] : "";
+    } else {
+      // translate_a/single: one segment array per sentence.
+      text = first
+        .map((segment) =>
+          Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : "",
+        )
+        .join("");
+      detected = typeof payload[2] === "string" ? payload[2] : "";
+    }
   }
   if (!text.trim()) {
     throw new TranslateRefusal(502, "Translation is not available right now.");
@@ -367,8 +385,29 @@ async function googleChunk(
   }
 }
 
-/// Read a multi-paragraph translate_a/t answer: one `[text, language]` pair
-/// for each `q` that was sent.
+/// Read one row of a translate_a/t answer: a `[text, language]` pair with
+/// `sl=auto`, or a plain translated string with a named source language.
+function googleBatchRow(row: unknown): { text: string; detected: string } | null {
+  if (typeof row === "string") {
+    return { text: row.trim(), detected: "" };
+  }
+  if (!Array.isArray(row)) {
+    return null;
+  }
+  if (typeof row[0] === "string") {
+    return {
+      text: row[0].trim(),
+      detected: typeof row[1] === "string" ? row[1].trim() : "",
+    };
+  }
+  if (Array.isArray(row[0])) {
+    return googleBatchRow(row[0]);
+  }
+  return null;
+}
+
+/// Read a multi-paragraph translate_a/t answer: one row for each `q` that was
+/// sent, in either the pair shape or the flat-string shape.
 function parseGoogleBatch(
   payload: unknown,
   count: number,
@@ -376,16 +415,15 @@ function parseGoogleBatch(
   if (!Array.isArray(payload)) {
     throw new UpstreamError("google sent a batch that is not a list");
   }
-  const rows = payload;
-  const texts = rows.map((row) =>
-    Array.isArray(row) && typeof row[0] === "string" ? row[0].trim() : "",
-  );
-  if (texts.length !== count || texts.some((text) => !text)) {
+  const parsed = payload.map(googleBatchRow);
+  const texts = parsed.map((row) => row?.text ?? "");
+  if (parsed.some((row) => row === null) || texts.length !== count || texts.some((text) => !text)) {
     throw new UpstreamError("google sent an incomplete batch");
   }
-  const first = rows[0];
-  const detected = Array.isArray(first) && typeof first[1] === "string" ? first[1] : "";
-  return { texts, detected };
+  return {
+    texts,
+    detected: parsed.find((row) => row?.detected)?.detected ?? "",
+  };
 }
 
 /// Translate several small paragraphs in one `translate_a/t` request. This is
@@ -536,6 +574,9 @@ async function translateChunk(
   source: string,
   target: string,
 ): Promise<{ text: string; detected: string }> {
+  if (source !== "auto" && googleLanguage(source) === googleLanguage(target)) {
+    return { text: chunk.trim(), detected: source };
+  }
   let googleFailure: unknown = null;
   for (let round = 0; round < GOOGLE_ROUNDS; round += 1) {
     if (round > 0) {
@@ -567,6 +608,10 @@ export async function translateText(
   source: string,
   target: string,
 ): Promise<{ text: string; detected: string }> {
+  const cleanSource = source === "auto" ? "auto" : googleLanguage(source);
+  const cleanTarget = googleLanguage(target);
+  source = cleanSource;
+  target = cleanTarget;
   const chunks = chunkText(text);
   const parts: string[] = [];
   let detected = "";
@@ -652,6 +697,8 @@ export async function translateTexts(
   target: string,
   open: () => Promise<Db>,
 ): Promise<{ texts: string[]; detected: string; cached: boolean; hits: number; total: number }> {
+  source = source === "auto" ? "auto" : googleLanguage(source);
+  target = googleLanguage(target);
   const hashes = await Promise.all(texts.map((text) => translationHash(text, source, target)));
   const kept = await Promise.all(hashes.map((hash) => cachedTranslation(hash, open)));
   const output: string[] = new Array(texts.length);

@@ -21,11 +21,30 @@ export default {
       return env.ASSETS.fetch(new Request(inner.toString(), request));
     }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      // Only this site may call the shelf through this proxy. A browser on
+      // another origin sends its own Origin and is refused before the cookie
+      // ever reaches the Worker.
+      const origin = request.headers.get("origin");
+      if (origin && origin !== url.origin) {
+        return new Response(
+          JSON.stringify({ error: "This page cannot reach the shelf." }),
+          {
+            status: 403,
+            headers: {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          },
+        );
+      }
       const path = url.pathname.slice(4) || "/";
       const target = new URL(path, WORKER);
       target.search = url.search;
       const headers = new Headers(request.headers);
       headers.delete("host");
+      // The Worker sees this site as the origin, whatever domain the Pages
+      // project answers on, and keeps one rate limit bucket per site.
+      headers.set("origin", url.origin);
       const hasBody = request.method !== "GET" && request.method !== "HEAD";
       try {
         return await fetch(target.toString(), {

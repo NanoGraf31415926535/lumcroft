@@ -10,6 +10,7 @@ import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { countKey, knownPages, measurePages } from "./measure";
 import { bookDetailsPage } from "./pages/book";
+import { contactPage } from "./pages/contact";
 import { storeBookPage } from "./pages/store-book";
 import { THEMES } from "./pages/mod";
 import { defaultSettings } from "./settings-defaults";
@@ -42,6 +43,7 @@ export type Route =
   | "themes"
   | "folders"
   | "help"
+  | "contact"
   | "account"
   | "browser"
   | "book"
@@ -85,7 +87,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const wanted = new URLSearchParams(window.location.search).get("page");
-  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "browser"];
+  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "contact", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
@@ -103,6 +105,12 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let statsError: string | null = null;
   let guideHandle: { destroy(): void } | null = null;
   let guideStarted = false;
+  // The first paint shows a calm skeleton until the shelf answers, so the
+  // empty shelf never flashes before the real books.
+  let booting = true;
+  let lastPaintedRoute: Route | null = null;
+  let paintedReady = false;
+  let animateNextPage = false;
 
   const shell = document.createElement("div");
   shell.className = "shell";
@@ -473,12 +481,44 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     paint();
   };
 
+  /// A calm skeleton page for a screen whose words are still on their way.
+  const loadingPage = (label: string): HTMLElement => {
+    const host = document.createElement("div");
+    host.className = "page page-loading";
+    host.setAttribute("role", "status");
+    host.setAttribute("aria-label", label);
+    const head = document.createElement("div");
+    head.className = "page-loading-head";
+    for (const name of ["page-loading-title", "page-loading-line"]) {
+      const line = document.createElement("span");
+      line.className = `skeleton-line ${name}`;
+      line.setAttribute("aria-hidden", "true");
+      head.append(line);
+    }
+    const grid = document.createElement("div");
+    grid.className = "page-loading-grid";
+    for (let index = 0; index < 3; index += 1) {
+      const card = document.createElement("div");
+      card.className = "page-loading-card";
+      card.setAttribute("aria-hidden", "true");
+      const cover = document.createElement("span");
+      cover.className = "page-loading-cover";
+      card.append(cover);
+      for (const name of ["page-loading-line", "page-loading-short"]) {
+        const line = document.createElement("span");
+        line.className = `skeleton-line ${name}`;
+        card.append(line);
+      }
+      grid.append(card);
+    }
+    host.append(head, grid);
+    return host;
+  };
+
   /// The details screen, with the book opened for its facts and its page
   /// count. The facts come first, so the screen is calm while the count runs.
   const detailsPage = (entry: LibraryEntry): HTMLElement => {
-    const host = document.createElement("div");
-    host.className = "page";
-    host.append(document.createTextNode("Opening the book details."));
+    const host = loadingPage("Opening the book details.");
     const key = countKey(state.settings, window.innerWidth, window.innerHeight);
     const pages = knownPages(entry.path, key);
     void Promise.all([
@@ -493,6 +533,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
           liftCover(host.querySelector(".details-cover .cover"), details.path);
           hooks.openEntry(entry);
         };
+        host.className = "page";
+        host.removeAttribute("role");
+        host.removeAttribute("aria-label");
         host.replaceChildren(
           bookDetailsPage(details, {
             backLabel: start?.fromReader ? "Back to the book" : "Library",
@@ -562,6 +605,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "help") {
       return helpView();
     }
+    if (route === "contact") {
+      return contactPage();
+    }
     if (route === "stats") {
       return statsView();
     }
@@ -625,9 +671,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       return host;
     }
     if (!helpModule) {
-      const host = document.createElement("div");
-      host.className = "page";
-      host.textContent = "Opening Help.";
+      const host = loadingPage("Opening Help.");
       if (!helpLoading) {
         helpLoading = true;
         void import("./pages/help")
@@ -635,6 +679,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
             helpModule = module.helpPage;
             helpLoading = false;
             if (route === "help") {
+              animateNextPage = true;
               paint();
             }
           })
@@ -671,9 +716,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       return host;
     }
     if (!statsModule) {
-      const host = document.createElement("div");
-      host.className = "page";
-      host.textContent = "Opening Stats.";
+      const host = loadingPage("Opening Stats.");
       if (!statsLoading) {
         statsLoading = true;
         void import("./pages/stats")
@@ -681,6 +724,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
             statsModule = module.statsPage;
             statsLoading = false;
             if (route === "stats") {
+              animateNextPage = true;
               paint();
             }
           })
@@ -724,6 +768,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     themes: "Themes",
     folders: "Folder books",
     help: "Help",
+    contact: "Contact",
     account: "Account",
     browser: "Browser",
     book: "Book details",
@@ -748,7 +793,18 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       openTop.addEventListener("click", () => hooks.openFile());
       topAction.append(openTop);
     }
-    main.replaceChildren(page());
+    const routeChanged = lastPaintedRoute !== route;
+    const firstReady = !booting && !paintedReady;
+    const view = booting ? loadingPage("Loading your shelf.") : page();
+    main.replaceChildren(view);
+    if (!booting && (routeChanged || firstReady || animateNextPage)) {
+      view.classList.add("page-enter");
+    }
+    animateNextPage = false;
+    lastPaintedRoute = route;
+    if (!booting) {
+      paintedReady = true;
+    }
     document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
     // Keep the address in step with the page that is open, so a reload returns
     // to the same place after a visit to the reader or another screen.
@@ -762,6 +818,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       "themes",
       "folders",
       "help",
+      "contact",
       "browser",
     ];
     if (addressRoutes.includes(route)) {
@@ -803,6 +860,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
       { label: "Go to Help", hint: "G H", icon: "help", run: () => go("help") },
+      { label: "Go to Contact", hint: "G C", icon: "mail", run: () => go("contact") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
       ...(adminVisible
         ? [
@@ -920,9 +978,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         ? appearance.theme
         : "paper";
       paintTheme(theme);
+      booting = false;
       paint();
     } catch (error) {
       state.notice = errorMessage(error);
+      booting = false;
       paint();
     }
     startGuideOnce();

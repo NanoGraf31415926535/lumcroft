@@ -63,7 +63,14 @@ void authMe()
         revealPage();
       })
       .catch(() => {
+        // The shelf could not open: put the public page back so the window
+        // never ends on an empty root.
         document.body.classList.remove("is-portal");
+        mountFrame({ active: "home" });
+        if (app) {
+          app.replaceChildren(landingPage());
+        }
+        painted = true;
         revealPage();
       });
   });

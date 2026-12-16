@@ -53,20 +53,93 @@ function feature(name: IconName, title: string, line: string): HTMLElement {
 }
 
 /// One book of the store preview: a typographic cover, a title, an author.
-function bookPreview(title: string, author: string, mark: string): HTMLElement {
+function bookPreview(title: string, author: string, mark: string, meta: string): HTMLElement {
   const card = el("a", "preview-book");
   card.href = SITE.signIn;
   const cover = el("div", "preview-cover");
   cover.append(el("span", "preview-mark", mark));
-  card.append(cover, el("p", "preview-title", title), el("p", "preview-author", author));
+  card.append(
+    cover,
+    el("p", "preview-title", title),
+    el("p", "preview-author", author),
+    el("p", "preview-meta", meta),
+  );
   return card;
 }
 
-const BOOKS: { title: string; author: string; mark: string }[] = [
-  { title: "Moby-Dick; or, The Whale", author: "Herman Melville", mark: "MD" },
-  { title: "Frankenstein; or, The modern Prometheus", author: "Mary Wollstonecraft Shelley", mark: "F" },
-  { title: "Alice's Adventures in Wonderland", author: "Lewis Carroll", mark: "AA" },
-  { title: "Pride and Prejudice", author: "Jane Austen", mark: "PP" },
+const BOOKS: { title: string; author: string; mark: string; meta: string }[] = [
+  { title: "Moby-Dick; or, The Whale", author: "Herman Melville", mark: "MD", meta: "Standard Ebooks · EPUB" },
+  { title: "Frankenstein; or, The modern Prometheus", author: "Mary Wollstonecraft Shelley", mark: "F", meta: "Project Gutenberg · EPUB" },
+  { title: "Alice's Adventures in Wonderland", author: "Lewis Carroll", mark: "AA", meta: "Internet Archive · EPUB" },
+  { title: "Pride and Prejudice", author: "Jane Austen", mark: "PP", meta: "Ebooks libres et gratuits · EPUB" },
+];
+
+const FORMATS = ["EPUB", "PDF", "DOCX", "Markdown", "HTML", "Web pages", "Comics", "Plain text"];
+
+/// One number of the quiet strip under the hero.
+function metric(value: string, label: string): HTMLElement {
+  const item = el("div", "metric");
+  item.append(el("p", "metric-value", value), el("p", "metric-label", label));
+  return item;
+}
+
+/// One step of "How it works": a number, a name and one sentence.
+function step(number: string, title: string, line: string): HTMLElement {
+  const item = el("div", "step");
+  item.append(el("span", "step-number", number), el("h3", "step-title", title), el("p", "step-line", line));
+  return item;
+}
+
+/// One question of the FAQ: closed by default, opened by a click.
+function question(ask: string, answer: string): HTMLElement {
+  const item = el("details", "faq-item");
+  item.append(el("summary", "faq-ask", ask), el("p", "faq-answer", answer));
+  return item;
+}
+
+const STEPS: { number: string; title: string; line: string }[] = [
+  {
+    number: "1",
+    title: "Bring your books",
+    line: "Drop an EPUB, PDF, DOCX, Markdown or HTML file, or paste a web address. The book lands on your shelf.",
+  },
+  {
+    number: "2",
+    title: "Make the page yours",
+    line: "Pick a theme, a text size, a spread and a language. Pagefold remembers every choice for the next chapter.",
+  },
+  {
+    number: "3",
+    title: "Keep reading",
+    line: "Your place, notes, highlights and shelf follow your account, on a computer or in a phone browser.",
+  },
+];
+
+const FAQ: { ask: string; answer: string }[] = [
+  {
+    ask: "Is Pagefold really free?",
+    answer: "Yes. Every feature is free, with no tiers, no trial and no adverts. The source code is open under the MIT license.",
+  },
+  {
+    ask: "What can I read?",
+    answer: "EPUB, PDF, DOCX, Markdown, HTML, plain text and comics, plus web pages you paste in. The store adds public domain books in EPUB.",
+  },
+  {
+    ask: "Do I need an account?",
+    answer: "An account keeps your shelf, reading place, notes and settings across devices. Signing up takes an email address and a password.",
+  },
+  {
+    ask: "Can I read on my phone?",
+    answer: "Yes. Open the same address in a phone browser: the reader uses one page on a narrow screen and plenty of touch-sized controls.",
+  },
+  {
+    ask: "How does translation work?",
+    answer: "Turn on translation for a book and pick a language. A chapter is translated in place, the original stays one tap away, and a failed request never blanks the page.",
+  },
+  {
+    ask: "Where do the store books come from?",
+    answer: "From Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits. Pagefold links to the edition and downloads it into your shelf.",
+  },
 ];
 
 const FEATURES: { name: IconName; title: string; line: string }[] = [
@@ -89,6 +162,21 @@ const FEATURES: { name: IconName; title: string; line: string }[] = [
     name: "listen",
     title: "Read aloud",
     line: "The reader speaks the page with the voice of the computer.",
+  },
+  {
+    name: "globe",
+    title: "Translate a book",
+    line: "Read a chapter in one of sixteen languages, with the original one tap away.",
+  },
+  {
+    name: "ai",
+    title: "Ask the book",
+    line: "A summary, a question or a translation through the AI service you connect.",
+  },
+  {
+    name: "highlight",
+    title: "Notes and highlights",
+    line: "Mark a line, write a thought and find it again from the Notes page.",
   },
   {
     name: "store",
@@ -128,20 +216,34 @@ export function landingPage(): HTMLElement {
   );
   const heroActions = el("div", "hero-actions");
   heroActions.append(
-    action("Open page", SITE.signIn),
-    action("Paste a web address", SITE.signIn, "quiet"),
-    action("Choose a file", SITE.signIn, "quiet"),
+    action("Start reading free", SITE.create),
+    action("Sign in", SITE.signIn, "quiet"),
+    action("Browse the store", "#store", "quiet"),
   );
   const about = el("p", "hero-about");
   const aboutLink = el("a", undefined, "About the developer");
   aboutLink.href = SITE.developer;
   about.append(document.createTextNode("Built in London by "), aboutLink, document.createTextNode("."));
-  words.append(heroActions, about);
+  const formats = el("ul", "hero-formats");
+  for (const name of FORMATS) {
+    formats.append(el("li", "hero-format", name));
+  }
+  words.append(heroActions, formats, about);
 
   const stage = el("div", "hero-stage");
   stage.append(readerDemo());
   hero.append(words, stage);
   page.append(hero);
+
+  // The quiet metrics: four facts that answer the first questions.
+  const metrics = el("div", "site-metrics");
+  metrics.append(
+    metric("24", "themes, from paper to night"),
+    metric("6", "formats, plus web pages and comics"),
+    metric("0", "adverts, trackers or tiers"),
+    metric("£0", "to read, for good"),
+  );
+  page.append(metrics);
 
   // The recent books, in the same row the app shows after a first read.
   const recent = section("continue", "Continue reading", "The books you left open, with the page you reached.");
@@ -167,7 +269,16 @@ export function landingPage(): HTMLElement {
   recent.append(recentRow);
   page.append(recent);
 
-  // What it does: seven real features, each with its own mark.
+  // How it works: three short steps from a file to a page.
+  const how = section("how", "How it works", "From a file on your desk to a comfortable page, in three steps.");
+  const steps = el("div", "step-grid");
+  for (const one of STEPS) {
+    steps.append(step(one.number, one.title, one.line));
+  }
+  how.append(steps);
+  page.append(how);
+
+  // What it does: ten real features, each with its own mark.
   const what = section("features", "What it does", "Small parts that work together, with no accounts to upgrade and no adverts.");
   const strip = el("div", "feature-grid");
   for (const one of FEATURES) {
@@ -184,7 +295,7 @@ export function landingPage(): HTMLElement {
   );
   const shelf = el("div", "preview-grid");
   for (const book of BOOKS) {
-    shelf.append(bookPreview(book.title, book.author, book.mark));
+    shelf.append(bookPreview(book.title, book.author, book.mark, book.meta));
   }
   store.append(shelf);
   const storeLine = el("p", "store-line");
@@ -200,11 +311,19 @@ export function landingPage(): HTMLElement {
     "The same reader in a terminal",
     "Pagefold has a terminal reader too. It reads the same shelf and keeps the same place, in plain text.",
   );
+  const shell = el("div", "terminal-shell");
+  const head = el("div", "terminal-head");
+  const dots = el("span", "terminal-dots");
+  for (let i = 0; i < 3; i += 1) {
+    dots.append(el("i", "terminal-dot"));
+  }
+  head.append(dots, el("span", "terminal-name", "pagefold · terminal"));
   const block = el("pre", "terminal-block");
   block.append(
     el("code", undefined, "$ pagefold read moby-dick\nChapter 1. Loomings\n\nCall me Ishmael. Some years ago—never mind how long\nprecisely—having little or no money in my purse, and\nnothing particular to interest me on shore, I thought\nI would sail about a little and see the watery part of\nthe world.\n\n[q] quit   [n] next page   [t] theme   [g] go to"),
   );
-  terminal.append(block);
+  shell.append(head, block);
+  terminal.append(shell);
   const terminalLine = el("p", "terminal-line");
   const terminalLink = el("a", undefined, "Read the Help page");
   terminalLink.href = SITE.help;
@@ -215,14 +334,25 @@ export function landingPage(): HTMLElement {
   // The price: one sentence, and the licence.
   const price = section("price", "Free, and open source");
   const priceCard = el("div", "price-card");
-  priceCard.append(
-    el("p", "price-figure", "£0"),
+  const priceBody = el("div", "price-body");
+  priceBody.append(
     el(
       "p",
       "price-line",
       "Pagefold is free to use, with no tiers, no trial and no adverts. The code is open source under the MIT license, so you can read it, change it and keep it.",
     ),
   );
+  const points = el("ul", "price-list");
+  for (const point of [
+    "Every format and every theme",
+    "Free store books from four sources",
+    "Translation, read aloud and notes",
+    "No tiers, trials or adverts",
+  ]) {
+    const row = el("li", "price-point");
+    row.append(icon("check", { size: ICON_SIZE.inline }), el("span", undefined, point));
+    points.append(row);
+  }
   const priceLinks = el("div", "price-links");
   const codeLink = el("a", "site-button quiet", "GitHub repository");
   codeLink.href = SITE.github;
@@ -233,9 +363,19 @@ export function landingPage(): HTMLElement {
   licenceLink.target = "_blank";
   licenceLink.rel = "noreferrer";
   priceLinks.append(codeLink, licenceLink);
-  priceCard.append(priceLinks);
+  priceBody.append(points, priceLinks);
+  priceCard.replaceChildren(el("p", "price-figure", "£0"), priceBody);
   price.append(priceCard);
   page.append(price);
+
+  // The questions a visitor asks before signing up.
+  const faq = section("faq", "Questions, answered", "The short answers; the Help page covers the keys and the details.");
+  const faqList = el("div", "faq-list");
+  for (const one of FAQ) {
+    faqList.append(question(one.ask, one.answer));
+  }
+  faq.append(faqList);
+  page.append(faq);
 
   // The last call: the two doors, and the help page.
   const call = el("section", "site-call");

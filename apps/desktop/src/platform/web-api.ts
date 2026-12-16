@@ -4,6 +4,7 @@
 import { authDelete, authLogin, authLogout, authMe, authRegister } from "../account/browser";
 import type { AccountView } from "../account/types";
 import type * as Desktop from "../desktop-api";
+import { safeExternalUrl } from "../external-link";
 import { fetchedPageOf, needsWorkerBookFetch, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
 import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
@@ -1250,7 +1251,11 @@ export const webApi: Api = {
   },
 
   openExternal: async (url: string): Promise<void> => {
-    window.open(url, "_blank", "noopener,noreferrer");
+    const safe = safeExternalUrl(url);
+    if (!safe) {
+      throw new Error("only http and https links open in the browser");
+    }
+    window.open(safe, "_blank", "noopener,noreferrer");
   },
 
   pickFile: async (): Promise<string | null> => {

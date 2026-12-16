@@ -15,6 +15,7 @@ export interface RailItem {
     | "settings"
     | "themes"
     | "help"
+    | "contact"
     | "account";
   label: string;
   icon: IconName;
@@ -32,6 +33,7 @@ export const RAIL_ITEMS: RailItem[] = [
   { route: "settings", label: "Settings", icon: "settings", group: "more" },
   { route: "themes", label: "Themes", icon: "themes", group: "more" },
   { route: "help", label: "Help", icon: "help", group: "more" },
+  { route: "contact", label: "Contact", icon: "mail", group: "more" },
   { route: "account", label: "Account", icon: "person", group: "more" },
 ];
 

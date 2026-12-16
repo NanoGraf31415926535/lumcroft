@@ -13,6 +13,7 @@ export type IconName =
   | "settings"
   | "themes"
   | "help"
+  | "mail"
   | "chart"
   | "person"
   | "emptyBooks"
@@ -49,6 +50,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   settings: "M4 7.5h5M13 7.5h7M4 16.5h3M11 16.5h9M12 4.5v6M8 14v5",
   themes: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 3.5v17",
   help: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM9.7 9.4a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.1 1-1.1 1.9v.4M12 17.3v.1",
+  mail: "M3.5 6h17v12h-17zM4 6.5l8 6 8-6",
   chart: "M4 20h16M7.5 17v-4.5M12 17V8.5M16.5 17v-7",
   person:
     "M12 4.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20.5a7.5 7.5 0 0 1 15 0",

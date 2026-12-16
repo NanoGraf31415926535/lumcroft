@@ -123,9 +123,41 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     return { ...entry, position: book.position };
   };
 
+  // The single loading screen that stays over the reader until its first
+  // page is on the screen. One screen from the click to the words: no blank
+  // reader and no second loading screen in between.
+  let opening: HTMLElement | null = null;
+  let openingTimer = 0;
+
+  const dropOpening = () => {
+    window.clearTimeout(openingTimer);
+    openingTimer = 0;
+    if (opening) {
+      opening.remove();
+      opening = null;
+    }
+  };
+
+  const finishOpening = (loader: HTMLElement | null) => {
+    if (!loader || !loader.isConnected) {
+      return;
+    }
+    if (opening === loader) {
+      window.clearTimeout(openingTimer);
+      openingTimer = 0;
+      opening = null;
+    }
+    if (loader.classList.contains("is-leaving")) {
+      return;
+    }
+    loader.classList.add("is-leaving");
+    window.setTimeout(() => loader.remove(), 220);
+  };
+
   const showShell = (start?: ShellStart) => {
     session += 1;
     dropCover();
+    dropOpening();
     flushSettings();
     view?.destroy();
     view = null;
@@ -148,6 +180,12 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
 
   const showBook = (entry: LibraryEntry, book: Awaited<ReturnType<typeof api.openBook>>) => {
     view?.destroy();
+    const loader = opening;
+    if (loader) {
+      window.clearTimeout(openingTimer);
+      openingTimer = 0;
+      opening = null;
+    }
     const bookView = new BookView(
       settings,
       {
@@ -183,11 +221,22 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
         onHelp: () => {
           showShell({ route: "help" });
         },
+        onReady: () => {
+          finishOpening(loader);
+        },
       },
       { compact: isPhone },
     );
     view = bookView;
     app.replaceChildren(bookView.element);
+    if (loader) {
+      // The same screen that was in the shell moves over the reader and
+      // fades away once the first page is measured. The fallback keeps a
+      // slow book from holding the screen forever.
+      loader.classList.add("loading-overlay");
+      app.append(loader);
+      openingTimer = window.setTimeout(() => finishOpening(loader), 15_000);
+    }
     bookView.open(entry, book.document);
     bookView.setNext(book.next ?? null);
     bookView.setNotice(book.notice ?? null);
@@ -196,6 +245,9 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
   /// Show a loading screen inside the shell when one is open, so the page
   /// header stays in place and the page does not jump while a book opens.
   const showLoading = (screen: HTMLElement): void => {
+    window.clearTimeout(openingTimer);
+    openingTimer = 0;
+    opening = screen;
     const main = app.querySelector<HTMLElement>(".shell > main");
     if (main) {
       main.replaceChildren(screen);
@@ -328,6 +380,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       const known = (await api.recentBooks().catch(() => [] as LibraryEntry[])).find(
         (entry) => entry.path === path,
       );
+      dropOpening();
       app.replaceChildren(
         failedScreen(
           known?.title ?? fileName(path),

@@ -130,6 +130,15 @@
   min-height: 40px;
 }
 
+/* 16px keeps iOS Safari from zooming the page when a field is focused. */
+@media (max-width: 720px) {
+  .account-input,
+  .ctl-input,
+  .link-input {
+    font-size: 16px;
+  }
+}
+
 .reader[data-compact="true"] .reader-swatch {
   width: 32px;
   height: 32px;

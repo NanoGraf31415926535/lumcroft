@@ -222,15 +222,20 @@ p {
   line-height: var(--text-meta-lh);
   letter-spacing: 0.01em;
   text-decoration: none;
+  transition:
+    transform var(--motion-hover) var(--motion-ease-enter),
+    opacity var(--motion-hover) var(--motion-ease-enter);
 }
 
 .rail-item:hover {
   color: var(--ink);
   background: var(--accent-soft);
+  transform: translateY(-1px);
 }
 
 .rail-item:active {
   filter: brightness(0.97);
+  transform: scale(0.96);
 }
 
 .rail-item[aria-current="page"] {
@@ -797,12 +802,19 @@ p {
 }
 
 .book-card .cover {
-  
+  transition:
+    transform var(--motion-hover) var(--motion-ease-enter),
+    opacity var(--motion-hover) var(--motion-ease-enter);
 }
 
 .book-card:hover .cover {
   border-color: var(--muted);
   box-shadow: var(--shadow-1);
+  transform: translateY(-4px) rotate(-1deg);
+}
+
+.book-card:active .cover {
+  transform: translateY(-1px) scale(0.98);
 }
 
 .book-text {
@@ -2929,4 +2941,40 @@ menu .section-title {
   .details-page .details-note {
     margin-bottom: var(--space-sm);
   }
+}
+
+
+/* ---------- rail and cover motion ---------- */
+
+@keyframes rail-item-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.rail-item {
+  animation: rail-item-in var(--motion-enter) var(--motion-ease-enter) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-item {
+    animation-name: motion-fade;
+  }
+
+  .rail-item:hover,
+  .rail-item:active,
+  .book-card:hover .cover,
+  .book-card:active .cover {
+    transform: none;
+  }
+}
+
+html[data-reduce-motion="true"] .rail-item {
+  animation-name: motion-fade;
+}
+
+html[data-reduce-motion="true"] .rail-item:hover,
+html[data-reduce-motion="true"] .rail-item:active,
+html[data-reduce-motion="true"] .book-card:hover .cover,
+html[data-reduce-motion="true"] .book-card:active .cover {
+  transform: none;
 }

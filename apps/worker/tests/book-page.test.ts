@@ -90,7 +90,10 @@ before(async () => {
     if (url.startsWith("https://hn.algolia.com/")) {
       return hackerNewsAnswer(new URL(url));
     }
-    if (url.startsWith("https://translate.googleapis.com/")) {
+    if (
+      url.startsWith("https://translate.googleapis.com/") ||
+      url.startsWith("https://clients5.google.com/")
+    ) {
       return googleAnswer(new URL(url));
     }
     return realFetch(input, init);

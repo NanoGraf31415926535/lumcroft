@@ -68,8 +68,14 @@ function decodeBasics(text: string): string {
     .replace(/&amp;/gi, "&");
 }
 
-/// The free Google endpoint. No key travels with it.
-const GOOGLE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
+/// The free Google endpoints. No key travels with them. The `translate_a/t`
+/// endpoints of the browser extension client are tried first, because the
+/// older `translate_a/single` endpoint is often rate limited for a Worker.
+const GOOGLE_ENDPOINTS = [
+  "https://clients5.google.com/translate_a/t",
+  "https://translate.googleapis.com/translate_a/t",
+  "https://translate.googleapis.com/translate_a/single",
+] as const;
 /// The second free endpoint, used only when Google refuses or fails.
 const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
 /// MyMemory accepts about 500 characters in one query.
@@ -263,18 +269,30 @@ export function chunkText(text: string, limit = CHUNK_SIZE): string[] {
 }
 
 /// Read one answer of the free Google endpoint: its segments and detected
-/// language. The shape is `[[["translated", "source", ...], ...], null, "en", ...]`.
+/// language. There are two shapes:
+/// - `[[["translated", "source", ...], ...], null, "en", ...]` from
+///   `translate_a/single`;
+/// - `[["translated", "en"]]` from `translate_a/t` with the browser client.
 export function parseGoogleTranslation(payload: unknown): { text: string; detected: string } {
-  if (!Array.isArray(payload)) {
+  if (!Array.isArray(payload) || !Array.isArray(payload[0])) {
     throw new TranslateRefusal(502, "Translation is not available right now.");
   }
-  const segments = Array.isArray(payload[0]) ? (payload[0] as unknown[]) : [];
-  const text = segments
-    .map((segment) =>
-      Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : "",
-    )
-    .join("");
-  const detected = typeof payload[2] === "string" ? payload[2] : "";
+  const first = payload[0] as unknown[];
+  let text = "";
+  let detected = "";
+  if (typeof first[0] === "string") {
+    // translate_a/t: one pair of the translated text and the detected language.
+    text = first[0];
+    detected = typeof first[1] === "string" ? first[1] : "";
+  } else {
+    // translate_a/single: one segment array per sentence.
+    text = first
+      .map((segment) =>
+        Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : "",
+      )
+      .join("");
+    detected = typeof payload[2] === "string" ? payload[2] : "";
+  }
   if (!text.trim()) {
     throw new TranslateRefusal(502, "Translation is not available right now.");
   }
@@ -291,15 +309,18 @@ export async function fetchWithTimeout(url: string, init: RequestInit, ms: numbe
   }
 }
 
-/// Ask the free Google endpoint for one chunk. No key is sent or needed.
+/// Ask one free Google endpoint for one chunk. No key is sent or needed.
 async function googleChunk(
   chunk: string,
   source: string,
   target: string,
+  endpoint: string,
 ): Promise<{ text: string; detected: string }> {
+  const client = endpoint.endsWith("/translate_a/t") ? "dict-chrome-ex" : "gtx";
+  const extra = client === "gtx" ? "&dt=t" : "";
   const url =
-    `${GOOGLE_ENDPOINT}?client=gtx&sl=${encodeURIComponent(source)}` +
-    `&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(chunk)}`;
+    `${endpoint}?client=${client}&sl=${encodeURIComponent(source)}` +
+    `&tl=${encodeURIComponent(target)}${extra}&q=${encodeURIComponent(chunk)}`;
   let response: Response;
   try {
     response = await fetchWithTimeout(
@@ -406,21 +427,20 @@ async function myMemoryChunk(
   return { text, detected };
 }
 
-/// Translate one chunk. Google is tried twice, because it sometimes refuses a
-/// Worker address for one call; MyMemory answers when both tries fail.
+/// Translate one chunk. Each Google endpoint is tried once, because a refusal
+/// is usually tied to the endpoint or client; MyMemory answers when all fail.
 async function translateChunk(
   chunk: string,
   source: string,
   target: string,
 ): Promise<{ text: string; detected: string }> {
   let googleFailure: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (const endpoint of GOOGLE_ENDPOINTS) {
     try {
-      return await googleChunk(chunk, source, target);
+      return await googleChunk(chunk, source, target, endpoint);
     } catch (error) {
-      googleFailure = error;
-      if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+      if (googleFailure === null) {
+        googleFailure = error;
       }
     }
   }
@@ -543,21 +563,28 @@ export async function translateTexts(
       missing.push(index);
     }
   }
-  for (const index of missing) {
-    const text = texts[index] ?? "";
-    const answer = await translateText(text, source, target);
-    output[index] = answer.text;
-    if (!detected && answer.detected) {
-      detected = answer.detected;
-    }
-    await keepTranslation(
-      hashes[index] ?? "",
-      text,
-      source,
-      target,
-      answer.text,
-      answer.detected,
-      open,
+  // Translate a few paragraphs at once, so a page of eight paragraphs does
+  // not wait for eight separate upstream calls in a row.
+  for (let start = 0; start < missing.length; start += 4) {
+    const batch = missing.slice(start, start + 4);
+    await Promise.all(
+      batch.map(async (index) => {
+        const text = texts[index] ?? "";
+        const answer = await translateText(text, source, target);
+        output[index] = answer.text;
+        if (!detected && answer.detected) {
+          detected = answer.detected;
+        }
+        await keepTranslation(
+          hashes[index] ?? "",
+          text,
+          source,
+          target,
+          answer.text,
+          answer.detected,
+          open,
+        );
+      }),
     );
   }
   if (!detected) {

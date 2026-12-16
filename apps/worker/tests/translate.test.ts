@@ -78,7 +78,10 @@ function json(body: unknown, status = 200): Response {
 before(async () => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.startsWith("https://translate.googleapis.com/")) {
+    if (
+      url.startsWith("https://translate.googleapis.com/") ||
+      url.startsWith("https://clients5.google.com/")
+    ) {
       googleCalls.push(url);
       return googleAnswer(new URL(url));
     }
@@ -273,7 +276,7 @@ test("a refused free endpoint is tried again and then answered", async () => {
   assert.equal(myMemoryCalls.length, 0);
 });
 
-test("when Google refuses twice, MyMemory answers and the answer is cached", async () => {
+test("when Google refuses, MyMemory answers and the answer is cached", async () => {
   googleAnswer = () => json({ error: "busy" }, 429);
   const first = await translate({ texts: ["A fallback sentence."], target: "de" });
   assert.equal(first.status, 200);
@@ -281,7 +284,7 @@ test("when Google refuses twice, MyMemory answers and the answer is cached", asy
   assert.deepEqual(body.texts, ["MM:A fallback sentence."]);
   assert.equal(body.detected, "en");
   assert.equal(body.cached, false);
-  assert.equal(googleCalls.length, 2);
+  assert.equal(googleCalls.length, 3);
   assert.equal(myMemoryCalls.length, 1);
   assert.ok((myMemoryCalls[0] ?? "").includes("langpair=autodetect%7Cde"));
 
@@ -289,7 +292,7 @@ test("when Google refuses twice, MyMemory answers and the answer is cached", asy
   const again = (await second.json()) as { texts: string[]; cached: boolean };
   assert.equal(again.cached, true);
   assert.deepEqual(again.texts, ["MM:A fallback sentence."]);
-  assert.equal(googleCalls.length, 2, "the second call was answered by the cache");
+  assert.equal(googleCalls.length, 3, "the second call was answered by the cache");
   assert.equal(myMemoryCalls.length, 1);
 });
 
@@ -300,7 +303,7 @@ test("both free endpoints being down gives a plain 502", async () => {
   assert.equal(answer.status, 502);
   const body = (await answer.json()) as { error: string };
   assert.equal(body.error, "Translation is not available right now.");
-  assert.equal(googleCalls.length, 2);
+  assert.equal(googleCalls.length, 3);
   assert.equal(myMemoryCalls.length, 1);
 });
 
@@ -321,6 +324,12 @@ test("parseGoogleTranslation reads segments and the detected language", () => {
     null,
     "en",
   ]);
+  assert.equal(answer.text, "Hallo Welt");
+  assert.equal(answer.detected, "en");
+});
+
+test("parseGoogleTranslation reads the translate_a/t pair shape", () => {
+  const answer = parseGoogleTranslation([["Hallo Welt", "en"]]);
   assert.equal(answer.text, "Hallo Welt");
   assert.equal(answer.detected, "en");
 });

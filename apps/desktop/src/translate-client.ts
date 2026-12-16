@@ -117,12 +117,26 @@ function workerBase(): string {
   }
 }
 
+function abortedError(): Error {
+  return new Error("Translation was cancelled.");
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw abortedError();
+  }
+}
+
 async function requestTranslation(
   texts: string[],
   target: string,
   source: string,
+  signal?: AbortSignal,
 ): Promise<{ texts: string[]; detected: string }> {
+  throwIfAborted(signal);
   const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
   const timer = window.setTimeout(() => controller.abort(), 30_000);
   try {
     const response = await fetch(`${workerBase()}/v1/translate`, {
@@ -149,12 +163,21 @@ async function requestTranslation(
     };
   } finally {
     window.clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 
-function pause(ms: number): Promise<void> {
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -187,15 +210,20 @@ async function requestWithRetry(
   texts: string[],
   target: string,
   source: string,
+  signal?: AbortSignal,
 ): Promise<{ texts: string[]; detected: string }> {
   let last: unknown;
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    throwIfAborted(signal);
     try {
-      return await requestTranslation(texts, target, source);
+      return await requestTranslation(texts, target, source, signal);
     } catch (error) {
       last = error;
+      if (signal?.aborted) {
+        throw error;
+      }
       if (attempt < ATTEMPTS - 1) {
-        await pause(300);
+        await pause(300, signal);
       }
     }
   }
@@ -211,15 +239,17 @@ async function translateMissing(
   missing: string[],
   target: string,
   source: string,
+  signal?: AbortSignal,
 ): Promise<{ byText: Map<string, string>; detected: string }> {
   const byText = new Map<string, string>();
   let detected = "";
   let firstError: unknown = null;
   for (let start = 0; start < missing.length; start += REQUEST_TEXTS) {
+    throwIfAborted(signal);
     const chunk = missing.slice(start, start + REQUEST_TEXTS);
     let values: string[] | null = null;
     try {
-      const answer = await requestWithRetry(chunk, target, source);
+      const answer = await requestWithRetry(chunk, target, source, signal);
       if (answer.detected && !detected) {
         detected = answer.detected;
       }
@@ -230,6 +260,9 @@ async function translateMissing(
         values = answer.texts;
       }
     } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       firstError = error;
     }
     if (values) {
@@ -242,10 +275,12 @@ async function translateMissing(
     }
     const results = await Promise.all(
       chunk.map(async (text): Promise<string | null> => {
+        throwIfAborted(signal);
         let last: unknown = firstError;
         for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+          throwIfAborted(signal);
           try {
-            const one = await requestTranslation([text], target, source);
+            const one = await requestTranslation([text], target, source, signal);
             if (one.detected && !detected) {
               detected = one.detected;
             }
@@ -255,8 +290,11 @@ async function translateMissing(
             }
           } catch (error) {
             last = error;
+            if (signal?.aborted) {
+              throw error;
+            }
             if (attempt < ATTEMPTS - 1) {
-              await pause(250);
+              await pause(250, signal);
             }
           }
         }
@@ -266,6 +304,7 @@ async function translateMissing(
         return null;
       }),
     );
+    throwIfAborted(signal);
     let complete = true;
     chunk.forEach((text, index) => {
       const translated = results[index];
@@ -293,7 +332,9 @@ export async function translateTexts(
   texts: string[],
   target: string,
   source = "auto",
+  signal?: AbortSignal,
 ): Promise<TranslatedTexts> {
+  throwIfAborted(signal);
   loadLocal();
   const cleanTarget = googleLanguage(target || "en");
   const cleanSource = source.trim() || "auto";
@@ -342,7 +383,8 @@ export async function translateTexts(
     return { texts: answer, detected: "", cached: true };
   }
 
-  const fetched = await translateMissing(missing, cleanTarget, cleanSource);
+  const fetched = await translateMissing(missing, cleanTarget, cleanSource, signal);
+  throwIfAborted(signal);
   texts.forEach((text, index) => {
     const clean = text.trim();
     if (answer[index] !== undefined) {

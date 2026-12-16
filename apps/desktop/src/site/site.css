@@ -41,6 +41,15 @@ body.is-portal #app {
   overflow: hidden;
 }
 
+/* The book view fills the app area as a flex child, so iOS Safari does not
+   have to resolve a percentage height inside a flex item (which can make the
+   page collapse into a centred band). */
+body.is-portal #app > .reader {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
 .help-main {
   padding-bottom: var(--space-2xl);
 }

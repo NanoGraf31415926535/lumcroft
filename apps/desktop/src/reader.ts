@@ -297,6 +297,7 @@ export class BookView {
   private translatedTexts = new Map<string, string>();
   private translationTarget = "";
   private translationRun = 0;
+  private translationAbort: AbortController | null = null;
   private translationSavedLanguage: string | null | undefined;
   // The place a book opens at, before its parts and pages are known. The saved
   // page counts inside a chapter, so it is put on a part after the measure.
@@ -755,11 +756,12 @@ export class BookView {
     this.loadRating();
 
     this.translationRun += 1;
+    this.abortTranslation();
     this.translationSources = new Map();
     this.translatedTexts.clear();
     this.translationTarget = "";
     this.translationSavedLanguage = undefined;
-    this.flow.classList.remove("show-original");
+    this.flow.classList.remove("show-original", "is-translating");
     this.hideTranslationNote();
     const wanted = Number.isFinite(entry.position.chapter) ? entry.position.chapter : 0;
     const page = Number.isFinite(entry.position.page) ? entry.position.page : 0;
@@ -1005,6 +1007,9 @@ export class BookView {
       (next.translate_target ?? "") !== (this.settings.translate_target ?? "") ||
       next.show_original !== this.settings.show_original;
     this.settings = next;
+    if (pageChanged || translationChanged) {
+      this.abortTranslation();
+    }
     if (!pageChanged) {
       // A voice, speed or pitch change does not move a word, so the book is
       // not measured again.
@@ -2397,6 +2402,11 @@ export class BookView {
     return `${target}\u0000${text}`;
   }
 
+  private abortTranslation(): void {
+    this.translationAbort?.abort();
+    this.translationAbort = null;
+  }
+
   private hideTranslationNote(): void {
     if (!this.translationNote) {
       return;
@@ -2412,6 +2422,18 @@ export class BookView {
     this.translationNote.textContent =
       "Translation is not available right now. Showing the original text.";
     this.translationNote.hidden = false;
+  }
+
+  private showTranslatingNote(): void {
+    if (!this.translationNote) {
+      return;
+    }
+    this.translationNote.textContent = "Translating this page\u2026";
+    this.translationNote.hidden = false;
+  }
+
+  private setTranslating(active: boolean): void {
+    this.flow.classList.toggle("is-translating", active);
   }
 
   private applyOriginalMode(): boolean {
@@ -2453,9 +2475,12 @@ export class BookView {
 
   private clearTranslation(): boolean {
     this.translationRun += 1;
+    this.abortTranslation();
     const changed = this.clearTranslationDom();
-    const modeChanged = this.flow.classList.contains("show-original");
-    this.flow.classList.remove("show-original");
+    const modeChanged =
+      this.flow.classList.contains("show-original") ||
+      this.flow.classList.contains("is-translating");
+    this.flow.classList.remove("show-original", "is-translating");
     this.hideTranslationNote();
     if (this.translationSavedLanguage && this.translationSavedLanguage !== undefined) {
       this.translationSavedLanguage = undefined;
@@ -2484,8 +2509,16 @@ export class BookView {
       this.translationTarget = target;
       this.translationSavedLanguage = undefined;
     }
+    this.abortTranslation();
     const run = ++this.translationRun;
-    void this.translateVisiblePage(run, target, modeChanged || targetChanged);
+    const controller = new AbortController();
+    this.translationAbort = controller;
+    void this.translateVisiblePage(
+      run,
+      target,
+      modeChanged || targetChanged,
+      controller.signal,
+    );
   }
 
   /// Translate every visible block, then let the section measure again.
@@ -2497,11 +2530,13 @@ export class BookView {
     run: number,
     target: string,
     forceReflow: boolean,
+    signal: AbortSignal,
   ): Promise<void> {
     let reflow = forceReflow;
     for (let round = 0; round < 60; round += 1) {
       if (
         run !== this.translationRun ||
+        signal.aborted ||
         this.settings.translate_book !== true ||
         this.translationTarget !== target
       ) {
@@ -2516,11 +2551,18 @@ export class BookView {
         }
       }
       if (pending.size > 0) {
+        // The flow stays hidden behind one loading note until every visible
+        // block has its answer and the reflow has settled. A page never shows
+        // original and translated paragraphs side by side.
+        if (this.settings.show_original !== true) {
+          this.setTranslating(true);
+          this.showTranslatingNote();
+        }
         let answer: Awaited<ReturnType<typeof translateTexts>>;
         try {
-          answer = await translateTexts([...pending], target);
+          answer = await translateTexts([...pending], target, "auto", signal);
         } catch {
-          if (run !== this.translationRun) {
+          if (run !== this.translationRun || signal.aborted) {
             return;
           }
           let restored = false;
@@ -2532,6 +2574,7 @@ export class BookView {
           if (restored || reflow) {
             this.reflowTranslatedSection();
           }
+          this.setTranslating(false);
           if (run === this.translationRun) {
             this.showTranslationNote();
           }
@@ -2539,6 +2582,7 @@ export class BookView {
         }
         if (
           run !== this.translationRun ||
+          signal.aborted ||
           this.settings.translate_book !== true ||
           this.translationTarget !== target
         ) {
@@ -2571,11 +2615,13 @@ export class BookView {
         reflow = false;
         continue;
       }
+      this.setTranslating(false);
       this.hideTranslationNote();
       this.rememberTranslatedLanguage(target);
       return;
     }
     if (run === this.translationRun) {
+      this.setTranslating(false);
       this.hideTranslationNote();
       this.rememberTranslatedLanguage(target);
     }

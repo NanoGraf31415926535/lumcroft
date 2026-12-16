@@ -27,6 +27,11 @@ pub fn parse_str(source: &str, path: Option<&Path>) -> Document {
     parsed
 }
 
+/// The title of an HTML document, such as the title of one EPUB chapter file.
+pub(crate) fn document_title(document: &Html) -> Option<String> {
+    text_of(document, "title")
+}
+
 /// Turn the body of an HTML document into chapters. Used by the EPUB parser too.
 pub fn chapters_from_html(
     document: &Html,

@@ -84,11 +84,10 @@ test("the made serial book steps through its empty chapters", () => {
   }
 });
 
-test("the empty wrapper export steps 2080 to the next row, never to 2084 or 2085", () => {
-  // The real Novel Phoenix export: a numbered chapter, an unnamed wrapper with
-  // words, and the later numbered chapters 2084 and 2085. A list that is
-  // filtered, sorted or de-duplicated by title loses the row in the middle and
-  // jumps from 2080 to 2084 or 2085.
+test("the empty wrapper export keeps 2081 to 2084 and steps through them", () => {
+  // The real Novel Phoenix export: numbered chapter files whose wrappers have
+  // no words of their own. The titles come from each XHTML head, so the empty
+  // chapters stay in the list and never let 2080 jump to 2084 or 2085.
   const path = new URL("./fixtures/books/empty-wrapper.json", import.meta.url);
   const book = JSON.parse(readFileSync(path, "utf8")) as Document;
   const sections = bookSections(book);
@@ -97,11 +96,11 @@ test("the empty wrapper export steps 2080 to the next row, never to 2084 or 2085
     sections,
     sections.map(() => 1),
   );
-  assert.equal(rows.length, 4);
-  assert.equal(rows[0]?.title, "2080");
-  assert.equal(rows[1]?.title, "Page 2");
-  assert.equal(rows[2]?.title, "2084");
-  assert.equal(rows[3]?.title, "2085");
+  assert.equal(rows.length, 6);
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    ["2080", "2081", "2082", "2083", "2084", "2085"],
+  );
   for (let index = 0; index < rows.length - 1; index += 1) {
     assert.deepEqual(nextChapterStep(rows, index, true), {
       kind: "section",
@@ -113,6 +112,63 @@ test("the empty wrapper export steps 2080 to the next row, never to 2084 or 2085
     });
   }
   assert.equal(previousChapterStep(rows, 0), null);
+});
+
+test("a long book of short chapters steps one chapter across 2080", () => {
+  const chapters: Document["chapters"] = Array.from({ length: 2086 }, (_, index) => {
+    const number = index + 1;
+    // Chapters 2081 to 2084 have empty bodies, like the export that skipped
+    // them. They still have their names, so every part stays in the list.
+    const empty = number >= 2081 && number <= 2084;
+    return {
+      title: String(number),
+      blocks: empty
+        ? []
+        : [
+            {
+              type: "paragraph",
+              content: { text: `${number} is a short chapter of this long book.`, spans: [] },
+            },
+          ],
+    };
+  });
+  const book: Document = {
+    schema_version: 2,
+    metadata: {
+      title: "A long book of short chapters",
+      author: null,
+      language: "en",
+      source: null,
+      cover: null,
+    },
+    chapters,
+  };
+  const sections = bookSections(book);
+  const rows = contentsRows(
+    book,
+    sections,
+    sections.map(() => 1),
+  );
+  assert.equal(rows.length, 2086);
+  const at = rows.findIndex((row) => row.title === "2080");
+  assert.ok(at >= 0);
+  assert.equal(rows[at]?.title, "2080");
+  assert.equal(rows[at + 1]?.title, "2081");
+  assert.equal(rows[at + 4]?.title, "2084");
+  assert.equal(rows[at + 5]?.title, "2085");
+  for (let number = 2080; number <= 2084; number += 1) {
+    const index = rows.findIndex((row) => row.title === String(number));
+    assert.deepEqual(nextChapterStep(rows, index, false), {
+      kind: "section",
+      section: index + 1,
+    });
+    assert.deepEqual(previousChapterStep(rows, index + 1), {
+      kind: "section",
+      section: index,
+    });
+  }
+  assert.equal(rows[at + 1]?.title, "2081");
+  assert.equal(rows[at - 1]?.title, "2079");
 });
 
 test("duplicate chapter titles still move exactly one chapter each way", () => {

@@ -84,7 +84,8 @@ pub fn parse(bytes: &[u8]) -> Result<Document> {
         let text = String::from_utf8_lossy(&content);
         let document = scraper::Html::parse_document(&text);
         let item_dir = directory_of(&path);
-        let mut item_chapters = html::chapters_from_html(&document, None, None);
+        let title = html::document_title(&document);
+        let mut item_chapters = html::chapters_from_html(&document, title.as_deref(), None);
         embed_images(&mut item_chapters, &item_dir, &mut archive, &mut budget);
         chapters.extend(item_chapters);
     }

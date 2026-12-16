@@ -1,0 +1,25 @@
+name: ship-h4
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_url:
+        description: Address of the bundle to ship
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ship
+        run: |
+          set -euo pipefail
+          curl -sSL --retry 3 -o /tmp/ship.bundle "${{ inputs.bundle_url }}"
+          git clone -q https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git repo
+          cd repo
+          git fetch /tmp/ship.bundle HEAD:refs/heads/shipped
+          git log --oneline -1 refs/heads/shipped
+          git push origin refs/heads/shipped:refs/heads/main

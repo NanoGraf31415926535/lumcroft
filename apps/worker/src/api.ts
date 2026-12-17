@@ -17,6 +17,8 @@ import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
 import type { AuthEnv } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
+import { handleContact, telegramConfigured } from "./contact.ts";
+import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
@@ -30,7 +32,7 @@ import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv {
+export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -79,6 +81,11 @@ export async function handleApi(
     }
     if (path === "/v1/reader-talk") {
       return await handleReaderTalk(request, env, cors, open);
+    }
+    // The Contact page may send a message to the developer's Telegram chat.
+    // Anyone may send one; the route is counted by address and capped.
+    if (path === "/v1/contact/telegram") {
+      return await handleContact(request, path, env, cors);
     }
     // Book files from Project Gutenberg and the Internet Archive have no
     // account of their own: anyone may download a free book file.
@@ -186,6 +193,7 @@ async function health(
       database,
       sign_in: "set",
       mail: mailReady(env) ? "on" : "off",
+      telegram: telegramConfigured(env) ? "set" : "unset",
       stripe_key: stripeConfigured(env) ? "set" : "unset",
       stripe_webhook: stripeWebhookConfigured(env) ? "set" : "unset",
     },

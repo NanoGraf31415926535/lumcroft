@@ -440,7 +440,7 @@ test("the reader ? is wired to Help and Help and the guide load on demand", () =
   const shell = readFileSync(join(src, "shell.ts"), "utf8");
   assert.ok(!shell.includes('import { helpPage } from "./pages/help"'));
   assert.match(shell, /import\("\.\/pages\/help"\)/);
-  assert.match(shell, /import\("\.\/guide"\)/);
+  assert.match(shell, /replayGuide: \(\) => \{[\s\S]*?resetFirstFive\(\);[\s\S]*?go\("home"\);/);
   const index = readFileSync(join(root, "index.html"), "utf8");
   assert.ok(!index.includes("help.css"), "the Help styles are in the first load");
   assert.match(readFileSync(join(src, "pages/help.ts"), "utf8"), /import "\.\.\/help\.css";/);

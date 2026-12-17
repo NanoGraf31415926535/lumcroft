@@ -109,6 +109,9 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   foldersButton.addEventListener("click", handlers.goFolders);
   // Folder books is part of the desktop and Mac app only.
   foldersButton.hidden = !desktopFolderBooks();
+  if (foldersButton.hidden) {
+    foldersButton.style.display = "none";
+  }
   const menuButton = element("button", "button");
   menuButton.type = "button";
   menuButton.textContent = LIBRARY_MENU_LABEL;

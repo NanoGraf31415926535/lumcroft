@@ -117,8 +117,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let notificationsModule: typeof import("./pages/notifications").notificationsPage | null = null;
   let notificationsLoading = false;
   let notificationsError: string | null = null;
-  let guideHandle: { destroy(): void } | null = null;
-  let guideStarted = false;
   // The first paint shows a calm skeleton until the shelf answers, so the
   // empty shelf never flashes before the real books.
   let booting = true;
@@ -502,7 +500,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     replayGuide: () => {
       resetFirstFive();
       go("home");
-      openGuide(true);
     },
     storeAdded: (entry) => {
       // Keep the list in step at once. The Store page stays as it is, and the
@@ -825,23 +822,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       return host;
     }
     return notificationsModule(state, handlers);
-  };
-
-  const openGuide = (replay: boolean) => {
-    void import("./guide")
-      .then(({ showGuide, startFirstRunGuide }) => {
-        guideHandle?.destroy();
-        guideHandle = replay ? showGuide() : startFirstRunGuide();
-      })
-      .catch(() => undefined);
-  };
-
-  const startGuideOnce = () => {
-    if (guideStarted) {
-      return;
-    }
-    guideStarted = true;
-    openGuide(false);
   };
 
   const routeTitles: Record<Route, string> = {
@@ -1214,7 +1194,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       booting = false;
       paint();
     }
-    startGuideOnce();
     // On app start, refresh every watched folder away from the window. The
     // first page is already drawn, and a scan changes the shelf when it ends.
     try {

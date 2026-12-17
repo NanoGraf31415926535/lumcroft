@@ -308,8 +308,8 @@
     },
     {
       "id": "guide",
-      "title": "The first-run guide",
-      "why": "A short walk shows where Library, the add button and the reader are, and Home has a small card with three things to try in your first five minutes.",
+      "title": "Your first five minutes",
+      "why": "Home has a small card with three things to try in your first five minutes.",
       "go": {
         "label": "Open Help",
         "page": "help"
@@ -317,8 +317,8 @@
       "steps": [
         "Home shows a small Your first five minutes card with Read a 5-minute classic, Paste a link and Open my EPUB or PDF. Choose Dismiss to close it.",
         "The card also names Aa for type and theme, and Listen in the reader for read aloud. Read a 5-minute classic opens The Time Machine from the store.",
-        "On the first start the guide points at Library, Open a file, Read and Help in four steps. Choose Next or Back to move, Skip to close it, and Finish on the last step.",
-        "To see the guide and the first five minutes card again, choose See the guide again in the Library menu, or open Help and choose See the guide again. Type in Search help to filter topics, and choose Clear to show all of them."
+        "To see the card again, choose See the guide again in the Library menu, or open Help and choose See the guide again.",
+        "Type in Search help to filter topics, and choose Clear to show all of them."
       ]
     },
     {
@@ -1834,26 +1834,6 @@
       "label": "All books",
       "where": "Library",
       "section": "collections"
-    },
-    {
-      "label": "Next",
-      "where": "First-run guide",
-      "section": "guide"
-    },
-    {
-      "label": "Back",
-      "where": "First-run guide",
-      "section": "guide"
-    },
-    {
-      "label": "Skip",
-      "where": "First-run guide",
-      "section": "guide"
-    },
-    {
-      "label": "Finish",
-      "where": "First-run guide",
-      "section": "guide"
     },
     {
       "label": "Search help",

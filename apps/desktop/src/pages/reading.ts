@@ -189,7 +189,6 @@ export function readingPage(state: PageState, handlers: PageHandlers): HTMLEleme
       if (rows.length === 0 && sessions.length === 0) {
         body.append(emptyReading(handlers));
         body.append(element("p", "reading-storage-note", STORAGE_NOTE));
-        return;
       }
       const timeGrid = element("div", "reading-stats");
       timeGrid.append(

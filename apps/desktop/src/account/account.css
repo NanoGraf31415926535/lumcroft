@@ -12,6 +12,10 @@
    keeps it at 400 and adds air around it. No control here looks like one of
    the computer's own. */
 
+[hidden] {
+  display: none !important;
+}
+
 /* ---------- the frame of the door ---------- */
 
 .account-gate {

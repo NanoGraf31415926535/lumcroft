@@ -9,7 +9,7 @@ import { initLanguage } from "./i18n";
 import { MANUAL } from "./manual";
 import { revealPage } from "./page-ready";
 import type { ManualTopic } from "./manual";
-import { mountFrame } from "./site/frame";
+import { mountFrame, SITE } from "./site/frame";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -124,6 +124,12 @@ if (root) {
   const intro = el("div", "help-intro");
   intro.append(el("h1", "page-title", "Help"), el("p", "page-lead", MANUAL.intro));
   body.append(intro);
+
+  const updates = el("p", "page-note");
+  const updatesLink = el("a", undefined, "See what's new in Pagefold");
+  updatesLink.href = SITE.whatsNew;
+  updates.append(updatesLink);
+  body.append(updates);
 
   const searchWrap = el("div", "help-web-search");
   const label = el("label", "help-web-search-label", "Search help");

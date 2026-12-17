@@ -15,6 +15,7 @@ export const SITE = {
   contact: "/contact.html",
   privacy: "/privacy.html",
   developer: "/developer.html",
+  whatsNew: "/whats-new.html",
   signIn: "/signin.html",
   create: "/signin.html?create=1",
 } as const;

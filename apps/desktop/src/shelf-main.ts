@@ -68,6 +68,7 @@ function frame(email: string): { main: HTMLElement; addButton: HTMLAnchorElement
   const row = el("div", "account-foot-row");
   for (const [label, href] of [
     ["Help", "/help.html"],
+    ["What's new", "/whats-new.html"],
     ["Contact", "/?page=contact"],
     ["Privacy", "/privacy.html"],
     ["Developer", "/developer.html"],

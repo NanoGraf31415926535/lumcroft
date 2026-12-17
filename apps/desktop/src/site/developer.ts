@@ -70,6 +70,12 @@ export function developerPage(): HTMLElement {
   );
   card.append(prose);
 
+  const updates = el("p", "page-note");
+  const updatesLink = el("a", undefined, "See what's new in Pagefold");
+  updatesLink.href = SITE.whatsNew;
+  updates.append(updatesLink);
+  card.append(updates);
+
   const links = el("div", "developer-links");
   links.append(
     link("Portfolio", SITE.portfolio, true),

@@ -4,10 +4,11 @@
 // The store index is not part of the install. It is fetched when the Store
 // page opens, and this worker keeps that answer for the next visit.
 
-const CACHE = "pagefold-v17";
+const CACHE = "pagefold-v18";
 const SHELL = [
   "/",
   "/index.html",
+  "/whats-new.html",
   "/help.html",
   "/contact.html",
   "/privacy.html",

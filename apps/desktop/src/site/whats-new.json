@@ -1,0 +1,108 @@
+{
+  "intro": "Changes to Pagefold, newest first. Each entry says who it is for: readers, publishers, or everyone.",
+  "entries": [
+    {
+      "date": "2026-12-17",
+      "title": "Security review fixes",
+      "lines": [
+        "Pagefold finished a security review of the live site and the API on 17 December.",
+        "The API now accepts cross-origin calls only from the Pagefold site, rate limits count each visitor separately, and the share pages send the same security headers as the rest of the site.",
+        "Account erasure now keeps the sales and payout records that must be kept."
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "title": "Share codes and share links",
+      "audience": "Publisher",
+      "lines": [
+        "Every published Pagefold book now has a short share code.",
+        "The share link /b/<CODE> opens the book page signed out or signed in, and link previews show the book's title, author, description and cover.",
+        "Publishers can open Share on a book to copy the link, the code or ready-to-paste text. Readers can enter a share code on the Store page."
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "title": "Notifications in the app",
+      "lines": [
+        "Signed-in accounts now have a notification list, opened from the bell in the app header or Notifications in the rail.",
+        "The bell shows the unread count. Choose an item to mark it read, or choose Mark all as read.",
+        "Publishers get notices for book review decisions, sales, refunds, disputes and payouts. Buyers get a notice when a purchase is refunded. New accounts get a welcome notice."
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "title": "Covers in the store list",
+      "audience": "Reader",
+      "lines": [
+        "Every book in the bundled public domain store index now has a cover address. The index holds 1,077 books from Standard Ebooks, Project Gutenberg and Internet Archive.",
+        "The store list shows each book's cover, and falls back to the title initials when an image does not load."
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "title": "Read aloud and browser fixes",
+      "audience": "Reader",
+      "lines": [
+        "Read aloud now speaks only the text on the screen when a book is translated. It reads the translation, or the original when Show original text is on, and skips controls and notes.",
+        "In the in-app browser, links in Reader mode open inside the browser. Pages with no readable text now say so.",
+        "Search addresses in the browser return a list of linked results instead of an empty JavaScript page. When a page has a bot check or needs JavaScript, the message says what happened."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Publisher accounts and books",
+      "audience": "Publisher",
+      "lines": [
+        "New accounts can choose Reader or Publisher at sign-up. Publishers see a Publisher entry in the app and open the publisher page.",
+        "Publishers accept plain-English terms once, upload an EPUB or PDF up to 16 MB, and save a book as a draft. An admin reviews each book before it appears in the store.",
+        "A book can be free or paid in GBP from 0.99 to 99.99. Paid books use Stripe one-time Checkout; Pagefold and the publisher split net revenue 50/50 after Stripe fees and refunds. Publishers see their books, sales and a monthly statement on the publisher page."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Store book pages",
+      "audience": "Reader",
+      "lines": [
+        "Each store book now has a page of its own with an About this book section, ratings, and a preview for priced books.",
+        "Reader talk shows public reader comments from Reddit when the publisher allows it. When it is off or unavailable, the page says so.",
+        "For a priced book, the Buy button starts Stripe Checkout when payments are set up."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Book translation in the reader",
+      "audience": "Reader",
+      "lines": [
+        "Choose a language for a book and Pagefold translates the chapter in place. The reader lays the translated text out to fit the page.",
+        "Turn on Show original text to read the original.",
+        "If a request fails, the page keeps its text and you can try again. Text already in the chosen language is left alone."
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "title": "Sixteen interface languages",
+      "lines": [
+        "The Pagefold interface is available in sixteen languages. Choose one in the language picker in the footer of the site or in the app settings.",
+        "The choice is saved on the device, and a signed-in account keeps its own language setting.",
+        "Arabic switches the layout to right to left."
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "title": "Leather design",
+      "lines": [
+        "Pagefold has a new design: a leather desk, cream paper and one amber thread.",
+        "The site, the app and the reader share the same frame, type and controls.",
+        "Leather is the default theme. The other themes are still in Themes."
+      ]
+    }
+  ],
+  "partners": {
+    "title": "Partners",
+    "lines": [
+      "Pagefold has no partners yet.",
+      "After the web launch, Pagefold will contact people and companies around the world to agree on working together. Pagefold is especially interested in working with web novel writers.",
+      "Partnerships will be listed here when they are agreed."
+    ]
+  }
+}

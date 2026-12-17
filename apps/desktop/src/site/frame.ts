@@ -15,7 +15,7 @@ import { themeVariables } from "../theme";
 
 export { SITE };
 
-export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "developer";
+export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "developer" | "whats-new";
 
 interface FrameOptions {
   /// The link that is where the visitor is now.
@@ -122,6 +122,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
     footColumn("Product", [
       { label: "Home", href: "/" },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
+      { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },
     ]),
     footColumn("Company", [

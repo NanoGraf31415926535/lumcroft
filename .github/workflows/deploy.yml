@@ -5,6 +5,7 @@ name: Deploy
 # go stale; the Worker address is read from the deploy output at run time.
 #
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL.
+# Optional: TELEGRAM_BOT_TOKEN turns on the Telegram option of the Contact page.
 # docs/web-deploy.md section 2 says what each one is.
 #
 # Without CLOUDFLARE_API_TOKEN the run stops at the first step with a notice
@@ -165,6 +166,25 @@ jobs:
             echo "::notice title=Stripe webhook secret missing::STRIPE_WEBHOOK_SECRET is not a repository secret, so purchases cannot be confirmed yet."
           fi
 
+      # The Telegram option of the Contact page is optional: the site still
+      # ships without the bot token, the Contact page says Telegram is not set
+      # up yet and email keeps working.
+      - name: Set the Telegram Worker secret when present
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN
+            echo "TELEGRAM_BOT_TOKEN is set on the Worker."
+          else
+            echo "::notice title=Telegram token missing::TELEGRAM_BOT_TOKEN is not a repository secret, so the Contact page Telegram option stays off."
+          fi
+
       - name: Install the web packages
         if: steps.preflight.outputs.ready == '1'
         working-directory: apps/desktop
@@ -223,6 +243,22 @@ jobs:
           fi
           printf '%s' "$PAGEFOLD_PROXY_SECRET" | npx wrangler pages secret put PAGEFOLD_PROXY_SECRET --project-name "$PAGES_PROJECT"
           echo "The Pages project has its proxy secret."
+
+      - name: Set the Telegram Pages secret when present
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler pages secret put TELEGRAM_BOT_TOKEN --project-name "$PAGES_PROJECT"
+            echo "TELEGRAM_BOT_TOKEN is set on the Pages project."
+          else
+            echo "::notice title=Telegram token missing::TELEGRAM_BOT_TOKEN is not a repository secret, so the Pages project has no Telegram token."
+          fi
 
       - name: Deploy the site to Pages
         if: steps.preflight.outputs.ready == '1'

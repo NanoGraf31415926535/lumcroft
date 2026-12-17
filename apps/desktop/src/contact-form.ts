@@ -52,7 +52,6 @@ export interface ContactRow {
 
 export const CONTACT_ROWS: ContactRow[] = [
   { label: "Email", text: SITE.email, href: `mailto:${SITE.email}` },
-  { label: "Phone", text: SITE.phone, href: `tel:${SITE.phone.replace(/\s+/g, "")}` },
   { label: "LinkedIn", text: "Artem Sakhniuk", href: SITE.linkedin, outside: true },
   { label: "GitHub", text: "NanoGraf31415926535", href: SITE.profile, outside: true },
 ];

@@ -8,7 +8,6 @@ export const SITE = {
   profile: "https://github.com/NanoGraf31415926535",
   licence: "https://github.com/NanoGraf31415926535/pagefold/blob/main/LICENSE",
   email: "artemsakhnyuk33@gmail.com",
-  phone: "",
   linkedin: "https://www.linkedin.com/in/artem-sakhniuk-0851b4231/",
   portfolio: "https://nanograf31415926535.github.io/artem-sakhniuk.github.io/",
   help: "/help.html",

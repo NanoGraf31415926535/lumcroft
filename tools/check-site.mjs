@@ -7,7 +7,8 @@
 //    or a mount script that exists and mounts into #app);
 //  - every asset the page asks for (styles, scripts, icons, images, manifest)
 //    answers 200;
-//  - every internal link points at a page that answers 200.
+//  - every internal link points at a page that answers 200;
+//  - no page or script shows a phone number or a tel: link.
 //
 // The server follows the Pages worker: "/" is index.html, "/name" is
 // name.html, and "/name.html" is also served. Exit code 1 on any problem.
@@ -214,6 +215,23 @@ for (const link of [...links].sort()) {
   const status = checkedLinks.get(path);
   if (status !== 200) {
     problems.push(`link ${link} (from a page): answered ${String(status === 299 ? "200 but not a page" : status)}`);
+  }
+}
+
+// No built page, script or stylesheet may show a phone number or a tel: link.
+// The contact pages keep email as the only phone-free way to call the developer.
+const PHONE_NUMBER = /(?<![\d])(?:\+44\s?|\(?0)7\d{3}[\s-]?\d{6}\b/;
+// `tel:` as a link or template value, not the scheme check in the PDF reader.
+const TEL_LINK = /\btel:(?:\+|\d|\$\{)/i;
+for (const file of builtFiles) {
+  if (!/\.(?:html|js|mjs|css|json|webmanifest|xml|txt)$/i.test(file)) continue;
+  const text = await readFile(file, "utf8");
+  const shown = relative(folder, file);
+  if (TEL_LINK.test(text)) {
+    problems.push(`${shown}: has a tel: link`);
+  }
+  if (PHONE_NUMBER.test(text)) {
+    problems.push(`${shown}: has a phone number`);
   }
 }
 

@@ -117,12 +117,12 @@ const STEPS: { number: string; title: string; line: string }[] = [
 
 const FAQ: { ask: string; answer: string }[] = [
   {
-    ask: "Is Pagefold really free?",
-    answer: "Yes. Every feature is free, with no tiers, no trial and no adverts. The source code is open under the MIT license.",
+    ask: "Is the reader free?",
+    answer: "Yes. Pagefold is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The source code is open under the MIT license.",
   },
   {
     ask: "What can I read?",
-    answer: "EPUB, PDF, DOCX, Markdown, HTML, plain text and comics, plus web pages you paste in. The store adds public domain books in EPUB.",
+    answer: "EPUB, PDF, DOCX, Markdown, HTML, plain text and comics, plus web pages you paste in. The store adds free public domain books and books from writers.",
   },
   {
     ask: "Do I need an account?",
@@ -137,8 +137,12 @@ const FAQ: { ask: string; answer: string }[] = [
     answer: "Turn on translation for a book and pick a language. A chapter is translated in place. Turn on Show original text to read the original, and a failed request never blanks the page.",
   },
   {
+    ask: "Do store books cost money?",
+    answer: "Some are free and some have a price set by the writer.",
+  },
+  {
     ask: "Where do the store books come from?",
-    answer: "From Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits. Pagefold links to the edition and downloads it into your shelf.",
+    answer: "The public domain books come from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits. Writers also publish their own books in the store.",
   },
 ];
 
@@ -180,8 +184,8 @@ const FEATURES: { name: IconName; title: string; line: string }[] = [
   },
   {
     name: "store",
-    title: "Free books",
-    line: "A store of public domain books from four real sources.",
+    title: "A store of books",
+    line: "Free public domain books from four sources, and books from writers, some free and some priced.",
   },
   {
     name: "chart",
@@ -203,7 +207,7 @@ export function landingPage(): HTMLElement {
   // The hero: one line, one sentence, and the reader itself.
   const hero = el("section", "site-hero");
   const words = el("div", "hero-words");
-  words.append(el("p", "hero-kicker", "Free and open source"));
+  words.append(el("p", "hero-kicker", "Free and open source reader"));
   words.append(
     el("h1", "hero-title", "Pagefold. Any file or web page, read like a book."),
   );
@@ -211,12 +215,12 @@ export function landingPage(): HTMLElement {
     el(
       "p",
       "hero-line",
-      "A leather desk, cream paper and one amber thread. Read EPUB, PDF, DOCX, Markdown, web pages and comics in one quiet reader, with free books and your own files.",
+      "A leather desk, cream paper and one amber thread. Read EPUB, PDF, DOCX, Markdown, web pages and comics in one quiet reader, with your own files and a store of free and priced books.",
     ),
   );
   const heroActions = el("div", "hero-actions");
   heroActions.append(
-    action("Start reading free", SITE.create),
+    action("Start reading", SITE.create),
     action("Sign in", SITE.signIn, "quiet"),
     action("Browse the store", "#store", "quiet"),
   );
@@ -241,7 +245,7 @@ export function landingPage(): HTMLElement {
     metric("24", "themes, from paper to night"),
     metric("6", "formats, plus web pages and comics"),
     metric("0", "adverts, trackers or tiers"),
-    metric("£0", "to read, for good"),
+    metric("£0", "for the reader, for good"),
   );
   page.append(metrics);
 
@@ -290,8 +294,8 @@ export function landingPage(): HTMLElement {
   // The store preview: four real books from the catalog.
   const store = section(
     "store",
-    "A store of free books",
-    "Every book is free. Pagefold lists public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits.",
+    "A store of books",
+    "The store has free public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits. Writers can also publish their own books. Some are free and some have a price set by the writer.",
   );
   const shelf = el("div", "preview-grid");
   for (const book of BOOKS) {
@@ -301,7 +305,7 @@ export function landingPage(): HTMLElement {
   const storeLine = el("p", "store-line");
   const storeLink = el("a", undefined, "Sign in to open the store");
   storeLink.href = SITE.signIn;
-  storeLine.append(storeLink, document.createTextNode(" — it is free, and it stays free."));
+  storeLine.append(storeLink, document.createTextNode(". Some books are free and some have a price set by the writer."));
   store.append(storeLine);
   page.append(store);
 
@@ -332,20 +336,20 @@ export function landingPage(): HTMLElement {
   page.append(terminal);
 
   // The price: one sentence, and the licence.
-  const price = section("price", "Free, and open source");
+  const price = section("price", "Free reader, open source");
   const priceCard = el("div", "price-card");
   const priceBody = el("div", "price-body");
   priceBody.append(
     el(
       "p",
       "price-line",
-      "Pagefold is free to use, with no tiers, no trial and no adverts. The code is open source under the MIT license, so you can read it, change it and keep it.",
+      "Pagefold is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The code is open under the MIT license, so you can read it, change it and keep it.",
     ),
   );
   const points = el("ul", "price-list");
   for (const point of [
     "Every format and every theme",
-    "Free store books from four sources",
+    "Free public domain books from four sources",
     "Translation, read aloud and notes",
     "No tiers, trials or adverts",
   ]) {

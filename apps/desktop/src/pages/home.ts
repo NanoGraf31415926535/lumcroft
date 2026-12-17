@@ -62,8 +62,8 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
         "p",
         undefined,
         live
-          ? "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add stays on this machine."
-          : "Choose Open a file above to add a book from this device, or look through the free books in the store. Everything you add is kept in your account and syncs between your devices.",
+          ? "Choose Open a file above to add a book from this device, or look through the store. Everything you add stays on this machine."
+          : "Choose Open a file above to add a book from this device, or look through the store. Everything you add is kept in your account and syncs between your devices.",
       ),
     );
     const row = element("div", "pill-row");

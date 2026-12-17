@@ -280,8 +280,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
             "p",
             undefined,
             live
-              ? "Open a file, or look through the free books in the store. Every book stays on this machine."
-              : "Open a file, or look through the free books in the store. Every book is kept in your account and syncs between your devices.",
+              ? "Open a file, or look through the store. Every book stays on this machine."
+              : "Open a file, or look through the store. Every book is kept in your account and syncs between your devices.",
           ),
         );
         const row = element("div", "pill-row");

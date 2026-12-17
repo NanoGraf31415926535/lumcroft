@@ -1,4 +1,4 @@
-// The Store page: free books from four public domain sources.
+// The Store page: free public domain books from four sources and books from writers.
 //
 // The list comes from the bundled index, so search and the subject filter work
 // with no network. A word also asks the live sources. Add downloads the book
@@ -100,7 +100,7 @@ function coverOf(book: CatalogBook): HTMLElement {
 function sourceOf(book: CatalogBook): { name: string; rights: string } {
   return (
     SOURCES[book.source] ?? {
-      name: "Free books",
+      name: "Public domain books",
       rights: "Public domain or freely licensed. Check the law of your own country.",
     }
   );
@@ -312,7 +312,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     element(
       "p",
       "subtle",
-      "Public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits.",
+      "Free public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits, and books from writers. Some are free and some have a price set by the writer.",
     ),
   );
   head.append(words);
@@ -407,7 +407,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     }
     const total = catalog?.books.length ?? 0;
     if (loading) {
-      status.textContent = "Looking in the four sources.";
+      status.textContent = "Looking for books.";
     } else if (line) {
       status.textContent = line;
     } else if (catalog && catalog.offline) {

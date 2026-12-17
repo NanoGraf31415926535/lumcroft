@@ -60,12 +60,12 @@ export function developerPage(): HTMLElement {
     el(
       "p",
       undefined,
-      "Pagefold reads EPUB, PDF, Markdown, HTML, DOCX and plain text in one place. It keeps your shelf and your place in your account, so the same book opens on the laptop and on the phone. The store lists books that are free to read, from four real public domain sources. The terminal reader opens the same shelf in plain text.",
+      "Pagefold reads EPUB, PDF, Markdown, HTML, DOCX and plain text in one place. It keeps your shelf and your place in your account, so the same book opens on the laptop and on the phone. The store has free public domain books from four real sources, and books from writers. Some are free and some have a price set by the writer. The terminal reader opens the same shelf in plain text.",
     ),
     el(
       "p",
       undefined,
-      "It is free and open source under the MIT license. No adverts, no tiers, no tracking. You can read the code, change it and keep it.",
+      "Pagefold is free and open source under the MIT license. The reader and all its features are free, with no adverts, no tiers and no tracking. You can read the code, change it and keep it.",
     ),
   );
   card.append(prose);

@@ -51,7 +51,7 @@
     {
       "id": "add-store",
       "title": "Add a book from the store",
-      "why": "The store lists free books from public domain sources and puts them on your shelf.",
+      "why": "The store has free public domain books from four sources, and books from writers. Some are free and some have a price set by the writer.",
       "go": {
         "label": "Open Store",
         "page": "store"
@@ -59,7 +59,7 @@
       "steps": [
         "Open Store from the rail.",
         "Type a title or an author in Search the store, or choose a subject chip.",
-        "Choose Add on a book. The button shows Adding while it downloads, then In your library.",
+        "Choose Add on a free book, or View & buy on a priced book. The button shows Adding while it downloads, then In your library.",
         "Open Library to read it. If an add fails, choose Retry on that card."
       ]
     },
@@ -594,7 +594,7 @@
     },
     {
       "label": "Store",
-      "value": "Free public domain books; an add needs a connection."
+      "value": "Free public domain books and books from writers, some free and some priced. An add needs a connection."
     },
     {
       "label": "Browser",

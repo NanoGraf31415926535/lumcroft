@@ -341,8 +341,14 @@ fn notification_of(value: &serde_json::Value) -> Option<NotificationItem> {
 
 fn notification_result_of(body: &serde_json::Value) -> NotificationResult {
     NotificationResult {
-        updated: body.get("updated").and_then(|held| held.as_i64()).unwrap_or(0),
-        unread: body.get("unread").and_then(|held| held.as_i64()).unwrap_or(0),
+        updated: body
+            .get("updated")
+            .and_then(|held| held.as_i64())
+            .unwrap_or(0),
+        unread: body
+            .get("unread")
+            .and_then(|held| held.as_i64())
+            .unwrap_or(0),
     }
 }
 

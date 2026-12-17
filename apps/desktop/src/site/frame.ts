@@ -3,13 +3,14 @@
 // The landing page, the Help page, the Contact page, the Privacy page, the
 // Developer page and the 404 page draw the same two pieces, so the product
 // looks the same from the first screen to the last page of a book. The signed
-// in shelf has no public site frame: the app draws its own top bar and
+// in app shell has no public site frame: the app draws its own top bar and
 // sidebar, so public links never sit inside the app.
 //
 // Every colour comes from `themes.json` through `theme.ts`. The site wears the
 // paper palette of the brand.
 
 import { languagePicker } from "../language-picker";
+import { signInHref } from "../post-signin";
 import { SITE } from "../site-info";
 import { themeVariables } from "../theme";
 
@@ -20,9 +21,11 @@ export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "deve
 interface FrameOptions {
   /// The link that is where the visitor is now.
   active?: SitePage;
-  /// The shelf: no sign in buttons, no footer, and the store link opens the
-  /// app page.
+  /// The app shell: no sign in buttons, no footer, and the store link opens
+  /// the app page.
   portal?: boolean;
+  /// The app path to return to after signing in, such as a share book.
+  next?: string;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -82,9 +85,9 @@ export function siteHeader(options: FrameOptions = {}): HTMLElement {
 
     const auth = el("div", "site-auth");
     const signIn = el("a", "site-button quiet", "Sign in");
-    signIn.href = SITE.signIn;
+    signIn.href = signInHref({ next: options.next });
     const create = el("a", "site-button", "Create account");
-    create.href = SITE.create;
+    create.href = signInHref({ create: true, next: options.next });
     auth.append(signIn, create);
     header.append(auth);
   }

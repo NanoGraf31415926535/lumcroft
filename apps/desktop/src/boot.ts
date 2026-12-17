@@ -427,7 +427,30 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     }
   }
 
+  // A link from the legacy shelf page asks for a book to open in the reader:
+  // `/?page=library&open=<path>`. The open parameter is removed first, so a
+  // later page change never carries it again.
+  const bootParams = new URLSearchParams(window.location.search);
+  const openTarget = bootParams.get("open");
+  if (openTarget) {
+    bootParams.delete("open");
+    const query = bootParams.toString();
+    try {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+      );
+    } catch {
+      // The book still opens when the address cannot change.
+    }
+  }
+
   showShell();
+
+  if (openTarget) {
+    void openPath(openTarget);
+  }
 
   // The first sign in with an old shelf file offers the books once.
   void offerImport();

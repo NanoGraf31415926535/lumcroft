@@ -84,10 +84,11 @@ travels with every call.
 
 `/signin.html` draws the sign in card: email and password fields, a create
 account mode, and the code option only when `/api/health` says `"mail":"on"`.
-On success it goes to `/shelf.html`, which shows the shelf from `/v1/shelf`:
-skeleton rows while loading, "Your shelf is empty." with Add a book when there
-are no books, or a sentence with Try again when the read fails. A signed out
-visitor on `/shelf.html` goes to `/signin.html`.
+On success it goes straight into the signed in app shell at `/?page=library`,
+or at a safe same site `?next=` app path such as a share book `/b/<CODE>`.
+The legacy `/shelf.html` still opens for old links and bookmarks: it shows the
+shelf from `/v1/shelf` with an "Open the app" button, clickable books that open
+in the reader, and a sign in link when signed out.
 
 ## The desktop window
 

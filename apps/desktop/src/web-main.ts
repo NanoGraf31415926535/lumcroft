@@ -1,14 +1,15 @@
-// The web entry: the landing page for a visitor, the shelf for an account.
+// The web entry: the landing page for a visitor, the app shell for an account.
 //
 // A visitor with no account sees the landing page first, not the door. The
-// sign in and create account buttons open `/signin.html`. The shelf keeps the
-// same header, with no landing footer, and its app fills the window.
+// sign in and create account buttons open `/signin.html`, and a sign in lands
+// in the app shell. The shell fills the window, with no landing footer.
 //
 // `/b/<CODE>` is a public share link. A visitor sees the book page without an
 // account; a signed in visitor gets the same book inside the app shell.
 
 import { initLanguage } from "./i18n";
 import { authMe } from "./account/browser";
+import { signInHref } from "./post-signin";
 import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
@@ -29,11 +30,29 @@ const app = document.querySelector<HTMLElement>("#app");
 // A share link is `/b/<CODE>`. The share page code loads only for that path, so
 // the landing page keeps its small first load.
 const isSharePath = /^\/b(?:\/|$)/.test(window.location.pathname);
+const shareNext = isSharePath
+  ? `${window.location.pathname}${window.location.search}`
+  : undefined;
+const signInUrl = signInHref({ next: shareNext });
+
+// A sign in link drawn later on the share page (the add or buy answer) still
+// returns to the shared book after signing in.
+if (isSharePath) {
+  document.addEventListener("click", (event) => {
+    const link =
+      event.target instanceof Element
+        ? event.target.closest<HTMLAnchorElement>('a[href="/signin.html"]')
+        : null;
+    if (link) {
+      link.href = signInUrl;
+    }
+  });
+}
 
 // The frame paints at once, so the first screen is never empty. The account is
 // read behind it: a quick answer keeps a signed in visitor from seeing the
 // landing page at all, and a slow one still gets the page while it loads.
-mountFrame({ active: isSharePath ? "store" : "home" });
+mountFrame({ active: isSharePath ? "store" : "home", next: shareNext });
 
 let painted = false;
 let portal = false;
@@ -48,9 +67,9 @@ const paintLanding = () => {
 };
 
 const publicHandlers: PageHandlers = {
-  openFile: () => window.location.assign("/signin.html"),
-  openEntry: () => window.location.assign("/signin.html"),
-  openDetails: () => window.location.assign("/signin.html"),
+  openFile: () => window.location.assign(signInUrl),
+  openEntry: () => window.location.assign(signInUrl),
+  openDetails: () => window.location.assign(signInUrl),
   openUrl: (url) => window.location.assign(url),
   ratingChanged: () => undefined,
   removeBook: () => undefined,
@@ -59,13 +78,13 @@ const publicHandlers: PageHandlers = {
   setTheme: () => undefined,
   setName: () => undefined,
   goStore: () => window.location.assign("/#store"),
-  goLibrary: () => window.location.assign("/signin.html"),
+  goLibrary: () => window.location.assign(signInUrl),
   goFolders: () => undefined,
   foldersChanged: () => undefined,
   goPage: () => undefined,
-  openReaderPanel: () => window.location.assign("/signin.html"),
+  openReaderPanel: () => window.location.assign(signInUrl),
   goHelp: () => window.location.assign("/help.html"),
-  goStats: () => window.location.assign("/signin.html"),
+  goStats: () => window.location.assign(signInUrl),
   replayGuide: () => undefined,
   storeAdded: () => undefined,
   openStoreBook: (book: CatalogBook) => {
@@ -153,8 +172,8 @@ void authMe()
       }
       return;
     }
-    // An account: the header drops its two buttons, and the shelf takes the
-    // place of the landing page.
+    // An account: the header drops its two buttons, and the app shell takes
+    // the place of the landing page.
     portal = true;
     mountFrame({ portal: true });
     document.body.classList.add("is-portal");
@@ -171,12 +190,12 @@ void authMe()
         revealPage();
       })
       .catch(() => {
-        // The shelf could not open: put the public page back so the window
+        // The app shell could not open: put the public page back so the window
         // never ends on an empty root.
         portal = false;
         painted = false;
         document.body.classList.remove("is-portal");
-        mountFrame({ active: isSharePath ? "store" : "home" });
+        mountFrame({ active: isSharePath ? "store" : "home", next: shareNext });
         if (app) {
           app.replaceChildren();
         }

@@ -270,8 +270,11 @@ test("E: a shelf endpoint that answers 500 shows the failed sentence and a Try a
     await new Promise((resolve) => realSetTimeout(resolve, 30));
     // Loading came first: the card held skeleton rows, not an empty page.
     assert.equal(pageRoot.tags("HEADER").length, 1);
-    assert.equal(pageRoot.tags("FOOTER").length, 1);
+    assert.equal(pageRoot.tags("FOOTER").length, 0);
     assert.match(pageRoot.textContent, /The shelf database answered with an error\. Try again\./);
+    const openApp = pageRoot.tags("A").find((link) => link.textContent.trim() === "Open the app");
+    assert.ok(openApp, "the failed shelf keeps a clear way into the app");
+    assert.equal(openApp.href, "/?page=library");
     const retry = pageRoot.tags("BUTTON").find((button) => button.textContent.includes("Try again"));
     assert.ok(retry, "the failed shelf has a Try again button");
     assert.equal(shelfCalls, 1);

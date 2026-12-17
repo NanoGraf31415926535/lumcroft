@@ -1,13 +1,16 @@
-// The shelf page: the real shelf of the account, with three designed states.
+// The legacy shelf page at `/shelf.html`: the shelf of the account, with a
+// clear way into the app.
 //
-// Loading shows grey skeleton rows, never a spinner on an empty page. An empty
-// shelf says so and offers a button to add a book. A shelf that cannot be read
-// says so in one sentence and offers Try again. A signed out visitor goes to
-// the sign in page.
+// Sign in no longer lands here, but old links and bookmarks still work. The
+// page keeps the leather style: a primary "Open the app" button leads to the
+// library, every book row opens that book in the reader, and a signed out
+// visitor sees a sign in link. Loading shows grey skeleton rows, an empty shelf
+// says so, and a failed read offers Try again.
 
 import { authLogout, authMe, API_BASE } from "./account/browser";
 import { adoptAccountLanguage, initLanguage } from "./i18n";
 import { playMotion } from "./motion";
+import { APP_LIBRARY_PATH, signInHref } from "./post-signin";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
 
@@ -25,6 +28,8 @@ interface ShelfRow {
   last_read: number | null;
 }
 
+class SignedOutError extends Error {}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className = "",
@@ -40,7 +45,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function frame(email: string): { main: HTMLElement; addButton: HTMLAnchorElement } {
+function frame(email: string | null): { main: HTMLElement; openButton: HTMLAnchorElement } {
   const gate = el("div", "account-gate shelf-gate");
   const top = el("header", "account-top");
   const brand = el("a", "account-brand");
@@ -52,39 +57,27 @@ function frame(email: string): { main: HTMLElement; addButton: HTMLAnchorElement
   mark.width = 24;
   mark.height = 24;
   brand.append(mark, el("span", "account-brand-name", "Pagefold"));
+  top.append(brand);
 
-  const who = el("span", "shelf-who", email);
-  const out = el("button", "ctl-button shelf-signout", "Sign out");
-  out.type = "button";
-  out.dataset.tone = "quiet";
-  out.addEventListener("click", () => {
-    void authLogout().then(() => window.location.assign("/signin.html"));
-  });
-  top.append(brand, who, out);
+  if (email !== null) {
+    const who = el("span", "shelf-who", email);
+    const out = el("button", "ctl-button shelf-signout", "Sign out");
+    out.type = "button";
+    out.dataset.tone = "quiet";
+    out.addEventListener("click", () => {
+      void authLogout().then(() => window.location.assign(signInHref()));
+    });
+    top.append(who, out);
+  }
 
   const main = el("main", "account-main shelf-main");
-
-  const foot = el("footer", "account-foot");
-  const row = el("div", "account-foot-row");
-  for (const [label, href] of [
-    ["Help", "/help.html"],
-    ["What's new", "/whats-new.html"],
-    ["Contact", "/?page=contact"],
-    ["Privacy", "/privacy.html"],
-    ["Developer", "/developer.html"],
-  ] as const) {
-    const link = el("a", "account-foot-link", label);
-    link.href = href;
-    row.append(link);
-  }
-  foot.append(row);
-  gate.append(top, main, foot);
+  gate.append(top, main);
   root?.replaceChildren(gate);
 
-  const addButton = el("a", "ctl-button shelf-add", "Add a book");
-  addButton.href = "/";
-  addButton.dataset.tone = "primary";
-  return { main, addButton };
+  const openButton = el("a", "ctl-button shelf-open", "Open the app");
+  openButton.href = APP_LIBRARY_PATH;
+  openButton.dataset.tone = "primary";
+  return { main, openButton };
 }
 
 // The shelf row of the API, as the Worker keeps it.
@@ -119,8 +112,7 @@ function readShelf(): Promise<ShelfRow[]> {
   return fetch(`${API_BASE}/v1/shelf`, { credentials: "include", headers: { accept: "application/json" } })
     .then(async (response) => {
       if (response.status === 401) {
-        window.location.replace("/signin.html");
-        throw new Error("Sign in to see your shelf.");
+        throw new SignedOutError("Sign in to see your shelf.");
       }
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -141,6 +133,9 @@ function readShelf(): Promise<ShelfRow[]> {
       }));
     })
     .catch((error: unknown) => {
+      if (error instanceof SignedOutError) {
+        throw error;
+      }
       if (error instanceof TypeError) {
         throw new Error("The shelf could not be loaded. Check your connection and try again.");
       }
@@ -148,11 +143,34 @@ function readShelf(): Promise<ShelfRow[]> {
     });
 }
 
-function drawLoading(main: HTMLElement): void {
+function drawSignedOut(): void {
+  if (!root) {
+    return;
+  }
+  const { main } = frame(null);
+  const box = el("section", "account-card shelf-card");
+  box.append(
+    el("h1", "account-title", "Your shelf"),
+    el("p", "account-line", "Sign in to see the books on your shelf and open the app."),
+  );
+  const actions = el("div", "shelf-actions");
+  const signIn = el("a", "ctl-button shelf-signin", "Sign in");
+  signIn.href = signInHref();
+  signIn.dataset.tone = "primary";
+  actions.append(signIn);
+  box.append(actions);
+  main.replaceChildren(box);
+  revealPage();
+}
+
+function drawLoading(main: HTMLElement, openButton: HTMLAnchorElement): void {
   main.setAttribute("aria-busy", "true");
   const box = el("section", "account-card shelf-card");
   box.append(el("h1", "account-title", "Your shelf"));
   box.append(el("p", "account-line", "Loading your shelf…"));
+  const actions = el("div", "shelf-actions");
+  actions.append(openButton);
+  box.append(actions);
   const list = el("div", "shelf-list");
   for (let index = 0; index < 4; index += 1) {
     const row = el("div", "shelf-row shelf-skeleton");
@@ -164,7 +182,7 @@ function drawLoading(main: HTMLElement): void {
   main.replaceChildren(box);
 }
 
-function drawEmpty(main: HTMLElement, add: HTMLAnchorElement): void {
+function drawEmpty(main: HTMLElement, openButton: HTMLAnchorElement): void {
   main.removeAttribute("aria-busy");
   const box = el("section", "account-card shelf-card");
   const art = el("div", "shelf-empty-art");
@@ -173,15 +191,20 @@ function drawEmpty(main: HTMLElement, add: HTMLAnchorElement): void {
   box.append(
     el("h1", "account-title", "Your shelf"),
     art,
-    el("p", "account-line shelf-empty-line", "Your shelf is empty. Add a book and it will wait for you here."),
+    el("p", "account-line shelf-empty-line", "Your shelf is empty. Open the app to add a book."),
   );
   const actions = el("div", "shelf-actions");
-  actions.append(add);
+  actions.append(openButton);
   box.append(actions);
   main.replaceChildren(box);
 }
 
-function drawFailed(main: HTMLElement, sentence: string, retry: () => void): void {
+function drawFailed(
+  main: HTMLElement,
+  sentence: string,
+  openButton: HTMLAnchorElement,
+  retry: () => void,
+): void {
   main.removeAttribute("aria-busy");
   const box = el("section", "account-card shelf-card");
   box.setAttribute("role", "alert");
@@ -189,16 +212,16 @@ function drawFailed(main: HTMLElement, sentence: string, retry: () => void): voi
   const actions = el("div", "shelf-actions");
   const again = el("button", "ctl-button shelf-retry", "Try again");
   again.type = "button";
-  again.dataset.tone = "primary";
+  again.dataset.tone = "quiet";
   again.addEventListener("click", retry);
-  actions.append(again);
+  actions.append(openButton, again);
   box.append(actions);
   main.replaceChildren(box);
 }
 
 let paintedCount: number | null = null;
 
-function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement): void {
+function drawBooks(main: HTMLElement, books: ShelfRow[], openButton: HTMLAnchorElement): void {
   main.removeAttribute("aria-busy");
   const box = el("section", "account-card shelf-card");
   const count = books.length;
@@ -213,7 +236,9 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement)
   const grew = paintedCount !== null && count > paintedCount;
   let lastItem: HTMLElement | null = null;
   books.forEach((book, index) => {
-    const item = el("li", "shelf-row");
+    const item = el("li", "shelf-row shelf-book");
+    const link = el("a", "shelf-book-link");
+    link.href = `${APP_LIBRARY_PATH}&open=${encodeURIComponent(book.id)}`;
     const words = el("div", "shelf-book-words");
     const meta = el("span", "shelf-book-meta");
     if (book.author) {
@@ -226,7 +251,8 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement)
       meta.append(el("span", "shelf-book-format", book.format));
     }
     words.append(el("span", "shelf-book-title", book.title), meta);
-    item.append(el("span", "shelf-spine"), words);
+    link.append(el("span", "shelf-spine"), words);
+    item.append(link);
     // Soft stagger on first paint only, at most 8 rows; a newly added book
     // settles into place and the count ticks up.
     if (firstPaint) {
@@ -244,7 +270,7 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], add: HTMLAnchorElement)
   paintedCount = count;
   box.append(list);
   const actions = el("div", "shelf-actions");
-  actions.append(add);
+  actions.append(openButton);
   box.append(actions);
   main.replaceChildren(box);
 }
@@ -255,12 +281,12 @@ async function start(): Promise<void> {
   }
   const me = await authMe().catch(() => ({ signed_in: false, email: null, user_id: null, is_admin: false }));
   if (!me.signed_in) {
-    window.location.replace("/signin.html");
+    drawSignedOut();
     return;
   }
-  const { main, addButton } = frame(me.email ?? "");
+  const { main, openButton } = frame(me.email ?? "");
   const load = async () => {
-    drawLoading(main);
+    drawLoading(main, openButton);
     revealPage();
     try {
       const books = await readShelf();
@@ -268,14 +294,23 @@ async function start(): Promise<void> {
         await adoptAccountLanguage(shelfLanguage);
       }
       if (books.length === 0) {
-        drawEmpty(main, addButton);
+        drawEmpty(main, openButton);
       } else {
-        drawBooks(main, books, addButton);
+        drawBooks(main, books, openButton);
       }
     } catch (error) {
-      drawFailed(main, error instanceof Error ? error.message : "The shelf could not be loaded.", () => {
-        void load();
-      });
+      if (error instanceof SignedOutError) {
+        drawSignedOut();
+        return;
+      }
+      drawFailed(
+        main,
+        error instanceof Error ? error.message : "The shelf could not be loaded.",
+        openButton,
+        () => {
+          void load();
+        },
+      );
     }
   };
   await load();

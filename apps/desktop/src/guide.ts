@@ -44,7 +44,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     id: "help",
     title: "Help when you need it",
-    text: "Help keeps this guide and the full manual. Open it whenever you want to look something up.",
+    text: "Help in the footer holds the full manual. The Library menu has See the guide again to replay this walk.",
     target: '[data-guide="help"]',
   },
 ];

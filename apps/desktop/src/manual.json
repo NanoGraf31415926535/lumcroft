@@ -259,7 +259,7 @@
         "Open Library from the rail. Type in Search the library, choose Sort, and switch Grid or List.",
         "Choose a book card to open Book details. Change the rating and Your note about this book, or choose Read, Continue or Read again.",
         "Right-click a book or press and hold it on a phone for its menu: Open, Read, Book details, Add a bookmark, Rate and Remove. Open starts at page one; Read goes back to your saved page.",
-        "Choose Library menu for Help, Stats or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+        "Choose Library menu for Stats or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
       ]
     },
     {
@@ -318,7 +318,7 @@
         "On the very first start the guide points at Library, Open a file, Read and Help in four steps.",
         "Choose Next or Back to move. Choose Skip to close it at any step.",
         "On the last step choose Finish. The guide remembers it was shown and does not open by itself again.",
-        "To see it again, open Help from the Library menu or the rail, then choose See the guide again. In Help, type in Search help to filter topics, and choose Clear to show all of them."
+        "To see it again, choose See the guide again in the Library menu, or open Help from the reader header and choose See the guide again. In Help, type in Search help to filter topics, and choose Clear to show all of them."
       ]
     },
     {
@@ -1771,11 +1771,6 @@
     },
     {
       "label": "Library menu",
-      "where": "Library",
-      "section": "library"
-    },
-    {
-      "label": "Help",
       "where": "Library",
       "section": "library"
     },

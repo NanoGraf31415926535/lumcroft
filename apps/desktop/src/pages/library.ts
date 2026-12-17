@@ -118,9 +118,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       items: libraryMenuItems(state.isAdmin === true).map((item) => ({
         label: item.label,
         action: () => {
-          if (item.id === "help") {
-            handlers.goHelp();
-          } else if (item.id === "stats") {
+          if (item.id === "stats") {
             handlers.goStats();
           } else if (item.id === "admin") {
             handlers.goAdmin?.();

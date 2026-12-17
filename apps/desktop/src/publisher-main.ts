@@ -1456,7 +1456,6 @@ function mountShell(): void {
   rail.append(el("div", "rail-divider rail-group-divider"));
   addRail("Settings", "settings", "/?page=settings");
   addRail("Themes", "themes", "/?page=themes");
-  addRail("Help", "help", "/?page=help");
   addRail("Account", "person", "/shelf.html");
   rail.append(el("div", "rail-spacer"), el("div", "rail-divider rail-end-divider"));
   startUnreadWatch([

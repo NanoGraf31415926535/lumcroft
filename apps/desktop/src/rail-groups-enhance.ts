@@ -5,6 +5,12 @@
 // rebuilding them, so their click handlers, links, active flags and bells keep
 // working. Late Admin and Publisher links join the More group when they appear,
 // and a change of the active page opens that page's group.
+//
+// The same enhancer puts the app footer at the end of the main area in every
+// shell. The reader shell replaces its view on every route, so a child watcher
+// puts the footer back after each paint.
+
+import { createAppFooter } from "./app-footer";
 
 type RailGroup = "reading" | "more";
 
@@ -144,10 +150,33 @@ async function enhanceRail(rail: HTMLElement): Promise<void> {
   rail.dataset.railGroups = "true";
 }
 
+const footerMains = new WeakSet<HTMLElement>();
+
+function ensureFooter(main: HTMLElement): void {
+  main.classList.add("has-app-footer");
+  if (Array.from(main.children).some((child) => child.classList.contains("app-footer"))) {
+    return;
+  }
+  main.append(createAppFooter());
+}
+
+function watchMain(main: HTMLElement): void {
+  if (footerMains.has(main)) {
+    return;
+  }
+  footerMains.add(main);
+  new MutationObserver(() => ensureFooter(main)).observe(main, { childList: true });
+  ensureFooter(main);
+}
+
 function scan(): void {
   const rail = document.querySelector<HTMLElement>("#app .rail");
   if (rail) {
     void enhanceRail(rail);
+  }
+  const main = document.querySelector<HTMLElement>("#app .shell > main");
+  if (main) {
+    watchMain(main);
   }
 }
 

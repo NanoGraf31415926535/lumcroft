@@ -31,8 +31,6 @@ export interface RailItem {
     | "settings"
     | "themes"
     | "notifications"
-    | "help"
-    | "contact"
     | "account";
   label: string;
   icon: IconName;
@@ -50,8 +48,6 @@ export const RAIL_ITEMS: RailItem[] = [
   { route: "notifications", label: "Notifications", icon: "bell", group: "reading" },
   { route: "settings", label: "Settings", icon: "settings", group: "more" },
   { route: "themes", label: "Themes", icon: "themes", group: "more" },
-  { route: "help", label: "Help", icon: "help", group: "more" },
-  { route: "contact", label: "Contact", icon: "mail", group: "more" },
   { route: "account", label: "Account", icon: "person", group: "more" },
 ];
 
@@ -159,14 +155,13 @@ export const RAIL_READ = {
 
 /// The rows of the Library menu in the header of the Library page.
 export interface LibraryMenuItem {
-  id: "help" | "stats" | "guide" | "admin";
+  id: "stats" | "guide" | "admin";
   label: string;
 }
 
 export const LIBRARY_MENU_LABEL = "Library menu";
 
 export const LIBRARY_MENU_ITEMS: LibraryMenuItem[] = [
-  { id: "help", label: "Help" },
   { id: "stats", label: "Stats" },
   { id: "guide", label: "See the guide again" },
 ];

@@ -193,7 +193,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       button.append(notificationsRailBadge);
     }
     button.addEventListener("click", () => go(name));
-    if (name === "library" || name === "help") {
+    if (name === "library") {
       button.dataset.guide = name;
     }
     rail.append(button);
@@ -1006,8 +1006,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
       { label: "Go to Notifications", hint: "", icon: "bell", run: () => go("notifications") },
-      { label: "Go to Help", hint: "G ?", icon: "help", run: () => go("help") },
-      { label: "Go to Contact", hint: "G C", icon: "mail", run: () => go("contact") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },
       ...(publisherVisible
         ? [
@@ -1115,8 +1113,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     s: () => go("store"),
     ",": () => go("settings"),
     t: () => go("themes"),
-    "?": () => go("help"),
-    c: () => go("contact"),
     a: () => go("account"),
   };
   let goPending = false;

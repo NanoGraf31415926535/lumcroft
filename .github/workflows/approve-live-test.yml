@@ -1,0 +1,54 @@
+name: Approve live test book
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install worker packages
+        working-directory: apps/worker
+        run: npm ci --no-audit --no-fund
+      - name: Approve the free live test book
+        working-directory: apps/worker
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          const address = (process.env.DATABASE_URL ?? "").trim();
+          if (!address) { console.error("DATABASE_URL is empty"); process.exit(1); }
+          const client = new pg.Client({
+            connectionString: address,
+            ssl: address.includes("sslmode=") ? undefined : { rejectUnauthorized: false },
+          });
+          await client.connect();
+          const books = await client.query("select id, title, status, share_code from pagefold_publisher_books order by created_at");
+          console.log(JSON.stringify(books.rows));
+          const target = books.rows.find((b) => b.id === "pb_11635b37e20210075698d31c");
+          if (!target) { console.error("target book not found"); process.exit(1); }
+          if (target.status === "approved" && target.share_code) {
+            console.log("already approved", target.share_code);
+            await client.end();
+            process.exit(0);
+          }
+          if (target.status !== "pending") { console.error("target status is", target.status); process.exit(1); }
+          const admin = await client.query("select id from pagefold_users where is_admin = true order by created_at limit 1");
+          if (!admin.rows[0]) { console.error("no admin user"); process.exit(1); }
+          await client.query("begin");
+          await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: admin.rows[0].id })]);
+          const res = await client.query("select pagefold_admin_review_book($1, 'approve', null) as book", [target.id]);
+          await client.query("commit");
+          console.log("review result", JSON.stringify(res.rows[0]));
+          const after = await client.query("select id, title, status, share_code from pagefold_publisher_books where id = $1", [target.id]);
+          console.log("after", JSON.stringify(after.rows[0]));
+          await client.end();
+          NODE

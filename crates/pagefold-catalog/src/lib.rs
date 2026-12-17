@@ -1040,6 +1040,13 @@ mod tests {
                 "{} file",
                 book.id
             );
+            assert!(
+                book.cover_url
+                    .as_deref()
+                    .is_some_and(|url| url.starts_with("https://")),
+                "{} has no cover address",
+                book.id
+            );
             assert!(!book.language.is_empty(), "{} has no language", book.id);
             assert!(
                 book.rights_note().to_lowercase().contains("public domain"),

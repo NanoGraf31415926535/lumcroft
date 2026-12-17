@@ -58,7 +58,7 @@ On demand, fetched only when it is needed:
 
 | File | Raw bytes | Gzip bytes | When |
 | --- | --- | --- | --- |
-| `store-index.json` | 551,859 | 60,712 | the first time Store opens |
+| `store-index.json` | 639,231 | 69,449 | the first time Store opens |
 | `wasm/pagefold_wasm_bg.wasm` | 698,686 | 261,764 | the first time a book is opened |
 | `wasm/pagefold_wasm.js` | 7,757 | 2,218 | the same moment |
 

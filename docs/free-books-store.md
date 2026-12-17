@@ -324,9 +324,9 @@ id to the next build, and reply to the person who wrote.
 
 `crates/pagefold-catalog/data/seed.json` is the index that ships with the app.
 The current one has 1,077 books: 480 from Standard Ebooks, 478 from Project
-Gutenberg and 119 from Internet Archive. The file is 539 KiB, because it holds
-no covers and no text.
-It keeps no covers and no text: id, source, source id, title, authors,
+Gutenberg and 119 from Internet Archive. The file is 624 KiB, because it holds
+cover addresses and no cover files or text.
+It keeps no cover images and no text: id, source, source id, title, authors,
 language, licence, licence address, source address, download address, cover
 address, cover licence and subject.
 

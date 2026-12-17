@@ -3,8 +3,8 @@
 // Sources: Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks
 // libres et gratuits. Every entry comes from the source that publishes it,
 // every download address is checked once, and an entry whose address does not
-// answer is dropped. The result is a compact JSON list with no covers and no
-// text.
+// answer is dropped. The result is a compact JSON list with cover addresses
+// and no cover files or text.
 //
 // Run: node tools/build-store-index.mjs [--check]
 //   --check only checks the addresses in the current index, it writes nothing.
@@ -134,6 +134,24 @@ function subjectOf(...parts) {
 
 // ---------- one book ----------
 
+/// The cover address for a book on one of the three bundled sources. The
+/// store loads the image from the source itself, so the index keeps an
+/// address and no image bytes. Standard Ebooks blocks hotlinked covers on its
+/// own site, so its CC0 cover comes from the book's public GitHub repository.
+function coverUrl(source, sourceId) {
+  if (source === "standard") {
+    const repository = sourceId.replaceAll("/", "_");
+    return `https://raw.githubusercontent.com/standardebooks/${repository}/master/images/cover.jpg`;
+  }
+  if (source === "gutenberg") {
+    return `https://www.gutenberg.org/cache/epub/${sourceId}/pg${sourceId}.cover.medium.jpg`;
+  }
+  if (source === "archive") {
+    return `https://archive.org/services/img/${encodeURIComponent(sourceId)}`;
+  }
+  return null;
+}
+
 function book(source, fields) {
   const info = SOURCES[source];
   const id = `${source}:${fields.source_id}`;
@@ -148,7 +166,7 @@ function book(source, fields) {
     licence_url: fields.licence_url ?? info.licence_url,
     source_url: fields.source_url,
     download_url: fields.download_url,
-    cover_url: null,
+    cover_url: coverUrl(source, fields.source_id),
     cover_licence: info.cover_licence,
     subject: fields.subject ?? null,
   };

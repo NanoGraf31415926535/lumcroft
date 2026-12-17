@@ -1152,8 +1152,8 @@ fn store_folder(shelf: &Shelf) -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("pagefold"))
 }
 
-/// The free books for one word and one subject, from the bundled index and the
-/// live sources, or from the kept list.
+/// The public domain books for one word and one subject, from the bundled index
+/// and the live sources, or from the kept list.
 #[tauri::command]
 async fn store_search(
     state: tauri::State<'_, AppState>,
@@ -1239,7 +1239,7 @@ fn source_name(source: &str) -> &'static str {
         "gutenberg" => "Project Gutenberg",
         "archive" => "Internet Archive",
         "ebooksgratuits" => "Ebooks libres et gratuits",
-        _ => "Free books",
+        _ => "Public domain books",
     }
 }
 

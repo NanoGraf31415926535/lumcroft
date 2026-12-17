@@ -387,7 +387,7 @@ export interface Appearance {
   storage_sentence: string;
 }
 
-/// One book in the free store.
+/// One catalog book in the store.
 export interface CatalogBook {
   id: string;
   source: string;

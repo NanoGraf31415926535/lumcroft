@@ -58,10 +58,14 @@ test("store, help, developer page and web meta tags carry the same plain copy", 
   const sources = [
     "src/site/landing.ts",
     "src/store.ts",
+    "src/store.css",
+    "src/types.ts",
     "src/site/developer.ts",
     "src/pages/home.ts",
     "src/pages/library.ts",
     "src/manual.json",
+    "src-tauri/src/lib.rs",
+    "../../crates/pagefold-catalog/src/lib.rs",
     "web.html",
   ];
   for (const path of sources) {
@@ -74,4 +78,6 @@ test("store, help, developer page and web meta tags carry the same plain copy", 
   assert.match(read("src/site/developer.ts"), /Some are free and some have a price set by the writer\./);
   assert.match(read("src/manual.json"), /Some are free and some have a price set by the writer\./);
   assert.match(read("web.html"), /free public domain books and books from writers/);
+  assert.match(read("src-tauri/src/lib.rs"), /Public domain books/);
+  assert.match(read("../../crates/pagefold-catalog/src/lib.rs"), /Public domain books/);
 });

@@ -1,4 +1,4 @@
-//! The free book store: four public domain sources and one bundled index.
+//! The public domain book store: four public domain sources and one bundled index.
 //!
 //! Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et
 //! gratuits publish public domain books. The store ships an index of their books, built
@@ -101,7 +101,7 @@ pub struct CatalogBook {
 impl CatalogBook {
     /// The name of the source as a reader sees it.
     pub fn source_name(&self) -> &'static str {
-        source_info(&self.source).map_or("Free books", |source| source.name)
+        source_info(&self.source).map_or("Public domain books", |source| source.name)
     }
 
     /// The rights note that sits under the book.
@@ -1046,7 +1046,7 @@ mod tests {
                 "{} has no rights note",
                 book.id
             );
-            assert_ne!(book.source_name(), "Free books", "{} source", book.id);
+            assert_ne!(book.source_name(), "Public domain books", "{} source", book.id);
             if let Some(subject) = &book.subject {
                 with_subject += 1;
                 assert!(

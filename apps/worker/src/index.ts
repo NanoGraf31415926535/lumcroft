@@ -22,6 +22,8 @@ const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 /// Most redirects that one request may follow.
 const MAX_REDIRECTS = 5;
+/// Most results one search answer shows.
+const MAX_SEARCH_RESULTS = 10;
 /// The version of the document model. It is 2 in pagefold-core.
 const SCHEMA_VERSION = 2;
 
@@ -401,53 +403,320 @@ function searchQueryOf(url: URL): string | null {
   if (host === "search.yahoo.com" && url.pathname.startsWith("/search")) {
     return (url.searchParams.get("p") ?? "").trim() || null;
   }
+  if (host === "search.brave.com" && url.pathname === "/search") {
+    return q || null;
+  }
+  if ((host === "startpage.com" || host.endsWith(".startpage.com")) && url.pathname.startsWith("/sp/search")) {
+    return (url.searchParams.get("query") ?? "").trim() || null;
+  }
+  if (host === "mojeek.com" && url.pathname === "/search") {
+    return q || null;
+  }
+  if ((host === "ecosia.org" || host.endsWith(".ecosia.org")) && url.pathname === "/search") {
+    return q || null;
+  }
   return null;
 }
 
-/// Read a server rendered search result list. The RSS answer of Bing is small,
-/// plain and works without a browser; the HTML answer is the fallback.
+/// Words that carry no meaning of their own in a search query. A result does
+/// not have to hold them, and the words that are left make the query stricter.
+const SEARCH_STOP_WORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with",
+  "from", "by", "about", "as", "is", "are", "was", "were", "be", "been", "being",
+  "do", "does", "did", "how", "what", "when", "where", "who", "why", "which", "this",
+  "that", "these", "those", "it", "its", "i", "you", "your", "my", "me", "we", "our",
+  "can", "could", "should", "would", "will", "just", "best", "good", "top", "latest",
+  "new", "more", "most",
+]);
+
+/// The meaningful words of a query, in the order the reader typed them.
+function searchKeyTerms(query: string): string[] {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const word of words) {
+    if (word.length < 2 || SEARCH_STOP_WORDS.has(word) || seen.has(word)) {
+      continue;
+    }
+    seen.add(word);
+    terms.push(word);
+  }
+  return terms;
+}
+
+/// The forms of one query word that count as a match. A search engine may
+/// add a plural or an ending, and the reader may leave out an apostrophe.
+function termForms(term: string): Set<string> {
+  const forms = new Set<string>([term]);
+  for (const ending of ["s", "es", "ed", "d", "ing", "er", "ers"]) {
+    forms.add(`${term}${ending}`);
+  }
+  if (term.endsWith("s") && term.length > 3) {
+    forms.add(term.slice(0, -1));
+  }
+  if (term.endsWith("y") && term.length > 2) {
+    forms.add(`${term.slice(0, -1)}ies`);
+  }
+  return forms;
+}
+
+function resultWords(result: SearchResult): string[] {
+  const text = `${result.title} ${result.snippet ?? ""} ${result.url}`.toLowerCase();
+  return text.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/// Keep only results that hold every meaningful word of the query. A search
+/// engine that is rate limited or confused can answer with an unrelated page
+/// list; those results fail this check and never reach the reader.
+function relevantResults(results: SearchResult[], terms: string[]): SearchResult[] {
+  const wanted = terms.map(termForms);
+  const seen = new Set<string>();
+  const kept: SearchResult[] = [];
+  for (const result of results) {
+    const url = result.url.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      continue;
+    }
+    const title = cleanText(result.title);
+    if (!title) {
+      continue;
+    }
+    if (wanted.length > 0) {
+      const words = resultWords(result);
+      if (!wanted.every((forms) => words.some((word) => forms.has(word)))) {
+        continue;
+      }
+    }
+    const key = url.replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    kept.push({ title, url, snippet: cleanText(result.snippet) });
+  }
+  return kept;
+}
+
+/// The same query with the last meaningful word quoted and moved to the front.
+/// Bing sometimes drops a less common word, such as "cookie", from a long
+/// query; quoting that word brings back the results about it.
+function quotedQuery(query: string, terms: string[]): string | null {
+  const last = terms[terms.length - 1];
+  if (!last) {
+    return null;
+  }
+  const words = query.trim().split(/\s+/);
+  let removed = false;
+  const rest: string[] = [];
+  for (let index = words.length - 1; index >= 0; index -= 1) {
+    const word = words[index] ?? "";
+    const parts: string[] = word.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const found = parts.includes(last);
+    if (!removed && found) {
+      removed = true;
+      continue;
+    }
+    rest.unshift(word);
+  }
+  if (!removed) {
+    return null;
+  }
+  return `"${last}" ${rest.join(" ")}`.trim();
+}
+
+/// Run one extra search source. Its failure leaves the other sources in place.
+async function searchSource<T>(run: () => Promise<T>, fallback: T, signal: AbortSignal): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (signal.aborted) {
+      throw error;
+    }
+    return fallback;
+  }
+}
+
+/// The Bing RSS answer, with the HTML answer as the fallback.
+async function fetchBingResults(query: string, signal: AbortSignal): Promise<SearchResult[]> {
+  const rssUrl = `https://www.bing.com/search?format=rss&count=20&q=${encodeURIComponent(query)}`;
+  const rss = await fetch(rssUrl, { signal, redirect: "follow", headers: SEARCH_HEADERS });
+  if (rss.ok) {
+    const kind = (rss.headers.get("content-type") ?? "").toLowerCase();
+    const results = parseRssResults(decode(await readCapped(rss), kind));
+    if (results.length > 0) {
+      return results;
+    }
+  }
+  const htmlUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20`;
+  const page = await fetch(htmlUrl, { signal, redirect: "follow", headers: PAGE_HEADERS });
+  if (!page.ok) {
+    return [];
+  }
+  const kind = (page.headers.get("content-type") ?? "").toLowerCase();
+  return parseBingHtml(decode(await readCapped(page), kind));
+}
+
+/// Read the answer of the Mwmbl open search index.
+function parseMwmblResults(text: string): SearchResult[] {
+  const payload = JSON.parse(text) as unknown;
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  const results: SearchResult[] = [];
+  for (const item of payload) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const row = item as Record<string, unknown>;
+    const title = Array.isArray(row.title)
+      ? row.title.map((part) => (part && typeof part === "object" && typeof (part as { value?: unknown }).value === "string" ? (part as { value: string }).value : "")).join("")
+      : "";
+    const snippet = Array.isArray(row.extract)
+      ? row.extract.map((part) => (part && typeof part === "object" && typeof (part as { value?: unknown }).value === "string" ? (part as { value: string }).value : "")).join("")
+      : "";
+    const url = typeof row.url === "string" ? row.url : "";
+    if (url) {
+      results.push({ title, url, snippet: snippet || null });
+    }
+  }
+  return results;
+}
+
+async function fetchMwmblResults(query: string, signal: AbortSignal): Promise<SearchResult[]> {
+  const url = `https://api.mwmbl.org/api/v1/search/?s=${encodeURIComponent(query)}`;
+  const response = await fetch(url, {
+    signal,
+    headers: { accept: "application/json", "user-agent": BROWSER_USER_AGENT },
+  });
+  if (!response.ok) {
+    return [];
+  }
+  const kind = (response.headers.get("content-type") ?? "").toLowerCase();
+  return parseMwmblResults(decode(await readCapped(response), kind));
+}
+
+/// Read the answer of Wikipedia's search API.
+function parseWikipediaResults(text: string): SearchResult[] {
+  const payload = JSON.parse(text) as {
+    query?: { search?: Array<{ title?: unknown; snippet?: unknown }> };
+  };
+  const rows = payload.query?.search;
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+  const results: SearchResult[] = [];
+  for (const row of rows) {
+    const title = typeof row.title === "string" ? row.title : "";
+    const snippet = typeof row.snippet === "string" ? htmlToPlain(row.snippet) : null;
+    if (!title) {
+      continue;
+    }
+    results.push({
+      title,
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`,
+      snippet,
+    });
+  }
+  return results;
+}
+
+async function fetchWikipediaResults(query: string, signal: AbortSignal): Promise<SearchResult[]> {
+  const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&srlimit=10&origin=*`;
+  const response = await fetch(url, {
+    signal,
+    headers: { accept: "application/json", "user-agent": BROWSER_USER_AGENT },
+  });
+  if (!response.ok) {
+    return [];
+  }
+  const kind = (response.headers.get("content-type") ?? "").toLowerCase();
+  return parseWikipediaResults(decode(await readCapped(response), kind));
+}
+
+/// Read a server rendered search result list. Bing is the first source. A
+/// second source and Wikipedia cover the times when Bing is rate limited or
+/// drops a word from the query. Every result must hold the query words.
 async function fetchSearchDocument(query: string, source: URL): Promise<Document> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const signal = controller.signal;
   try {
-    let results: SearchResult[] = [];
-    try {
-      const rssUrl = `https://www.bing.com/search?format=rss&count=20&q=${encodeURIComponent(query)}`;
-      const response = await fetch(rssUrl, {
-        signal: controller.signal,
-        redirect: "follow",
-        headers: SEARCH_HEADERS,
-      });
-      if (response.ok) {
-        const kind = (response.headers.get("content-type") ?? "").toLowerCase();
-        const text = decode(await readCapped(response), kind);
-        results = parseRssResults(text);
+    const terms = searchKeyTerms(query);
+    const pool: SearchResult[] = [];
+    const seen = new Set<string>();
+    const add = (items: SearchResult[]) => {
+      for (const item of items) {
+        const key = item.url.replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        pool.push(item);
       }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw error;
+    };
+
+    const bing = relevantResults(
+      await searchSource(() => fetchBingResults(query, signal), [] as SearchResult[], signal),
+      terms,
+    );
+    if (terms.length === 0 ? bing.length > 0 : bing.length >= 4) {
+      return searchDocument(query, source, bing.slice(0, MAX_SEARCH_RESULTS));
+    }
+    add(bing);
+
+    const quoted = terms.length >= 2 ? quotedQuery(query, terms) : null;
+    if (quoted && quoted.toLowerCase() !== query.trim().toLowerCase()) {
+      const more = relevantResults(
+        await searchSource(() => fetchBingResults(quoted, signal), [] as SearchResult[], signal),
+        terms,
+      );
+      add(more);
+    }
+
+    let mwmbl = relevantResults(
+      await searchSource(() => fetchMwmblResults(query, signal), [] as SearchResult[], signal),
+      terms,
+    );
+    const words = terms.join(" ");
+    if (mwmbl.length < 3 && words && words.toLowerCase() !== query.trim().toLowerCase()) {
+      const more = relevantResults(
+        await searchSource(() => fetchMwmblResults(words, signal), [] as SearchResult[], signal),
+        terms,
+      );
+      if (more.length > mwmbl.length) {
+        mwmbl = more;
       }
     }
-    if (results.length === 0) {
-      const htmlUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20`;
-      const response = await fetch(htmlUrl, {
-        signal: controller.signal,
-        redirect: "follow",
-        headers: PAGE_HEADERS,
-      });
-      if (response.ok) {
-        const kind = (response.headers.get("content-type") ?? "").toLowerCase();
-        const html = decode(await readCapped(response), kind);
-        results = parseBingHtml(html);
+    if (mwmbl.length >= 3 || (pool.length === 0 && mwmbl.length > 0)) {
+      add(mwmbl);
+    }
+
+    if (pool.length < 8) {
+      let wiki = relevantResults(
+        await searchSource(() => fetchWikipediaResults(query, signal), [] as SearchResult[], signal),
+        terms,
+      );
+      if (wiki.length < 2 && words && words.toLowerCase() !== query.trim().toLowerCase()) {
+        const more = relevantResults(
+          await searchSource(() => fetchWikipediaResults(words, signal), [] as SearchResult[], signal),
+          terms,
+        );
+        if (more.length > wiki.length) {
+          wiki = more;
+        }
+      }
+      if (wiki.length >= 2 || (pool.length === 0 && wiki.length > 0)) {
+        add(wiki);
       }
     }
-    if (results.length === 0) {
+
+    if (pool.length === 0) {
       throw new Refusal(
         502,
         "The search did not return any results. Check the connection and try again.",
       );
     }
-    return searchDocument(query, source, results);
+    return searchDocument(query, source, pool.slice(0, MAX_SEARCH_RESULTS));
   } catch (error) {
     if (error instanceof Refusal) {
       throw error;
@@ -459,6 +728,19 @@ async function fetchSearchDocument(query: string, source: URL): Promise<Document
   } finally {
     clearTimeout(timer);
   }
+}
+
+/// Keep a snippet short enough for one calm result card.
+function shortSnippet(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  if (value.length <= 240) {
+    return value;
+  }
+  const cut = value.slice(0, 237);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 160 ? cut.slice(0, space) : cut).trim()}...`;
 }
 
 /// Build the reader document for one search result page.
@@ -484,7 +766,7 @@ function searchDocument(query: string, source: URL, results: SearchResult[]): Do
         ],
       },
     });
-    const snippet = cleanText(result.snippet);
+    const snippet = shortSnippet(cleanText(result.snippet));
     if (snippet) {
       blocks.push({ type: "paragraph", content: { text: snippet, spans: [] } });
     }
@@ -1314,7 +1596,16 @@ function cleanText(value: string | null | undefined): string | null {
   return text.length > 0 ? text : null;
 }
 
-export { buildDocument, parseBingHtml, parseRssResults, searchQueryOf };
+export {
+  buildDocument,
+  parseBingHtml,
+  parseMwmblResults,
+  parseRssResults,
+  parseWikipediaResults,
+  relevantResults,
+  searchKeyTerms,
+  searchQueryOf,
+};
 
 function firstMatch(html: string, pattern: RegExp): string | null {
   return pattern.exec(html)?.[1] ?? null;

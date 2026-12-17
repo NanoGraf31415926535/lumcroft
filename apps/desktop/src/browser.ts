@@ -2,6 +2,7 @@
 // mode on a fetched page, and Save to shelf. The DOM is built with plain
 // elements and the app's theme tokens, so every state stays in the app's look.
 
+import "./browser-search.css";
 import { blocksHaveContent } from "./contents";
 import { icon, ICON_SIZE } from "./icons";
 import { styledTextNode } from "./text";
@@ -173,6 +174,14 @@ function metaLine(document: Document): string {
 
 function isImageSource(src: string): boolean {
   return /^https?:\/\//i.test(src) || /^data:image\//i.test(src);
+}
+
+/** True when the fetched page is a list of search results, not an article. */
+export function isSearchPage(page: FetchedPage): boolean {
+  return (
+    page.document.metadata.read_via === "search service" ||
+    /^Search results for /i.test(page.document.metadata.title ?? "")
+  );
 }
 
 /** Draw blocks of text, pictures and lists into a container. */
@@ -604,13 +613,14 @@ export class BrowserView {
     const hasReader = Boolean(
       this.page && this.page.readerFound && this.page.document.chapters.some((chapter) => chapter.blocks.length > 0),
     );
-    this.readerButton.hidden = this.status !== "ready" || !hasReader;
-    this.readerButton.disabled = this.status !== "ready" || !hasReader;
-    this.readerButton.setAttribute("aria-checked", String(hasReader && this.readerMode));
-    this.readerButton.setAttribute("aria-pressed", String(hasReader && this.readerMode));
+    const searchPage = Boolean(this.page && isSearchPage(this.page));
+    this.readerButton.hidden = this.status !== "ready" || !hasReader || searchPage;
+    this.readerButton.disabled = this.status !== "ready" || !hasReader || searchPage;
+    this.readerButton.setAttribute("aria-checked", String(!searchPage && hasReader && this.readerMode));
+    this.readerButton.setAttribute("aria-pressed", String(!searchPage && hasReader && this.readerMode));
 
-    this.saveButton.hidden = this.status !== "ready";
-    this.saveButton.disabled = this.status !== "ready" || !hasReader || this.saving;
+    this.saveButton.hidden = this.status !== "ready" || searchPage;
+    this.saveButton.disabled = this.status !== "ready" || !hasReader || this.saving || searchPage;
     this.saveButton.textContent = this.saving ? "Saving..." : "Save to shelf";
 
     if (this.savedMessage) {
@@ -723,6 +733,10 @@ export class BrowserView {
       this.renderFailed();
       return;
     }
+    if (isSearchPage(page)) {
+      this.renderSearchResults(page);
+      return;
+    }
     if (!hasReader) {
       this.renderNoMainText(page);
       return;
@@ -752,6 +766,50 @@ export class BrowserView {
     }
     article.append(column);
     this.content.append(article);
+  }
+
+  private renderSearchResults(page: FetchedPage): void {
+    const section = document.createElement("section");
+    section.className = "browser-search";
+    const header = document.createElement("header");
+    header.className = "browser-search-head";
+    const kicker = document.createElement("p");
+    kicker.className = "browser-search-kicker";
+    kicker.textContent = "Web search";
+    const title = document.createElement("h1");
+    title.className = "browser-search-title";
+    title.textContent = page.document.metadata.title ?? "Search results";
+    header.append(kicker, title);
+    section.append(header);
+
+    const list = document.createElement("ol");
+    list.className = "browser-search-list";
+    let current: HTMLElement | null = null;
+    for (const chapter of page.document.chapters) {
+      for (const block of chapter.blocks) {
+        if (block.type === "heading") {
+          const item = document.createElement("li");
+          item.className = "browser-search-result";
+          const heading = document.createElement("h2");
+          heading.className = "browser-search-result-title";
+          heading.append(styledTextNode(block.content, (href) => void this.navigate(href)));
+          item.append(heading);
+          list.append(item);
+          current = item;
+        } else if (block.type === "paragraph" && current) {
+          const snippet = document.createElement("p");
+          snippet.className = "browser-search-result-snippet";
+          snippet.append(styledTextNode(block.content, (href) => void this.navigate(href)));
+          current.append(snippet);
+        }
+      }
+    }
+    if (list.children.length === 0) {
+      this.renderNoMainText(page);
+      return;
+    }
+    section.append(list);
+    this.content.append(section);
   }
 
   private renderNoMainText(page: FetchedPage): void {

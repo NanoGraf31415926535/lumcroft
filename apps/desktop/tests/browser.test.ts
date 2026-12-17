@@ -387,6 +387,11 @@ test("a search result link opens inside the browser and a blank page gets a clea
   const view = new BrowserView(handlers);
   await view.navigate("https://duckduckgo.com/?q=how%20to");
   await wait();
+  assert.equal(view.element.withClass("browser-search").length, 1, "search results get their own screen");
+  assert.equal(view.element.withClass("browser-search-result").length, 1, "each result is one clean card");
+  assert.equal(view.element.withClass("browser-reader").length, 0, "search results are not drawn as an article");
+  assert.equal(view.element.withClass("browser-reader-toggle")[0]!.hidden, true);
+  assert.equal(view.element.withClass("browser-save")[0]!.hidden, true);
   const link = view.element.withClass("text-link")[0];
   assert.ok(link, "the result title is a link");
   assert.equal(link.href, "https://example.com/egg");

@@ -11,7 +11,11 @@ import { after, test } from "node:test";
 import worker, {
   buildDocument,
   parseBingHtml,
+  parseMwmblResults,
   parseRssResults,
+  parseWikipediaResults,
+  relevantResults,
+  searchKeyTerms,
   searchQueryOf,
 } from "../src/index.ts";
 import type { Env } from "../src/index.ts";
@@ -296,6 +300,72 @@ test("the Bing HTML answer is read when the RSS answer gives no results", () => 
     { title: "A story", url: "https://example.com/story", snippet: "A useful summary." },
   ]);
   assert.equal(parseRssResults("<rss><channel></channel></rss>").length, 0);
+});
+
+test("search results must hold the query words, so unrelated lists are dropped", () => {
+  const terms = searchKeyTerms("how to cook a cookie");
+  assert.deepEqual(terms, ["cook", "cookie"]);
+  assert.deepEqual(searchKeyTerms("putins war"), ["putins", "war"]);
+  const unrelated = [
+    { title: "DUNE ORIGINAL 1984 FLEER TRADING CARD - eBay", url: "https://www.ebay.com/itm/1", snippet: "Paul and Stilgar watch the Fremen charge." },
+    { title: "Cook Medical", url: "https://www.cookmedical.com/", snippet: "Medical devices for minimally invasive procedures." },
+  ];
+  assert.equal(relevantResults(unrelated, terms).length, 0);
+  const cookie = [
+    { title: "Best Cookie Recipes", url: "https://example.com/cookies", snippet: "How to cook cookies at home." },
+    { title: "Cookie", url: "https://en.wikipedia.org/wiki/Cookie", snippet: "Cookies are cooked at lower temperatures." },
+    { title: "0 cookies - Cookie Clicker", url: "https://example.com/game", snippet: "Click the big cookie." },
+  ];
+  assert.deepEqual(relevantResults(cookie, terms).map((result) => result.url), [
+    "https://example.com/cookies",
+    "https://en.wikipedia.org/wiki/Cookie",
+  ]);
+});
+
+test("a confused Bing answer falls back to a clean result list from the other sources", async () => {
+  const unrelated = `<?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel>` +
+    `<item><title>DUNE ORIGINAL 1984 FLEER TRADING CARD - eBay</title>` +
+    `<link>https://www.ebay.com/itm/1</link>` +
+    `<description>Paul and Stilgar watch the Fremen charge.</description></item>` +
+    `</channel></rss>`;
+  const mwmbl = JSON.stringify([
+    {
+      url: "https://www.economist.com/leaders/putins-war",
+      title: [{ value: "How " }, { value: "Putin's", is_bold: true }, { value: " war is wrecking Russia - The Economist" }],
+      extract: [{ value: "A war that Vladimir Putin started and cannot stop." }],
+    },
+  ]);
+  const wiki = JSON.stringify({
+    query: {
+      search: [
+        { title: "Russo-Ukrainian war", snippet: "The <span class=\"searchmatch\">war</span> began in 2014 after Vladimir <span class=\"searchmatch\">Putin</span> ordered the invasion." },
+      ],
+    },
+  });
+  globalThis.fetch = (async (input) => {
+    const url = String(input);
+    if (url.includes("api.mwmbl.org")) {
+      return new Response(mwmbl, { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.includes("wikipedia.org")) {
+      return new Response(wiki, { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(unrelated, { status: 200, headers: { "content-type": "text/xml" } });
+  }) as typeof fetch;
+  const search = "https://duckduckgo.com/?q=putins%20war";
+  const answer = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent(search)}`),
+    env(),
+  );
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as ReturnType<typeof buildDocument>;
+  const titles = (body.chapters[0]?.blocks ?? [])
+    .filter((block) => block.type === "heading")
+    .map((block) => (block.type === "heading" ? block.content.text : ""));
+  assert.ok(titles.some((title) => title.includes("Putin")), "a clean result is shown");
+  assert.ok(!titles.some((title) => title.includes("DUNE")), "the unrelated result is gone");
+  assert.ok(parseMwmblResults(mwmbl).length === 1);
+  assert.equal(parseWikipediaResults(wiki)[0]?.url, "https://en.wikipedia.org/wiki/Russo-Ukrainian_war");
 });
 
 test("a search with no results answers one clear sentence", async () => {

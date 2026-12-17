@@ -1192,7 +1192,8 @@ textarea::placeholder {
   border-color: var(--line);
 }
 
-.browser-reader {
+.browser-reader,
+.browser-search {
   background: var(--reader-paper);
   color: var(--reader-ink);
 }

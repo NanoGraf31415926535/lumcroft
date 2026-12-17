@@ -6,10 +6,18 @@
 // working. Late Admin and Publisher links join the More group when they appear,
 // and a change of the active page opens that page's group.
 
-import { createBellBadge } from "./notification-bell";
-import { railGroupForRoute, type NavGroupId } from "./navigation";
-import { createRailGroups } from "./rail-groups";
+type RailGroup = "reading" | "more";
 
+const READING_PAGES = new Set([
+  "home",
+  "library",
+  "store",
+  "browser",
+  "reading",
+  "notifications",
+]);
+
+const pending = new WeakSet<HTMLElement>();
 const enhanced = new WeakSet<HTMLElement>();
 
 function isRailItem(node: Node): node is HTMLElement {
@@ -20,13 +28,14 @@ function isRailItem(node: Node): node is HTMLElement {
   );
 }
 
-function groupForItem(item: HTMLElement): NavGroupId {
+function groupForPage(page: string): RailGroup {
+  return READING_PAGES.has(page) ? "reading" : "more";
+}
+
+function groupForItem(item: HTMLElement): RailGroup {
   const route = item.dataset.route;
   if (route) {
-    const group = railGroupForRoute(route);
-    if (group) {
-      return group;
-    }
+    return groupForPage(route);
   }
   const href = item.getAttribute("href") ?? "";
   let url: URL;
@@ -39,15 +48,28 @@ function groupForItem(item: HTMLElement): NavGroupId {
   if (!page) {
     return url.pathname === "/" || url.pathname === "/index.html" ? "reading" : "more";
   }
-  return railGroupForRoute(page) ?? "more";
+  return groupForPage(page);
 }
 
 function activeItem(rail: HTMLElement): HTMLElement | null {
   return rail.querySelector<HTMLElement>('.rail-item[aria-current="page"]');
 }
 
-function enhanceRail(rail: HTMLElement): void {
-  if (enhanced.has(rail)) {
+async function enhanceRail(rail: HTMLElement): Promise<void> {
+  if (enhanced.has(rail) || pending.has(rail)) {
+    return;
+  }
+  if (!Array.from(rail.children).some(isRailItem)) {
+    return;
+  }
+  pending.add(rail);
+  let createRailGroups: typeof import("./rail-groups").createRailGroups;
+  try {
+    ({ createRailGroups } = await import("./rail-groups"));
+  } finally {
+    pending.delete(rail);
+  }
+  if (!rail.isConnected || enhanced.has(rail)) {
     return;
   }
   const items = Array.from(rail.children).filter(isRailItem);
@@ -70,7 +92,9 @@ function enhanceRail(rail: HTMLElement): void {
   );
   const sourceBadge = notificationsItem?.querySelector<HTMLElement>(".rail-badge") ?? null;
   if (sourceBadge) {
-    const headerBadge = createBellBadge("rail-group-badge");
+    const headerBadge = document.createElement("span");
+    headerBadge.className = "rail-group-badge";
+    headerBadge.hidden = true;
     groups.addHeaderBadge("reading", headerBadge);
     const copy = () => {
       headerBadge.hidden = sourceBadge.hidden;
@@ -123,7 +147,7 @@ function enhanceRail(rail: HTMLElement): void {
 function scan(): void {
   const rail = document.querySelector<HTMLElement>("#app .rail");
   if (rail) {
-    enhanceRail(rail);
+    void enhanceRail(rail);
   }
 }
 

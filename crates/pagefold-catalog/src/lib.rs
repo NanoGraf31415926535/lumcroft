@@ -1046,7 +1046,12 @@ mod tests {
                 "{} has no rights note",
                 book.id
             );
-            assert_ne!(book.source_name(), "Public domain books", "{} source", book.id);
+            assert_ne!(
+                book.source_name(),
+                "Public domain books",
+                "{} source",
+                book.id
+            );
             if let Some(subject) = &book.subject {
                 with_subject += 1;
                 assert!(

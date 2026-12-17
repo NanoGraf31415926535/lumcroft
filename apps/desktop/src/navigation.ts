@@ -5,6 +5,22 @@
 
 import type { IconName } from "./icons";
 
+export type NavGroupId = "reading" | "more";
+
+export interface RailGroup {
+  id: NavGroupId;
+  label: string;
+}
+
+/// The two foldable groups of the rail, in order. Reading is open by default.
+export const RAIL_GROUPS: RailGroup[] = [
+  { id: "reading", label: "Reading" },
+  { id: "more", label: "More" },
+];
+
+export const DEFAULT_RAIL_GROUP: NavGroupId = "reading";
+export const RAIL_GROUP_STORAGE_KEY = "pagefold.rail-group";
+
 export interface RailItem {
   route:
     | "home"
@@ -20,24 +36,80 @@ export interface RailItem {
     | "account";
   label: string;
   icon: IconName;
-  group: "main" | "more";
+  group: NavGroupId;
 }
 
-/// The rail entries, in order. Home is always first, and the rest are split
-/// into the reading places and the app places.
+/// The rail entries, in order. The reading group holds the book places; the
+/// more group holds the account and app places.
 export const RAIL_ITEMS: RailItem[] = [
-  { route: "home", label: "Home", icon: "home", group: "main" },
-  { route: "library", label: "Library", icon: "library", group: "main" },
-  { route: "store", label: "Store", icon: "store", group: "main" },
-  { route: "browser", label: "Browser", icon: "globe", group: "main" },
-  { route: "reading", label: "Reading", icon: "chart", group: "main" },
+  { route: "home", label: "Home", icon: "home", group: "reading" },
+  { route: "library", label: "Library", icon: "library", group: "reading" },
+  { route: "store", label: "Store", icon: "store", group: "reading" },
+  { route: "browser", label: "Browser", icon: "globe", group: "reading" },
+  { route: "reading", label: "Reading", icon: "chart", group: "reading" },
+  { route: "notifications", label: "Notifications", icon: "bell", group: "reading" },
   { route: "settings", label: "Settings", icon: "settings", group: "more" },
   { route: "themes", label: "Themes", icon: "themes", group: "more" },
-  { route: "notifications", label: "Notifications", icon: "bell", group: "more" },
   { route: "help", label: "Help", icon: "help", group: "more" },
   { route: "contact", label: "Contact", icon: "mail", group: "more" },
   { route: "account", label: "Account", icon: "person", group: "more" },
 ];
+
+/// The group that holds a rail route, or null when the page is not in the rail.
+export function railGroupForRoute(route: string): NavGroupId | null {
+  return RAIL_ITEMS.find((item) => item.route === route)?.group ?? null;
+}
+
+function isRailGroup(value: unknown): value is NavGroupId {
+  return value === "reading" || value === "more";
+}
+
+function railGroupStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/// The last group the reader opened, if the browser kept it.
+export function rememberedRailGroup(
+  storage: Pick<Storage, "getItem"> | null = railGroupStorage(),
+): NavGroupId | null {
+  if (!storage) {
+    return null;
+  }
+  try {
+    const value = storage.getItem(RAIL_GROUP_STORAGE_KEY);
+    return isRailGroup(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/// Keep the group the reader opened for the next visit.
+export function rememberRailGroup(
+  group: NavGroupId,
+  storage: Pick<Storage, "setItem"> | null = railGroupStorage(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(RAIL_GROUP_STORAGE_KEY, group);
+  } catch {
+    // A browser that refuses local storage still gets the default group.
+  }
+}
+
+/// The group to open first. The current page's group wins over the remembered
+/// one; a page outside both groups opens the remembered group, or Reading.
+export function initialRailGroup(
+  pageGroup: NavGroupId | null,
+  storage: Pick<Storage, "getItem"> | null = railGroupStorage(),
+): NavGroupId {
+  return pageGroup ?? rememberedRailGroup(storage) ?? DEFAULT_RAIL_GROUP;
+}
 
 /// The Admin entry that only a live admin account sees. It leaves the app
 /// page for `/admin.html`, which keeps its own server-side guard.

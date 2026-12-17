@@ -14,6 +14,9 @@ export interface BellBinding {
   bell: HTMLElement;
   /// The badge inside the bell, or beside the rail label.
   badge: HTMLElement;
+  /// A second place for the same count, such as a folded group header. It
+  /// paints the badge only and leaves the host's own label alone.
+  decorative?: boolean;
 }
 
 /// Make the badge element of one bell. It stays hidden until there is unread
@@ -30,6 +33,9 @@ export function paintBell(binding: BellBinding, unread: number): void {
   const count = Math.max(0, Math.trunc(unread));
   binding.badge.hidden = count <= 0;
   binding.badge.textContent = count > 99 ? "99+" : String(count);
+  if (binding.decorative === true) {
+    return;
+  }
   binding.bell.setAttribute(
     "aria-label",
     count > 0 ? `Notifications (${count} unread)` : "Notifications",

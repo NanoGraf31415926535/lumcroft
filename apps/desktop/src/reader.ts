@@ -64,7 +64,7 @@ import { aiPanel } from "./ai-panel";
 import type { AiPanelControl } from "./ai-panel";
 import { listenPanel } from "./listen-panel";
 import type { ListenPanelControl } from "./listen-panel";
-import { splitSentences } from "./listen";
+import { spokenTextAllowed, splitSentences } from "./listen";
 import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
 import { MOTION, liftCover, motionState, playMotion, settleCover } from "./motion";
@@ -2544,6 +2544,14 @@ export class BookView {
 
   private setTranslating(active: boolean): void {
     this.flow.classList.toggle("is-translating", active);
+    if (active) {
+      // The words on the page are about to change. Old sentences must not be
+      // spoken while the page waits for its translation.
+      this.spoken = [];
+      this.listenLayer.replaceChildren();
+      this.speaker.setSentences([], []);
+      this.listenPanelControl.setProgress(0, 0);
+    }
   }
 
   private applyOriginalMode(): boolean {
@@ -2672,10 +2680,10 @@ export class BookView {
           decorated = true;
         }
       }
+      this.setTranslating(false);
       if (decorated || forceReflow) {
         this.reflowTranslatedSection();
       }
-      this.setTranslating(false);
       this.hideTranslationNote();
       this.rememberTranslatedLanguage(target);
       return;
@@ -2799,10 +2807,10 @@ export class BookView {
           restored = true;
         }
       }
+      this.setTranslating(false);
       if (restored || forceReflow) {
         this.reflowTranslatedSection();
       }
-      this.setTranslating(false);
       this.hideTranslationNote();
       return;
     }
@@ -2826,10 +2834,10 @@ export class BookView {
         decorated = true;
       }
     }
+    this.setTranslating(false);
     if (decorated || forceReflow) {
       this.reflowTranslatedSection();
     }
-    this.setTranslating(false);
     this.hideTranslationNote();
     this.rememberTranslatedLanguage(target);
   }
@@ -2844,10 +2852,10 @@ export class BookView {
         restored = true;
       }
     }
+    this.setTranslating(false);
     if (restored || forceReflow) {
       this.reflowTranslatedSection();
     }
-    this.setTranslating(false);
     this.showTranslationNote();
   }
 
@@ -3212,11 +3220,20 @@ export class BookView {
   private collectSentences(): void {
     this.spoken = [];
     this.listenLayer.replaceChildren();
+    if (this.flow.classList.contains("is-translating")) {
+      this.speaker.setSentences([], []);
+      this.listenPanelControl.setProgress(0, 0);
+      return;
+    }
+    const showOriginal = this.flow.classList.contains("show-original");
     const pieces: { node: Text; text: string; start: number; end: number }[] = [];
     const walker = document.createTreeWalker(this.flow, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.nodeValue ?? "";
       if (!text.trim()) {
+        continue;
+      }
+      if (!spokenTextAllowed((node as Text).parentElement, this.flow, showOriginal)) {
         continue;
       }
       const start = pieces.length > 0 ? (pieces[pieces.length - 1]?.end ?? 0) + 1 : 0;

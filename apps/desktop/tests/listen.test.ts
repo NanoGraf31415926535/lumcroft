@@ -11,6 +11,7 @@ import {
   formatRate,
   sayWordsPerMinute,
   speechSeconds,
+  spokenTextAllowed,
   splitSentences,
   stepBySeconds,
   wordsIn,
@@ -64,4 +65,39 @@ test("speed and pitch stay in their ranges", () => {
   assert.equal(sayWordsPerMinute(1), 180);
   assert.equal(sayWordsPerMinute(0.5), 90);
   assert.equal(sayWordsPerMinute(3), 500);
+});
+
+test("read aloud speaks only the visible translated or original text", () => {
+  const flow = { tagName: "DIV", className: "flow" };
+  const translatedBlock = {
+    tagName: "P",
+    className: "block-paragraph translated-block is-translated",
+    parentElement: flow,
+  };
+  const original = {
+    tagName: "SPAN",
+    className: "translation-original",
+    parentElement: translatedBlock,
+  };
+  const overlay = {
+    tagName: "SPAN",
+    className: "translation-overlay",
+    parentElement: translatedBlock,
+  };
+  const plain = { tagName: "P", className: "block-paragraph", parentElement: flow };
+  assert.equal(spokenTextAllowed(original, flow, false), false, "hidden original is skipped");
+  assert.equal(spokenTextAllowed(overlay, flow, false), true, "translated words are spoken once");
+  assert.equal(spokenTextAllowed(original, flow, true), true, "original is spoken when shown");
+  assert.equal(spokenTextAllowed(overlay, flow, true), false, "hidden translation is skipped");
+  assert.equal(spokenTextAllowed(plain, flow, false), true);
+  assert.equal(spokenTextAllowed(plain, flow, true), true);
+  for (const element of [
+    { tagName: "P", className: "flow-note", parentElement: flow },
+    { tagName: "P", className: "translation-note", parentElement: flow },
+    { tagName: "BUTTON", className: "pdf-scan-offer", parentElement: flow },
+    { tagName: "P", className: "block-paragraph", hidden: true, parentElement: flow },
+    { tagName: "P", className: "block-paragraph", parentElement: flow, getAttribute: () => "true" },
+  ]) {
+    assert.equal(spokenTextAllowed(element, flow, false), false);
+  }
 });

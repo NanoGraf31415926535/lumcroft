@@ -2644,6 +2644,15 @@ menu .section-title {
   margin: 0 0 1.1em;
 }
 
+.browser-reader-column a,
+.browser-plain-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .browser-reader-column h1,
 .browser-reader-column h2,
 .browser-reader-column h3,

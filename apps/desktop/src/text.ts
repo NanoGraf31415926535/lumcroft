@@ -24,7 +24,7 @@ function byteIndexMap(text: string): number[] {
   return map;
 }
 
-function wrap(text: string, styles: Style[]): Node {
+function wrap(text: string, styles: Style[], onLink?: (href: string) => void): Node {
   let node: Node = document.createTextNode(text);
 
   const link = styles.find(
@@ -36,6 +36,12 @@ function wrap(text: string, styles: Style[]): Node {
     anchor.className = "text-link";
     anchor.href = href;
     anchor.rel = "noreferrer";
+    if (onLink) {
+      anchor.addEventListener("click", (event) => {
+        event.preventDefault();
+        onLink(href);
+      });
+    }
     anchor.append(node);
     node = anchor;
   }
@@ -59,7 +65,10 @@ function wrap(text: string, styles: Style[]): Node {
 }
 
 /** Build the text of one block, with bold, italic, code and links. */
-export function styledTextNode(content: StyledText): DocumentFragment {
+export function styledTextNode(
+  content: StyledText,
+  onLink?: (href: string) => void,
+): DocumentFragment {
   const fragment = document.createDocumentFragment();
   if (!content.text) {
     return fragment;
@@ -97,7 +106,7 @@ export function styledTextNode(content: StyledText): DocumentFragment {
     const active = spans
       .filter((span) => span.start <= start && span.end >= end)
       .map((span) => span.style);
-    fragment.append(wrap(piece, active));
+    fragment.append(wrap(piece, active, onLink));
   }
   return fragment;
 }

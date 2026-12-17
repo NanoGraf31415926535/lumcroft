@@ -135,6 +135,7 @@ const fakeDocument = {
   createElement: (tag: string) => new FakeElement(tag),
   createElementNS: (_ns: string, tag: string) => new FakeElement(tag),
   createTextNode: (text: string) => text,
+  createDocumentFragment: () => new FakeElement("fragment"),
 };
 (globalThis as unknown as { document: typeof fakeDocument }).document = fakeDocument;
 
@@ -336,6 +337,75 @@ test("a page with no main text says so in one line and offers the plain page", a
   show.click();
   assert.ok(view.element.withClass("browser-plain").length === 1);
   assert.match(view.element.withClass("browser-plain")[0]!.textContent, /Sign in to continue/);
+});
+
+test("a search result link opens inside the browser and a blank page gets a clear fallback", async () => {
+  const searchPage: FetchedPage = {
+    document: {
+      schema_version: 2,
+      metadata: {
+        title: "Search results for how to",
+        author: "duckduckgo.com",
+        language: null,
+        source: { kind: "url", url: "https://duckduckgo.com/?q=how%20to" },
+        cover: null,
+      },
+      chapters: [
+        {
+          title: "Search results for how to",
+          blocks: [
+            {
+              type: "heading",
+              level: 2,
+              content: {
+                text: "How to boil an egg",
+                spans: [
+                  {
+                    start: 0,
+                    end: 18,
+                    style: { kind: "link", href: "https://example.com/egg" },
+                  },
+                ],
+              },
+            },
+            {
+              type: "paragraph",
+              content: { text: "A short guide to boiling eggs.", spans: [] },
+            },
+          ],
+        },
+      ],
+    },
+    readerFound: true,
+    plain: [],
+  };
+  const visited: string[] = [];
+  const handlers = handlersWith(async (url) => {
+    visited.push(url);
+    return url.includes("duckduckgo") ? searchPage : jvnsPage();
+  });
+  const view = new BrowserView(handlers);
+  await view.navigate("https://duckduckgo.com/?q=how%20to");
+  await wait();
+  const link = view.element.withClass("text-link")[0];
+  assert.ok(link, "the result title is a link");
+  assert.equal(link.href, "https://example.com/egg");
+  link.click();
+  await wait();
+  await wait();
+  assert.deepEqual(visited, [
+    "https://duckduckgo.com/?q=how%20to",
+    "https://example.com/egg",
+  ]);
+  assert.match(view.element.textContent, /Popular git config options/);
+
+  const blank = noMainPage();
+  blank.plain = [];
+  const blankView = new BrowserView(handlersWith(async () => blank));
+  await blankView.navigate("https://example.com/app");
+  await wait();
+  assert.match(blankView.element.textContent, /This page has no readable text/);
+  assert.equal(blankView.element.byText("Show plain page"), null);
 });
 
 test("a failed fetch shows the reason, Try again, and never a blank screen", async () => {

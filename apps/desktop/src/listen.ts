@@ -13,6 +13,76 @@ export interface Sentence {
   text: string;
 }
 
+/// The small part of a DOM element that decides whether its words are read.
+export interface SpeechAncestor {
+  tagName?: string;
+  className?: string;
+  hidden?: boolean;
+  getAttribute?: (name: string) => string | null;
+  parentElement?: SpeechAncestor | null;
+}
+
+const SKIPPED_SPEECH_TAGS = new Set([
+  "button",
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "select",
+  "option",
+  "textarea",
+]);
+
+const SKIPPED_SPEECH_CLASSES = new Set([
+  "flow-note",
+  "translation-note",
+  "pdf-scan-offer",
+]);
+
+/// True when the words under this element are visible text on the page.
+///
+/// A translated block keeps both the original words and the translation in
+/// the DOM. Only the layer that is on the screen may be spoken, and UI notes
+/// or controls that sit inside the flow are never part of the book.
+export function spokenTextAllowed(
+  element: SpeechAncestor | null,
+  stopAt: SpeechAncestor,
+  showOriginal: boolean,
+): boolean {
+  let insideOriginal = false;
+  let insideOverlay = false;
+  let insideTranslatedBlock = false;
+  for (let current = element; current && current !== stopAt; current = current.parentElement ?? null) {
+    if (current.hidden === true) {
+      return false;
+    }
+    if (current.getAttribute?.("aria-hidden") === "true") {
+      return false;
+    }
+    const tag = (current.tagName ?? "").toLowerCase();
+    if (SKIPPED_SPEECH_TAGS.has(tag)) {
+      return false;
+    }
+    const classes = (current.className ?? "").split(/\s+/).filter(Boolean);
+    if (classes.some((name) => SKIPPED_SPEECH_CLASSES.has(name))) {
+      return false;
+    }
+    if (classes.includes("translation-original")) {
+      insideOriginal = true;
+    }
+    if (classes.includes("translation-overlay")) {
+      insideOverlay = true;
+    }
+    if (classes.includes("translated-block") && classes.includes("is-translated")) {
+      insideTranslatedBlock = true;
+    }
+  }
+  if (showOriginal) {
+    return !insideOverlay;
+  }
+  return !(insideOriginal && insideTranslatedBlock);
+}
+
 /// Words a minute at normal speed. A calm reading voice is near this pace.
 export const WORDS_PER_MINUTE = 180;
 

@@ -8,7 +8,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
-import worker, { buildDocument } from "../src/index.ts";
+import worker, {
+  buildDocument,
+  parseBingHtml,
+  parseRssResults,
+  searchQueryOf,
+} from "../src/index.ts";
 import type { Env } from "../src/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -205,4 +210,149 @@ test("a failed fetch says why in one plain sentence", async () => {
   const words = (await answer.text()).trim();
   assert.match(words, /answered 404/);
   assert.doesNotMatch(words, /Error:|at /);
+});
+
+test("DuckDuckGo and other search engine addresses are search queries", () => {
+  assert.equal(searchQueryOf(new URL("https://duckduckgo.com/?q=How%20to")), "How to");
+  assert.equal(searchQueryOf(new URL("https://html.duckduckgo.com/html/?q=tea")), "tea");
+  assert.equal(searchQueryOf(new URL("https://lite.duckduckgo.com/lite/?q=cake")), "cake");
+  assert.equal(searchQueryOf(new URL("https://www.bing.com/search?q=rain")), "rain");
+  assert.equal(searchQueryOf(new URL("https://www.google.com/search?q=wind")), "wind");
+  assert.equal(searchQueryOf(new URL("https://duckduckgo.com/")), null);
+  assert.equal(searchQueryOf(new URL("https://example.com/search?q=rain")), null);
+});
+
+test("a search address returns linked results instead of the JavaScript shell", async () => {
+  const rss = `<?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel>` +
+    `<item><title>How to boil an egg &amp; more</title>` +
+    `<link>https://example.com/egg</link>` +
+    `<description>Put the egg in hot water &lt;b&gt;gently&lt;/b&gt;.</description></item>` +
+    `<item><title>Second result</title><link>https://example.org/second</link>` +
+    `<description>Another useful page.</description></item>` +
+    `</channel></rss>`;
+  let asked = "";
+  let headers: Headers | null = null;
+  globalThis.fetch = (async (input, init) => {
+    asked = String(input);
+    headers = new Headers(init?.headers);
+    return new Response(rss, { status: 200, headers: { "content-type": "text/xml" } });
+  }) as typeof fetch;
+  const search = "https://duckduckgo.com/?q=How%20to";
+  const answer = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent(search)}`),
+    env(),
+  );
+  assert.equal(answer.status, 200);
+  const body = (await answer.json()) as ReturnType<typeof buildDocument>;
+  assert.equal(body.reader_found, true);
+  assert.equal(body.metadata.source?.url, search);
+  assert.equal(body.metadata.title, "Search results for How to");
+  const blocks = body.chapters[0]?.blocks ?? [];
+  assert.equal(blocks[0]?.type, "heading");
+  const first = blocks[0];
+  assert.equal(first?.type, "heading");
+  if (first?.type !== "heading") return;
+  assert.equal(first.content.text, "How to boil an egg & more");
+  assert.equal(first.content.spans[0]?.style.kind, "link");
+  assert.equal(first.content.spans[0]?.style.href, "https://example.com/egg");
+  const second = blocks[1];
+  assert.equal(second?.type, "paragraph");
+  if (second?.type === "paragraph") {
+    assert.equal(second.content.text, "Put the egg in hot water gently.");
+  }
+  assert.ok(asked.startsWith("https://www.bing.com/search?format=rss"), asked);
+  assert.match(asked, /q=How%20to/);
+  assert.match(headers?.get("user-agent") ?? "", /Mozilla\/5\.0/);
+  assert.ok((body.plain ?? []).length === blocks.length);
+});
+
+test("the Bing HTML answer is read when the RSS answer gives no results", () => {
+  const target = Buffer.from("https://example.com/story").toString("base64url");
+  const link = `https://www.bing.com/ck/a?!&&p=abc&u=a1${target}&ntb=1`;
+  const html = `<html><body><ol id="b_results"><li class="b_algo"><h2><a href="${link.replace(/&/g, "&amp;")}">A story</a></h2><p class="b_lineclamp2">A useful summary.</p></li></ol></body></html>`;
+  const results = parseBingHtml(html);
+  assert.deepEqual(results, [
+    { title: "A story", url: "https://example.com/story", snippet: "A useful summary." },
+  ]);
+  assert.equal(parseRssResults("<rss><channel></channel></rss>").length, 0);
+});
+
+test("a search with no results answers one clear sentence", async () => {
+  globalThis.fetch = (async () =>
+    new Response("<html><title>No results</title></html>", {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    })) as typeof fetch;
+  const answer = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://duckduckgo.com/?q=zzzz")}`),
+    env(),
+  );
+  assert.equal(answer.status, 502);
+  assert.match(await answer.text(), /did not return any results/);
+});
+
+test("a page request uses browser headers, and a bot check gets a clear answer", async () => {
+  const seen: Headers[] = [];
+  globalThis.fetch = (async (_input, init) => {
+    seen.push(new Headers(init?.headers));
+    return new Response(
+      '<!doctype html><html><head><title>Example</title></head><body><main><article><h1>Example</h1><p>This is a real article with enough words for the reader to find the main text of the page and keep it.</p></article></main></body></html>',
+      { status: 200, headers: { "content-type": "text/html" } },
+    );
+  }) as typeof fetch;
+  const ok = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://en.wikipedia.org/wiki/Apple")}`),
+    env(),
+  );
+  assert.equal(ok.status, 200);
+  assert.match(seen[0]?.get("user-agent") ?? "", /Mozilla\/5\.0/);
+  assert.match(seen[0]?.get("accept") ?? "", /text\/html/);
+  assert.match(seen[0]?.get("accept-language") ?? "", /en/);
+
+  globalThis.fetch = (async () =>
+    new Response("<html><head><title>Just a moment...</title></head><body>cf-chl</body></html>", {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    })) as typeof fetch;
+  const blocked = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://example.com/blocked")}`),
+    env(),
+  );
+  assert.equal(blocked.status, 502);
+  assert.match(await blocked.text(), /blocked the page reader/);
+});
+
+test("a humanity check, a JavaScript shell and a 419 refusal give clear answers", async () => {
+  globalThis.fetch = (async () =>
+    new Response(
+      "<html><head><title>Reddit - Prove your humanity</title></head><body><p>Prove your humanity</p></body></html>",
+      { status: 200, headers: { "content-type": "text/html" } },
+    )) as typeof fetch;
+  const check = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://www.reddit.com/")}`),
+    env(),
+  );
+  assert.equal(check.status, 502);
+  assert.match(await check.text(), /blocked the page reader/);
+
+  globalThis.fetch = (async () =>
+    new Response(
+      "<html><head><title>X. It is what is happening</title></head><body><main><h1>Happening now.</h1><p>Continue with phone</p><p>Sign in to X</p></main></body></html>",
+      { status: 200, headers: { "content-type": "text/html" } },
+    )) as typeof fetch;
+  const shell = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://x.com/")}`),
+    env(),
+  );
+  assert.equal(shell.status, 502);
+  assert.match(await shell.text(), /needs JavaScript or a sign in/);
+
+  globalThis.fetch = (async () =>
+    new Response("blocked", { status: 419, headers: { "content-type": "text/html" } })) as typeof fetch;
+  const refused = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://news.ycombinator.com/")}`),
+    env(),
+  );
+  assert.equal(refused.status, 502);
+  assert.match(await refused.text(), /does not allow Pagefold/);
 });

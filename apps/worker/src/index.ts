@@ -40,12 +40,43 @@ type Block =
   | { type: "image"; src: string; alt: string | null; media_type: string | null; note?: string }
   | { type: "divider" };
 
-/// A run of text with its styles. This Worker keeps no styles, so the list is
-/// empty, and the reader sets the text as plain words.
+interface TextSpan {
+  start: number;
+  end: number;
+  style: { kind: "link"; href: string };
+}
+
+/// A run of text with its styles. Most blocks are plain words; search results
+/// keep a link on their titles so a reader can tap them.
 interface StyledText {
   text: string;
-  spans: never[];
+  spans: TextSpan[];
 }
+
+/// One result of a web search, ready to draw as a linked title and snippet.
+interface SearchResult {
+  title: string;
+  url: string;
+  snippet: string | null;
+}
+
+/// A browser-like user agent and headers. Many sites refuse the default
+/// Worker agent with 403, 419 or 429; they answer a normal browser request.
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const PAGE_HEADERS: Record<string, string> = {
+  accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "accept-language": "en-US,en;q=0.9",
+  "user-agent": BROWSER_USER_AGENT,
+  "sec-fetch-dest": "document",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-site": "none",
+  "upgrade-insecure-requests": "1",
+};
+const SEARCH_HEADERS: Record<string, string> = {
+  ...PAGE_HEADERS,
+  accept: "application/rss+xml,application/xml,text/xml;q=0.9,text/html;q=0.8,*/*;q=0.5",
+};
 
 interface PageCover {
   src: string;
@@ -113,6 +144,11 @@ export default {
 
     try {
       const start = parseAddress(asked);
+      const query = searchQueryOf(start);
+      if (query !== null) {
+        const document = await fetchSearchDocument(query, start);
+        return json(200, document, cors);
+      }
       const page = await fetchPage(start);
       const document = buildDocument(page.html, page.url);
       return json(200, document, cors);
@@ -203,8 +239,7 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
       const response = await fetch(current.href, {
         redirect: "manual",
         signal: controller.signal,
-        // Cloudflare sets the user agent of a Worker request itself.
-        headers: { accept: "text/html,application/xhtml+xml" },
+        headers: PAGE_HEADERS,
       });
       if (isRedirect(response.status)) {
         const location = response.headers.get("location");
@@ -215,6 +250,18 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
         continue;
       }
       if (!response.ok) {
+        if ([401, 402, 403, 418, 419, 451].includes(response.status)) {
+          throw new Refusal(
+            502,
+            "This site does not allow Pagefold to read its pages. Try again later.",
+          );
+        }
+        if (response.status === 429 || response.status === 503) {
+          throw new Refusal(
+            502,
+            "This site is busy or limiting page reads right now. Try again in a moment.",
+          );
+        }
         throw new Refusal(502, `The site answered ${response.status}, so the page was not read.`);
       }
       const kind = (response.headers.get("content-type") ?? "").toLowerCase();
@@ -226,7 +273,20 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
         throw new Refusal(413, "That page is larger than 64 MB, so it was not read.");
       }
       const bytes = await readCapped(response);
-      return { html: decode(bytes, kind), url: current };
+      const html = decode(bytes, kind);
+      if (looksLikeChallenge(html)) {
+        throw new Refusal(
+          502,
+          "This site blocked the page reader, so the page was not opened. Try again later.",
+        );
+      }
+      if (looksLikeAppShell(html)) {
+        throw new Refusal(
+          502,
+          "This page needs JavaScript or a sign in to show its text, so it was not opened here. Try again later.",
+        );
+      }
+      return { html, url: current };
     }
     throw new Refusal(502, "That page redirects too many times, so it was not read.");
   } catch (error) {
@@ -247,6 +307,265 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
 
 function isRedirect(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+/// True when a site answered with a bot check instead of its page.
+function looksLikeChallenge(html: string): boolean {
+  const head = html.slice(0, 30_000).toLowerCase();
+  return (
+    head.includes("cf-chl") ||
+    head.includes("enable javascript and cookies to continue") ||
+    head.includes("our systems have detected unusual traffic") ||
+    head.includes("verify you are human") ||
+    head.includes("prove your humanity") ||
+    head.includes("blocked by network security") ||
+    head.includes("checking your browser") ||
+    head.includes("security verification") ||
+    head.includes("anomaly-modal") ||
+    /<title>\s*(?:just a moment|attention required|access denied|are you a robot|captcha|prove your humanity|human verification|security check)\b/.test(head)
+  );
+}
+
+/// True when a page is only an app or sign-in shell with no text until
+/// JavaScript runs. Such a page is not a short article, and reading its
+/// buttons aloud would be worse than a clear fallback.
+function looksLikeAppShell(html: string): boolean {
+  const cleaned = cleanHtml(html);
+  const noscript = [...html.matchAll(/<noscript\b[^>]*>([\s\S]*?)<\/noscript>/gi)]
+    .map((match) => match[1] ?? "")
+    .join(" ");
+  const text = cleanText(
+    `${cleaned.replace(/<[^>]+>/g, " ")} ${noscript.replace(/<[^>]+>/g, " ")}`,
+  )?.toLowerCase() ?? "";
+  if (text.length < 1500) {
+    if (/(?:enable|requires|need|turn on)[^.]{0,40}javascript|javascript is (?:not available|required|disabled)/i.test(text)) {
+      return true;
+    }
+  }
+  return (
+    text.includes("happening now.") &&
+    (text.includes("continue with phone") ||
+      text.includes("sign in to x") ||
+      text.includes("log in to x"))
+  );
+}
+
+/// The search words of a search engine address, or null when the address is
+/// an ordinary page. DuckDuckGo builds its results with JavaScript, so every
+/// DuckDuckGo search is answered from a server rendered result list instead.
+function searchQueryOf(url: URL): string | null {
+  const host = url.hostname.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const q = (url.searchParams.get("q") ?? "").trim();
+  if (
+    host === "duckduckgo.com" ||
+    host === "html.duckduckgo.com" ||
+    host === "lite.duckduckgo.com" ||
+    host === "duck.com"
+  ) {
+    return q || null;
+  }
+  if (host === "bing.com" && /^\/search\/?$/.test(url.pathname)) {
+    return q || null;
+  }
+  if ((host === "google.com" || host.endsWith(".google.com")) && url.pathname === "/search") {
+    return q || null;
+  }
+  if (host === "search.yahoo.com" && url.pathname.startsWith("/search")) {
+    return (url.searchParams.get("p") ?? "").trim() || null;
+  }
+  return null;
+}
+
+/// Read a server rendered search result list. The RSS answer of Bing is small,
+/// plain and works without a browser; the HTML answer is the fallback.
+async function fetchSearchDocument(query: string, source: URL): Promise<Document> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    let results: SearchResult[] = [];
+    try {
+      const rssUrl = `https://www.bing.com/search?format=rss&count=20&q=${encodeURIComponent(query)}`;
+      const response = await fetch(rssUrl, {
+        signal: controller.signal,
+        redirect: "follow",
+        headers: SEARCH_HEADERS,
+      });
+      if (response.ok) {
+        const kind = (response.headers.get("content-type") ?? "").toLowerCase();
+        const text = decode(await readCapped(response), kind);
+        results = parseRssResults(text);
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw error;
+      }
+    }
+    if (results.length === 0) {
+      const htmlUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20`;
+      const response = await fetch(htmlUrl, {
+        signal: controller.signal,
+        redirect: "follow",
+        headers: PAGE_HEADERS,
+      });
+      if (response.ok) {
+        const kind = (response.headers.get("content-type") ?? "").toLowerCase();
+        const html = decode(await readCapped(response), kind);
+        results = parseBingHtml(html);
+      }
+    }
+    if (results.length === 0) {
+      throw new Refusal(
+        502,
+        "The search did not return any results. Check the connection and try again.",
+      );
+    }
+    return searchDocument(query, source, results);
+  } catch (error) {
+    if (error instanceof Refusal) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Refusal(504, "The search took too long to answer. Try again in a moment.");
+    }
+    throw new Refusal(502, "The search could not be reached. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/// Build the reader document for one search result page.
+function searchDocument(query: string, source: URL, results: SearchResult[]): Document {
+  const encoder = new TextEncoder();
+  const blocks: Block[] = [];
+  for (const result of results) {
+    const title = cleanText(result.title);
+    if (!title || !/^https?:\/\//i.test(result.url)) {
+      continue;
+    }
+    blocks.push({
+      type: "heading",
+      level: 2,
+      content: {
+        text: title,
+        spans: [
+          {
+            start: 0,
+            end: encoder.encode(title).length,
+            style: { kind: "link", href: result.url },
+          },
+        ],
+      },
+    });
+    const snippet = cleanText(result.snippet);
+    if (snippet) {
+      blocks.push({ type: "paragraph", content: { text: snippet, spans: [] } });
+    }
+  }
+  if (blocks.length === 0) {
+    throw new Refusal(502, "The search did not return any results. Try different words.");
+  }
+  const site = source.hostname.replace(/^www\./, "");
+  const headline = `Search results for ${query}`;
+  return {
+    schema_version: SCHEMA_VERSION,
+    metadata: {
+      title: headline,
+      author: site,
+      language: null,
+      source: { kind: "url", url: source.href },
+      cover: null,
+      fetched_at: Math.floor(Date.now() / 1000),
+      read_via: "search service",
+      site,
+    },
+    chapters: [{ title: headline, blocks }],
+    reader_found: true,
+    plain: blocks,
+  };
+}
+
+function xmlValue(body: string, tag: string): string {
+  const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i").exec(body);
+  if (!match) {
+    return "";
+  }
+  return (match[1] ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+}
+
+function xmlPlain(value: string): string | null {
+  const raw = value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  const text = decodeEntities(raw)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+|\u00a0+/g, " ")
+    .replace(/\s+([.,;:!?])/g, "$1")
+    .trim();
+  return text.length > 0 ? text : null;
+}
+
+/// Read the results in Bing's RSS answer.
+function parseRssResults(xml: string): SearchResult[] {
+  const results: SearchResult[] = [];
+  for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+    const body = match[1] ?? "";
+    const url = bingDestination((cleanText(xmlValue(body, "link")) ?? "").trim());
+    if (!/^https?:\/\//i.test(url)) {
+      continue;
+    }
+    const title = cleanText(xmlValue(body, "title")) ?? url;
+    const snippet = xmlPlain(xmlValue(body, "description"));
+    results.push({ title, url, snippet });
+  }
+  return results;
+}
+
+/// Turn the Bing click address into the page address it points at.
+function bingDestination(raw: string): string {
+  const href = decodeEntities(raw);
+  try {
+    const url = new URL(href);
+    if (!/(?:^|\.)bing\.com$/i.test(url.hostname) || !url.pathname.startsWith("/ck/")) {
+      return href;
+    }
+    const target = url.searchParams.get("u") ?? "";
+    if (!target.startsWith("a1")) {
+      return href;
+    }
+    let encoded = target.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+    while (encoded.length % 4 !== 0) {
+      encoded += "=";
+    }
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    const decoded = new TextDecoder().decode(bytes).trim();
+    return /^https?:\/\//i.test(decoded) ? decoded : href;
+  } catch {
+    return href;
+  }
+}
+
+/// Read the results in Bing's HTML answer as the fallback.
+function parseBingHtml(html: string): SearchResult[] {
+  const snippets = [...html.matchAll(/<p\b[^>]*class="[^"]*b_lineclamp[^"]*"[^>]*>([\s\S]*?)<\/p>/gi)].map(
+    (match) => htmlToPlain(match[1] ?? ""),
+  );
+  const results: SearchResult[] = [];
+  const pattern = /<h2\b[^>]*>[\s\S]*?<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/h2>/gi;
+  for (const match of html.matchAll(pattern)) {
+    const url = bingDestination(match[1] ?? "");
+    if (!/^https?:\/\//i.test(url)) {
+      continue;
+    }
+    const title = htmlToPlain(match[2] ?? "") ?? url;
+    results.push({ title, url, snippet: snippets[results.length] ?? null });
+  }
+  return results;
+}
+
+function htmlToPlain(value: string): string | null {
+  return cleanText(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " "));
 }
 
 /// Read the body, and stop as soon as it passes the cap.
@@ -967,7 +1286,7 @@ function cleanText(value: string | null | undefined): string | null {
   return text.length > 0 ? text : null;
 }
 
-export { buildDocument };
+export { buildDocument, parseBingHtml, parseRssResults, searchQueryOf };
 
 function firstMatch(html: string, pattern: RegExp): string | null {
   return pattern.exec(html)?.[1] ?? null;

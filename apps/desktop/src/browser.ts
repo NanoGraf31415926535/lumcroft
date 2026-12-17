@@ -2,7 +2,9 @@
 // mode on a fetched page, and Save to shelf. The DOM is built with plain
 // elements and the app's theme tokens, so every state stays in the app's look.
 
+import { blocksHaveContent } from "./contents";
 import { icon, ICON_SIZE } from "./icons";
+import { styledTextNode } from "./text";
 import type { Block, Document, FetchedPage, LibraryEntry, SavedWebPage } from "./types";
 
 export interface BrowserHandlers {
@@ -174,25 +176,29 @@ function isImageSource(src: string): boolean {
 }
 
 /** Draw blocks of text, pictures and lists into a container. */
-export function renderBlocks(container: HTMLElement, blocks: Block[]): void {
+export function renderBlocks(
+  container: HTMLElement,
+  blocks: Block[],
+  onLink?: (href: string) => void,
+): void {
   for (const block of blocks) {
     switch (block.type) {
       case "heading": {
         const level = Math.min(6, Math.max(1, block.level));
         const heading = document.createElement(`h${level}` as "h1");
-        heading.textContent = block.content.text;
+        heading.append(styledTextNode(block.content, onLink));
         container.append(heading);
         break;
       }
       case "paragraph": {
         const p = document.createElement("p");
-        p.textContent = block.content.text;
+        p.append(styledTextNode(block.content, onLink));
         container.append(p);
         break;
       }
       case "quote": {
         const quote = document.createElement("blockquote");
-        quote.textContent = block.content.text;
+        quote.append(styledTextNode(block.content, onLink));
         container.append(quote);
         break;
       }
@@ -200,7 +206,7 @@ export function renderBlocks(container: HTMLElement, blocks: Block[]): void {
         const list = document.createElement(block.ordered ? "ol" : "ul");
         for (const item of block.items) {
           const li = document.createElement("li");
-          li.textContent = item.text;
+          li.append(styledTextNode(item, onLink));
           list.append(li);
         }
         container.append(list);
@@ -221,7 +227,7 @@ export function renderBlocks(container: HTMLElement, blocks: Block[]): void {
           const row = document.createElement("tr");
           for (const cell of block.header) {
             const th = document.createElement("th");
-            th.textContent = cell.text;
+            th.append(styledTextNode(cell, onLink));
             row.append(th);
           }
           head.append(row);
@@ -232,7 +238,7 @@ export function renderBlocks(container: HTMLElement, blocks: Block[]): void {
           const row = document.createElement("tr");
           for (const cell of line) {
             const td = document.createElement("td");
-            td.textContent = cell.text;
+            td.append(styledTextNode(cell, onLink));
             row.append(td);
           }
           body.append(row);
@@ -742,7 +748,7 @@ export class BrowserView {
     const column = document.createElement("div");
     column.className = "browser-reader-column";
     for (const chapter of page.document.chapters) {
-      renderBlocks(column, chapter.blocks);
+      renderBlocks(column, chapter.blocks, (href) => void this.navigate(href));
     }
     article.append(column);
     this.content.append(article);
@@ -753,6 +759,13 @@ export class BrowserView {
     box.className = "browser-no-main";
     const line = document.createElement("p");
     line.className = "browser-no-main-line";
+    if (!blocksHaveContent(page.plain ?? [])) {
+      line.textContent =
+        "This page has no readable text. It may need JavaScript, or the site may block page readers.";
+      box.append(line);
+      this.content.append(box);
+      return;
+    }
     line.textContent = "No main text was found on this page.";
     const plainButton = document.createElement("button");
     plainButton.className = "button";
@@ -788,7 +801,7 @@ export class BrowserView {
     section.append(heading);
     const body = document.createElement("div");
     body.className = "browser-plain-body";
-    renderBlocks(body, plain);
+    renderBlocks(body, plain, (href) => void this.navigate(href));
     section.append(body);
     this.content.append(section);
   }

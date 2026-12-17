@@ -1,0 +1,60 @@
+/* The two ways to send a Contact message, in the site's own look. */
+
+.contact-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.contact-method {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  cursor: pointer;
+}
+
+.contact-method:hover {
+  border-color: var(--accent);
+}
+
+.contact-method:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.contact-method.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.contact-method[hidden] {
+  display: none;
+}
+
+.contact-method-note {
+  margin: 0 0 var(--space-md);
+}
+
+.contact-method-note[hidden] {
+  display: none;
+}
+
+.contact-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

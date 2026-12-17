@@ -36,24 +36,24 @@ test("an explicitly chosen different target stays", () => {
 
 test("contact fields are checked in plain words without a browser popup", () => {
   assert.equal(
-    validateContact({ name: "Artem", email: "artem@example.com", subject: "Hello", message: "Hi" }),
+    validateContact({ name: "Artem", email: "artem@example.com", message: "Hi" }),
     null,
   );
-  assert.deepEqual(validateContact({ name: "", email: "", subject: "", message: "" }), {
+  assert.equal(validateContact({ name: "Artem", email: "", message: "Hi" }), null);
+  assert.deepEqual(validateContact({ name: "", email: "", message: "" }), {
     field: "name",
     message: "Enter your name.",
   });
   assert.equal(
-    validateContact({ name: "Artem", email: "not-an-email", subject: "Hello", message: "Hi" })
-      ?.field,
+    validateContact({ name: "Artem", email: "not-an-email", message: "Hi" })?.field,
     "email",
   );
   assert.equal(
-    validateContact({ name: "Artem", email: "a@b.co", subject: "", message: "Hi" })?.field,
-    "subject",
+    validateContact({ name: "Artem", email: "a@b.co", message: " " })?.field,
+    "message",
   );
   assert.equal(
-    validateContact({ name: "Artem", email: "a@b.co", subject: "Hi", message: " " })?.field,
-    "message",
+    validateContact({ name: "Artem", email: "", message: "a".repeat(4001) })?.message,
+    "Keep your message under 4000 characters.",
   );
 });

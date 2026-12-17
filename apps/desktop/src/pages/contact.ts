@@ -41,7 +41,10 @@ function field(spec: (typeof CONTACT_FIELDS)[number]): {
   }
   input.id = id;
   input.name = spec.name;
-  input.required = true;
+  input.required = spec.required !== false;
+  if (spec.maxLength) {
+    input.maxLength = spec.maxLength;
+  }
   wrapper.append(label, input);
   if (spec.hint) {
     wrapper.append(element("p", "contact-app-hint", spec.hint));

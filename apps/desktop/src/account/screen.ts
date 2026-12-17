@@ -378,6 +378,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   let creating = options.create === true;
   let busy = false;
   let codeMode = false;
+  let mailOn = false;
   let seconds = 0;
   let timer = 0;
 
@@ -427,7 +428,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     password.autocomplete = creating ? "new-password" : "current-password";
     switchMode.textContent = creating ? "I already have an account" : "Create an account";
     switchMode.hidden = codeMode;
-    codeLink.hidden = !(seconds === 0 && !creating && !codeMode);
+    codeLink.hidden = !(mailOn && seconds === 0 && !creating && !codeMode);
     divider.hidden = codeLink.hidden;
     forgot.hidden = creating || codeMode;
     if (creating || codeMode) {
@@ -444,7 +445,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       seconds -= 1;
       if (seconds <= 0) {
         window.clearInterval(timer);
-        codeLink.hidden = creating || codeMode;
+        codeLink.hidden = !mailOn || creating || codeMode;
         codeLink.textContent = "Email me a code instead";
       }
     }, 1000);
@@ -566,10 +567,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   labels();
   // Ask the Worker whether the code option can show. It stays hidden until then.
   void mailReady().then((ready) => {
-    if (ready && !creating) {
-      codeLink.hidden = false;
-      divider.hidden = false;
-    }
+    mailOn = ready;
+    labels();
   });
   window.setTimeout(() => {
     email.focus();

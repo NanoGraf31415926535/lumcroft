@@ -71,7 +71,7 @@ function enhanceRail(rail: HTMLElement): void {
   const sourceBadge = notificationsItem?.querySelector<HTMLElement>(".rail-badge") ?? null;
   if (sourceBadge) {
     const headerBadge = createBellBadge("rail-group-badge");
-    groups.headerBadge("reading", headerBadge);
+    groups.addHeaderBadge("reading", headerBadge);
     const copy = () => {
       headerBadge.hidden = sourceBadge.hidden;
       headerBadge.textContent = sourceBadge.textContent;
@@ -121,7 +121,7 @@ function enhanceRail(rail: HTMLElement): void {
 }
 
 function scan(): void {
-  const rail = document.querySelectos<HTMLElement>("#app .rail");
+  const rail = document.querySelector<HTMLElement>("#app .rail");
   if (rail) {
     enhanceRail(rail);
   }

@@ -130,6 +130,13 @@ jobs:
           fi
           printf '%s' "$PAGEFOLD_DATABASE_URL" | npx wrangler secret put DATABASE_URL
           echo "The Worker has its database address."
+          # The Pages proxy stamps the real client address for the rate limits
+          # with this shared secret. A fresh value is made for each deploy and
+          # set on both sides before the site that uses it is uploaded.
+          proxy_secret=$(openssl rand -hex 32)
+          printf '%s' "$proxy_secret" | npx wrangler secret put PAGEFOLD_PROXY_SECRET
+          echo "PAGEFOLD_PROXY_SECRET=$proxy_secret" >> "$GITHUB_ENV"
+          echo "The Worker has its proxy secret."
 
       # Stripe is optional for deploy: the whole site still ships without it,
       # paid Checkout stays off and no payment is ever faked. Add both
@@ -201,6 +208,21 @@ jobs:
           else
             echo "The Pages project $PAGES_PROJECT is already there, or the create failed. The upload below tells which."
           fi
+
+      - name: Set the Pages proxy secret
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PAGEFOLD_PROXY_SECRET:-}" ]; then
+            echo "::error title=No proxy secret::The Worker proxy secret was not made."
+            exit 1
+          fi
+          printf '%s' "$PAGEFOLD_PROXY_SECRET" | npx wrangler pages secret put PAGEFOLD_PROXY_SECRET --project-name "$PAGES_PROJECT"
+          echo "The Pages project has its proxy secret."
 
       - name: Deploy the site to Pages
         if: steps.preflight.outputs.ready == '1'

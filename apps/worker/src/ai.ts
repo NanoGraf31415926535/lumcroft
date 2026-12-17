@@ -11,6 +11,8 @@
 // parts and each part is summed up, so an answer is never cut off, and the
 // tokens stay small.
 
+import { visitorId } from "./client-ip.ts";
+import type { ProxyEnv } from "./client-ip.ts";
 import type { Db } from "./db.ts";
 import type { Query } from "./db.ts";
 
@@ -20,7 +22,7 @@ export interface AiBinding {
 }
 
 /// The values this service reads for the AI helper.
-export interface AiEnv {
+export interface AiEnv extends ProxyEnv {
   /// The base address of the AI service, such as https://ai.example.workers.dev/.
   AI_BASE_URL?: string;
   /// The model name, when the service takes one. Empty for the proxy.
@@ -195,7 +197,7 @@ async function withinLimit(
   const perHour = positive(env.AI_RATE_PER_HOUR, 40);
   const perMinute = positive(env.AI_RATE_PER_MINUTE, 6);
   const dailyCap = positive(env.AI_DAILY_CAP, 300);
-  const bucket = visitorOf(request);
+  const bucket = visitorId(request, env);
   const now = Date.now();
   const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
   const minuteStart = Math.floor(now / 60_000) * 60_000;
@@ -255,7 +257,7 @@ async function countUse(
         values: [dayStart],
       },
       {
-        text: "delete from ai_use where window_start < $1 and bucket <> 'day' and bucket not like 'task:%'",
+        text: "delete from ai_use where window_start < $1 and bucket <> 'day' and bucket not like 'task:%' and bucket not like '%:day'",
         values: [hourStart - 2 * 3_600_000],
       },
     ]);
@@ -289,20 +291,6 @@ async function recordUse(task: Task, tokens: number, open: () => Promise<Db>): P
   } catch {
     // The usage row waits for the migration; the answer still stands.
   }
-}
-
-/// The address of the visitor, from the header Cloudflare sets, and from the
-/// origin when that header is not there.
-function visitorOf(request: Request): string {
-  const address = (request.headers.get("cf-connecting-ip") ?? "").trim();
-  if (address) {
-    return `ip:${address}`;
-  }
-  const forward = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
-  if (forward) {
-    return `ip:${forward}`;
-  }
-  return `site:${request.headers.get("origin") ?? "unknown"}`;
 }
 
 function positive(value: string | undefined, fallback: number): number {

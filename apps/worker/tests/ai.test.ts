@@ -78,6 +78,7 @@ before(async () => {
     "0013_publisher.sql",
     "0014_share_codes.sql",
     "0015_notifications.sql",
+    "0016_accounting.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -103,13 +104,18 @@ const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({
   ...extra,
 });
 
-async function ask(body: unknown, options: { env?: ApiEnv; ip?: string } = {}): Promise<Response> {
+async function ask(
+  body: unknown,
+  options: { env?: ApiEnv; ip?: string; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "cf-connecting-ip": options.ip ?? "203.0.113.7",
+    ...(options.headers ?? {}),
+  };
   const request = new Request("https://shelf.test/v1/ai", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "cf-connecting-ip": options.ip ?? "203.0.113.7",
-    },
+    headers,
     body: JSON.stringify(body),
   });
   const answer = await handleApi(request, options.env ?? env(), async () => db);
@@ -154,6 +160,33 @@ test("the limit answers a plain sentence, and the next question is allowed later
   assert.equal(third.status, 429);
   const body = (await third.json()) as { error: string };
   assert.equal(body.error, "You have asked the AI a lot in a short time. Try again in a few minutes.");
+});
+
+test("H1: the proxy client address gives each visitor a separate AI counter", async () => {
+  const proxied = env({
+    PAGEFOLD_PROXY_SECRET: "proxy-secret-for-ai-test",
+    AI_RATE_PER_MINUTE: "2",
+    AI_RATE_PER_HOUR: "100",
+  });
+  const via = (ip: string) => ({
+    "x-pagefold-proxy": "proxy-secret-for-ai-test",
+    "x-pagefold-client-ip": ip,
+  });
+  reply = () => json({ text: "One sentence." });
+  assert.equal((await ask({ task: "explain", text: "One." }, { env: proxied, ip: "10.0.0.9", headers: via("203.0.113.31") })).status, 200);
+  assert.equal((await ask({ task: "explain", text: "Two." }, { env: proxied, ip: "10.0.0.9", headers: via("203.0.113.31") })).status, 200);
+  const third = await ask({ task: "explain", text: "Three." }, { env: proxied, ip: "10.0.0.9", headers: via("203.0.113.31") });
+  assert.equal(third.status, 429);
+
+  const other = await ask({ task: "explain", text: "Four." }, { env: proxied, ip: "10.0.0.9", headers: via("203.0.113.32") });
+  assert.equal(other.status, 200, "another proxied visitor is not blocked");
+
+  // A forged client IP header without the proof is ignored; the real address counts.
+  const forged = await ask(
+    { task: "explain", text: "Five." },
+    { env: proxied, ip: "203.0.113.33", headers: { "x-pagefold-client-ip": "203.0.113.31" } },
+  );
+  assert.equal(forged.status, 200);
 });
 
 test("an AI service that is down gives one plain sentence", async () => {

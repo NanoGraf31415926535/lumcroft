@@ -12,26 +12,36 @@
 // much.
 
 import { sessionOwner } from "./auth.ts";
+import { visitorId } from "./client-ip.ts";
+import type { ProxyEnv } from "./client-ip.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 
-export interface TranslateEnv {
+export interface TranslateEnv extends ProxyEnv {
   /// Most translation requests one visitor may make in a minute. Default 120.
   TRANSLATE_RATE_PER_MINUTE?: string;
   /// Most translation requests one visitor may make in an hour. Default 2000.
   TRANSLATE_RATE_PER_HOUR?: string;
+  /// Most translation requests every visitor together may make in a day. Default 5000.
+  TRANSLATE_DAILY_CAP?: string;
   /// Most edition-count requests one visitor may make in a minute. Default 300.
   EDITIONS_RATE_PER_MINUTE?: string;
   /// Most edition-count requests one visitor may make in an hour. Default 3000.
   EDITIONS_RATE_PER_HOUR?: string;
+  /// Most edition-count requests every visitor together may make in a day. Default 2000.
+  EDITIONS_DAILY_CAP?: string;
   /// Most book-description requests one visitor may make in a minute. Default 120.
   ABOUT_RATE_PER_MINUTE?: string;
   /// Most book-description requests one visitor may make in an hour. Default 1200.
   ABOUT_RATE_PER_HOUR?: string;
+  /// Most book-description requests every visitor together may make in a day. Default 800.
+  ABOUT_DAILY_CAP?: string;
   /// Most reader-talk requests one visitor may make in a minute. Default 60.
   TALK_RATE_PER_MINUTE?: string;
   /// Most reader-talk requests one visitor may make in an hour. Default 600.
   TALK_RATE_PER_HOUR?: string;
+  /// Most reader-talk requests every visitor together may make in a day. Default 400.
+  TALK_DAILY_CAP?: string;
 }
 
 /// One refusal with a status and a plain sentence for a reader.
@@ -88,9 +98,12 @@ const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
 const MYMEMORY_CHUNK = 450;
 /// The size of one chunk sent to the free endpoint, in characters.
 export const CHUNK_SIZE = 1500;
-/// The most texts one request may carry, and the longest one text.
+/// The most texts one request may carry, the longest one text, and the most
+/// characters one request may carry together.
 const MAX_TEXTS = 200;
 const MAX_TEXT = 20_000;
+const MAX_TOTAL_TEXT = 120_000;
+const DAY_MS = 86_400_000;
 /// How long one upstream call may take before the reader is told it failed.
 const UPSTREAM_TIMEOUT_MS = 15_000;
 const EDITION_TIMEOUT_MS = 10_000;
@@ -99,6 +112,7 @@ const MEMORY_CACHE_SIZE = 500;
 const translationMemory = new Map<string, { translated: string; detected: string }>();
 const editionMemory = new Map<string, EditionCount>();
 const rateMemory = new Map<string, { minute: number; minuteUsed: number; hour: number; hourUsed: number }>();
+const dailyMemory = new Map<string, { dayStart: number; used: number }>();
 
 export interface EditionCount {
   languages: number;
@@ -137,20 +151,6 @@ export async function translationHash(
   return await sha256Hex(`${text}\n${source}\n${target}`);
 }
 
-/// The address of the visitor, from the header Cloudflare sets, and from the
-/// origin when that header is not there.
-function visitorOf(request: Request): string {
-  const address = (request.headers.get("cf-connecting-ip") ?? "").trim();
-  if (address) {
-    return `ip:${address}`;
-  }
-  const forward = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
-  if (forward) {
-    return `ip:${forward}`;
-  }
-  return `site:${request.headers.get("origin") ?? "unknown"}`;
-}
-
 function positive(value: string | undefined, fallback: number): number {
   const found = Number((value ?? "").trim());
   return Number.isFinite(found) && found > 0 ? Math.floor(found) : fallback;
@@ -162,12 +162,13 @@ function positive(value: string | undefined, fallback: number): number {
 /// is slow.
 export async function allowVisitor(
   request: Request,
-  kind: "translate" | "editions" | "about" | "talk",
+  env: TranslateEnv,
+  kind: "translate" | "editions" | "about" | "talk" | "page",
   perMinute: number,
   perHour: number,
   open: () => Promise<Db>,
 ): Promise<boolean> {
-  const visitor = visitorOf(request);
+  const visitor = visitorId(request, env);
   const now = Date.now();
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
@@ -208,6 +209,38 @@ export async function allowVisitor(
     // The usage table may not be there yet; the memory count still stands.
   }
   return true;
+}
+
+/// Count one request of one kind across every visitor in a UTC day. The
+/// database keeps the shared count; memory keeps it when there is no database.
+export async function allowDaily(
+  kind: "translate" | "editions" | "about" | "talk" | "page",
+  cap: number,
+  open: () => Promise<Db>,
+): Promise<boolean> {
+  const dayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+  const bucket = `${kind}:day`;
+  try {
+    const db = await open();
+    const rows = await db.run(null, [
+      {
+        text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+               on conflict (bucket, window_start) do update set used = ai_use.used + 1
+               returning used`,
+        values: [bucket, dayStart],
+      },
+      {
+        text: "delete from ai_use where window_start < $1 and bucket like '%:day'",
+        values: [dayStart - 2 * DAY_MS],
+      },
+    ]);
+    return Number(rows[0]?.[0]?.used ?? 0) <= cap;
+  } catch {
+    const held = dailyMemory.get(bucket);
+    const used = held && held.dayStart === dayStart ? held.used + 1 : 1;
+    dailyMemory.set(bucket, { dayStart, used });
+    return used <= cap;
+  }
 }
 
 async function readBody(request: Request): Promise<unknown> {
@@ -890,6 +923,7 @@ export async function handleTranslate(
       throw new TranslateRefusal(400, "Send between one and 200 texts to translate.");
     }
     const texts: string[] = [];
+    let totalChars = 0;
     for (const item of raw) {
       if (typeof item !== "string" || !item.trim()) {
         throw new TranslateRefusal(400, "Every text to translate must be a non-empty string.");
@@ -897,10 +931,15 @@ export async function handleTranslate(
       if (item.length > MAX_TEXT) {
         throw new TranslateRefusal(413, "One text is too long to translate.");
       }
+      totalChars += item.length;
       texts.push(item);
+    }
+    if (totalChars > MAX_TOTAL_TEXT) {
+      throw new TranslateRefusal(413, "That request carries too much text to translate at once.");
     }
     const allowed = await allowVisitor(
       request,
+      env,
       "translate",
       positive(env.TRANSLATE_RATE_PER_MINUTE, 120),
       positive(env.TRANSLATE_RATE_PER_HOUR, 2000),
@@ -910,6 +949,13 @@ export async function handleTranslate(
       return json(
         429,
         { error: "You have translated a lot in a short time. Try again in a few minutes." },
+        cors,
+      );
+    }
+    if (!(await allowDaily("translate", positive(env.TRANSLATE_DAILY_CAP, 5000), open))) {
+      return json(
+        429,
+        { error: "Translation has reached its limit for today. Try again tomorrow." },
         cors,
       );
     }
@@ -1148,6 +1194,7 @@ export async function handleEditions(
   try {
     const allowed = await allowVisitor(
       request,
+      env,
       "editions",
       positive(env.EDITIONS_RATE_PER_MINUTE, 300),
       positive(env.EDITIONS_RATE_PER_HOUR, 3000),
@@ -1155,6 +1202,13 @@ export async function handleEditions(
     );
     if (!allowed) {
       return json(429, { error: "Too many edition count requests. Try again in a few minutes." }, cors);
+    }
+    if (!(await allowDaily("editions", positive(env.EDITIONS_DAILY_CAP, 2000), open))) {
+      return json(
+        429,
+        { error: "Edition counts have reached their limit for today. Try again tomorrow." },
+        cors,
+      );
     }
     const normalizedTitle = normalizeEditionText(title);
     const normalizedAuthor = normalizeEditionText(author);

@@ -12,6 +12,7 @@ import { handleApi } from "./api.ts";
 import type { ApiEnv } from "./api.ts";
 import { neonDb } from "./db.ts";
 import { corsHeaders } from "./http.ts";
+import { allowDaily, allowVisitor } from "./translate.ts";
 
 /// The body of one page may not be larger than this, before reading it.
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
@@ -29,6 +30,17 @@ export interface Env extends ApiEnv {
   /// A shared secret. When it is set, every request must send it in the
   /// `x-pagefold-token` header. Leave it unset when the app has no token.
   PAGEFOLD_FETCH_TOKEN?: string;
+  /// Most page fetches one visitor may make in a minute. Default 30.
+  PAGE_RATE_PER_MINUTE?: string;
+  /// Most page fetches one visitor may make in an hour. Default 300.
+  PAGE_RATE_PER_HOUR?: string;
+  /// Most page fetches every visitor together may make in a day. Default 3000.
+  PAGE_DAILY_CAP?: string;
+}
+
+function positive(value: string | undefined, fallback: number): number {
+  const found = Number((value ?? "").trim());
+  return Number.isFinite(found) && found > 0 ? Math.floor(found) : fallback;
 }
 
 /// One block of the document model.
@@ -117,7 +129,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     // The shelf service, the account check and the health answer live in
     // api.ts. The rest of this file reads one web page.
-    const shelf = await handleApi(request, env, () => neonDb(env.DATABASE_URL ?? ""));
+    const openDb = () => neonDb(env.DATABASE_URL ?? "");
+    const shelf = await handleApi(request, env, openDb);
     if (shelf) {
       return shelf;
     }
@@ -140,6 +153,21 @@ export default {
         "Add a page address: /?url=https://example.com/article",
         cors,
       );
+    }
+
+    const allowed = await allowVisitor(
+      request,
+      env,
+      "page",
+      positive(env.PAGE_RATE_PER_MINUTE, 30),
+      positive(env.PAGE_RATE_PER_HOUR, 300),
+      openDb,
+    );
+    if (!allowed) {
+      return text(429, "Too many page fetches. Try again in a few minutes.", cors);
+    }
+    if (!(await allowDaily("page", positive(env.PAGE_DAILY_CAP, 3000), openDb))) {
+      return text(429, "Page fetching has reached its limit for today. Try again tomorrow.", cors);
     }
 
     try {

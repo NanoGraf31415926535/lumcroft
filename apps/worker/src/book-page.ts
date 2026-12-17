@@ -10,6 +10,7 @@
 
 import type { Db, Query } from "./db.ts";
 import {
+  allowDaily,
   allowVisitor,
   fetchWithTimeout,
   languageCode,
@@ -288,6 +289,7 @@ export async function handleAbout(
   try {
     const allowed = await allowVisitor(
       request,
+      env,
       "about",
       positive(env.ABOUT_RATE_PER_MINUTE, 120),
       positive(env.ABOUT_RATE_PER_HOUR, 1200),
@@ -295,6 +297,13 @@ export async function handleAbout(
     );
     if (!allowed) {
       return json(429, { error: "Too many book descriptions. Try again in a few minutes." }, cors);
+    }
+    if (!(await allowDaily("about", positive(env.ABOUT_DAILY_CAP, 800), open))) {
+      return json(
+        429,
+        { error: "Book descriptions have reached their limit for today. Try again tomorrow." },
+        cors,
+      );
     }
     const hash = await sha256Hex(
       `${normalizeEditionText(title)}|${normalizeEditionText(author)}|3`,
@@ -804,6 +813,7 @@ export async function handleReaderTalk(
     const author2 = lookupAuthor;
     const allowed = await allowVisitor(
       request,
+      env,
       "talk",
       positive(env.TALK_RATE_PER_MINUTE, 60),
       positive(env.TALK_RATE_PER_HOUR, 600),
@@ -811,6 +821,13 @@ export async function handleReaderTalk(
     );
     if (!allowed) {
       return json(429, { error: "Too many reader-talk requests. Try again in a few minutes." }, cors);
+    }
+    if (!(await allowDaily("talk", positive(env.TALK_DAILY_CAP, 400), open))) {
+      return json(
+        429,
+        { error: "Reader talk has reached its limit for today. Try again tomorrow." },
+        cors,
+      );
     }
     const hash = await sha256Hex(
       `${normalizeEditionText(title2)}|${normalizeEditionText(author2)}|${lang}|4`,

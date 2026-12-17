@@ -10,6 +10,19 @@ const site = "https://pagefold-23p.pages.dev";
 
 interface StubEnv {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
+  PAGEFOLD_PROXY_SECRET?: string;
+}
+
+function assertSecurityHeaders(answer: Response): void {
+  assert.match(answer.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+  assert.equal(answer.headers.get("x-frame-options"), "DENY");
+  assert.equal(answer.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(
+    answer.headers.get("permissions-policy"),
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  );
+  assert.equal(answer.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+  assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
 }
 
 function env(seen?: Request[]): StubEnv {
@@ -131,6 +144,7 @@ test("a published share link gets the book title, Open Graph and Twitter tags", 
       const answer = await pagesWorker.fetch(new Request(`${site}/b/pf7k2m`), htmlEnv());
       assert.equal(answer.status, 200);
       assert.equal(answer.headers.get("content-type"), "text/html; charset=utf-8");
+      assertSecurityHeaders(answer);
       assert.equal(called, "https://pagefold-fetch.artemsakhnyuk33.workers.dev/v1/share/PF7K2M");
       const html = await answer.text();
       assert.match(html, /<title>A &lt;Book&gt; &amp; &quot;More&quot;<\/title>/);
@@ -192,12 +206,87 @@ test("an unknown or unpublished share code gets a 404 with noindex and no book t
       assert.equal(answer.status, 404);
       assert.equal(answer.headers.get("x-robots-tag"), "noindex");
       assert.equal(answer.headers.get("cache-control"), "no-store");
+      assertSecurityHeaders(answer);
       const html = await answer.text();
       assert.match(html, /<title>Book not found - Pagefold<\/title>/);
       assert.match(html, /name="robots" content="noindex"/);
       assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
       assert.doesNotMatch(html, /Old title|Old description/);
       assert.equal(called, 1);
+    },
+  );
+});
+
+test("an open-proxy path is refused and never reaches another host", async () => {
+  let forwarded = false;
+  await withFetch(
+    async () => {
+      forwarded = true;
+      return new Response("{\"headers\":{}}", { status: 200 });
+    },
+    async () => {
+      for (const path of [
+        "/api//evil.example/x",
+        "/api//httpbin.org/headers",
+        "/api/v1/../..//evil.example/x",
+        "/api/v1/%2f%2fevil.example/x",
+        "/api/",
+        "/api",
+      ]) {
+        const request = new Request(`${site}${path}`, {
+          headers: { cookie: "pagefold_session=not-a-real-session", authorization: "Bearer not-real" },
+        });
+        const answer = await pagesWorker.fetch(request, env());
+        assert.equal(forwarded, false, `${path} reached fetch`);
+        if (path.startsWith("/api//") || path.includes("%2f") || path === "/api/" || path === "/api") {
+          assert.equal(answer.status, 404, path);
+        }
+      }
+    },
+  );
+});
+
+test("the health path still goes to the fixed Worker origin", async () => {
+  const targets: string[] = [];
+  await withFetch(
+    async (input) => {
+      targets.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+    async () => {
+      const answer = await pagesWorker.fetch(new Request(`${site}/api/health`), env());
+      assert.equal(answer.status, 200);
+      assert.deepEqual(targets, ["https://pagefold-fetch.artemsakhnyuk33.workers.dev/health"]);
+    },
+  );
+});
+
+test("the proxy passes the real client address with a proof and drops a forged copy", async () => {
+  const seen: Headers[] = [];
+  await withFetch(
+    async (_input, init) => {
+      seen.push(new Headers(init?.headers));
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    },
+    async () => {
+      const request = new Request(`${site}/api/v1/shelf`, {
+        headers: {
+          origin: site,
+          "cf-connecting-ip": "203.0.113.7",
+          "x-pagefold-client-ip": "198.51.100.1",
+          "x-pagefold-proxy": "wrong-secret",
+        },
+      });
+      const answer = await pagesWorker.fetch(request, {
+        ...env(),
+        PAGEFOLD_PROXY_SECRET: "shared-secret",
+      });
+      assert.equal(answer.status, 200);
+      assert.equal(seen[0]?.get("x-pagefold-client-ip"), "203.0.113.7");
+      assert.equal(seen[0]?.get("x-pagefold-proxy"), "shared-secret");
     },
   );
 });

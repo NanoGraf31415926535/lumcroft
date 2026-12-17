@@ -582,6 +582,15 @@ async function countUpload(db: Db, owner: string): Promise<boolean> {
   }
 }
 
+/// Decode one path segment, or null when the percent-encoding is broken.
+function decodePart(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function parseRow(rows: Record<string, unknown>[][], index = 0, field = "book"): unknown {
   const held = rows[index]?.[0]?.[field];
   if (typeof held === "string") {
@@ -710,7 +719,10 @@ export async function handleStorePublic(
   if (!match) {
     return path.startsWith("/v1/store/") ? json(404, { error: "There is no such store address." }, cors) : null;
   }
-  const id = decodeURIComponent(match[1] ?? "");
+  const id = decodePart(match[1] ?? "");
+  if (id === null) {
+    return json(400, { error: "That book id is not valid." }, cors);
+  }
   const action = match[2] ?? "";
   const method = request.method;
   try {
@@ -1091,7 +1103,8 @@ async function publisherRoutes(
 
   const bookMatch = /^\/v1\/publisher\/books\/([^/]+)(?:\/(submit|unpublish))?$/.exec(path);
   if (bookMatch) {
-    const id = decodeURIComponent(bookMatch[1] ?? "");
+    const id = decodePart(bookMatch[1] ?? "");
+    if (id === null) return json(400, { error: "That book id is not valid." }, cors);
     const action = bookMatch[2] ?? "";
     if (action === "submit" && request.method === "POST") {
       const exists = await db.run(owner, [
@@ -1358,7 +1371,8 @@ async function adminRoutes(
 
   const purchaseMatch = /^\/v1\/admin\/purchases\/([^/]+)\/refund$/.exec(path);
   if (purchaseMatch && request.method === "POST") {
-    const id = decodeURIComponent(purchaseMatch[1] ?? "");
+    const id = decodePart(purchaseMatch[1] ?? "");
+    if (id === null) return json(400, { error: "That purchase id is not valid." }, cors);
     const body = await readObject(request, 64 * 1024);
     const note = cleanText(body.note, 500);
     const rows = await db.run(owner, [
@@ -1392,7 +1406,8 @@ async function adminRoutes(
 
   const reviewMatch = /^\/v1\/admin\/publisher\/books\/([^/]+)\/(approve|reject|stripe)$/.exec(path);
   if (reviewMatch && request.method === "POST") {
-    const id = decodeURIComponent(reviewMatch[1] ?? "");
+    const id = decodePart(reviewMatch[1] ?? "");
+    if (id === null) return json(400, { error: "That book id is not valid." }, cors);
     const action = reviewMatch[2] ?? "";
     if (action === "approve" || action === "reject") {
       const body = action === "reject" ? await readObject(request, 64 * 1024) : {};

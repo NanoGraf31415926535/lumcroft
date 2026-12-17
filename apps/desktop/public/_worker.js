@@ -13,6 +13,30 @@ const WORKER = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
 const SHARE_CODE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 const SHARE_PATH = /^\/b(?:\/([^/]*))?\/?$/;
 
+// The same security headers the Pages project sends from _headers. Share pages
+// are built here by the worker, so they carry the headers themselves.
+const SECURITY_CSP =
+  "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formspree.io; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://standardebooks.org https://pagefold-fetch.artemsakhnyuk33.workers.dev https://clients5.google.com https://formspree.io https://cloudflareinsights.com https://api.dictionaryapi.dev; frame-src https://challenges.cloudflare.com; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests";
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "DENY",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "content-security-policy": SECURITY_CSP,
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+};
+
+function refuse(status, message, extraHeaders = {}) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
     switch (character) {
@@ -192,9 +216,9 @@ async function serveShare(request, env, url, code) {
     return new Response(isHead ? null : body, {
       status: 404,
       headers: {
+        ...SECURITY_HEADERS,
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
         "x-robots-tag": "noindex",
       },
     });
@@ -204,9 +228,9 @@ async function serveShare(request, env, url, code) {
   return new Response(isHead ? null : body, {
     status: 200,
     headers: {
+      ...SECURITY_HEADERS,
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=0, must-revalidate",
-      "x-content-type-options": "nosniff",
     },
   });
 }
@@ -235,25 +259,54 @@ export default {
       // ever reaches the Worker.
       const origin = request.headers.get("origin");
       if (origin && origin !== url.origin) {
-        return new Response(
-          JSON.stringify({ error: "This page cannot reach the shelf." }),
-          {
-            status: 403,
-            headers: {
-              "content-type": "application/json; charset=utf-8",
-              "cache-control": "no-store",
-            },
-          },
-        );
+        return refuse(403, "This page cannot reach the shelf.");
       }
-      const path = url.pathname.slice(4) || "/";
-      const target = new URL(path, WORKER);
+      // The target is a fixed Worker origin. Only real service paths are
+      // accepted, and the path is checked before it is joined to the origin,
+      // so `/api//other.example/...` can never become another host.
+      const raw = url.pathname.slice(4);
+      if (
+        raw.includes("\\") ||
+        raw.includes("//") ||
+        /%2f|%5c/i.test(raw) ||
+        raw.split("/").some((part) => part === "." || part === "..") ||
+        (raw !== "/health" && !raw.startsWith("/v1/"))
+      ) {
+        return refuse(404, "There is no such Pagefold service address.");
+      }
+      const base = new URL(WORKER);
+      let target;
+      try {
+        target = new URL(raw, base);
+      } catch {
+        return refuse(404, "There is no such Pagefold service address.");
+      }
+      if (
+        target.origin !== base.origin ||
+        (target.pathname !== "/health" && !target.pathname.startsWith("/v1/"))
+      ) {
+        return refuse(404, "There is no such Pagefold service address.");
+      }
       target.search = url.search;
       const headers = new Headers(request.headers);
       headers.delete("host");
       // The Worker sees this site as the origin, whatever domain the Pages
-      // project answers on, and keeps one rate limit bucket per site.
+      // project answers on.
       headers.set("origin", url.origin);
+      // Pass the real client address to the Worker with a shared proof. Remove
+      // any incoming copies first so a caller cannot choose another visitor's
+      // rate-limit bucket.
+      headers.delete("x-pagefold-client-ip");
+      headers.delete("x-pagefold-proxy");
+      const secret =
+        typeof env?.PAGEFOLD_PROXY_SECRET === "string" ? env.PAGEFOLD_PROXY_SECRET.trim() : "";
+      const clientIp = (request.headers.get("cf-connecting-ip") ?? "").trim();
+      if (secret) {
+        headers.set("x-pagefold-proxy", secret);
+        if (clientIp) {
+          headers.set("x-pagefold-client-ip", clientIp);
+        }
+      }
       const hasBody = request.method !== "GET" && request.method !== "HEAD";
       try {
         return await fetch(target.toString(), {
@@ -263,16 +316,7 @@ export default {
           redirect: "manual",
         });
       } catch {
-        return new Response(
-          JSON.stringify({ error: "Pagefold cannot be reached. Try again in a moment." }),
-          {
-            status: 502,
-            headers: {
-              "content-type": "application/json; charset=utf-8",
-              "cache-control": "no-store",
-            },
-          },
-        );
+        return refuse(502, "Pagefold cannot be reached. Try again in a moment.");
       }
     }
     return env.ASSETS.fetch(request);

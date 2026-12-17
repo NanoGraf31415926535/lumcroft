@@ -77,6 +77,7 @@ before(async () => {
     "0013_publisher.sql",
     "0014_share_codes.sql",
     "0015_notifications.sql",
+    "0016_accounting.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }

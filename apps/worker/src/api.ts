@@ -145,7 +145,13 @@ export async function handleApi(
     }
     const book = /^\/v1\/books\/([^/]+)$/.exec(path);
     if (book) {
-      return await bookById(request, db, owner, decodeURIComponent(book[1] ?? ""), cors);
+      let id = "";
+      try {
+        id = decodeURIComponent(book[1] ?? "");
+      } catch {
+        return json(400, { error: "That book id is not valid." }, cors);
+      }
+      return await bookById(request, db, owner, id, cors);
     }
     return json(404, { error: "There is no such Pagefold service address." }, cors);
   } catch (error) {
@@ -205,7 +211,44 @@ async function me(db: Db, owner: string, cors: Record<string, string>): Promise<
 }
 
 /// Erase the caller's account: the shelf, the sign in and every session.
+/// The account row stays as an anonymous tombstone when accounting records
+/// (purchases, payouts) point at it, and publisher books with purchase history
+/// stay as unpublished rows. Paid sales and pending payouts block erasure
+/// until they are settled or refunded.
 async function eraseAccount(db: Db, owner: string, cors: Record<string, string>): Promise<Response> {
+  let blocked = false;
+  try {
+    const checks = await db.run(owner, [
+      {
+        text: `select exists (
+                 select 1 from pagefold_purchases
+                 where publisher_id = auth.user_id() and status in ('paid', 'disputed')
+               ) as paid_sales`,
+      },
+      {
+        text: `select exists (
+                 select 1 from pagefold_publisher_payouts
+                 where publisher_id = auth.user_id() and status = 'pending'
+               ) as pending_payout`,
+      },
+    ]);
+    blocked = checks[0]?.[0]?.paid_sales === true || checks[1]?.[0]?.pending_payout === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
+  if (blocked) {
+    return json(
+      409,
+      {
+        error:
+          "You have paid sales or an unsettled payout. Pagefold keeps those accounting records, so settle or refund them before erasing the account.",
+      },
+      cors,
+    );
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     { text: "delete from auth_sessions where user_id = auth.user_id()" },
@@ -213,8 +256,32 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       text: `delete from auth_codes where email in
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
+    { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
+    { text: "delete from pagefold_publisher_terms where user_id = auth.user_id()" },
+    // A book with no purchase history goes. A book with any purchase record
+    // stays, unpublished, so the sale keeps its book link.
+    {
+      text: `delete from pagefold_publisher_books b
+             where b.publisher_id = auth.user_id()
+               and not exists (select 1 from pagefold_purchases p where p.book_id = b.id)`,
+    },
+    {
+      text: `update pagefold_publisher_books
+             set status = 'unpublished',
+                 unpublished_at = coalesce(unpublished_at, now()),
+                 updated_at = now()
+             where publisher_id = auth.user_id() and status <> 'unpublished'`,
+    },
+    // Anonymise the account row and remove the sign in. Purchases and payouts
+    // stay linked to this anonymous id.
+    {
+      text: `update pagefold_users
+             set email = null, display_name = null, role = 'reader', is_admin = false,
+                 last_sign_in_at = null
+             where id = auth.user_id()
+             returning id`,
+    },
     { text: "delete from auth_credentials where user_id = auth.user_id()" },
-    { text: "delete from pagefold_users where id = auth.user_id() returning id" },
   ]);
   const removed = value(rows, 0, "removed");
   const headers = new Headers({

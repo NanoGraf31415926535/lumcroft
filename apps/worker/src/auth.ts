@@ -5,13 +5,15 @@
 // Secure, SameSite=Lax cookie; only its SHA-256 hash is kept. The emailed
 // login code is built too, and stays hidden while mail is not set up.
 
+import { visitorId } from "./client-ip.ts";
+import type { ProxyEnv } from "./client-ip.ts";
 import type { Db, Query } from "./db.ts";
 import { asDbError } from "./db.ts";
 import { MAIL_NOT_SET_UP, mailReady, sendEmail } from "./mail.ts";
 import type { MailEnv } from "./mail.ts";
 
 /// The values the sign in reads.
-export interface AuthEnv extends MailEnv {
+export interface AuthEnv extends MailEnv, ProxyEnv {
   /// Origins that may call this service with a cookie, separated by commas.
   PAGEFOLD_ALLOWED_ORIGIN?: string;
 }
@@ -197,15 +199,6 @@ export function clearedCookie(): string {
 
 // Limits. One bucket is one email or one address in one hour.
 
-function visitorOf(request: Request): string {
-  const address = (request.headers.get("cf-connecting-ip") ?? "").trim();
-  if (address) {
-    return address;
-  }
-  const forward = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
-  return forward || "unknown";
-}
-
 /// Count one try, and say whether it is still inside the limit.
 async function countTry(db: Db, bucket: string, hourStart: number, limit: number): Promise<boolean> {
   try {
@@ -288,10 +281,10 @@ export async function handleAuth(
   }
   try {
     if (path === "/v1/auth/register") {
-      return await register(request, cors, open);
+      return await register(request, env, cors, open);
     }
     if (path === "/v1/auth/login") {
-      return await login(request, cors, open);
+      return await login(request, env, cors, open);
     }
     if (path === "/v1/auth/logout") {
       return await logout(request, cors, open);
@@ -390,6 +383,7 @@ async function startSession(db: Db, userId: string, cors: Record<string, string>
 
 async function register(
   request: Request,
+  env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
 ): Promise<Response> {
@@ -416,9 +410,12 @@ async function register(
   }
   const db = await open();
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
-  if (!(await countTry(db, `register:ip:${visitorOf(request)}`, hourStart, 5))) {
+  if (!(await countTry(db, `register:${visitorId(request, env)}`, hourStart, 5))) {
     return json(429, { error: TOO_MANY }, cors);
   }
+  // The hash work runs before the lookup, so an existing email costs the same
+  // time as a new one and the answer never says which emails exist.
+  const secret = await hashPassword(password);
   const known = await db.run(null, [
     { text: "select 1 as found from auth_credentials where email = $1", values: [email] },
   ]);
@@ -426,7 +423,6 @@ async function register(
     // The same answer as a new account: the site never says which emails exist.
     return json(200, { ok: true, message: GENERIC_CREATE }, cors);
   }
-  const secret = await hashPassword(password);
   const userId = `u_${hex(crypto.getRandomValues(new Uint8Array(12)))}`;
   const displayName = email.split("@")[0]?.slice(0, 80) ?? "";
   const queries: Query[] = [
@@ -466,6 +462,7 @@ async function barely(pass: string): Promise<void> {
 
 async function login(
   request: Request,
+  env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
 ): Promise<Response> {
@@ -481,7 +478,7 @@ async function login(
   const db = await open();
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   const byEmail = await countTry(db, `login:email:${email}`, hourStart, 10);
-  const byIp = await countTry(db, `login:ip:${visitorOf(request)}`, hourStart, 30);
+  const byIp = await countTry(db, `login:${visitorId(request, env)}`, hourStart, 30);
   if (!byEmail || !byIp) {
     return json(429, { error: TOO_MANY }, cors);
   }

@@ -32,6 +32,7 @@ const migrations = [
   "0013_publisher.sql",
   "0014_share_codes.sql",
   "0015_notifications.sql",
+  "0016_accounting.sql",
 ];
 
 let pg: PGlite;
@@ -222,6 +223,96 @@ async function sendWebhook(event: Record<string, unknown>, env: ApiEnv): Promise
     headers: { "stripe-signature": signWebhook(payload, secret) },
   });
 }
+
+test("L5: a malformed store book id answers 400, not 500", async () => {
+  const answer = await call("/v1/store/books/%E0%A4%A");
+  assert.equal(answer.status, 400);
+  assert.match(String(answer.body.error), /not valid/);
+});
+
+test("M3: account erasure keeps purchase and payout records and blocks paid publisher erasure", async () => {
+  const publisher = await accountFor("keep.sales@example.com", "publisher long password 42", "publisher");
+  const buyer = await accountFor("keep.buyer@example.com", "buyer long password 42", "reader");
+  await pg.query("update pagefold_users set display_name = $1 where id = $2", [
+    "Keep Press",
+    publisher.userId,
+  ]);
+  const bookId = "pb_keep_sales_test";
+  await pg.query(
+    `insert into pagefold_publisher_books
+       (id, publisher_id, title, author, format, file_name, file_data, price_pence, status)
+     values ($1, $2, $3, $4, 'epub', 'book.epub', 'UEsDBA==', 499, 'approved')`,
+    [bookId, publisher.userId, "Paid Book", "A Writer"],
+  );
+  const purchaseId = "pur_keep_sales_test";
+  await pg.query(
+    `insert into pagefold_purchases
+       (id, book_id, buyer_id, publisher_id, amount_pence, currency, status, paid_at)
+     values ($1, $2, $3, $4, 499, 'gbp', 'paid', now())`,
+    [purchaseId, bookId, buyer.userId, publisher.userId],
+  );
+  const snapshot = await pg.query<{ book_title: string; publisher_name: string }>(
+    "select book_title, publisher_name from pagefold_purchases where id = $1",
+    [purchaseId],
+  );
+  assert.equal(snapshot.rows[0]?.book_title, "Paid Book");
+  assert.equal(snapshot.rows[0]?.publisher_name, "Keep Press");
+  await pg.query(
+    `insert into pagefold_publisher_payouts (publisher_id, month, status, reference, paid_at)
+     values ($1, '2026-11', 'paid', 'REF-1', now())`,
+    [publisher.userId],
+  );
+
+  // A buyer erasing their account keeps the accounting record and anonymises the row.
+  const buyerErased = await call("/v1/me", { method: "DELETE", cookie: buyer.cookie });
+  assert.equal(buyerErased.status, 200);
+  const kept = await pg.query<{ buyer_id: string; amount_pence: number; status: string }>(
+    "select buyer_id, amount_pence, status from pagefold_purchases where id = $1",
+    [purchaseId],
+  );
+  assert.equal(kept.rows.length, 1);
+  assert.equal(kept.rows[0]?.buyer_id, buyer.userId);
+  assert.equal(Number(kept.rows[0]?.amount_pence), 499);
+  const buyerRow = await pg.query<{ email: string | null; role: string; is_admin: boolean }>(
+    "select email, role, is_admin from pagefold_users where id = $1",
+    [buyer.userId],
+  );
+  assert.equal(buyerRow.rows[0]?.email, null);
+  assert.equal(buyerRow.rows[0]?.role, "reader");
+  assert.equal(buyerRow.rows[0]?.is_admin, false);
+  const buyerCred = await pg.query("select 1 from auth_credentials where user_id = $1", [buyer.userId]);
+  assert.equal(buyerCred.rows.length, 0);
+
+  // A publisher cannot erase while paid sales exist.
+  const blocked = await call("/v1/me", { method: "DELETE", cookie: publisher.cookie });
+  assert.equal(blocked.status, 409);
+  assert.match(String(blocked.body.error), /paid sales|accounting/i);
+
+  // After a refund the publisher can erase; the book stays unpublished and records stay.
+  await pg.query("update pagefold_purchases set status = 'refunded', refunded_at = now() where id = $1", [
+    purchaseId,
+  ]);
+  const publisherErased = await call("/v1/me", { method: "DELETE", cookie: publisher.cookie });
+  assert.equal(publisherErased.status, 200);
+  const bookRow = await pg.query<{ status: string }>(
+    "select status from pagefold_publisher_books where id = $1",
+    [bookId],
+  );
+  assert.equal(bookRow.rows.length, 1);
+  assert.equal(bookRow.rows[0]?.status, "unpublished");
+  const purchaseRow = await pg.query<{ book_id: string; publisher_id: string; status: string }>(
+    "select book_id, publisher_id, status from pagefold_purchases where id = $1",
+    [purchaseId],
+  );
+  assert.equal(purchaseRow.rows.length, 1);
+  assert.equal(purchaseRow.rows[0]?.book_id, bookId);
+  assert.equal(purchaseRow.rows[0]?.publisher_id, publisher.userId);
+  const payoutRow = await pg.query<{ count: number }>(
+    "select count(*)::int as count from pagefold_publisher_payouts where publisher_id = $1",
+    [publisher.userId],
+  );
+  assert.equal(Number(payoutRow.rows[0]?.count), 1);
+});
 
 test("sign up asks reader or publisher, and a client can never make itself admin", async () => {
   const defaultRole = await accountFor("default.reader@example.com", "reader long password 42");

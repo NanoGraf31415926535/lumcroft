@@ -1,21 +1,31 @@
 // The headers that let the Pagefold app read an answer.
 //
-// One origin may be named, such as https://pagefold-23p.pages.dev. When it is, any
-// other origin gets `null` and the browser refuses the answer. With no name,
-// any origin may call, which is how a local build works.
+// One origin may be named, such as https://pagefold-23p.pages.dev. When it is,
+// only that exact origin gets the CORS grant. Any other origin, a missing
+// origin, or the opaque `null` origin gets no Access-Control-Allow-Origin and
+// no Access-Control-Allow-Credentials at all, so the browser refuses the
+// answer. With no configured origin, a local build may call from any non-null
+// origin; `null` still gets no grant.
 //
-// Credentials are allowed, because the session cookie travels with the call.
+// Credentials are allowed only on a granted origin, because the session cookie
+// travels with the call.
+
+const HSTS = "max-age=31536000; includeSubDomains";
 
 export function corsHeaders(request: Request, allowedOrigin: string): Record<string, string> {
-  const asked = request.headers.get("origin") ?? "";
+  const asked = (request.headers.get("origin") ?? "").trim();
   const allowed = allowedOrigin.trim();
-  const origin = allowed && asked !== allowed ? "null" : asked || "*";
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-credentials": "true",
+  const origin = allowed ? (asked === allowed ? asked : "") : asked === "null" ? "" : asked;
+  const headers: Record<string, string> = {
+    "strict-transport-security": HSTS,
     "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
     "access-control-allow-headers": "accept, authorization, content-type, x-pagefold-token",
     "access-control-max-age": "86400",
     vary: "origin",
   };
+  if (origin) {
+    headers["access-control-allow-origin"] = origin;
+    headers["access-control-allow-credentials"] = "true";
+  }
+  return headers;
 }

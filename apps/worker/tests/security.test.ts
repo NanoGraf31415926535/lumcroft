@@ -72,6 +72,7 @@ before(async () => {
     "0013_publisher.sql",
     "0014_share_codes.sql",
     "0015_notifications.sql",
+    "0016_accounting.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -100,13 +101,20 @@ interface Answer {
 async function call(
   env: ApiEnv,
   path: string,
-  options: { method?: string; cookie?: string; body?: unknown; ip?: string } = {},
+  options: {
+    method?: string;
+    cookie?: string;
+    body?: unknown;
+    ip?: string;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<Answer> {
   const headers: Record<string, string> = {};
   if (options.cookie) {
     headers.cookie = options.cookie;
   }
   headers["cf-connecting-ip"] = options.ip ?? "198.51.100.9";
+  Object.assign(headers, options.headers ?? {});
   if (options.body !== undefined) {
     headers["content-type"] = "application/json";
   }
@@ -293,6 +301,71 @@ function valueOf(value: unknown, key: string): unknown {
 }
 
 // ---- C. Sessions ----
+
+test("H1: the proxy client IP keeps a separate rate-limit bucket per visitor", async () => {
+  const proxyEnv: ApiEnv = { PAGEFOLD_PROXY_SECRET: "proxy-secret-for-security-test" };
+  const proof = "proxy-secret-for-security-test";
+  const via = (ip: string) => ({ "x-pagefold-proxy": proof, "x-pagefold-client-ip": ip });
+
+  // Five sign-up tries from one visitor through the proxy fill that bucket.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const made = await call(proxyEnv, "/v1/auth/register", {
+      body: { email: `proxied-${String(attempt)}@example.com`, password: "a long proxied password" },
+      ip: "10.0.0.1",
+      headers: via("203.0.113.201"),
+    });
+    assert.equal(made.status, 200);
+  }
+  const sixth = await call(proxyEnv, "/v1/auth/register", {
+    body: { email: "proxied-6@example.com", password: "a long proxied password" },
+    ip: "10.0.0.1",
+    headers: via("203.0.113.201"),
+  });
+  assert.equal(sixth.status, 429);
+
+  // Another visitor through the same proxy is not blocked.
+  const other = await call(proxyEnv, "/v1/auth/register", {
+    body: { email: "proxied-other@example.com", password: "a long proxied password" },
+    ip: "10.0.0.1",
+    headers: via("203.0.113.202"),
+  });
+  assert.equal(other.status, 200);
+
+  // A forged client IP header without the shared proof cannot pick a bucket.
+  const forged = await call(proxyEnv, "/v1/auth/register", {
+    body: { email: "proxied-forged@example.com", password: "a long proxied password" },
+    ip: "198.51.100.77",
+    headers: { "x-pagefold-client-ip": "203.0.113.201" },
+  });
+  assert.equal(forged.status, 200);
+});
+
+test("L2: CORS grants credentials only to the allowlisted origin, and HSTS is set", async () => {
+  const corsEnv: ApiEnv = { PAGEFOLD_ALLOWED_ORIGIN: "https://pagefold-23p.pages.dev" };
+  const ask = async (origin?: string) => {
+    const headers: Record<string, string> = origin === undefined ? {} : { origin };
+    const response = await handleApi(
+      new Request("https://shelf.test/health", { headers }),
+      corsEnv,
+      async () => db,
+    );
+    assert.ok(response);
+    return response;
+  };
+  const evil = await ask("https://evil.example");
+  assert.equal(evil.headers.get("access-control-allow-origin"), null);
+  assert.equal(evil.headers.get("access-control-allow-credentials"), null);
+  assert.equal(evil.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+  const opaque = await ask("null");
+  assert.equal(opaque.headers.get("access-control-allow-origin"), null);
+  assert.equal(opaque.headers.get("access-control-allow-credentials"), null);
+  const none = await ask();
+  assert.equal(none.headers.get("access-control-allow-origin"), null);
+  assert.equal(none.headers.get("access-control-allow-credentials"), null);
+  const good = await ask("https://pagefold-23p.pages.dev");
+  assert.equal(good.headers.get("access-control-allow-origin"), "https://pagefold-23p.pages.dev");
+  assert.equal(good.headers.get("access-control-allow-credentials"), "true");
+});
 
 test("C: the cookie carries HttpOnly, Secure and SameSite=Lax", async () => {
   const ip = nextIp();

@@ -117,6 +117,7 @@ before(async () => {
     "0013_publisher.sql",
     "0014_share_codes.sql",
     "0015_notifications.sql",
+    "0016_accounting.sql",
     "0012_clear_empty_reader_talk.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
@@ -198,6 +199,34 @@ test("a work with no description says so and is still cached", async () => {
   const again = (await second.json()) as { description: string | null; cached: boolean };
   assert.equal(again.description, null);
   assert.equal(again.cached, true);
+});
+
+test("M2: anonymous descriptions and reader talk have a shared daily cap", async () => {
+  const capped = env({ ABOUT_DAILY_CAP: "1", TALK_DAILY_CAP: "1" });
+  redditAnswer = () => json({ data: { children: [] } });
+  hackerNewsAnswer = () => json({ hits: [] });
+  const aboutOne = await get("/v1/about?title=We&author=Yevgeny%20Zamyatin", {
+    env: capped,
+    ip: "203.0.113.81",
+  });
+  assert.equal(aboutOne.status, 200);
+  const aboutTwo = await get("/v1/about?title=We&author=Yevgeny%20Zamyatin", {
+    env: capped,
+    ip: "203.0.113.82",
+  });
+  assert.equal(aboutTwo.status, 429);
+  assert.match(((await aboutTwo.json()) as { error: string }).error, /limit for today/);
+
+  const talkOne = await get("/v1/reader-talk?title=We&author=Yevgeny%20Zamyatin&lang=en", {
+    env: capped,
+    ip: "203.0.113.83",
+  });
+  assert.equal(talkOne.status, 200);
+  const talkTwo = await get("/v1/reader-talk?title=We&author=Yevgeny%20Zamyatin&lang=en", {
+    env: capped,
+    ip: "203.0.113.84",
+  });
+  assert.equal(talkTwo.status, 429);
 });
 
 test("Reddit posts are kept per book and language for seven days", async () => {

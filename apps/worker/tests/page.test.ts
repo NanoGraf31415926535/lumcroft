@@ -212,6 +212,27 @@ test("a failed fetch says why in one plain sentence", async () => {
   assert.doesNotMatch(words, /Error:|at /);
 });
 
+test("L4: page fetch has a per-visitor rate limit", async () => {
+  const { html, url } = await page("06-blog-jvns");
+  globalThis.fetch = (async () =>
+    new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })) as typeof fetch;
+  const limited: Env = {
+    PAGEFOLD_ALLOWED_ORIGIN: "",
+    PAGE_RATE_PER_MINUTE: "1",
+    PAGE_RATE_PER_HOUR: "100",
+    PAGE_DAILY_CAP: "1000",
+  };
+  const request = () =>
+    new Request(`https://worker.test/?url=${encodeURIComponent(url)}`, {
+      headers: { "cf-connecting-ip": "203.0.113.91" },
+    });
+  const first = await worker.fetch(request(), limited);
+  assert.equal(first.status, 200);
+  const second = await worker.fetch(request(), limited);
+  assert.equal(second.status, 429);
+  assert.match(await second.text(), /Too many page fetches/);
+});
+
 test("DuckDuckGo and other search engine addresses are search queries", () => {
   assert.equal(searchQueryOf(new URL("https://duckduckgo.com/?q=How%20to")), "How to");
   assert.equal(searchQueryOf(new URL("https://html.duckduckgo.com/html/?q=tea")), "tea");

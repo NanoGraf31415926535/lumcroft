@@ -32,6 +32,7 @@ const migrations = [
   "0013_publisher.sql",
   "0014_share_codes.sql",
   "0015_notifications.sql",
+  "0016_accounting.sql",
 ];
 
 let pg: PGlite;

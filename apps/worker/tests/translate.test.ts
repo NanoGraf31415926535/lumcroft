@@ -119,6 +119,7 @@ before(async () => {
     "0013_publisher.sql",
     "0014_share_codes.sql",
     "0015_notifications.sql",
+    "0016_accounting.sql",
     "0012_clear_empty_reader_talk.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
@@ -310,6 +311,31 @@ test("both free endpoints being down gives a plain 502", async () => {
   assert.equal(body.error, "Translation is not available right now.");
   assert.equal(googleCalls.length, 8);
   assert.equal(myMemoryCalls.length, 1);
+});
+
+test("M2: a request that carries too much text at once is refused", async () => {
+  const answer = await translate({
+    texts: Array.from({ length: 7 }, () => "a".repeat(20_000)),
+    target: "de",
+  });
+  assert.equal(answer.status, 413);
+  assert.match(((await answer.json()) as { error: string }).error, /too much text/);
+  assert.equal(googleCalls.length, 0);
+});
+
+test("M2: anonymous translate, editions and about have a shared daily cap", async () => {
+  const capped = env({ TRANSLATE_DAILY_CAP: "1", EDITIONS_DAILY_CAP: "1" });
+  googleAnswer = () => json([[["eins"]], null, "en"]);
+  const first = await translate({ texts: ["One"], target: "de" }, { env: capped, ip: "203.0.113.71" });
+  assert.equal(first.status, 200);
+  const second = await translate({ texts: ["Two"], target: "de" }, { env: capped, ip: "203.0.113.72" });
+  assert.equal(second.status, 429);
+  assert.match(((await second.json()) as { error: string }).error, /limit for today/);
+
+  const firstEdition = await editions("title=Daily%20Cap%20Book&author=No%20Author", { env: capped, ip: "203.0.113.73" });
+  assert.equal(firstEdition.status, 200);
+  const secondEdition = await editions("title=Daily%20Cap%20Book&author=No%20Author", { env: capped, ip: "203.0.113.74" });
+  assert.equal(secondEdition.status, 429);
 });
 
 test("the per-IP limit answers 429 after the allowed calls", async () => {

@@ -42,7 +42,8 @@ export type IconName =
   | "next"
   | "replay"
   | "share"
-  | "copy";
+  | "copy"
+  | "bell";
 
 export const ICON_PATHS: Record<IconName, string> = {
   home: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
@@ -86,6 +87,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   replay: "M4 12a8 8 0 1 1 2.6 5.9M4 20.5V16h4.5",
   share: "M12 15V4M8 7.5 12 3.5l4 4M5 13v6.5h14V13",
   copy: "M9 8.5h10.5V20H9zM5 15.5V4h10.5v4.5",
+  bell: "M6 9.5a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6zM10 19.5a2 2 0 0 0 4 0",
 };
 
 /// The four sizes in the app. An icon is drawn at 16 in a button or a field,

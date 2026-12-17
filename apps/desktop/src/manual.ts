@@ -18,6 +18,7 @@ export type ManualPage =
   | "store"
   | "settings"
   | "themes"
+  | "notifications"
   | "folders"
   | "browser"
   | "account"

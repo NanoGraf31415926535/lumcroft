@@ -11,6 +11,7 @@ import { initLanguage } from "./i18n";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { ADMIN_NAV_ITEM } from "./navigation";
+import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { revealPage } from "./page-ready";
 import { applyTheme, storedTheme } from "./theme";
 
@@ -554,7 +555,12 @@ function mountAdmin(): void {
   menuButton.append(icon("menu", { size: ICON_SIZE.inline }));
   const topTitle = el("h1", "app-top-title", "Admin");
   const topAction = el("div", "app-top-action");
-  appTop.append(menuButton, topTitle, topAction);
+  const topBell = el("a", "app-bell");
+  topBell.href = "/?page=notifications";
+  topBell.setAttribute("aria-label", "Notifications");
+  const topBellBadge = createBellBadge("app-bell-badge");
+  topBell.append(icon("bell", { size: ICON_SIZE.inline }), topBellBadge);
+  appTop.append(menuButton, topTitle, topBell, topAction);
 
   const rail = el("nav", "rail");
   rail.id = "app-sidebar";
@@ -582,7 +588,7 @@ function mountAdmin(): void {
     iconName: IconName,
     href: string,
     active = false,
-  ): void => {
+  ): HTMLAnchorElement => {
     const link = el("a", "rail-item");
     link.href = href;
     if (active) {
@@ -591,6 +597,7 @@ function mountAdmin(): void {
     link.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
     link.addEventListener("click", () => setNavOpen(false));
     rail.append(link);
+    return link;
   };
 
   addRail("Home", "home", "/");
@@ -598,6 +605,9 @@ function mountAdmin(): void {
   addRail("Store", "store", "/?page=store");
   addRail("Browser", "globe", "/?page=browser");
   addRail("Reading", "chart", "/?page=reading");
+  const notificationsLink = addRail("Notifications", "bell", "/?page=notifications");
+  const notificationsBadge = createBellBadge("rail-badge");
+  notificationsLink.append(notificationsBadge);
   addRail(ADMIN_NAV_ITEM.label, ADMIN_NAV_ITEM.icon, ADMIN_NAV_ITEM.href, true);
   addRail("Publisher", "store", "/publisher.html");
   rail.append(el("div", "rail-divider rail-group-divider"));
@@ -607,6 +617,10 @@ function mountAdmin(): void {
   addRail("Account", "person", "/shelf.html");
   rail.append(el("div", "rail-spacer"));
   rail.append(el("div", "rail-divider rail-end-divider"));
+  startUnreadWatch([
+    { bell: topBell, badge: topBellBadge },
+    { bell: notificationsLink, badge: notificationsBadge },
+  ]);
 
   const scrim = el("div", "rail-scrim");
   scrim.addEventListener("click", () => setNavOpen(false));

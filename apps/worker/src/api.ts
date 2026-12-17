@@ -20,6 +20,7 @@ import type { Db, Query } from "./db.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
+import { handleNotifications } from "./notifications.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
@@ -117,6 +118,12 @@ export async function handleApi(
     const publisher = await handlePublisher(request, path, env, db, owner, cors);
     if (publisher) {
       return publisher;
+    }
+    // The notifications of the signed in account. Every query is scoped to
+    // the session owner, never to an id from the request.
+    const notifications = await handleNotifications(request, path, db, owner, cors);
+    if (notifications) {
+      return notifications;
     }
     if (path === "/v1/me") {
       if (request.method === "GET") {

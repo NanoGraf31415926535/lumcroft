@@ -441,6 +441,9 @@ async function register(
              returning user_id`,
       values: [userId, email, secret.hash, secret.salt, secret.iterations],
     },
+    // The welcome notification of the new account. It is in the same
+    // transaction, so a refused sign up leaves no notification behind.
+    { text: "select pagefold_notifications_welcome()" },
   ];
   const rows = await db.run(userId, queries);
   if (!rows[1] || rows[1].length === 0) {

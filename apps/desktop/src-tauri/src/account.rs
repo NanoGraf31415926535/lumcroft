@@ -260,6 +260,176 @@ pub async fn save_reading_stats(
     ))
 }
 
+/// One in-app notification of the signed in account.
+#[derive(Clone, Serialize)]
+pub struct NotificationItem {
+    pub id: String,
+    pub kind: String,
+    pub tone: String,
+    pub title: String,
+    pub body: String,
+    pub link: Option<String>,
+    pub read: bool,
+    pub read_at: Option<String>,
+    pub created_at: String,
+}
+
+/// The notifications list and its unread count.
+#[derive(Clone, Serialize)]
+pub struct NotificationList {
+    pub unread: i64,
+    pub notifications: Vec<NotificationItem>,
+}
+
+/// The answer of marking one notification or all of them read.
+#[derive(Clone, Serialize)]
+pub struct NotificationResult {
+    pub updated: i64,
+    pub unread: i64,
+}
+
+fn notification_of(value: &serde_json::Value) -> Option<NotificationItem> {
+    let id = match value.get("id") {
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Number(number)) => number.to_string(),
+        _ => String::new(),
+    };
+    if id.is_empty() {
+        return None;
+    }
+    Some(NotificationItem {
+        id,
+        kind: value
+            .get("kind")
+            .and_then(|held| held.as_str())
+            .unwrap_or("update")
+            .to_string(),
+        tone: value
+            .get("tone")
+            .and_then(|held| held.as_str())
+            .unwrap_or("positive")
+            .to_string(),
+        title: value
+            .get("title")
+            .and_then(|held| held.as_str())
+            .unwrap_or("Update")
+            .to_string(),
+        body: value
+            .get("body")
+            .and_then(|held| held.as_str())
+            .unwrap_or("")
+            .to_string(),
+        link: value
+            .get("link")
+            .and_then(|held| held.as_str())
+            .map(|text| text.to_string()),
+        read: value
+            .get("read")
+            .and_then(|held| held.as_bool())
+            .unwrap_or(false),
+        read_at: value
+            .get("read_at")
+            .and_then(|held| held.as_str())
+            .map(|text| text.to_string()),
+        created_at: value
+            .get("created_at")
+            .and_then(|held| held.as_str())
+            .unwrap_or("")
+            .to_string(),
+    })
+}
+
+fn notification_result_of(body: &serde_json::Value) -> NotificationResult {
+    NotificationResult {
+        updated: body.get("updated").and_then(|held| held.as_i64()).unwrap_or(0),
+        unread: body.get("unread").and_then(|held| held.as_i64()).unwrap_or(0),
+    }
+}
+
+/// Every notification of the signed in account, newest first.
+#[tauri::command]
+pub async fn notifications_list(
+    state: tauri::State<'_, AppState>,
+) -> Result<NotificationList, String> {
+    let tokens = tokens(state.inner())?;
+    let reply = send(
+        "GET",
+        &format!("{}/v1/notifications", tokens.api),
+        Some(&tokens.token),
+        None,
+    )
+    .await?;
+    if reply.status != 200 {
+        return Err(sentence_of(
+            &reply,
+            "Your notifications could not be loaded.",
+        ));
+    }
+    let notifications = reply
+        .body
+        .get("notifications")
+        .and_then(|held| held.as_array())
+        .map(|rows| rows.iter().filter_map(notification_of).collect())
+        .unwrap_or_default();
+    let unread = reply
+        .body
+        .get("unread")
+        .and_then(|held| held.as_i64())
+        .unwrap_or(0);
+    Ok(NotificationList {
+        unread,
+        notifications,
+    })
+}
+
+/// Mark one notification of the signed in account as read.
+#[tauri::command]
+pub async fn notification_read(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<NotificationResult, String> {
+    if id.is_empty() || id.len() > 18 || !id.chars().all(|character| character.is_ascii_digit()) {
+        return Err("That notification was not found.".to_string());
+    }
+    let tokens = tokens(state.inner())?;
+    let reply = send(
+        "POST",
+        &format!("{}/v1/notifications/{}/read", tokens.api, id),
+        Some(&tokens.token),
+        None,
+    )
+    .await?;
+    if reply.status != 200 {
+        return Err(sentence_of(
+            &reply,
+            "That notification could not be marked as read.",
+        ));
+    }
+    Ok(notification_result_of(&reply.body))
+}
+
+/// Mark every notification of the signed in account as read.
+#[tauri::command]
+pub async fn notifications_read_all(
+    state: tauri::State<'_, AppState>,
+) -> Result<NotificationResult, String> {
+    let tokens = tokens(state.inner())?;
+    let reply = send(
+        "POST",
+        &format!("{}/v1/notifications/read-all", tokens.api),
+        Some(&tokens.token),
+        None,
+    )
+    .await?;
+    if reply.status != 200 {
+        return Err(sentence_of(
+            &reply,
+            "Your notifications could not be marked as read.",
+        ));
+    }
+    Ok(notification_result_of(&reply.body))
+}
+
 /// The account and the shelf the window can use right now.
 ///
 /// The admin flag is read live from `/v1/auth/me`, never from an old answer

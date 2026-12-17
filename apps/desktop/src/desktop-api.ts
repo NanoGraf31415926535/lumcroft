@@ -37,6 +37,8 @@ import type {
   Highlight,
   LibraryEntry,
   Note,
+  NotificationList,
+  NotificationReadResult,
   PageMark,
   PhoneFile,
   ReadingPosition,
@@ -209,6 +211,12 @@ export const desktopApi = {
     call<LibraryEntry[]>("save_position", { path, position }, demoBooks),
   readingSessions: () =>
     call<ReadingSession[]>("reading_sessions", undefined, demoReadingSessions),
+  notificationsList: () =>
+    call<NotificationList>("notifications_list", undefined, () => ({ unread: 0, notifications: [] })),
+  notificationRead: (id: string) =>
+    call<NotificationReadResult>("notification_read", { id }, () => ({ updated: 0, unread: 0 })),
+  notificationsReadAll: () =>
+    call<NotificationReadResult>("notifications_read_all", undefined, () => ({ updated: 0, unread: 0 })),
   readingStats: () => call<ReadingStatsDay[]>("reading_stats", undefined, demoReadingStats),
   saveReadingStats: (date: string, seconds: number, pages: number, booksFinished: number) =>
     call<ReadingStatsDay>(

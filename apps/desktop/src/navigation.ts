@@ -14,6 +14,7 @@ export interface RailItem {
     | "store"
     | "settings"
     | "themes"
+    | "notifications"
     | "help"
     | "contact"
     | "account";
@@ -32,6 +33,7 @@ export const RAIL_ITEMS: RailItem[] = [
   { route: "reading", label: "Reading", icon: "chart", group: "main" },
   { route: "settings", label: "Settings", icon: "settings", group: "more" },
   { route: "themes", label: "Themes", icon: "themes", group: "more" },
+  { route: "notifications", label: "Notifications", icon: "bell", group: "more" },
   { route: "help", label: "Help", icon: "help", group: "more" },
   { route: "contact", label: "Contact", icon: "mail", group: "more" },
   { route: "account", label: "Account", icon: "person", group: "more" },

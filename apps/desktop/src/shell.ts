@@ -31,6 +31,7 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, CatalogBook, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
+import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 import { publisherCatalogFromServer } from "./publisher-api";
 import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
@@ -43,6 +44,7 @@ export type Route =
   | "store"
   | "settings"
   | "themes"
+  | "notifications"
   | "folders"
   | "help"
   | "contact"
@@ -93,7 +95,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const wantedBook = searchParams.get("book");
   const shareCode = shareCodeFromPath(window.location.pathname);
   let shareState: "none" | "loading" | "missing" = shareCode === null ? "none" : "loading";
-  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "contact", "browser"];
+  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "notifications", "folders", "help", "contact", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
@@ -111,6 +113,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let statsModule: typeof import("./pages/stats").statsPage | null = null;
   let statsLoading = false;
   let statsError: string | null = null;
+  let notificationsModule: typeof import("./pages/notifications").notificationsPage | null = null;
+  let notificationsLoading = false;
+  let notificationsError: string | null = null;
   let guideHandle: { destroy(): void } | null = null;
   let guideStarted = false;
   // The first paint shows a calm skeleton until the shelf answers, so the
@@ -137,7 +142,14 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   topTitle.className = "app-top-title";
   const topAction = document.createElement("div");
   topAction.className = "app-top-action";
-  appTop.append(menuButton, topTitle, topAction);
+  const topBell = document.createElement("button");
+  topBell.type = "button";
+  topBell.className = "app-bell";
+  topBell.setAttribute("aria-label", "Notifications");
+  const topBellBadge = createBellBadge("app-bell-badge");
+  topBell.append(icon("bell", { size: ICON_SIZE.inline }), topBellBadge);
+  topBell.addEventListener("click", () => go("notifications"));
+  appTop.append(menuButton, topTitle, topBell, topAction);
 
   const rail = document.createElement("nav");
   rail.id = "app-sidebar";
@@ -157,6 +169,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   railHead.append(brand, closeButton);
   rail.append(railHead);
   const railButtons: { route: Route; button: HTMLButtonElement }[] = [];
+  let notificationsRailButton: HTMLButtonElement | null = null;
+  let notificationsRailBadge: HTMLElement | null = null;
 
   let navOpen = false;
   const setNavOpen = (open: boolean) => {
@@ -173,6 +187,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     button.type = "button";
     button.dataset.route = name;
     button.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
+    if (name === "notifications") {
+      notificationsRailButton = button;
+      notificationsRailBadge = createBellBadge("rail-badge");
+      button.append(notificationsRailBadge);
+    }
     button.addEventListener("click", () => go(name));
     if (name === "library" || name === "help") {
       button.dataset.guide = name;
@@ -266,6 +285,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     addRail(item.route, item.label, item.icon);
     previousGroup = item.group;
   }
+  const bellBindings = [{ bell: topBell, badge: topBellBadge }];
+  if (notificationsRailButton && notificationsRailBadge) {
+    bellBindings.push({ bell: notificationsRailButton, badge: notificationsRailBadge });
+  }
+  startUnreadWatch(bellBindings);
   refreshAccount();
   const onPageShow = (event: PageTransitionEvent) => {
     if (!shell.isConnected) {
@@ -672,6 +696,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "stats") {
       return statsView();
     }
+    if (route === "notifications") {
+      return notificationsView();
+    }
     if (route === "store") {
       return storePage(state, handlers);
     }
@@ -802,6 +829,51 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     return statsModule(state, handlers);
   };
 
+  const notificationsView = (): HTMLElement => {
+    if (notificationsError) {
+      const host = document.createElement("div");
+      host.className = "page";
+      const notice = document.createElement("p");
+      notice.className = "page-notice";
+      notice.textContent = `Notifications could not load. ${notificationsError}`;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "button";
+      retry.textContent = "Try again";
+      retry.addEventListener("click", () => {
+        notificationsError = null;
+        notificationsLoading = false;
+        paint();
+      });
+      host.append(notice, retry);
+      return host;
+    }
+    if (!notificationsModule) {
+      const host = loadingPage("Opening Notifications.");
+      if (!notificationsLoading) {
+        notificationsLoading = true;
+        void import("./pages/notifications")
+          .then((module) => {
+            notificationsModule = module.notificationsPage;
+            notificationsLoading = false;
+            if (route === "notifications") {
+              animateNextPage = true;
+              paint();
+            }
+          })
+          .catch((error) => {
+            notificationsLoading = false;
+            notificationsError = errorMessage(error);
+            if (route === "notifications") {
+              paint();
+            }
+          });
+      }
+      return host;
+    }
+    return notificationsModule(state, handlers);
+  };
+
   const openGuide = (replay: boolean) => {
     void import("./guide")
       .then(({ showGuide, startFirstRunGuide }) => {
@@ -827,6 +899,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     store: "Store",
     settings: "Settings",
     themes: "Themes",
+    notifications: "Notifications",
     folders: "Folder books",
     help: "Help",
     contact: "Contact",
@@ -885,6 +958,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       "store",
       "settings",
       "themes",
+      "notifications",
       "folders",
       "help",
       "contact",
@@ -931,6 +1005,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
       { label: "Go to Settings", hint: "G ,", icon: "settings", run: () => go("settings") },
       { label: "Go to Themes", hint: "G T", icon: "themes", run: () => go("themes") },
+      { label: "Go to Notifications", hint: "", icon: "bell", run: () => go("notifications") },
       { label: "Go to Help", hint: "G ?", icon: "help", run: () => go("help") },
       { label: "Go to Contact", hint: "G C", icon: "mail", run: () => go("contact") },
       { label: "Go to Account", hint: "G A", icon: "person", run: () => go("account") },

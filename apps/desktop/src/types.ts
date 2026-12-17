@@ -502,6 +502,31 @@ export interface ReaderTalk {
   fetched_at: number;
 }
 
+/// One in-app notification of the signed in account.
+export interface AppNotification {
+  id: string;
+  kind: string;
+  tone: "positive" | "negative";
+  title: string;
+  body: string;
+  link: string | null;
+  read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+/// The notifications list and its unread count.
+export interface NotificationList {
+  unread: number;
+  notifications: AppNotification[];
+}
+
+/// The answer of marking one notification or all of them read.
+export interface NotificationReadResult {
+  updated: number;
+  unread: number;
+}
+
 /// What the store knows after one search.
 export interface Catalog {
   books: CatalogBook[];

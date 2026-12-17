@@ -28,6 +28,7 @@ export type HelpPage =
   | "store"
   | "settings"
   | "themes"
+  | "notifications"
   | "folders"
   | "browser"
   | "account"

@@ -160,6 +160,68 @@ p {
   display: none;
 }
 
+/* The bell in the compact top bar and the unread badge on any bell. */
+.app-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--motion-hover) var(--motion-ease-enter),
+    background var(--motion-hover) var(--motion-ease-enter);
+}
+
+.app-bell:hover {
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.app-bell:active {
+  transform: scale(0.96);
+}
+
+.app-bell-badge,
+.rail-badge {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+
+.app-bell-badge[hidden],
+.rail-badge[hidden] {
+  display: none;
+}
+
+.rail-item {
+  position: relative;
+}
+
 .rail-scrim {
   display: none;
 }

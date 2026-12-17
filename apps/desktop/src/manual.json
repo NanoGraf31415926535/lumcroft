@@ -278,6 +278,21 @@
       ]
     },
     {
+      "id": "notifications",
+      "title": "Notifications",
+      "why": "Your account keeps a private list of updates about books, sales and payouts. Positive and negative items look different, and the bell shows how many are unread.",
+      "go": {
+        "label": "Open Notifications",
+        "page": "notifications"
+      },
+      "steps": [
+        "Choose the bell in the app header, or Notifications in the rail, to open the list.",
+        "Choose an item to mark it read. An item with Open also goes to the book or page it talks about.",
+        "Choose Mark all as read to clear the unread count at once.",
+        "The bell and the list check for new items while the app is open."
+      ]
+    },
+    {
       "id": "collections",
       "title": "Collections",
       "why": "Collections group books on your shelf so you can choose one group at a time.",
@@ -577,6 +592,10 @@
     {
       "state": "Help could not load",
       "fix": "Check your connection and choose Try again."
+    },
+    {
+      "state": "Notifications could not be loaded",
+      "fix": "Check your connection and choose Try again. Your notifications stay in your account."
     }
   ],
   "limits": [
@@ -1924,6 +1943,16 @@
       "label": "Stats",
       "where": "Library",
       "section": "reading-stats"
+    },
+    {
+      "label": "Notifications",
+      "where": "Rail",
+      "section": "notifications"
+    },
+    {
+      "label": "Mark all as read",
+      "where": "Notifications",
+      "section": "notifications"
     }
   ]
 }

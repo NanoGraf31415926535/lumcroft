@@ -30,6 +30,7 @@ const migrations = [
   "0012_clear_empty_reader_talk.sql",
   "0013_publisher.sql",
   "0014_share_codes.sql",
+  "0015_notifications.sql",
 ];
 
 const CODE_PATTERN = /^[A-HJ-KM-NP-Z2-9]{6}$/;

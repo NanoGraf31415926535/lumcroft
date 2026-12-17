@@ -16,6 +16,7 @@ import { defaultSettings } from "../settings-defaults";
 import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
 import type {
   Appearance,
+  AppNotification,
   Block,
   BookAbout,
   BookDetails,
@@ -31,6 +32,8 @@ import type {
   Highlight,
   LibraryEntry,
   Note,
+  NotificationList,
+  NotificationReadResult,
   PageMark,
   PhoneFile,
   ReadingPosition,
@@ -459,6 +462,68 @@ async function webStatsRequest(path: string, init: RequestInit = {}): Promise<Re
   return body;
 }
 
+async function webNotificationsRequest(
+  path: string,
+  init: RequestInit = {},
+): Promise<Record<string, unknown>> {
+  const headers = new Headers(init.headers);
+  if (init.body) {
+    headers.set("content-type", "application/json");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { ...init, headers, credentials: "include" });
+  } catch {
+    throw new Error("Your notifications cannot be reached. Check your connection and try again.");
+  }
+  if (response.status === 401) {
+    throw new Error("Your sign in has ended. Sign in again.");
+  }
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(
+      typeof body.error === "string" ? body.error : `The notifications service answered ${response.status}.`,
+    );
+  }
+  return body;
+}
+
+function notificationOf(value: unknown): AppNotification | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const held = value as Record<string, unknown>;
+  const id = typeof held.id === "string" ? held.id : typeof held.id === "number" ? String(held.id) : "";
+  if (!id) {
+    return null;
+  }
+  return {
+    id,
+    kind: typeof held.kind === "string" ? held.kind : "update",
+    tone: held.tone === "negative" ? "negative" : "positive",
+    title: typeof held.title === "string" ? held.title : "Update",
+    body: typeof held.body === "string" ? held.body : "",
+    link: typeof held.link === "string" && held.link ? held.link : null,
+    read: held.read === true,
+    read_at: typeof held.read_at === "string" ? held.read_at : null,
+    created_at: typeof held.created_at === "string" ? held.created_at : "",
+  };
+}
+
+function notificationListOf(body: Record<string, unknown>): NotificationList {
+  const rows = Array.isArray(body.notifications) ? body.notifications : [];
+  const notifications = rows.map(notificationOf).filter((item): item is AppNotification => item !== null);
+  const unread = typeof body.unread === "number" ? body.unread : notifications.filter((item) => !item.read).length;
+  return { unread, notifications };
+}
+
+function notificationResultOf(body: Record<string, unknown>): NotificationReadResult {
+  return {
+    updated: typeof body.updated === "number" ? body.updated : 0,
+    unread: typeof body.unread === "number" ? body.unread : 0,
+  };
+}
+
 async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
   const worker = workerUrl();
   if (!worker) {
@@ -788,6 +853,25 @@ export const webApi: Api = {
 
   readingSessions: async (): Promise<ReadingSession[]> => {
     return [...(await shelf()).sessions].sort((first, second) => second.start - first.start);
+  },
+
+  notificationsList: async (): Promise<NotificationList> => {
+    return notificationListOf(await webNotificationsRequest("/v1/notifications"));
+  },
+
+  notificationRead: async (id: string): Promise<NotificationReadResult> => {
+    return notificationResultOf(
+      await webNotificationsRequest(`/v1/notifications/${encodeURIComponent(id)}/read`, {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+  },
+
+  notificationsReadAll: async (): Promise<NotificationReadResult> => {
+    return notificationResultOf(
+      await webNotificationsRequest("/v1/notifications/read-all", { method: "POST", body: "{}" }),
+    );
   },
 
   readingStats: async (): Promise<ReadingStatsDay[]> => {

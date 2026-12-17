@@ -483,6 +483,10 @@ export async function collectRealControls(): Promise<RealControls> {
     ]),
   );
   put(
+    "Notifications",
+    fromSource("pages/notifications.ts", ["Mark all as read", "Try again"]),
+  );
+  put(
     "Help",
     fromDom(() => helpPage(state as never, handlers as never)),
   );

@@ -165,7 +165,7 @@
         "Open Type in the reader and find Margins and Text width under Page.",
         "Make the window wider, or lower Text width, until two pages fit side by side.",
         "The scrubber and the page label count the two pages together.",
-        "Under Settings turn Two-page spread on or off, or make the window narrow again for one page at a time."
+        "Two pages are on by default on a wide window. Under Settings turn Two-page spread off for one page at a time, or make the window narrow again."
       ]
     },
     {

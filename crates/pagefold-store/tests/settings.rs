@@ -10,7 +10,8 @@ fn read(text: &str) -> Settings {
 fn a_new_reader_starts_with_a_comfortable_page() {
     let mut settings = Settings::default();
     settings.clamp();
-    assert_eq!(settings.version, 2);
+    assert_eq!(settings.version, 3);
+    assert!(settings.spread);
     assert_eq!(settings.font_weight, 400);
     assert_eq!(settings.indent, 1.6);
     assert_eq!(settings.paragraph_spacing, 0.0);
@@ -26,7 +27,7 @@ fn an_old_file_with_no_indent_keeps_paragraph_space() {
     let mut settings =
         read(r#"{"version":1,"paragraph_indent":false,"font_size":21.0,"font_family":"sans"}"#);
     settings.clamp();
-    assert_eq!(settings.version, 2);
+    assert_eq!(settings.version, 3);
     assert_eq!(settings.indent, 0.0);
     assert_eq!(settings.paragraph_spacing, 0.85);
     assert_eq!(settings.font_size, 21.0);
@@ -62,6 +63,22 @@ fn a_new_file_keeps_its_own_type() {
         pagefold_store::Turn::Slide,
         "an old file slides"
     );
+}
+
+#[test]
+fn an_old_one_page_file_starts_with_two_pages() {
+    let mut settings = read(r#"{"version":2,"spread":false}"#);
+    settings.clamp();
+    assert_eq!(settings.version, 3);
+    assert!(settings.spread);
+}
+
+#[test]
+fn a_new_one_page_choice_is_kept() {
+    let mut settings = read(r#"{"version":3,"spread":false}"#);
+    settings.clamp();
+    assert_eq!(settings.version, 3);
+    assert!(!settings.spread);
 }
 
 #[test]

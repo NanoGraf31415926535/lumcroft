@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 /// Version 2 adds `font`, `font_weight`, `indent` and `paragraph_spacing`. An
 /// older file keeps the look it had: the indent and the paragraph space come
 /// from its `paragraph_indent` switch.
-pub const SETTINGS_VERSION: u32 = 2;
+/// Version 3 makes two pages the default on a wide window. An older file that
+/// kept one page had the old default, not always a choice.
+pub const SETTINGS_VERSION: u32 = 3;
 
 /// Font family choice for the book text.
 ///
@@ -161,6 +163,11 @@ impl Settings {
             // paragraphs. Keep the look that was chosen.
             self.indent = if self.paragraph_indent { 1.6 } else { 0.0 };
             self.paragraph_spacing = if self.paragraph_indent { 0.0 } else { 0.85 };
+        }
+        if self.version < 3 {
+            // The older default was one page. A file from before version 3
+            // starts with the new two-page default once.
+            self.spread = true;
         }
         if self.version < SETTINGS_VERSION {
             self.version = SETTINGS_VERSION;

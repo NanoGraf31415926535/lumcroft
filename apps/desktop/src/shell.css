@@ -13,7 +13,7 @@
 
 :root {
   /* The rail and the content column. */
-  --rail: 96px;
+  --rail: 200px;
   --content: 1120px;
   --gutter: 48px;
 
@@ -1755,6 +1755,49 @@ menu .section-title {
   color: var(--ink);
   font-size: var(--text-label);
   line-height: var(--text-body-lh);
+}
+
+/* ---------- a wide window: the rail reads as a list ---------- */
+
+@media (min-width: 761px) {
+  .rail {
+    gap: 6px;
+    padding: var(--space-xl) var(--space-md) var(--space-lg);
+  }
+
+  .rail-head {
+    margin-bottom: var(--space-lg);
+    padding-inline: var(--space-xs);
+  }
+
+  .rail-brand {
+    text-align: start;
+    font-size: var(--text-label);
+    letter-spacing: 0.12em;
+  }
+
+  .rail-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 var(--space-md);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .rail-item .rail-badge {
+    position: static;
+    margin-inline-start: auto;
+    flex: 0 0 auto;
+  }
+
+  .rail-key {
+    padding: 0 var(--space-xs);
+    text-align: start;
+  }
 }
 
 /* ---------- a narrow window ---------- */

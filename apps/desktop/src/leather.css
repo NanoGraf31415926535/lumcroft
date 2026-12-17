@@ -193,6 +193,13 @@ h4,
   color: var(--muted);
 }
 
+@media (min-width: 761px) {
+  .rail-item {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+}
+
 /* ---------- pages, headings and cards ---------- */
 
 .page {

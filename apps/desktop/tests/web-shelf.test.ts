@@ -318,6 +318,18 @@ test("reading settings, theme name and appearance survive an account reload", ()
   old.settings = { theme: "dark", font: "serif", size: 18, line_height: 1.5, margin: 1, layout: "single", extra: {} };
   const oldBack = shelfOfDocument(old);
   assert.equal(oldBack.theme, "ink");
+  // The old one-page default becomes two pages once; a new choice of one page
+  // is kept.
+  assert.equal(oldBack.settings.version, 3);
+  assert.equal(oldBack.settings.spread, true);
+  const chosen = shelfDocumentOf(state);
+  const chosenExtra = chosen.settings?.extra as Record<string, unknown>;
+  chosenExtra.pagefold_web_settings = JSON.stringify({
+    ...state.settings,
+    version: 3,
+    spread: false,
+  });
+  assert.equal(shelfOfDocument(chosen).settings.spread, false);
 });
 
 test("a book kept from the store keeps its text and reopens after a reload", () => {

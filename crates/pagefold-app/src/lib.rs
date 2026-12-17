@@ -770,7 +770,9 @@ pub fn settings(shelf: &Shelf) -> Result<Settings, String> {
         font_size: stored.size,
         line_height: stored.line_height,
         page_margin: (stored.margin * MARGIN_SCALE).round().max(8.0) as u32,
-        spread: stored.layout == "spread",
+        // The old shelf wrote "single" as its default. A chosen layout lives
+        // in APP_SETTINGS_KEY above, so this path starts with two pages.
+        spread: true,
         ..Settings::default()
     };
     found.clamp();

@@ -128,7 +128,7 @@ const documents = new Map<string, Document>();
 /// imports of its own.
 function startSettings(): Settings {
   return {
-    version: 2,
+    version: 3,
     font_family: "serif",
     font: "serif",
     font_size: 19,
@@ -532,12 +532,24 @@ function fromDocument(document: ShelfDocument): WebShelf {
   state.settings = { ...state.settings, ...flat };
   const packed = ((document.settings?.extra ?? {}) as Record<string, unknown>)
     .pagefold_web_settings;
+  let storedVersion = 2;
   if (typeof packed === "string") {
     try {
-      state.settings = { ...state.settings, ...(JSON.parse(packed) as Partial<Settings>) };
+      const stored = JSON.parse(packed) as Partial<Settings>;
+      state.settings = { ...state.settings, ...stored };
+      if (typeof stored.version === "number") {
+        storedVersion = stored.version;
+      }
     } catch {
       // A page this build cannot read starts from the defaults.
     }
+  }
+  // Version 2 kept the old one-page default from the shelf columns, even when
+  // the reader never chose one page. Version 3 starts with two pages on a
+  // wide window; a later choice of one page is kept as it is.
+  if (storedVersion < 3) {
+    state.settings.version = 3;
+    state.settings.spread = true;
   }
   const extra = (document.settings?.extra ?? {}) as Record<string, unknown>;
   const storedTheme =

@@ -10,7 +10,7 @@ import type { Settings } from "./types";
 /// The type and the page of a new reader.
 export function defaultSettings(): Settings {
   return {
-    version: 2,
+    version: 3,
     font_family: "serif",
     font: DEFAULT_FONT,
     font_size: 19,

@@ -391,7 +391,7 @@ fn default_margin() -> f32 {
 }
 
 fn default_layout() -> String {
-    "single".to_string()
+    "spread".to_string()
 }
 
 impl Default for Settings {

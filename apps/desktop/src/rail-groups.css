@@ -113,6 +113,43 @@
   display: none;
 }
 
+@media (min-width: 761px) {
+  .rail-groups {
+    gap: var(--space-md);
+  }
+
+  .rail-group + .rail-group {
+    padding-top: var(--space-md);
+    margin-top: var(--space-xs);
+  }
+
+  .rail-group-header {
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 var(--space-xs);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-align: start;
+  }
+
+  .rail-group-chevron {
+    margin-inline-start: auto;
+  }
+
+  .rail-group-badge {
+    position: static;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .rail-group-items {
+    gap: 6px;
+    padding-top: 4px;
+  }
+}
+
 @media (max-width: 760px) {
   .rail-groups {
     gap: var(--space-sm);

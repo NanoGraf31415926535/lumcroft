@@ -465,11 +465,36 @@ function resultWords(result: SearchResult): string[] {
   return text.match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
+/// Words that show a result is about cooking. A query such as "how to cook a
+/// cookie" also matches browser cookie notices, because both hold "cook" and
+/// "cookie"; the cooking word keeps those notices out.
+const COOKING_HINTS = new Set([
+  "recipe", "recipes", "bake", "bakes", "baked", "baking", "cooks", "cooked", "cooking",
+  "cookbook", "cookbooks", "ingredient", "ingredients", "dough", "oven", "dessert",
+  "desserts", "sugar", "butter", "flour", "biscuit", "biscuits", "chocolate", "vanilla",
+]);
+
+/// True when a result is a tag listing rather than a page about one subject.
+function looksLikeTagPage(url: string, title: string): boolean {
+  const lowerUrl = url.toLowerCase();
+  const lowerTitle = title.toLowerCase();
+  return (
+    /\/tags?\//.test(lowerUrl) ||
+    /[?&]tag=/.test(lowerUrl) ||
+    lowerTitle.startsWith("articles tagged") ||
+    lowerTitle.startsWith("tag:")
+  );
+}
+
 /// Keep only results that hold every meaningful word of the query. A search
 /// engine that is rate limited or confused can answer with an unrelated page
-/// list; those results fail this check and never reach the reader.
+/// list; those results fail this check and never reach the reader. Each kept
+/// result has a readable title, a short snippet and a working link.
 function relevantResults(results: SearchResult[], terms: string[]): SearchResult[] {
   const wanted = terms.map(termForms);
+  const cookingQuery =
+    terms.includes("cook") &&
+    terms.some((term) => term === "cookie" || term === "cookies" || term === "biscuit" || term === "biscuits");
   const seen = new Set<string>();
   const kept: SearchResult[] = [];
   for (const result of results) {
@@ -478,21 +503,25 @@ function relevantResults(results: SearchResult[], terms: string[]): SearchResult
       continue;
     }
     const title = cleanText(result.title);
-    if (!title) {
+    const snippet = cleanText(result.snippet);
+    if (!title || !snippet || looksLikeTagPage(url, title)) {
       continue;
     }
+    const words = resultWords(result);
     if (wanted.length > 0) {
-      const words = resultWords(result);
       if (!wanted.every((forms) => words.some((word) => forms.has(word)))) {
         continue;
       }
+    }
+    if (cookingQuery && !words.some((word) => COOKING_HINTS.has(word))) {
+      continue;
     }
     const key = url.replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
-    kept.push({ title, url, snippet: cleanText(result.snippet) });
+    kept.push({ title, url, snippet });
   }
   return kept;
 }

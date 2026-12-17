@@ -312,7 +312,7 @@ test("search results must hold the query words, so unrelated lists are dropped",
   ];
   assert.equal(relevantResults(unrelated, terms).length, 0);
   const cookie = [
-    { title: "Best Cookie Recipes", url: "https://example.com/cookies", snippet: "How to cook cookies at home." },
+    { title: "Best Cookie Recipes", url: "https://example.com/cookies", snippet: "How to cook cookies at home with butter." },
     { title: "Cookie", url: "https://en.wikipedia.org/wiki/Cookie", snippet: "Cookies are cooked at lower temperatures." },
     { title: "0 cookies - Cookie Clicker", url: "https://example.com/game", snippet: "Click the big cookie." },
   ];

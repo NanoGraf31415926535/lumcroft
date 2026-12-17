@@ -13,9 +13,7 @@ import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
-import { storeBookPage } from "./pages/store-book";
 import type { PageHandlers } from "./pages/mod";
-import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
 import type { CatalogBook } from "./types";
 
 await initLanguage();
@@ -28,12 +26,14 @@ if ("serviceWorker" in navigator) {
 }
 
 const app = document.querySelector<HTMLElement>("#app");
-const shareCode = shareCodeFromPath(window.location.pathname);
+// A share link is `/b/<CODE>`. The share page code loads only for that path, so
+// the landing page keeps its small first load.
+const isSharePath = /^\/b(?:\/|$)/.test(window.location.pathname);
 
 // The frame paints at once, so the first screen is never empty. The account is
 // read behind it: a quick answer keeps a signed in visitor from seeing the
 // landing page at all, and a slow one still gets the page while it loads.
-mountFrame({ active: shareCode !== null ? "store" : "home" });
+mountFrame({ active: isSharePath ? "store" : "home" });
 
 let painted = false;
 let portal = false;
@@ -88,35 +88,65 @@ const paintShare = () => {
   loading.append(line);
   app.replaceChildren(loading);
   revealPage();
-  if (!shareCode) {
-    app.replaceChildren(shareNotFoundPanel({ signedIn: false }));
-    return;
-  }
-  void resolveShareCode(shareCode)
-    .then((book) => {
+  void Promise.all([import("./share-book"), import("./pages/store-book")])
+    .then(async ([share, store]) => {
       if (portal || !app || !app.isConnected) {
         return;
       }
-      app.replaceChildren(storeBookPage(book, publicHandlers));
-      document.title = book.title;
+      const shareCode = share.shareCodeFromPath(window.location.pathname);
+      if (!shareCode) {
+        app.replaceChildren(share.shareNotFoundPanel({ signedIn: false }));
+        document.title = "Book not found - Pagefold";
+        return;
+      }
+      try {
+        const book = await share.resolveShareCode(shareCode);
+        if (portal || !app || !app.isConnected) {
+          return;
+        }
+        app.replaceChildren(store.storeBookPage(book, publicHandlers));
+        document.title = book.title;
+      } catch {
+        if (portal || !app || !app.isConnected) {
+          return;
+        }
+        app.replaceChildren(share.shareNotFoundPanel({ signedIn: false }));
+        document.title = "Book not found - Pagefold";
+      }
     })
     .catch(() => {
       if (portal || !app || !app.isConnected) {
         return;
       }
-      app.replaceChildren(shareNotFoundPanel({ signedIn: false }));
+      const fallback = document.createElement("div");
+      fallback.className = "page share-missing";
+      const card = document.createElement("section");
+      card.className = "share-missing-card";
+      const title = document.createElement("h1");
+      title.className = "details-title";
+      title.textContent = "Book not found";
+      const text = document.createElement("p");
+      text.className = "share-missing-text";
+      text.textContent = "This share link does not point to a published book.";
+      const store = document.createElement("a");
+      store.className = "button share-store-link";
+      store.href = "/#store";
+      store.textContent = "Go to the store";
+      card.append(title, text, store);
+      fallback.append(card);
+      app.replaceChildren(fallback);
       document.title = "Book not found - Pagefold";
     });
 };
 
-const grace = window.setTimeout(shareCode !== null ? paintShare : paintLanding, 300);
+const grace = window.setTimeout(isSharePath ? paintShare : paintLanding, 300);
 
 void authMe()
   .catch(() => ({ signed_in: false, email: null, user_id: null, is_admin: false }))
   .then(async (account) => {
     window.clearTimeout(grace);
     if (!account.signed_in) {
-      if (shareCode !== null) {
+      if (isSharePath) {
         paintShare();
       } else {
         paintLanding();
@@ -146,11 +176,11 @@ void authMe()
         portal = false;
         painted = false;
         document.body.classList.remove("is-portal");
-        mountFrame({ active: shareCode !== null ? "store" : "home" });
+        mountFrame({ active: isSharePath ? "store" : "home" });
         if (app) {
           app.replaceChildren();
         }
-        if (shareCode !== null) {
+        if (isSharePath) {
           paintShare();
         } else {
           paintLanding();

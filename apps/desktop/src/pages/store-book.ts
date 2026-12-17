@@ -218,9 +218,23 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   about.append(description);
   body.append(about);
 
+  // Pagefold ratings are separate from the external Reddit comments below.
+  const ratings = element("section", "pagefold-ratings");
+  const pagefoldCount = book.rating_count ?? 0;
+  const pagefoldRating =
+    pagefoldCount > 0
+      ? `${String(pagefoldCount)} Pagefold ${pagefoldCount === 1 ? "rating" : "ratings"} · average ★ ${(book.average_rating ?? 0).toFixed(1)}`
+      : "No Pagefold ratings yet";
+  ratings.append(
+    element("h2", "section-title", "Pagefold ratings"),
+    element("p", "pagefold-ratings-note", pagefoldRating),
+  );
+  body.append(ratings);
+
   const talk = element("section", "reader-talk");
-  talk.append(element("h2", "section-title", "What readers say"));
-  const talkNote = element("p", "reader-talk-note", "Looking for what readers say.");
+  talk.append(element("h2", "section-title", "From Reddit (external)"));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Pagefold reviews."));
+  const talkNote = element("p", "reader-talk-note", "Looking for Reddit comments.");
   const talkList = element("div", "reader-talk-list");
   talk.append(talkNote, talkList);
   body.append(talk);
@@ -382,7 +396,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
           }
           talkList.replaceChildren();
           if (answer.posts.length === 0) {
-            talkNote.textContent = "No posts were found for this book.";
+            talkNote.textContent = "No Reddit comments were found for this book.";
             return;
           }
           talkNote.textContent =
@@ -390,7 +404,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
               ? "From Hacker News. Reddit did not answer."
               : "From Reddit.";
           if (answer.translated) {
-            talkNote.textContent += " Some posts are translated.";
+            talkNote.textContent += " Some comments are translated.";
           }
           for (const post of answer.posts) {
             talkList.append(postOf(post));
@@ -400,7 +414,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
           if (!page.isConnected) {
             return;
           }
-          talkNote.textContent = "Reader talk is not available right now.";
+          talkNote.textContent = "Reddit comments are not available right now.";
         });
     }, 0);
   });
@@ -519,8 +533,6 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
     book.is_free === false ? pounds(book.price_pence ?? 0) : "Free",
   );
   priceRow.append(priceTag);
-  const ratingText = element("span", "publisher-book-rating", "");
-  priceRow.append(ratingText);
   body.append(priceRow);
 
   const actions = element("div", "details-actions publisher-book-actions");
@@ -567,12 +579,18 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   about.append(description);
   body.append(about);
 
+  const ratings = element("section", "pagefold-ratings");
+  const ratingText = element("p", "pagefold-ratings-note", "No Pagefold ratings yet");
+  ratings.append(element("h2", "section-title", "Pagefold ratings"), ratingText);
+  body.append(ratings);
+
   const previewSection = element("section", "publisher-preview");
   previewSection.hidden = true;
   body.append(previewSection);
 
   const talk = element("section", "reader-talk publisher-talk");
-  talk.append(element("h2", "section-title", "What readers say"));
+  talk.append(element("h2", "section-title", "From Reddit (external)"));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Pagefold reviews."));
   const talkConsent = element("p", "publisher-talk-consent", "");
   const talkNote = element("p", "reader-talk-note", "");
   const talkList = element("div", "reader-talk-list");
@@ -685,8 +703,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
         priceTag.className = `publisher-book-price${info.is_free ? " is-free" : " is-paid"}`;
         ratingText.textContent =
           info.rating_count > 0
-            ? `★ ${info.average_rating.toFixed(1)} from ${String(info.rating_count)} ${info.rating_count === 1 ? "rating" : "ratings"}`
-            : "No ratings yet";
+            ? `${String(info.rating_count)} Pagefold ${info.rating_count === 1 ? "rating" : "ratings"} · average ★ ${info.average_rating.toFixed(1)}`
+            : "No Pagefold ratings yet";
         description.textContent = info.description?.trim() || "The publisher did not add a description.";
         if (!info.is_free && !info.owned && !inLibrary && info.preview) {
           trackPreview(info.preview.chapters ?? [], info.preview.percent ?? 10);
@@ -700,7 +718,7 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
         if (info.feedback_consent_reddit) {
           topicTalk(info);
         } else {
-          talkNote.textContent = "Reader talk is off for this book.";
+          talkNote.textContent = "Reddit comments are off for this book.";
           talkList.replaceChildren();
         }
       }
@@ -716,27 +734,27 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   };
 
   const topicTalk = (info: NonNullable<StoreBookDetails["publisher"]>) => {
-    talkNote.textContent = "Looking for what readers say.";
+    talkNote.textContent = "Looking for Reddit comments.";
     void talkForPublisherBook(rawId, info.title, info.author, currentLanguage())
       .then((answer) => {
         if (!page.isConnected) return;
         talkList.replaceChildren();
         if (answer.allowed === false) {
-          talkNote.textContent = "Reader talk is off for this book.";
+          talkNote.textContent = "Reddit comments are off for this book.";
           return;
         }
         if (answer.posts.length === 0) {
-          talkNote.textContent = "No posts were found for this book.";
+          talkNote.textContent = "No Reddit comments were found for this book.";
           return;
         }
         talkNote.textContent =
           answer.source === "hacker-news" ? "From Hacker News. Reddit did not answer." : "From Reddit.";
-        if (answer.translated) talkNote.textContent += " Some posts are translated.";
+        if (answer.translated) talkNote.textContent += " Some comments are translated.";
         for (const post of answer.posts) talkList.append(postOf(post));
       })
       .catch(() => {
         if (!page.isConnected) return;
-        talkNote.textContent = "Reader talk is not available right now.";
+        talkNote.textContent = "Reddit comments are not available right now.";
       });
   };
 

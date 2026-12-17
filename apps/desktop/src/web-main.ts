@@ -84,7 +84,6 @@ const publicHandlers: PageHandlers = {
   goPage: () => undefined,
   openReaderPanel: () => window.location.assign(signInUrl),
   goHelp: () => window.location.assign("/help.html"),
-  goStats: () => window.location.assign(signInUrl),
   replayGuide: () => undefined,
   storeAdded: () => undefined,
   openStoreBook: (book: CatalogBook) => {

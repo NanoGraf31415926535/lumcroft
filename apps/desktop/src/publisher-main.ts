@@ -13,6 +13,8 @@ import type { IconName } from "./icons";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM } from "./navigation";
 import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { revealPage } from "./page-ready";
+import { mountFrame } from "./site/frame";
+import { SITE } from "./site-info";
 import { openShareSheet } from "./share-book";
 import { applyTheme, storedTheme } from "./theme";
 import { parseEpub, parsePdf } from "./platform/web-parse";
@@ -140,6 +142,161 @@ function displayNotFound(): void {
   box.append(el("p", "admin-denied-mark", "404"), el("h1", "admin-denied-title", "Not found"));
   main.append(box);
   root.replaceChildren(main);
+  revealPage();
+}
+
+// ---------------------------------------------------------------------------
+// The money in plain words: one worked example and the rules around it
+// ---------------------------------------------------------------------------
+
+const EXAMPLE_ROWS: [string, string][] = [
+  ["Book price", "£9.99"],
+  ["Stripe fee (UK card, 1.5% + 20p)", "£0.35"],
+  ["Refunds in the month", "£0.00"],
+  ["Net revenue (price minus fee minus refunds)", "£9.64"],
+  ["Writer's 50% share", "£4.82"],
+  ["Pagefold's 50% share", "£4.82"],
+];
+
+const MONEY_POINTS = [
+  "Non-exclusive. You can publish the same book elsewhere.",
+  "You keep your rights. Pagefold only gets the right to sell and deliver the book on Pagefold.",
+  "You can unpublish at any time. Buyers keep access to what they already bought.",
+  "Payouts are manual, once a month, after the calendar month ends. The writer's share is sent by bank transfer, and the month is marked paid with a reference and date. Pagefold does not send automatic Stripe payouts.",
+  "Net revenue is the book price minus Stripe fees minus refunds. Pagefold and the writer split it 50/50.",
+  "Pagefold may remove a book or hold it from the store for rights or abuse problems.",
+];
+
+function exampleList(): HTMLElement {
+  const list = el("dl", "pub-example");
+  for (const [name, value] of EXAMPLE_ROWS) {
+    const row = el("div", "pub-example-row");
+    row.append(el("dt", "", name), el("dd", "", value));
+    list.append(row);
+  }
+  return list;
+}
+
+function examplePoints(): HTMLElement {
+  const list = el("ul", "pub-example-points");
+  for (const point of MONEY_POINTS) list.append(el("li", "", point));
+  return list;
+}
+
+/// The signed-in publisher and admin see the same worked example at the top.
+function publisherGuideCard(): HTMLElement {
+  const wrap = el("div", "pub-guide");
+  wrap.append(
+    el(
+      "p",
+      "admin-inline-note",
+      "Worked example: a £9.99 book sold once in a month with no refunds. Stripe's fee depends on the card and the country. Refunds are taken off before the split.",
+    ),
+    exampleList(),
+    examplePoints(),
+  );
+  return card("Publishing and the money", "Non-exclusive, you keep your rights, payouts are manual each month", wrap);
+}
+
+/// The public Publish on Pagefold page. Signed-out visitors and readers see
+/// this page instead of a 404, so the writer path is visible from the site.
+function displayPublisherPublic(): void {
+  if (!root) return;
+  document.title = "Publish on Pagefold";
+  document.body.classList.add("site-doc");
+  mountFrame({});
+  const page = el("main", "site-main site-narrow publisher-public");
+  page.id = "main";
+
+  const head = el("div", "page-intro");
+  head.append(
+    el("p", "hero-kicker", "For writers"),
+    el("h1", "page-title", "Publish on Pagefold"),
+    el(
+      "p",
+      "page-lead",
+      "Sell an EPUB or PDF on Pagefold, or give it away free. Publishing is non-exclusive, you keep your rights, and you can unpublish at any time.",
+    ),
+  );
+  const actions = el("div", "hero-actions");
+  const create = el("a", "site-button site-button-large", "Create a publisher account");
+  create.href = "/signin.html?create=1";
+  const signin = el("a", "site-button quiet", "Sign in");
+  signin.href = "/signin.html";
+  actions.append(create, signin);
+  head.append(actions);
+  page.append(head);
+
+  const how = el("section", "site-section");
+  how.append(el("h2", "site-section-title", "How publishing works"));
+  const steps = el("div", "step-grid");
+  const stepData: [string, string, string][] = [
+    ["1", "Make a publisher account", "Choose Publisher when you create your account, then accept the plain-English publisher terms."],
+    ["2", "Upload your book", "An EPUB or PDF up to 16 MB, free or priced from £0.99 to £99.99 in GBP."],
+    ["3", "Review, then the store", "Pagefold reviews new books and changes. Approved books appear in the store, including the New from writers shelf."],
+  ];
+  for (const [number, title, line] of stepData) {
+    const item = el("div", "step");
+    item.append(el("span", "step-number", number), el("h3", "step-title", title), el("p", "step-line", line));
+    steps.append(item);
+  }
+  how.append(steps);
+  page.append(how);
+
+  const money = el("section", "site-section publisher-money");
+  money.append(
+    el("h2", "site-section-title", "The money in plain words"),
+    el(
+      "p",
+      "site-section-line",
+      "Worked example: a £9.99 book sold once in a month with no refunds.",
+    ),
+    exampleList(),
+    el(
+      "p",
+      "site-section-line",
+      "Example only. The Stripe fee depends on the card and the country. Refunds are taken off before the split.",
+    ),
+    examplePoints(),
+  );
+  page.append(money);
+
+  const need = el("section", "site-section");
+  need.append(
+    el("h2", "site-section-title", "What you need"),
+    el(
+      "p",
+      "site-section-line",
+      "An EPUB or PDF file up to 16 MB, a title, an author name and a price. The store already has free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive, and approved books from writers sit on the New from writers shelf. Library borrowing is not connected yet.",
+    ),
+    el(
+      "p",
+      "site-section-line",
+      "Reddit feedback is off unless you allow it for a book. The monthly statement in your publisher dashboard shows sales, Stripe fees, refunds, net revenue and the 50/50 split.",
+    ),
+  );
+  page.append(need);
+
+  const call = el("section", "site-call");
+  call.append(
+    el("h2", "site-call-title", "Ready to publish?"),
+    el("p", "site-call-line", "Create a publisher account, or sign in if you already have one."),
+  );
+  const callActions = el("div", "hero-actions");
+  const createAgain = el("a", "site-button site-button-large", "Create a publisher account");
+  createAgain.href = "/signin.html?create=1";
+  const signinAgain = el("a", "site-button quiet", "Sign in");
+  signinAgain.href = "/signin.html";
+  callActions.append(createAgain, signinAgain);
+  call.append(callActions);
+  const contact = el("p", "site-call-help");
+  const mail = el("a", undefined, SITE.email);
+  mail.href = `mailto:${SITE.email}`;
+  contact.append(document.createTextNode("Questions? Write to "), mail, document.createTextNode(". Artem usually replies within one day."));
+  call.append(contact);
+  page.append(call);
+
+  root.replaceChildren(page);
   revealPage();
 }
 
@@ -318,6 +475,7 @@ function drawBody(): void {
     );
     target.append(card("Stripe payments", "Worker secrets", body));
   }
+  target.append(publisherGuideCard());
   target.append(totalsCard(data));
   target.append(chartCard(data));
   target.append(booksCard(data));
@@ -393,7 +551,7 @@ function totalsCard(data: Dashboard): HTMLElement {
     metric(
       "Average rating",
       t.rating_count > 0 ? t.average_rating.toFixed(1) : "—",
-      t.rating_count > 0 ? `${numberText(t.rating_count)} ratings` : "No ratings yet",
+      t.rating_count > 0 ? `${numberText(t.rating_count)} ratings` : "No Pagefold ratings yet",
     ),
     metric("Preview reads", numberText(t.preview_reads), "Times a paid preview was opened"),
   );
@@ -1529,7 +1687,9 @@ async function start(): Promise<void> {
   if (!root) return;
   const found = await authMe().catch(() => null);
   if (!found || !found.signed_in || !isPublisherRole(found.role, found.is_admin)) {
-    displayNotFound();
+    // The page is public now: visitors and readers see what publishing offers
+    // and how the money works, instead of a 404.
+    displayPublisherPublic();
     return;
   }
   account = found;

@@ -2202,6 +2202,13 @@ menu .section-title {
   display: none;
 }
 
+.details-sync-note {
+  margin: var(--space-lg) 0 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
 .details-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

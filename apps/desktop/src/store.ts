@@ -1,4 +1,4 @@
-// The Store page: free public domain books from four sources and books from writers.
+// The Store page: free public domain books from three sources and books from writers.
 //
 // The list comes from the bundled index, so search and the subject filter work
 // with no network. A word also asks the live sources. Add downloads the book
@@ -11,6 +11,7 @@ import { icon, ICON_SIZE } from "./icons";
 import { currentLanguage } from "./i18n";
 import { countsText } from "./counts";
 import { shareCodeForm } from "./share-book";
+import { SITE } from "./site-info";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
@@ -34,10 +35,6 @@ const SOURCES: Record<string, { name: string; rights: string }> = {
   archive: {
     name: "Internet Archive",
     rights: "The uploader marked this item public domain. Check the law of your own country.",
-  },
-  ebooksgratuits: {
-    name: "Ebooks libres et gratuits",
-    rights: "Public domain in France. Check the law of your own country.",
   },
 };
 
@@ -167,8 +164,8 @@ function cardOf(
   if (isPublisher) {
     const rating =
       (book.rating_count ?? 0) > 0
-        ? `★ ${(book.average_rating ?? 0).toFixed(1)} (${String(book.rating_count)})`
-        : "No ratings yet";
+        ? `★ ${(book.average_rating ?? 0).toFixed(1)} (${String(book.rating_count)} ${book.rating_count === 1 ? "rating" : "ratings"})`
+        : "No Pagefold ratings yet";
     const counts = element(
       "p",
       "store-counts",
@@ -312,9 +309,14 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     element(
       "p",
       "subtle",
-      "Free public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits, and books from writers. Some are free and some have a price set by the writer.",
+      "Free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive, and books from writers. Some are free and some have a price set by the writer.",
     ),
   );
+  const publishNote = element("p", "store-publish");
+  const publishLink = element("a", undefined, "Publish on Pagefold");
+  publishLink.href = SITE.publisher;
+  publishNote.append(document.createTextNode("Are you a writer? "), publishLink, document.createTextNode("."));
+  words.append(publishNote);
   head.append(words);
   page.append(head);
 
@@ -351,6 +353,19 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     subjects.append(chip);
   }
   page.append(subjects);
+
+  // Approved books from writers get a small shelf of their own at the top of
+  // the unfiltered store. A search or subject chip folds them into the grid.
+  const writers = element("section", "store-writers");
+  writers.hidden = true;
+  const writersHead = element("div", "section-head");
+  writersHead.append(
+    element("h2", "section-title", "New from writers"),
+    element("p", "toolbar-note", "Approved books from writers on Pagefold, free and priced."),
+  );
+  const writersGrid = element("div", "store-grid");
+  writers.append(writersHead, writersGrid);
+  page.append(writers);
 
   const grid = element("div", "store-grid");
   page.append(grid);
@@ -421,6 +436,8 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     }
     grid.replaceChildren();
     more.replaceChildren();
+    writers.hidden = true;
+    writersGrid.replaceChildren();
     if (!catalog) {
       return;
     }
@@ -442,16 +459,32 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       grid.append(empty);
       return;
     }
-    for (const book of catalog.books.slice(0, shown)) {
+    const writerBooks = catalog.books.filter((book) => book.source === "publisher");
+    const showWriters = !query.trim() && subject === null && writerBooks.length > 0;
+    if (showWriters) {
+      writers.hidden = false;
+      for (const book of writerBooks) {
+        writersGrid.append(
+          cardOf(book, adding, failed, progress, paint, retry, (entry) => {
+            handlers.storeAdded(entry);
+          }, languages, handlers.openStoreBook),
+        );
+      }
+      loadLanguages(writerBooks);
+    }
+    const shelfBooks = showWriters
+      ? catalog.books.filter((book) => book.source !== "publisher")
+      : catalog.books;
+    for (const book of shelfBooks.slice(0, shown)) {
       grid.append(
         cardOf(book, adding, failed, progress, paint, retry, (entry) => {
           handlers.storeAdded(entry);
         }, languages, handlers.openStoreBook),
       );
     }
-    loadLanguages(catalog.books.slice(0, shown));
-    if (total > shown) {
-      const button = element("button", "button", `Show ${Math.min(PAGE, total - shown)} more`);
+    loadLanguages(shelfBooks.slice(0, shown));
+    if (shelfBooks.length > shown) {
+      const button = element("button", "button", `Show ${Math.min(PAGE, shelfBooks.length - shown)} more`);
       button.type = "button";
       button.addEventListener("click", () => {
         shown += PAGE;

@@ -125,6 +125,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
     footColumn("Product", [
       { label: "Home", href: "/" },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
+      { label: "Publish on Pagefold", href: SITE.publisher },
       { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },
     ]),

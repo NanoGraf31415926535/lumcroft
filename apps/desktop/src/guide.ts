@@ -32,7 +32,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     id: "add",
     title: "Add a book",
-    text: "Choose Open a file to add a book from this device. Store, Folder books and Browser add books too.",
+    text: "Choose Open a file to add a book from this device. Store and Browser add books too. Folder books is desktop-only.",
     target: '[data-guide="add"]',
   },
   {

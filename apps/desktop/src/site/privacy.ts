@@ -45,11 +45,21 @@ const PARTS: Part[] = [
     ],
   },
   {
+    title: "What leaves Pagefold",
+    lines: [
+      "Translated text goes to a translation service. Pagefold sends the chapter through its own service first, which passes it to Google Translate; if that is unavailable, the browser asks Google Translate directly.",
+      "Dictionary words go to dictionaryapi.dev, and the answer is kept on your device for next time.",
+      "Reddit comments load only when you allow them: on a public-domain store book when reader talk loads, and for a publisher book only when the publisher allowed Reddit feedback.",
+      "The Ask AI panel sends the passage or question you give it through Pagefold's AI service.",
+      "A pasted web page is fetched by Pagefold's fetch service. A store download comes from the book's public source.",
+    ],
+  },
+  {
     title: "What Pagefold does not do",
     lines: [
       "There are no adverts and no trackers, and no data is sold or shared for marketing. Cloudflare, the host, may count visits without cookies.",
       "No tracker follows you from another site. The page loads its own files and the fonts that come with it.",
-      "A book you open from your own files is sent to the shelf service only when you add it there.",
+      "A book you open from your own files is kept on the device where you opened it and is not copied to another device. Store books and saved pages live with your account.",
     ],
   },
   {
@@ -72,7 +82,7 @@ export function privacyPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "Plain words about the data Pagefold keeps, who keeps it, and how to remove it. Last changed 14 December 2026.",
+      "Plain words about the data Pagefold keeps, who keeps it, and how to remove it. Last changed 17 December 2026.",
     ),
   );
   page.append(head);

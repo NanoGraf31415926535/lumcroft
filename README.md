@@ -24,42 +24,13 @@ On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
 | `crates/pagefold-cli` | Reads books and uses the shelf from the shell |
 | `apps/desktop` | Tauri 2 reader for desktop and iPhone |
 
-Supported now:
+## Formats
 
-| Format | Endings | What Pagefold does |
-| --- | --- | --- |
-| Plain text | txt, text | Encoding detection, then length based chapters |
-| Logs | log, out, err | Line based text, shown as text |
-| Markdown | md, markdown, mdown, mkd | CommonMark, headings become chapters |
-| HTML | html, htm, xhtml | Chapters from h1 to h3, title, author and language |
-| EPUB | epub | Spine items become chapters, cover image, metadata |
-| DOCX | docx | Headings, lists, tables, hyperlinks and inline pictures |
-| Old Word | doc | Detected and answered with advice to save as DOCX or RTF |
-| PDF | pdf | Text layer reflowed into one book, metadata, first-page cover, original pages in the reader |
-| Images | png, jpg, jpeg, gif, webp, bmp, tif, tiff, svg, avif | One page document with the image |
-| Kindle | mobi, prc, azw, azw3 | PalmDOC, MOBI and HUFF/CDIC records, HTML cleaned, pictures |
-| FB2 | fb2 | Sections as chapters, notes at the end, base64 pictures |
-| RTF | rtf | Text runs, bold, italic, headings, unicode and codepage escapes |
-| ODT | odt, ott | Heading chapters, lists, tables, pictures |
-| ODS | ods, ots | One chapter per sheet, first row as the header |
-| CSV | csv | Delimiter sniffing, first row as the header, up to 20 000 rows |
-| TSV | tsv | The same as CSV with tabs |
-| XLSX | xlsx, xlsm | One chapter per sheet, shared strings, values as text |
-| JSON | json | Pretty printed, monospace |
-| YAML | yaml, yml | Indented source kept, monospace |
-| Comics | cbz | One chapter per picture, natural page order |
-| Comics in RAR | cbr | Detected, answered with advice to unpack or save as CBZ |
-| Slides | pptx | One chapter per slide, bullets, pictures, speaker notes |
-| Subtitles | srt, vtt | Time stamps kept as small labels |
-| Lyrics | lrc | Time stamps kept as small labels |
-| Anything else | any other ending | Valid text is shown in a monospace block, truly binary files get a clear message |
-
-`cargo run -p pagefold-cli -- formats` prints the same list from the command
-line.
-
-Not supported yet: old Office files (`.doc`, `.xls`, `.ppt`) and RAR comics.
-Both are detected and answer with what to do instead: save as DOCX or RTF, or
-unpack the archive.
+EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF
+in the browser. The desktop app and the CLI also read other file types the Rust
+core understands; `cargo run -p pagefold-cli -- formats` prints the full list with
+endings. Old Office files (`.doc`, `.xls`, `.ppt`) and RAR comics are not
+supported yet and answer with what to do instead.
 
 ## Document model
 

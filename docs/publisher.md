@@ -4,7 +4,7 @@ Pagefold has three account roles in `pagefold_users`: reader, publisher and admi
 
 ## Publisher page
 
-The publisher page is `publisher.html` (for example `https://pagefold-23p.pages.dev/publisher.html`). It is not linked for readers. The page and every `/v1/publisher/*` API check the role on the server: readers get a 404-style denial, publishers see only their own books and stats, and admins see all books, the review queue, monthly split reports and payouts. Admins can open a publisher's books from the admin page.
+The publisher page is `publisher.html` (for example `https://pagefold-23p.pages.dev/publisher.html`). It is linked publicly as \"Publish on Pagefold\" in the site footer and in the store. Signed-out visitors and readers see the public page with the worked money example and the publishing terms; publishers see only their own books, real numbers from Postgres and their read-only monthly statement. Admins see all books, the review queue, monthly split reports and payouts. Admins can open a publisher's books from the admin page. The `/v1/publisher/*` APIs check the role on the server.
 
 Before the first upload a publisher accepts the plain-English publisher terms. The acceptance is stored with its time and version.
 

@@ -1,27 +1,22 @@
-// The Reading page: today, this week, the last 14 days, and a pace from the
-// reader's own sessions. Every number comes from the shelf on this machine.
+// The Reading page: today, this week, this month, all time, books, pages,
+// the streak, the 30-day chart and a pace from the reader's own sessions.
+// It is the one reading record in the rail; the old Stats page is merged here.
 
 import { currentLanguage } from "../i18n";
 import { api, errorMessage } from "../api";
 import { emptyDrawing } from "../empty-drawing";
 import { icon, ICON_SIZE } from "../icons";
 import { formatDuration, summarize } from "../reading";
-import type { ReadingSummary } from "../reading";
-import type { ReadingSession } from "../types";
+import { summarizeStats } from "../stats";
+import type { ReadingSession, ReadingStatsDay } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
-
 import { live } from "../platform";
 
-const PRIVACY = live
-  ? "Reading stats stay on this machine in the shelf file. Nothing leaves it."
-  : "Reading stats are kept in your account and sync between your devices.";
+const COUNTS_NOTE =
+  "Time counts only while the reader is open and the window is focused, in whole seconds. It is saved every 30 seconds and when the reader closes. Each page turn counts as one page. A book counts as finished when you reach its end card. This week starts on Monday; this month starts on the first.";
 
-function finishedBooks(state: PageState): number {
-  return state.books.filter(
-    (entry) => entry.last_opened > 0 && entry.position.percent >= 0.995,
-  ).length;
-}
+const STORAGE_NOTE = "Reading stats are kept with your shelf in your account.";
 
 function stat(label: string, value: string, note: string): HTMLElement {
   const card = element("div", "reading-stat");
@@ -33,17 +28,17 @@ function stat(label: string, value: string, note: string): HTMLElement {
   return card;
 }
 
-function chart(summary: ReadingSummary): HTMLElement {
+function chart(summary: ReturnType<typeof summarizeStats>): HTMLElement {
   const section = element("section", "reading-section");
   const head = element("div", "section-head");
   head.append(
-    element("h2", "section-title", "Last 14 days"),
+    element("h2", "section-title", "Last 30 days"),
     element(
       "p",
       "toolbar-note",
-      summary.days.reduce((total, day) => total + day.seconds, 0) > 0
-        ? "Each bar is one day."
-        : "No reading in the last two weeks.",
+      summary.totalSeconds > 0
+        ? "Bar height is the minutes read on each day."
+        : "No reading in the last 30 days yet.",
     ),
   );
   section.append(head);
@@ -60,7 +55,7 @@ function chart(summary: ReadingSummary): HTMLElement {
           month: "short",
         });
         return day.seconds > 0
-          ? `${label}: ${formatDuration(day.seconds)}`
+          ? `${label}: ${formatDuration(day.seconds)}, ${day.pages} ${day.pages === 1 ? "page" : "pages"}`
           : `${label}: no reading`;
       })
       .join(". "),
@@ -71,16 +66,14 @@ function chart(summary: ReadingSummary): HTMLElement {
     slot.classList.toggle("is-empty", day.seconds <= 0);
     const bar = element("span", "reading-bar");
     bar.style.height = `${day.seconds > 0 ? Math.max(6, (day.seconds / max) * 100) : 2}%`;
+    const label = day.date.toLocaleDateString(currentLanguage(), {
+      day: "numeric",
+      month: "short",
+    });
     bar.title =
       day.seconds > 0
-        ? `${day.date.toLocaleDateString(currentLanguage(), {
-            day: "numeric",
-            month: "short",
-          })}: ${formatDuration(day.seconds)}`
-        : `${day.date.toLocaleDateString(currentLanguage(), {
-            day: "numeric",
-            month: "short",
-          })}: no reading`;
+        ? `${label}: ${formatDuration(day.seconds)}, ${day.pages} ${day.pages === 1 ? "page" : "pages"}`
+        : `${label}: no reading`;
     slot.append(bar);
     bars.append(slot);
   }
@@ -102,29 +95,29 @@ function chart(summary: ReadingSummary): HTMLElement {
   return section;
 }
 
-function totals(summary: ReadingSummary): HTMLElement {
+function totals(summary: ReturnType<typeof summarizeStats>, sessions: ReadingSession[]): HTMLElement {
   const section = element("section", "reading-section reading-totals");
-  section.append(element("h2", "section-title", "All time"));
+  section.append(element("h2", "section-title", "Totals"));
   const list = element("dl", "reading-facts");
   const fact = (name: string, value: string) => {
     const wrap = element("div", "reading-fact");
     wrap.append(element("dt", undefined, name), element("dd", undefined, value));
     list.append(wrap);
   };
+  const pace = summarize(sessions, summary.booksFinished);
   fact("Time", formatDuration(summary.totalSeconds));
-  fact(
-    "Pages",
-    `${summary.totalPages} ${summary.totalPages === 1 ? "page" : "pages"}`,
-  );
+  fact("Pages", `${summary.totalPages} ${summary.totalPages === 1 ? "page" : "pages"}`);
   fact(
     "Sessions",
-    `${summary.totalSessions} ${summary.totalSessions === 1 ? "session" : "sessions"}`,
+    `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`,
   );
-  if (summary.speed) {
-    fact("Pages a minute", summary.speed.pagesPerMinute.toFixed(1));
-    if (summary.speed.wordsPerMinute > 0) {
-      fact("Words a minute", String(Math.round(summary.speed.wordsPerMinute)));
+  if (pace.speed) {
+    fact("Pace", `${pace.speed.pagesPerMinute.toFixed(1)} pages a minute`);
+    if (pace.speed.wordsPerMinute > 0) {
+      fact("Words a minute", String(Math.round(pace.speed.wordsPerMinute)));
     }
+  } else {
+    fact("Pace", "Not enough reading yet");
   }
   section.append(list);
   return section;
@@ -139,7 +132,7 @@ function emptyReading(handlers: PageHandlers): HTMLElement {
       "p",
       undefined,
       live
-        ? "Open a book and turn a page. Your sessions appear here, and they stay on this machine."
+        ? "Open a book and turn a page. Your sessions appear here with your shelf."
         : "Open a book and turn a page. Your sessions appear here, kept in your account.",
     ),
   );
@@ -167,7 +160,7 @@ export function readingPage(state: PageState, handlers: PageHandlers): HTMLEleme
   title.append(element("h1", "greeting", "Reading"));
   words.append(
     title,
-    element("p", "subtle", "The time you spent in books, and the pace you read at."),
+    element("p", "subtle", "The time you spent in books, the books you finished, and the pace you read at."),
   );
   head.append(words);
   page.append(head);
@@ -182,38 +175,49 @@ export function readingPage(state: PageState, handlers: PageHandlers): HTMLEleme
   body.append(loading);
   page.append(body);
 
-  const privacy = element("p", "reading-privacy");
-  privacy.append(icon("check", { size: ICON_SIZE.inline }), document.createTextNode(PRIVACY));
-  page.append(privacy);
+  const note = element("p", "reading-privacy");
+  note.append(icon("check", { size: ICON_SIZE.inline }), document.createTextNode(COUNTS_NOTE));
+  page.append(note);
 
-  void api
-    .readingSessions()
-    .then((sessions: ReadingSession[]) => {
+  void Promise.all([api.readingStats(), api.readingSessions()])
+    .then(([rows, sessions]: [ReadingStatsDay[], ReadingSession[]]) => {
       if (!page.isConnected) {
         return;
       }
       body.replaceChildren();
-      if (sessions.length === 0) {
+      const summary = summarizeStats(rows, state.books);
+      if (rows.length === 0 && sessions.length === 0) {
         body.append(emptyReading(handlers));
+        body.append(element("p", "reading-storage-note", STORAGE_NOTE));
         return;
       }
-      const summary = summarize(sessions, finishedBooks(state));
-      const stats = element("div", "reading-stats");
-      stats.append(
-        stat("Today", formatDuration(summary.todaySeconds), `${summary.todayPages} pages`),
-        stat("This week", formatDuration(summary.weekSeconds), `${summary.weekPages} pages`),
+      const timeGrid = element("div", "reading-stats");
+      timeGrid.append(
+        stat("Today", formatDuration(summary.todaySeconds), "Minutes read today"),
+        stat("This week", formatDuration(summary.weekSeconds), "Since Monday"),
+        stat("This month", formatDuration(summary.monthSeconds), "Since the first"),
+        stat("Total", formatDuration(summary.totalSeconds), "All time in your account"),
+      );
+      const bookGrid = element("div", "reading-stats reading-stats-books");
+      bookGrid.append(
         stat(
           "Books finished",
-          String(summary.finishedBooks),
-          summary.finishedBooks === 1 ? "book" : "books",
+          String(summary.booksFinished),
+          summary.booksFinished === 1 ? "book" : "books",
         ),
         stat(
-          "Streak",
+          "In progress",
+          String(summary.booksInProgress),
+          summary.booksInProgress === 1 ? "book started" : "books started",
+        ),
+        stat("Pages turned", String(summary.totalPages), `${summary.pagesToday} today`),
+        stat(
+          "Current streak",
           `${summary.streak}`,
           summary.streak === 1 ? "day in a row" : "days in a row",
         ),
       );
-      body.append(stats, chart(summary), totals(summary));
+      body.append(timeGrid, bookGrid, chart(summary), totals(summary, sessions));
     })
     .catch((error) => {
       if (!page.isConnected) {

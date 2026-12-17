@@ -155,14 +155,14 @@ export const RAIL_READ = {
 
 /// The rows of the Library menu in the header of the Library page.
 export interface LibraryMenuItem {
-  id: "stats" | "guide" | "admin";
+  id: "guide" | "admin";
   label: string;
 }
 
 export const LIBRARY_MENU_LABEL = "Library menu";
 
+// Stats and Reading are one page now; the rail holds Reading.
 export const LIBRARY_MENU_ITEMS: LibraryMenuItem[] = [
-  { id: "stats", label: "Stats" },
   { id: "guide", label: "See the guide again" },
 ];
 

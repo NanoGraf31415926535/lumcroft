@@ -435,6 +435,39 @@ body.account-open {
   font-size: 1rem;
   font-weight: 600;
 }
+.account-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
+}
+
+.account-hint[hidden] {
+  display: none;
+}
+
+.account-trouble {
+  margin: 0;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+  text-align: center;
+}
+
+.account-trouble[hidden] {
+  display: none;
+}
+
+.account-trouble .account-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  text-align: inherit;
+}
+
 .account-forgot {
   display: flex;
   flex-direction: column;
@@ -443,6 +476,15 @@ body.account-open {
 }
 .account-forgot[hidden] {
   display: none;
+}
+
+.account-forgot .account-foot-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.account-forgot .account-foot-link:hover {
+  text-decoration: underline;
 }
 
 .account-help:focus-visible,

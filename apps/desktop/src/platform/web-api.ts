@@ -102,7 +102,7 @@ function accountView(me: {
     role: me.signed_in === true ? me.role ?? (me.is_admin === true ? "admin" : "reader") : "reader",
     storage: { mode: "database", place: "Your Pagefold account", reason: null },
     sentence: me.signed_in
-      ? "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser."
+      ? "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes."
       : "Sign in to use Pagefold. Your shelf and your reading are kept in your account.",
     can_delete_user: true,
   };
@@ -548,7 +548,9 @@ async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
       throw new Error("The fetch service took too long to answer.");
     }
     if (error instanceof TypeError) {
-      throw new Error("The fetch service could not be reached. Check your connection and try again.");
+      throw new Error(
+        "The fetch service could not be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes.",
+      );
     }
     throw error;
   } finally {

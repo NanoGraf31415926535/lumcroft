@@ -72,10 +72,10 @@
 
 .reading-chart {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(30, minmax(0, 1fr));
   align-items: end;
-  gap: var(--space-sm);
-  height: 124px;
+  gap: 3px;
+  height: 140px;
   padding: var(--space-md) var(--space-lg) 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -93,7 +93,7 @@
 .reading-bar {
   display: block;
   width: 100%;
-  max-width: 22px;
+  max-width: 16px;
   min-height: 2px;
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: var(--accent-soft);
@@ -145,6 +145,13 @@
   color: var(--ink);
   font-size: var(--text-label);
   font-variant-numeric: tabular-nums;
+}
+
+.reading-storage-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta-lh);
 }
 
 .reading-privacy {

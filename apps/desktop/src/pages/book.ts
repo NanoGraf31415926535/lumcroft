@@ -17,6 +17,7 @@ import {
 import { starRow, starsText } from "../stars";
 import type { BookDetails, BookRating, ReadingSession } from "../types";
 import { countsText } from "../counts";
+import { SYNC_SENTENCE } from "../sync-copy";
 import { coverSource, element, paintPageCover, siteLabelOf, isAddress } from "./mod";
 
 export interface DetailsHooks {
@@ -346,6 +347,8 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
     copiesBlock.append(list);
     body.append(copiesBlock);
   }
+
+  body.append(element("p", "details-sync-note", SYNC_SENTENCE));
 
   // The place in the book, with the name of the chapter.
   const progress = element("div", "details-progress");

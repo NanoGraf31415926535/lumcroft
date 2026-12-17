@@ -1,0 +1,73 @@
+/* The small first-five-minutes card on Home. Leather desk paper, no overlay. */
+
+.first-five {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0 0 var(--space-xl);
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.first-five-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.first-five-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.first-five-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-title);
+  line-height: 1.2;
+}
+
+.first-five-note,
+.first-five-hint,
+.first-five-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.first-five-status:empty {
+  display: none;
+}
+
+.first-five-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.first-five-dismiss {
+  flex: 0 0 auto;
+}
+
+.first-five-hint {
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 520px) {
+  .first-five-actions {
+    flex-direction: column;
+  }
+
+  .first-five-actions .button {
+    width: 100%;
+    justify-content: center;
+  }
+}

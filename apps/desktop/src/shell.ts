@@ -35,12 +35,13 @@ import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 import { publisherCatalogFromServer } from "./publisher-api";
 import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
+import { resetFirstFive } from "./first-five";
+import { desktopFolderBooks } from "./platform";
 
 export type Route =
   | "home"
   | "library"
   | "reading"
-  | "stats"
   | "store"
   | "settings"
   | "themes"
@@ -91,11 +92,14 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const searchParams = new URLSearchParams(window.location.search);
-  const wanted = searchParams.get("page");
+  // Old links to the Stats page open the Reading page, which holds the same
+  // numbers and the 30-day chart now.
+  const wantedParam = searchParams.get("page");
+  const wanted = wantedParam === "stats" ? "reading" : wantedParam;
   const wantedBook = searchParams.get("book");
   const shareCode = shareCodeFromPath(window.location.pathname);
   let shareState: "none" | "loading" | "missing" = shareCode === null ? "none" : "loading";
-  const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "notifications", "folders", "help", "contact", "browser"];
+  const known: Route[] = ["home", "library", "reading", "store", "settings", "themes", "notifications", "folders", "help", "contact", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
   let browserView: BrowserView | null = null;
@@ -110,9 +114,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let helpModule: typeof import("./pages/help").helpPage | null = null;
   let helpLoading = false;
   let helpError: string | null = null;
-  let statsModule: typeof import("./pages/stats").statsPage | null = null;
-  let statsLoading = false;
-  let statsError: string | null = null;
   let notificationsModule: typeof import("./pages/notifications").notificationsPage | null = null;
   let notificationsLoading = false;
   let notificationsError: string | null = null;
@@ -497,9 +498,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     goPage: (page) => go(page),
     openReaderPanel,
     goHelp: () => go("help"),
-    goStats: () => go("stats"),
     goAdmin: () => window.location.assign(ADMIN_NAV_ITEM.href),
     replayGuide: () => {
+      resetFirstFive();
       go("home");
       openGuide(true);
     },
@@ -693,9 +694,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (route === "contact") {
       return contactPage();
     }
-    if (route === "stats") {
-      return statsView();
-    }
     if (route === "notifications") {
       return notificationsView();
     }
@@ -784,51 +782,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     return helpModule(state, handlers);
   };
 
-  const statsView = (): HTMLElement => {
-    if (statsError) {
-      const host = document.createElement("div");
-      host.className = "page";
-      const notice = document.createElement("p");
-      notice.className = "page-notice";
-      notice.textContent = `Stats could not load. ${statsError}`;
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "button";
-      retry.textContent = "Try again";
-      retry.addEventListener("click", () => {
-        statsError = null;
-        statsLoading = false;
-        paint();
-      });
-      host.append(notice, retry);
-      return host;
-    }
-    if (!statsModule) {
-      const host = loadingPage("Opening Stats.");
-      if (!statsLoading) {
-        statsLoading = true;
-        void import("./pages/stats")
-          .then((module) => {
-            statsModule = module.statsPage;
-            statsLoading = false;
-            if (route === "stats") {
-              animateNextPage = true;
-              paint();
-            }
-          })
-          .catch((error) => {
-            statsLoading = false;
-            statsError = errorMessage(error);
-            if (route === "stats") {
-              paint();
-            }
-          });
-      }
-      return host;
-    }
-    return statsModule(state, handlers);
-  };
-
   const notificationsView = (): HTMLElement => {
     if (notificationsError) {
       const host = document.createElement("div");
@@ -895,7 +848,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     home: "Home",
     library: "Library",
     reading: "Reading",
-    stats: "Reading",
     store: "Store",
     settings: "Settings",
     themes: "Themes",
@@ -954,7 +906,6 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       "home",
       "library",
       "reading",
-      "stats",
       "store",
       "settings",
       "themes",
@@ -999,7 +950,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     const actions: Action[] = [
       { label: "Go to Home", hint: "G H", icon: "home", run: () => go("home") },
       { label: "Go to Library", hint: "G L", icon: "library", run: () => go("library") },
-      { label: "Go to Folder books", hint: "G F", icon: "library", run: () => go("folders") },
+      ...(desktopFolderBooks()
+        ? [{ label: "Go to Folder books", hint: "G F", icon: "library" as IconName, run: () => go("folders" as Route) }]
+        : []),
       { label: "Go to Browser", hint: "G B", icon: "globe", run: () => go("browser") },
       { label: "Go to Reading", hint: "G R", icon: "chart", run: () => go("reading") },
       { label: "Go to Store", hint: "G S", icon: "store", run: () => go("store") },
@@ -1107,7 +1060,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const goKeys: Record<string, () => void> = {
     h: () => go("home"),
     l: () => go("library"),
-    f: () => go("folders"),
+    ...(desktopFolderBooks() ? { f: () => go("folders") } : {}),
     b: () => go("browser"),
     r: () => go("reading"),
     s: () => go("store"),

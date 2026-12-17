@@ -19,7 +19,7 @@ export interface StatsDay {
   today: boolean;
 }
 
-/// Everything the Stats screen shows.
+/// Everything the Reading page shows.
 export interface StatsSummary {
   todaySeconds: number;
   weekSeconds: number;
@@ -121,7 +121,7 @@ function parseDay(key: string): Date | null {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
-/// Add up the daily rows and the shelf into the Stats screen summary.
+/// Add up the daily rows and the shelf into the Reading page summary.
 ///
 /// `week` starts on Monday and `month` on the first of the local month. The
 /// chart always holds the 30 local days ending today, with zero bars for the

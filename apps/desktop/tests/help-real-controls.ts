@@ -469,8 +469,8 @@ export async function collectRealControls(): Promise<RealControls> {
 
   // Help page and guide.
   put(
-    "Stats",
-    fromSource("pages/stats.ts", [
+    "Reading",
+    fromSource("pages/reading.ts", [
       "Today",
       "This week",
       "This month",

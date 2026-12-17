@@ -1,27 +1,27 @@
 {
   "version": 1,
   "title": "Help",
-  "intro": "A short manual for Pagefold, written for a reader. Pick a topic, read a few steps, then try it.",
+  "intro": "A short manual for Pagefold, written for a reader. Pick a topic, read a few steps, then try it. Library borrowing is not connected yet.",
   "topics": [
     {
       "id": "signing-in-out",
       "title": "Signing in and out",
-      "why": "Your shelf lives in your account, so the same books open on every device.",
+      "why": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes.",
       "go": {
         "label": "Open Account",
         "page": "account"
       },
       "steps": [
-        "Type your Email and Password on the sign in screen, then choose Sign in.",
-        "New here? Choose Create an account, then Create account. Or choose Email me a code instead, type the Six digit code, then choose Verify code.",
-        "Forgot your password? shows a note that email reset is not ready; use the contact link on the sign in page. In Account, type Current password and New password, then choose Change password.",
+        "Type your Email and Password on the sign in screen, then choose Sign in. The sign in page shows the 10-character password rule before you type a new password.",
+        "New here? Choose Create an account, pick Reader or Publisher, then choose Create account. You are signed in straight away with no second sign in. Email me a code instead appears only when email is set up.",
+        "Forgot your password? Open Trouble signing in? and write to Artem, or open the contact page. Artem usually replies within one day. In Account, type Current password and New password, then choose Change password.",
         "In Account choose Sign out to leave. Choose Delete account and then Delete to erase the account and shelf for good."
       ]
     },
     {
       "id": "add-file",
       "title": "Add a book from a file",
-      "why": "Books on this Mac stay on this Mac; Pagefold reads the file where it is.",
+      "why": "Your own EPUB or PDF stays on the device where you opened it; Pagefold reads the file where it is.",
       "go": {
         "label": "Open Library",
         "page": "library"
@@ -36,13 +36,13 @@
     {
       "id": "folders",
       "title": "Folder books",
-      "why": "Watch a folder on your Mac and Pagefold adds the books inside it, without moving your files.",
+      "why": "Desktop only. Watch a folder on your Mac and Pagefold adds the books inside it, without moving your files.",
       "go": {
         "label": "Open Folder books",
         "page": "folders"
       },
       "steps": [
-        "Open Folder books from Library, then choose Add a folder.",
+        "Open Folder books from Library in the desktop or Mac app, then choose Add a folder.",
         "In Choose a folder, pick a place chip or open folder rows. Use Up one folder to go back, then choose Use this folder.",
         "Wait for Scan result: X added, Y updated, Z missing. Choose Refresh to scan again, Remove to stop watching the folder, or Cancel to close the picker.",
         "Pagefold reads up to 4 subfolders deep and never moves or changes your files."
@@ -51,13 +51,13 @@
     {
       "id": "add-store",
       "title": "Add a book from the store",
-      "why": "The store has free public domain books from four sources, and books from writers. Some are free and some have a price set by the writer.",
+      "why": "The store has free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive, and books from writers. Some are free and some have a price set by the writer.",
       "go": {
         "label": "Open Store",
         "page": "store"
       },
       "steps": [
-        "Open Store from the rail.",
+        "Open Store from the rail. Approved books from writers sit on the New from writers shelf.",
         "Type a title or an author in Search the store, or choose a subject chip.",
         "Choose Add on a free book, or View & buy on a priced book. The button shows Adding while it downloads, then In your library.",
         "Open Library to read it. If an add fails, choose Retry on that card."
@@ -259,22 +259,22 @@
         "Open Library from the rail. Type in Search the library, choose Sort, and switch Grid or List.",
         "Choose a book card to open Book details. Change the rating and Your note about this book, or choose Read, Continue or Read again.",
         "Right-click a book or press and hold it on a phone for its menu: Open, Read, Book details, Add a bookmark, Rate and Remove. Open starts at page one; Read goes back to your saved page.",
-        "Choose Library menu for Stats or See the guide again. Choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+        "Choose Library menu for See the guide again. In the desktop or Mac app, choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
       ]
     },
     {
       "id": "reading-stats",
-      "title": "Reading stats",
-      "why": "Stats shows the minutes you read, the pages turned, the books finished and your current streak.",
+      "title": "Reading and stats",
+      "why": "The Reading page shows the minutes you read, the pages turned, the books finished, your current streak and your pace.",
       "go": {
-        "label": "Open Stats",
-        "page": "stats"
+        "label": "Open Reading",
+        "page": "reading"
       },
       "steps": [
-        "Open Library and choose Stats in the Library menu.",
-        "Read the cards for today, this week, this month, all time, books finished, in progress, pages turned and current streak.",
+        "Open Reading from the rail.",
+        "Read the cards for today, this week, this month, total, books finished, in progress, pages turned and current streak.",
         "Look at Last 30 days: each bar is the reading time on that local day, and the last bar is today.",
-        "Time counts only while the reader is open and the window focused, in whole seconds, saved every 30 seconds and when the reader closes."
+        "Totals lists your time, pages, sessions and pace. Time counts only while the reader is open and the window focused, in whole seconds, saved every 30 seconds and when the reader closes."
       ]
     },
     {
@@ -309,16 +309,16 @@
     {
       "id": "guide",
       "title": "The first-run guide",
-      "why": "A short walk shows where Library, the add button and the reader are on the first start.",
+      "why": "A short walk shows where Library, the add button and the reader are, and Home has a small card with three things to try in your first five minutes.",
       "go": {
         "label": "Open Help",
         "page": "help"
       },
       "steps": [
-        "On the very first start the guide points at Library, Open a file, Read and Help in four steps.",
-        "Choose Next or Back to move. Choose Skip to close it at any step.",
-        "On the last step choose Finish. The guide remembers it was shown and does not open by itself again.",
-        "To see it again, choose See the guide again in the Library menu, or open Help from the reader header and choose See the guide again. In Help, type in Search help to filter topics, and choose Clear to show all of them."
+        "Home shows a small Your first five minutes card with Read a 5-minute classic, Paste a link and Open my EPUB or PDF. Choose Dismiss to close it.",
+        "The card also names Aa for type and theme, and Listen in the reader for read aloud. Read a 5-minute classic opens The Time Machine from the store.",
+        "On the first start the guide points at Library, Open a file, Read and Help in four steps. Choose Next or Back to move, Skip to close it, and Finish on the last step.",
+        "To see the guide and the first five minutes card again, choose See the guide again in the Library menu, or open Help and choose See the guide again. Type in Search help to filter topics, and choose Clear to show all of them."
       ]
     },
     {
@@ -596,6 +596,10 @@
     {
       "state": "Notifications could not be loaded",
       "fix": "Check your connection and choose Try again. Your notifications stay in your account."
+    },
+    {
+      "state": "Forgot your password has no email reset yet",
+      "fix": "Open Trouble signing in? on the sign in page and write to Artem; he usually replies within one day."
     }
   ],
   "limits": [
@@ -604,16 +608,20 @@
       "value": "Kept in your account; no local copy on this device."
     },
     {
+      "label": "Sync and offline",
+      "value": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes."
+    },
+    {
       "label": "Folder books",
-      "value": "Read up to 4 subfolders deep on the Mac or in the app folder; books are never moved or changed."
+      "value": "Desktop only. Read up to 4 subfolders deep on the Mac or in the app folder; books are never moved or changed."
     },
     {
       "label": "Book files",
-      "value": "EPUB and PDF."
+      "value": "EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF in the browser."
     },
     {
       "label": "Store",
-      "value": "Free public domain books and books from writers, some free and some priced. An add needs a connection."
+      "value": "Free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive, and books from writers. Some are free and some have a price set by the writer. An add needs a connection."
     },
     {
       "label": "Browser",
@@ -634,6 +642,14 @@
     {
       "label": "Page turn",
       "value": "Slide, Fade or Off; Reduce motion follows the system setting."
+    },
+    {
+      "label": "Library borrowing",
+      "value": "Not connected yet."
+    },
+    {
+      "label": "Publisher payouts",
+      "value": "Manual, once a month after the calendar month ends. The split is 50/50 of net after Stripe fees and refunds."
     }
   ],
   "shortcuts": [
@@ -1933,11 +1949,6 @@
       "label": "Show original pages",
       "where": "Reader",
       "section": "when-something-fails"
-    },
-    {
-      "label": "Stats",
-      "where": "Library",
-      "section": "reading-stats"
     },
     {
       "label": "Notifications",

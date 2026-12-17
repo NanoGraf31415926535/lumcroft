@@ -223,10 +223,13 @@ test("F: Forgot your password tells the truth and sends nothing", async () => {
     const forgot = root.byText("Forgot your password?");
     assert.ok(forgot, "there is a Forgot your password? link");
     forgot.click();
-    assert.match(root.textContent, /Reset by email is not set up yet/);
+    assert.match(root.textContent, /Passwords cannot be reset by email yet/);
+    assert.match(root.textContent, /Artem usually replies within one day/);
     assert.match(root.textContent, /contact page/);
     const contact = root.tags("A").find((node) => node.href === "/contact.html");
     assert.ok(contact, "the notice links to the contact page");
+    const mail = root.tags("A").find((node) => node.href === "mailto:artemsakhnyuk33@gmail.com");
+    assert.ok(mail, "the notice has a mail link to Artem");
     // No reset address was called at all: no POST left the page.
     assert.equal(
       calls.filter((call) => call.method === "POST").length,

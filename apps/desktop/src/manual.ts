@@ -14,7 +14,6 @@ export type ManualPage =
   | "home"
   | "library"
   | "reading"
-  | "stats"
   | "store"
   | "settings"
   | "themes"

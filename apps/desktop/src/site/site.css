@@ -392,6 +392,26 @@ body.is-portal .shell {
   line-height: var(--text-body-lh);
 }
 
+.hero-format {
+  margin: 0;
+  max-width: 54ch;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.developer-note {
+  max-width: 68ch;
+  margin: 0 0 var(--space-2xl);
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-body-lh);
+}
+
+.developer-note strong {
+  color: var(--ink);
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;

@@ -323,7 +323,7 @@ type FakeInput = {
   emit(name: string): void;
 };
 
-test("the Library menu keeps Stats and See the guide again, with no duplicate Help", async () => {
+test("the Library menu keeps See the guide again, drops Stats and has no duplicate Help", async () => {
   dom.document.reset();
   const { libraryPage } = await import("../src/pages/library.ts");
   const calls: string[] = [];
@@ -372,9 +372,7 @@ test("the Library menu keeps Stats and See the guide again, with no duplicate He
   const statsItem = withStats
     ?.tags("BUTTON")
     .find((button) => button.textContent.trim() === "Stats");
-  assert.ok(statsItem, "the Library menu has no Stats item");
-  statsItem.click();
-  assert.ok(calls.includes("goStats"), "Stats did not call the Library Stats handler");
+  assert.equal(statsItem, undefined, "the Library menu still has Stats; Reading is the one page");
 
   menuButton.click();
   const again = dom.document.querySelector(".ctl-menu");

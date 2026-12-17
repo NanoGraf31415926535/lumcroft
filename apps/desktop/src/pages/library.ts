@@ -1,7 +1,8 @@
 // The library: search, sort, two views, and one menu on a book.
 
 import { emptyDrawing } from "../empty-drawing";
-import { live } from "../platform";
+import { desktopFolderBooks } from "../platform";
+import { SYNC_SENTENCE } from "../sync-copy";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
 import type { LibraryEntry } from "../types";
@@ -106,6 +107,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   foldersButton.append(icon("library", { size: ICON_SIZE.inline }));
   foldersButton.append(element("span", "button-label", "Folder books"));
   foldersButton.addEventListener("click", handlers.goFolders);
+  // Folder books is part of the desktop and Mac app only.
+  foldersButton.hidden = !desktopFolderBooks();
   const menuButton = element("button", "button");
   menuButton.type = "button";
   menuButton.textContent = LIBRARY_MENU_LABEL;
@@ -118,9 +121,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       items: libraryMenuItems(state.isAdmin === true).map((item) => ({
         label: item.label,
         action: () => {
-          if (item.id === "stats") {
-            handlers.goStats();
-          } else if (item.id === "admin") {
+          if (item.id === "admin") {
             handlers.goAdmin?.();
           } else {
             handlers.replayGuide();
@@ -274,13 +275,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         empty.append(emptyDrawing("library"));
         empty.append(
           element("h2", undefined, "This shelf is empty"),
-          element(
-            "p",
-            undefined,
-            live
-              ? "Open a file, or look through the store. Every book stays on this machine."
-              : "Open a file, or look through the store. Every book is kept in your account and syncs between your devices.",
-          ),
+          element("p", undefined, SYNC_SENTENCE),
         );
         const row = element("div", "pill-row");
         const file = element("button", "button primary", "Open a file");

@@ -10,6 +10,7 @@ import { installFakeDom } from "./fake-dom.ts";
 
 installFakeDom();
 const { landingPage } = await import("../src/site/landing.ts");
+const { developerPage } = await import("../src/site/developer.ts");
 const { SITE } = await import("../src/site-info.ts");
 
 const clean = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -37,10 +38,28 @@ test("the landing page no longer says every book or the whole store is free", ()
   assert.match(text, /Pagefold is free and open source\. The reader and all its features are free, with no tiers, no trial and no adverts\./);
   assert.match(
     text,
-    /free public domain books from Standard Ebooks, Project Gutenberg, Internet Archive and Ebooks libres et gratuits/,
+    /Free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive/,
   );
-  assert.match(text, /Writers can also publish their own books\./);
+  assert.equal(text.includes("Ebooks libres"), false, "the landing names a source that is not in the bundled store");
+  assert.match(text, /Free public-domain classics and some priced books from writers\./);
   assert.match(text, /Some are free and some have a price set by the writer\./);
+  assert.match(text, /An account is required to use the reader and the store\./);
+  assert.match(text, /An account is needed to prevent abuse and keep your shelf\./);
+  assert.match(
+    text,
+    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Pagefold needs a connection to open your shelf and save notes\./,
+  );
+  assert.match(
+    text,
+    /EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF in the browser\./,
+  );
+  assert.match(text, /Ask AI about the open book\. No setup needed\./);
+  assert.match(text, /Library borrowing is not connected yet\./);
+  assert.match(text, /translated text goes to a translation service/i);
+  assert.match(text, /dictionaryapi\.dev/);
+  assert.match(text, /Reddit comments load only when/i);
+  assert.equal(text.includes("The same books open on every device"), false);
+  assert.equal(text.includes("Terminal reader"), false, "the terminal is no longer in the feature grid");
 
   const storeLine = clean(page.querySelector(".store-line")?.textContent ?? "");
   assert.equal(storeLine.includes("\u2014"), false, "the store line has no em dash");
@@ -50,8 +69,10 @@ test("the landing page no longer says every book or the whole store is free", ()
     label: clean(link.textContent ?? ""),
     href: link.getAttribute("href"),
   }));
-  assert.deepEqual(actions[0], { label: "Start reading", href: SITE.create });
+  assert.deepEqual(actions[0], { label: "Create a free account to read", href: SITE.create });
   assert.ok(actions.some((link) => link.label === "Sign in" && link.href === SITE.signIn));
+  assert.ok(actions.some((link) => link.label === "See books in the store" && link.href === "#store"));
+  assert.match(text, /Sign in to open the full store\./);
 });
 
 test("store, help, developer page and web meta tags carry the same plain copy", () => {
@@ -78,6 +99,17 @@ test("store, help, developer page and web meta tags carry the same plain copy", 
   assert.match(read("src/site/developer.ts"), /Some are free and some have a price set by the writer\./);
   assert.match(read("src/manual.json"), /Some are free and some have a price set by the writer\./);
   assert.match(read("web.html"), /free public domain books and books from writers/);
+  const developerText = clean(developerPage().textContent);
+  assert.match(
+    developerText,
+    /EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF in the browser\./,
+  );
+  assert.match(
+    developerText,
+    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Pagefold needs a connection to open your shelf and save notes\./,
+  );
+  assert.match(read("src/store.ts"), /Standard Ebooks, Project Gutenberg and Internet Archive/);
+  assert.equal(read("src/store.ts").includes("Ebooks libres"), false);
   assert.match(read("src-tauri/src/lib.rs"), /Public domain books/);
   assert.match(read("../../crates/pagefold-catalog/src/lib.rs"), /Public domain books/);
 });

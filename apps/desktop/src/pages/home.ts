@@ -1,9 +1,11 @@
 // The first page: the book in hand, what came in lately, and the count.
 
+import { api } from "../api";
 import { emptyDrawing } from "../empty-drawing";
+import { firstFiveCard, firstFiveDismissed } from "../first-five";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
-import { live } from "../platform";
+import { SYNC_SENTENCE } from "../sync-copy";
 import { element, greeting, percentOf, coverOf, bookButton, displayAuthor } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
@@ -49,6 +51,36 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
   });
   page.append(link);
 
+  if (!firstFiveDismissed()) {
+    page.append(
+      firstFiveCard({
+        onLink: () => field.focus(),
+        onFile: () => handlers.openFile(),
+        onClassic: async (say) => {
+          say("Looking for the classic.");
+          const catalog = await api.storeSearch("The Time Machine", null);
+          const classic =
+            catalog.books.find((book) => book.id === "gutenberg:35") ??
+            catalog.books.find((book) => /time machine/i.test(book.title));
+          if (!classic) {
+            throw new Error("The short classic was not found in the store.");
+          }
+          const onShelf = state.books.find(
+            (entry) => entry.path.startsWith(`store:${classic.id}.`),
+          );
+          if (onShelf) {
+            handlers.openEntry(onShelf);
+            return;
+          }
+          say("Adding The Time Machine to your shelf.");
+          const saved = await api.storeAdd(classic);
+          handlers.storeAdded(saved);
+          handlers.openEntry(saved);
+        },
+      }),
+    );
+  }
+
   if (state.notice) {
     page.append(element("p", "page-notice", state.notice));
   }
@@ -58,13 +90,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     empty.append(emptyDrawing("library"));
     empty.append(
       element("h2", undefined, "Your shelf is empty"),
-      element(
-        "p",
-        undefined,
-        live
-          ? "Choose Open a file above to add a book from this device, or look through the store. Everything you add stays on this machine."
-          : "Choose Open a file above to add a book from this device, or look through the store. Everything you add is kept in your account and syncs between your devices.",
-      ),
+      element("p", undefined, SYNC_SENTENCE),
     );
     const row = element("div", "pill-row");
     row.style.justifyContent = "center";

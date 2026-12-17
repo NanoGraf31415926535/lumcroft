@@ -3,6 +3,7 @@
 // The portfolio keeps its own design. This page wears the look of Pagefold:
 // the same frame, the same paper palette and the same type.
 
+import { FORMAT_SENTENCE, SYNC_SENTENCE } from "../sync-copy";
 import { SITE } from "./frame";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -60,7 +61,7 @@ export function developerPage(): HTMLElement {
     el(
       "p",
       undefined,
-      "Pagefold reads EPUB, PDF, Markdown, HTML, DOCX and plain text in one place. It keeps your shelf and your place in your account, so the same book opens on the laptop and on the phone. The store has free public domain books from four real sources, and books from writers. Some are free and some have a price set by the writer. The terminal reader opens the same shelf in plain text.",
+      `${FORMAT_SENTENCE} ${SYNC_SENTENCE} The store has free public domain books from Standard Ebooks, Project Gutenberg and Internet Archive, and books from writers. Some are free and some have a price set by the writer. The terminal reader and Folder books are desktop-only; the terminal opens the same shelf in plain text.`,
     ),
     el(
       "p",

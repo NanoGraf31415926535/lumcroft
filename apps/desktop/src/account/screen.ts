@@ -98,7 +98,6 @@ async function openHelpOverlay(): Promise<void> {
       goPage: noop,
       openReaderPanel: noop,
       goHelp: noop,
-      goStats: noop,
       replayGuide: noop,
       storeAdded: noop,
       openStoreBook: noop,
@@ -221,7 +220,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
 
   const head = el("div", "account-head");
   const title = el("h1", "account-title", "Sign in");
-  const line = el("p", "account-line", "Your shelf follows you to every device.");
+  const line = el("p", "account-line", "Store books and saved pages open on every device.");
   head.append(title, line);
 
   const notice = el("p", "account-notice", options.notice ?? "");
@@ -249,6 +248,9 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   password.autocomplete = "current-password";
   password.placeholder = "At least 10 characters";
   password.required = true;
+  const passwordHint = el("span", "account-hint", "Use at least 10 characters.");
+  passwordHint.id = "account-password-hint";
+  password.setAttribute("aria-describedby", "account-password-hint");
   passwordField.append(password);
 
   // Reader or Publisher: two clear choices, defaulting to Reader. Admin is
@@ -309,7 +311,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   submit.type = "submit";
   submit.dataset.tone = "primary";
 
-  form.append(emailField, passwordField, roleField, codeField, waiting, error, submit);
+  form.append(emailField, passwordField, passwordHint, roleField, codeField, waiting, error, submit);
 
   const switchMode = el("button", "account-link", "Create an account");
   switchMode.type = "button";
@@ -321,8 +323,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const divider = el("div", "account-divider");
   divider.hidden = true;
 
-  // Forgot password: no mail is sent, and the sentence never says whether the
-  // email has an account.
+  // Forgot password: there is no email reset yet, so the panel gives a real
+  // way to get help instead of ending at a dead end.
   const forgot = el("button", "account-link", "Forgot your password?");
   forgot.type = "button";
   forgot.hidden = true;
@@ -331,13 +333,28 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const forgotLine = el(
     "p",
     "account-line",
-    "Reset by email is not set up yet. Write to us through the contact page and we will help you back into your account.",
+    "Passwords cannot be reset by email yet. Write to Artem from the email address on your account and he will help you back in. Artem usually replies within one day.",
   );
+  const forgotMail = el("a", "account-foot-link", "artemsakhnyuk33@gmail.com");
+  forgotMail.href = "mailto:artemsakhnyuk33@gmail.com";
   const contactLink = el("a", "account-foot-link", "Open the contact page");
   contactLink.href = "/contact.html";
-  forgotPanel.append(forgotLine, contactLink);
+  forgotPanel.append(forgotLine, forgotMail, contactLink);
 
-  card.append(head, notice, form, switchMode, forgot, forgotPanel, divider, codeLink);
+  // Trouble signing in: a real person, and when he usually replies.
+  const trouble = el("p", "account-trouble");
+  const troubleLink = el("a", "account-link", "Trouble signing in?");
+  troubleLink.href = "/contact.html";
+  const troubleMail = el("a", "account-link", "artemsakhnyuk33@gmail.com");
+  troubleMail.href = "mailto:artemsakhnyuk33@gmail.com";
+  trouble.append(
+    troubleLink,
+    document.createTextNode(" Write to "),
+    troubleMail,
+    document.createTextNode(". Artem usually replies within one day."),
+  );
+
+  card.append(head, notice, form, switchMode, trouble, forgot, forgotPanel, divider, codeLink);
   main.append(card);
 
   const foot = el("footer", "account-foot");
@@ -399,8 +416,10 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       ? "Type the six digit code we sent to your email."
       : creating
         ? "Choose Reader or Publisher, then an email and a password of at least 10 characters."
-        : "Sign in with your email and password. Your shelf follows you to every device.";
+        : "Sign in with your email and password. Store books and saved pages open on every device.";
     passwordField.hidden = codeMode;
+    passwordHint.hidden = !creating || codeMode;
+    trouble.hidden = codeMode;
     emailField.hidden = codeMode;
     roleField.hidden = !creating || codeMode;
     codeField.hidden = !codeMode;
@@ -511,13 +530,26 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
           const sentence = options.register
             ? await options.register(address, secret, chosenRole)
             : await authRegister(address, secret, chosenRole);
-          creating = false;
-          codeMode = false;
-          password.value = "";
-          labels();
-          say(sentence);
-          password.focus();
-          return;
+          // Sign in at once with the same email and password, so a new reader
+          // does not sign in twice. If that fails (for example the email
+          // already has an account), show the sign in card with the email
+          // filled in and the server's sentence.
+          try {
+            const account = options.signIn
+              ? await options.signIn(address, secret)
+              : await authLogin(address, secret);
+            await options.onSignedIn(account ?? undefined);
+            return;
+          } catch (signInFailure) {
+            creating = false;
+            codeMode = false;
+            email.value = address;
+            password.value = "";
+            labels();
+            say(plainError(signInFailure, sentence));
+            password.focus();
+            return;
+          }
         }
         const account = options.signIn
           ? await options.signIn(address, secret)

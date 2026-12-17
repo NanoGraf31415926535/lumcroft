@@ -125,6 +125,84 @@
 
 .pub-body .admin-card.is-wide { grid-column: 1 / -1; }
 
+/* ---------- the worked example and the public publisher page ---------- */
+
+.publisher-public {
+  padding-bottom: var(--space-2xl);
+}
+
+.publisher-public .page-lead {
+  max-width: 62ch;
+}
+
+.publisher-money {
+  margin-top: var(--space-xl);
+}
+
+.pub-example {
+  max-width: 640px;
+  margin: var(--space-lg) 0;
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.pub-example-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.pub-example-row:last-child {
+  border-bottom: 0;
+}
+
+.pub-example-row dt {
+  color: var(--muted);
+}
+
+.pub-example-row dd {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.pub-example-points {
+  max-width: 68ch;
+  margin: var(--space-md) 0 0;
+  padding-inline-start: 1.2em;
+  color: var(--ink);
+  font-size: var(--text-body);
+  line-height: var(--text-body-lh);
+}
+
+.pub-example-points li {
+  margin: var(--space-xs) 0;
+}
+
+.pub-guide .admin-inline-note {
+  margin: 0;
+}
+
+.publisher-page .pub-example {
+  margin: var(--space-md) 0 0;
+}
+
+@media (max-width: 760px) {
+  .pub-example {
+    margin: var(--space-md) 0;
+  }
+}
+
 /* Terms */
 .pub-terms-list {
   margin: var(--space-md) 0 0;

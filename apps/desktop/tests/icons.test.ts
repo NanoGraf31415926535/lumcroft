@@ -53,7 +53,7 @@ test("every icon is one path on a 24 grid", () => {
   const paths = [...block.matchAll(/"([^"]+)"/g)]
     .map((match) => match[1] ?? "")
     .filter((value) => value.startsWith("M"));
-  assert.equal(paths.length, 35, "one path for every name");
+  assert.equal(paths.length, 37, "one path for every name");
   for (const path of paths) {
     assert.match(path, /^M/, `a path starts with a move: ${path}`);
     // A path may step by a relative amount, so a value is checked by size: a

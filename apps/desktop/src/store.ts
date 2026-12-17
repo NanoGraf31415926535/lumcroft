@@ -10,6 +10,7 @@ import { playMotion } from "./motion";
 import { icon, ICON_SIZE } from "./icons";
 import { currentLanguage } from "./i18n";
 import { countsText } from "./counts";
+import { shareCodeForm } from "./share-book";
 import type { PageHandlers, PageState } from "./pages/mod";
 import type { Catalog, CatalogBook, LibraryEntry } from "./types";
 
@@ -327,6 +328,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const status = element("p", "toolbar-note");
   toolbar.append(search, status);
   page.append(toolbar);
+  page.append(shareCodeForm({ onFound: handlers.openStoreBook, className: "store-share-code" }));
 
   const subjects = element("div", "subject-row");
   const chips: HTMLButtonElement[] = [];

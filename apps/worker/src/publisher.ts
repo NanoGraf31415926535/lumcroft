@@ -44,7 +44,7 @@ const PUBLISHER_ONLY = "This part of Pagefold is for publishers only.";
 const BOOK_META_COLUMNS = `id, publisher_id, title, author, description, language,
   categories, tags, format, file_name, file_size, file_sha256, word_count,
   price_pence, feedback_consent_reddit, status, reject_reason,
-  stripe_product_id, stripe_price_id, submitted_at, reviewed_at, published_at,
+  stripe_product_id, stripe_price_id, share_code, submitted_at, reviewed_at, published_at,
   unpublished_at, created_at, updated_at, cover_data is not null as has_cover`;
 
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
@@ -639,6 +639,43 @@ async function profileOf(db: Db, owner: string): Promise<Record<string, unknown>
   return (parseRow(rows, 0, "profile") as Record<string, unknown>) ?? {};
 }
 
+/// Add each book's share code and share link to a dashboard answer. The
+/// dashboard function stays unchanged; the codes come from the same table.
+async function withShareCodes(
+  db: Db,
+  owner: string,
+  dashboard: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const books = Array.isArray(dashboard.books)
+    ? (dashboard.books as Record<string, unknown>[])
+    : [];
+  if (books.length === 0) {
+    return dashboard;
+  }
+  try {
+    const rows = await db.run(owner, [
+      {
+        text: `select coalesce(jsonb_object_agg(id, share_code), '{}'::jsonb) as codes
+               from pagefold_publisher_books
+               where share_code is not null
+                 and (publisher_id = auth.user_id() or pagefold_is_admin())`,
+      },
+    ]);
+    const codes = (parseRow(rows, 0, "codes") as Record<string, string> | null) ?? {};
+    const merged = books.map((book) => {
+      const code = typeof codes[String(book.id)] === "string" ? codes[String(book.id)] : null;
+      return {
+        ...book,
+        share_code: code,
+        share_url: code ? `/b/${code}` : null,
+      };
+    });
+    return { ...dashboard, books: merged };
+  } catch {
+    return dashboard;
+  }
+}
+
 async function isAdmin(db: Db, owner: string): Promise<boolean> {
   const rows = await db.run(owner, [{ text: "select pagefold_is_admin() as ok" }]);
   return rows[0]?.[0]?.ok === true;
@@ -838,6 +875,50 @@ export async function handleStorePublic(
   }
 }
 
+/// Resolve a share code without a sign in. Only approved books are returned;
+/// an unknown, pending or unpublished code answers 404.
+export async function handleSharePublic(
+  request: Request,
+  path: string,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response | null> {
+  if (path !== "/v1/share" && !path.startsWith("/v1/share/")) {
+    return null;
+  }
+  if (request.method !== "GET") {
+    return json(405, { error: "A share code is read with GET." }, cors);
+  }
+  const raw = path.slice("/v1/share".length).replace(/^\/+/, "");
+  let code = "";
+  try {
+    code = decodeURIComponent(raw).trim().toUpperCase();
+  } catch {
+    code = "";
+  }
+  if (!/^[A-HJ-KM-NP-Z2-9]{6}$/.test(code)) {
+    return json(404, { error: "That share code was not found." }, cors);
+  }
+  try {
+    const db = await open();
+    const owner = await sessionOwner(request, open);
+    const rows = await db.run(owner, [
+      { text: "select pagefold_store_book_by_code($1) as book", values: [code] },
+    ]);
+    const book = parseRow(rows, 0, "book") as Record<string, unknown> | null;
+    if (!book) {
+      return json(404, { error: "That share code was not found." }, cors);
+    }
+    return json(200, { book }, cors);
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code === "42P01" || failure.code === "42883") {
+      return json(404, { error: "That share code was not found." }, cors);
+    }
+    return databaseStatus(error, cors);
+  }
+}
+
 /// Signed in publisher and admin routes: `/v1/publisher/...` and the publisher
 /// part of `/v1/admin/...`.
 export async function handlePublisher(
@@ -931,7 +1012,8 @@ async function publisherRoutes(
         values: [publisherId || null, month],
       },
     ]);
-    return json(200, parseRow(rows, 0, "dashboard") ?? {}, cors);
+    const dashboard = (parseRow(rows, 0, "dashboard") as Record<string, unknown>) ?? {};
+    return json(200, await withShareCodes(db, owner, dashboard), cors);
   }
 
   if (path === "/v1/publisher/books" && request.method === "POST") {
@@ -1217,8 +1299,9 @@ async function adminRoutes(
         values: [publisherId || null, month],
       },
     ]);
+    const dashboard = (parseRow(rows, 0, "dashboard") as Record<string, unknown>) ?? {};
     return json(200, {
-      ...(parseRow(rows, 0, "dashboard") as Record<string, unknown>),
+      ...(await withShareCodes(db, owner, dashboard)),
       stripe: {
         secret_key: stripeConfigured(env) ? "set" : "unset",
         webhook_secret: stripeWebhookConfigured(env) ? "set" : "unset",

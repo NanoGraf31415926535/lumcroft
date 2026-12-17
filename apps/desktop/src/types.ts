@@ -421,6 +421,8 @@ export interface CatalogBook {
   tags?: string[];
   average_rating?: number;
   rating_count?: number;
+  /// The short share code of a published Pagefold book.
+  share_code?: string | null;
 }
 
 /// One book published by a Pagefold publisher as its store page shows it.
@@ -451,6 +453,8 @@ export interface PublisherBookInfo {
   average_rating: number;
   rating_count: number;
   status?: string;
+  share_code?: string | null;
+  share_url?: string | null;
 }
 
 /// One store book as its page shows it, with the shelf copies of the work.

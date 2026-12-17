@@ -33,6 +33,7 @@ import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 import { publisherCatalogFromServer } from "./publisher-api";
+import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
 
 export type Route =
   | "home"
@@ -90,6 +91,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const searchParams = new URLSearchParams(window.location.search);
   const wanted = searchParams.get("page");
   const wantedBook = searchParams.get("book");
+  const shareCode = shareCodeFromPath(window.location.pathname);
+  let shareState: "none" | "loading" | "missing" = shareCode === null ? "none" : "loading";
   const known: Route[] = ["home", "library", "reading", "stats", "store", "settings", "themes", "folders", "help", "contact", "browser"];
   let route: Route = start?.route ?? known.find((item) => item === wanted) ?? "home";
   let lastRoute: Route = route === "browser" ? "home" : route;
@@ -510,6 +513,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (next !== "browser") {
       lastRoute = next;
     }
+    if (shareCode !== null) {
+      shareState = "none";
+    }
     setNavOpen(false);
     paint();
   };
@@ -608,6 +614,28 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   };
 
   const page = (): HTMLElement => {
+    if (shareState === "loading") {
+      return loadingPage("Opening the shared book.");
+    }
+    if (shareState === "missing") {
+      return shareNotFoundPanel({
+        signedIn: true,
+        onFound: (book) => {
+          selectedStore = book;
+          shareState = "none";
+          route = "store-book";
+          lastRoute = "store-book";
+          if (book.share_code) {
+            try {
+              window.history.replaceState(null, "", `/b/${book.share_code}`);
+            } catch {
+              // The page still opens when the address cannot change.
+            }
+          }
+          paint();
+        },
+      });
+    }
     if (route === "store-book" && selectedStore) {
       return storeBookPage(selectedStore, handlers);
     }
@@ -838,7 +866,15 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     if (!booting) {
       paintedReady = true;
     }
-    document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
+    if (shareCode !== null && shareState === "missing") {
+      document.title = "Book not found - Pagefold";
+    } else if (shareCode !== null && shareState === "loading") {
+      // Keep the server's book title while the book opens.
+    } else if (shareCode !== null && route === "store-book" && selectedStore) {
+      document.title = selectedStore.title;
+    } else {
+      document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
+    }
     // Keep the address in step with the page that is open, so a reload returns
     // to the same place after a visit to the reader or another screen.
     const addressRoutes: Route[] = [
@@ -861,6 +897,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
           url.searchParams.delete("page");
         } else {
           url.searchParams.set("page", route);
+        }
+        if (shareCode !== null && shareState === "none") {
+          url.pathname = "/";
         }
         window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
       } catch {
@@ -1092,6 +1131,28 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   });
 
   paint();
+
+  // A public share link: `/b/<CODE>` opens the published book, or the friendly
+  // not-found panel when the code is wrong or the book is unpublished.
+  if (shareCode !== null) {
+    if (!shareCode) {
+      shareState = "missing";
+      paint();
+    } else {
+      void resolveShareCode(shareCode)
+        .then((book) => {
+          selectedStore = book;
+          shareState = "none";
+          route = "store-book";
+          lastRoute = "store-book";
+          paint();
+        })
+        .catch(() => {
+          shareState = "missing";
+          paint();
+        });
+    }
+  }
 
   // A link from the store or from Checkout: `?page=store&book=pub-...` opens
   // that publisher book's page, and keeps the purchase flag for the return.

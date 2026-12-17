@@ -1222,9 +1222,11 @@ export const webApi: Api = {
     if (book.source === "publisher") {
       const rawId = book.publisher_book_id ?? String(book.id).replace(/^pub-/, "");
       const info = await serverStoreBook(rawId);
-      const state = await shelf();
+      // A signed-out visitor can open a public book page. The shelf needs an
+      // account, so a 401 here means an empty shelf, not a failed book page.
+      const state = await shelf().catch(() => null);
       const path = storePath(book);
-      const entry = state.books[path]?.entry ?? null;
+      const entry = state ? (state.books[path]?.entry ?? null) : null;
       const updated: CatalogBook = {
         ...book,
         title: info.title,
@@ -1244,12 +1246,13 @@ export const webApi: Api = {
         cover_url: info.cover_url,
         average_rating: info.average_rating,
         rating_count: info.rating_count,
+        share_code: info.share_code ?? book.share_code ?? null,
       };
       const copyOf = (shelfEntry: LibraryEntry) => ({
         path: shelfEntry.path,
         title: shelfEntry.title,
         format: extension(shelfEntry.path),
-        language: languageOfDocument(state.books[shelfEntry.path]?.document) ?? shelfEntry.language ?? null,
+        language: languageOfDocument(state?.books[shelfEntry.path]?.document) ?? shelfEntry.language ?? null,
         chosen: true,
       });
       return {
@@ -1267,7 +1270,18 @@ export const webApi: Api = {
     const author = book.authors[0] ?? null;
     const copies = storeCopiesOf(books, book);
     const languages = (await editionsFor(book.title, author)).languages;
-    const state = await shelf();
+    const state = await shelf().catch(() => null);
+    if (!state) {
+      return {
+        book,
+        copies,
+        languages,
+        in_library: false,
+        entry: null,
+        chosen_copy: null,
+        copies_list: [],
+      };
+    }
     const work = workIdOf(book.title, author);
     const shelfCopies = entries(state).filter(
       (entry) => (entry.work_id || workIdOf(entry.title, entry.author)) === work,

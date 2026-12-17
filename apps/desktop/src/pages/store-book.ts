@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api";
 import { countsText } from "../counts";
 import { currentLanguage, languageInfo, validLanguage } from "../i18n";
 import { icon, ICON_SIZE } from "../icons";
+import { openShareSheet } from "../share-book";
 import type { Block, CatalogBook, Chapter, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
 import { element } from "./mod";
 import type { PageHandlers } from "./mod";
@@ -529,7 +530,11 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   add.type = "button";
   const buy = element("button", "primary-button store-book-buy", "Buy");
   buy.type = "button";
-  actions.append(read, add, buy);
+  const share = element("button", "button store-book-share");
+  share.type = "button";
+  share.append(icon("share", { size: ICON_SIZE.inline }), document.createTextNode("Share"));
+  share.hidden = true;
+  actions.append(read, add, buy, share);
   body.append(actions);
 
   const status = element("p", "store-book-status", "Checking this book in the store.");
@@ -588,6 +593,11 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
 
   const priceOf = () => pounds(details?.publisher?.price_pence ?? book.price_pence ?? 0);
   const isFree = () => (details?.publisher?.is_free ?? book.is_free) !== false;
+  const shareCodeOf = () => details?.publisher?.share_code ?? book.share_code ?? null;
+  const canShare = () => {
+    const status = details?.publisher?.status ?? "approved";
+    return status === "approved" && Boolean(shareCodeOf());
+  };
 
   const setStatus = (text: string, link?: { label: string; href: string }) => {
     status.replaceChildren(document.createTextNode(text));
@@ -611,6 +621,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
     read.textContent = inLibrary ? "Read" : "Read";
     add.textContent = inLibrary ? "In your library" : busy ? "Adding" : "Add to library";
     buy.textContent = busy ? "Starting checkout…" : `Buy for ${priceOf()}`;
+    share.hidden = !canShare();
+    share.disabled = busy;
   };
 
   const trackPreview = (chapters: Chapter[], percent: number) => {
@@ -644,7 +656,12 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
       paintActions();
       if (openAfter) handlers.openEntry(saved);
     } catch (error) {
-      setStatus(errorMessage(error));
+      const message = errorMessage(error);
+      if (/sign[\s-]?in/i.test(message)) {
+        setStatus("Sign in to add this book to your shelf.", { label: "Sign in", href: "/signin.html" });
+      } else {
+        setStatus(message);
+      }
     } finally {
       busy = false;
       paintActions();
@@ -659,6 +676,9 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
       inLibrary = answer.in_library;
       const info = answer.publisher;
       if (info) {
+        if (info.share_code) {
+          book.share_code = info.share_code;
+        }
         owned = info.owned === true;
         canRead = info.can_read === true;
         priceTag.textContent = info.is_free ? "Free" : pounds(info.price_pence);
@@ -758,6 +778,15 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   });
   buy.addEventListener("click", () => {
     void startBuy();
+  });
+  share.addEventListener("click", () => {
+    const code = shareCodeOf();
+    if (!code) return;
+    openShareSheet({
+      title: details?.publisher?.title ?? book.title,
+      author: details?.publisher?.author ?? book.authors[0] ?? "",
+      code,
+    });
   });
 
   // A return from Stripe Checkout: confirm the purchase from the server. A

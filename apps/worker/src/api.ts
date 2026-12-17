@@ -20,7 +20,7 @@ import type { Db, Query } from "./db.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
-import { handlePublisher, handleStorePublic } from "./publisher.ts";
+import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
 import { handleStripeWebhook, stripeConfigured, stripeWebhookConfigured } from "./stripe.ts";
@@ -95,6 +95,13 @@ export async function handleApi(
       const store = await handleStorePublic(request, path, env, cors, open);
       if (store) {
         return store;
+      }
+    }
+    // Share codes resolve to published books without a sign in.
+    if (path === "/v1/share" || path.startsWith("/v1/share/")) {
+      const share = await handleSharePublic(request, path, cors, open);
+      if (share) {
+        return share;
       }
     }
     // Sign in, sign out, the session itself and the emailed code. These

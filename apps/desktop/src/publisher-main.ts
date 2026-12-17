@@ -12,6 +12,7 @@ import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM } from "./navigation";
 import { revealPage } from "./page-ready";
+import { openShareSheet } from "./share-book";
 import { applyTheme, storedTheme } from "./theme";
 import { parseEpub, parsePdf } from "./platform/web-parse";
 import {
@@ -502,6 +503,7 @@ function bookCard(book: DashboardBook): HTMLElement {
     book.submitted_at ? `Submitted ${dateText(book.submitted_at)}` : null,
     book.published_at ? `Published ${dateText(book.published_at)}` : null,
     book.feedback_consent_reddit ? "Reddit feedback: allowed" : "Reddit feedback: not allowed",
+    book.status === "approved" && book.share_code ? `Share code ${book.share_code}` : null,
   ].filter(Boolean);
   main.append(el("p", "pub-meta", metaParts.join(" · ")));
   if (book.reject_reason) {
@@ -557,6 +559,15 @@ function bookCard(book: DashboardBook): HTMLElement {
     made.type = "button";
     return made;
   };
+
+  if (book.status === "approved" && book.share_code) {
+    const share = button("Share");
+    share.prepend(icon("share", { size: ICON_SIZE.inline }));
+    share.addEventListener("click", () => {
+      openShareSheet({ title: book.title, author: book.author, code: book.share_code ?? "" });
+    });
+    actions.append(share);
+  }
 
   if (own) {
     const edit = button("Edit");

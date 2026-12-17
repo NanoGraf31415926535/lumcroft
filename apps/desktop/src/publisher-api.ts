@@ -106,6 +106,8 @@ export interface DashboardBook {
   reject_reason: string | null;
   stripe_product_id: string | null;
   stripe_price_id: string | null;
+  share_code?: string | null;
+  share_url?: string | null;
   file_name: string;
   file_size: number;
   word_count: number;
@@ -374,13 +376,15 @@ export interface ServerStoreBook {
   average_rating: number;
   rating_count: number;
   publisher_id?: string;
+  share_code?: string | null;
+  share_url?: string | null;
 }
 
 export function rawPublisherId(value: string): string {
   return value.startsWith("pub-") ? value.slice(4) : value;
 }
 
-export function publisherCatalogBook(server: ServerStoreBook): CatalogBook {
+function catalogFromPublisher(server: ServerStoreBook | PublisherBookInfo): CatalogBook {
   const rawId = rawPublisherId(server.id);
   return {
     id: `pub-${rawId}`,
@@ -411,7 +415,12 @@ export function publisherCatalogBook(server: ServerStoreBook): CatalogBook {
     tags: server.tags ?? [],
     average_rating: server.average_rating,
     rating_count: server.rating_count,
+    share_code: server.share_code ?? null,
   };
+}
+
+export function publisherCatalogBook(server: ServerStoreBook): CatalogBook {
+  return catalogFromPublisher(server);
 }
 
 export async function serverStoreBooks(): Promise<CatalogBook[]> {
@@ -431,37 +440,20 @@ export async function serverStoreBook(rawId: string): Promise<PublisherBookInfo>
 }
 
 export async function publisherCatalogFromServer(rawId: string): Promise<CatalogBook> {
-  const book = await serverStoreBook(rawId);
-  return {
-    id: `pub-${rawPublisherId(book.id)}`,
-    source: "publisher",
-    source_id: rawPublisherId(book.id),
-    title: book.title,
-    authors: [book.author],
-    language: book.language,
-    licence: "Published on Pagefold",
-    licence_url: "",
-    source_url: "/publisher.html",
-    download_url: `${API_BASE}/v1/store/books/${encodeURIComponent(rawPublisherId(book.id))}/file`,
-    cover_url: book.cover_url,
-    cover_licence: "",
-    subject: book.categories?.[0] ?? null,
-    copies: 1,
-    languages: 1,
-    publisher_book_id: rawPublisherId(book.id),
-    publisher_id: book.publisher_id,
-    publisher_name: book.publisher_name,
-    description: book.description,
-    price_pence: book.price_pence,
-    is_free: book.is_free,
-    feedback_consent_reddit: book.feedback_consent_reddit,
-    format: book.format,
-    word_count: book.word_count,
-    categories: book.categories ?? [],
-    tags: book.tags ?? [],
-    average_rating: book.average_rating,
-    rating_count: book.rating_count,
-  };
+  return catalogFromPublisher(await serverStoreBook(rawId));
+}
+
+/// Resolve a share code to a published Pagefold book. Unknown or unpublished
+/// codes answer 404 and throw PublisherApiError.
+export async function serverStoreBookByCode(code: string): Promise<PublisherBookInfo> {
+  const answer = await request<{ book: PublisherBookInfo }>(
+    `/v1/share/${encodeURIComponent(code)}`,
+  );
+  return answer.book;
+}
+
+export async function publisherCatalogFromCode(code: string): Promise<CatalogBook> {
+  return catalogFromPublisher(await serverStoreBookByCode(code));
 }
 
 export async function startCheckout(rawId: string): Promise<{ url: string }> {

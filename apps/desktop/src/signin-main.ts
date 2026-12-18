@@ -19,6 +19,7 @@ const root = document.querySelector<HTMLElement>("#app");
 if (root) {
   const params = new URLSearchParams(window.location.search);
   const create = params.has("create");
+  const resetToken = params.get("reset") ?? undefined;
   const destination = postSignInTarget(window.location.search);
   // The card shows a loading line at once, so the page is never blank while
   // the Worker says who is signed in.
@@ -33,6 +34,7 @@ if (root) {
       signInScreen(root, {
         onSignedIn: () => window.location.assign(destination),
         create,
+        resetToken,
       });
     })
     .catch((failure: unknown) => {

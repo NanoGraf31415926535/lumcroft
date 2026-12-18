@@ -22,7 +22,7 @@ import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
-import { handleNotifications } from "./notifications.ts";
+import { dispatchNotificationEmails, handleNotifications } from "./notifications.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
@@ -43,8 +43,31 @@ export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, Cont
 const MAX_SHELF_BYTES = 8 * 1024 * 1024;
 
 /// A shelf request, or null when the address belongs to another part of the
-/// Worker, such as a page fetch.
+/// Worker, such as a page fetch. After the answer, any notification that waits
+/// for an email is sent once, when the mail provider is set up.
 export async function handleApi(
+  request: Request,
+  env: ApiEnv,
+  open: () => Promise<Db>,
+): Promise<Response | null> {
+  const response = await routeApi(request, env, open);
+  const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+  // Account sign-in routes send their own account emails. Only registration
+  // can create a notification among them, so the other auth routes do not run
+  // the notification outbox.
+  const mayHaveNotifications =
+    path !== "/health" && (!path.startsWith("/v1/auth/") || path === "/v1/auth/register");
+  if (response && mayHaveNotifications && mailReady(env)) {
+    try {
+      await dispatchNotificationEmails(env, open, request.url);
+    } catch (error) {
+      console.error("pagefold notification email:", asDbError(error).message);
+    }
+  }
+  return response;
+}
+
+async function routeApi(
   request: Request,
   env: ApiEnv,
   open: () => Promise<Db>,
@@ -192,7 +215,7 @@ async function health(
       version: 1,
       database,
       sign_in: "set",
-      mail: mailReady(env) ? "on" : "off",
+      mail: mailReady(env) ? "set" : "off",
       telegram: telegramConfigured(env) ? "set" : "unset",
       stripe_key: stripeConfigured(env) ? "set" : "unset",
       stripe_webhook: stripeWebhookConfigured(env) ? "set" : "unset",

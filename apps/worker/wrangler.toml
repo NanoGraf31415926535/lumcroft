@@ -16,6 +16,8 @@ workers_dev = true
 #   npx wrangler secret put DATABASE_URL      the Neon Postgres address
 #   npx wrangler secret put PAGEFOLD_FETCH_TOKEN   optional page fetch token
 #   npx wrangler secret put TELEGRAM_BOT_TOKEN      optional contact Telegram bot token
+#   npx wrangler secret put RESEND_API_KEY          optional Resend mail key
+#   npx wrangler secret put MAIL_FROM               optional verified sender address
 #
 # The sign in is our own: the passwords are hashed here and the sessions are
 # rows in Postgres, so there is no sign in provider and no provider secret.

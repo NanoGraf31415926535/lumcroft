@@ -12,8 +12,12 @@ import type { PageHandlers, PageState } from "../pages/mod";
 import {
   authChangePassword,
   authLogin,
+  authNotificationEmailPref,
   authRegister,
   authRequestCode,
+  authRequestPasswordReset,
+  authResetPassword,
+  authSetNotificationEmailPref,
   authVerifyCode,
   mailReady,
 } from "./browser";
@@ -26,6 +30,8 @@ export interface SignInOptions {
   create?: boolean;
   /// One sentence to show before anything happens.
   notice?: string;
+  /// A one-time reset token from a password reset email.
+  resetToken?: string;
   /// Sign in with our own Worker. The window passes a Rust command here.
   signIn?: (email: string, password: string) => Promise<AccountView | void>;
   /// Make an account with our own Worker. The window passes a Rust command here.
@@ -323,8 +329,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const divider = el("div", "account-divider");
   divider.hidden = true;
 
-  // Forgot password: there is no email reset yet, so the panel gives a real
-  // way to get help instead of ending at a dead end.
+  // Forgot password: a reset link by email, shown only when mail is set up.
   const forgot = el("button", "account-link", "Forgot your password?");
   forgot.type = "button";
   forgot.hidden = true;
@@ -333,13 +338,13 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const forgotLine = el(
     "p",
     "account-line",
-    "Passwords cannot be reset by email yet. Write to Artem from the email address on your account and he will help you back in. Artem usually replies within one day.",
+    "Enter your email above and choose Send reset link. The link works once for one hour.",
   );
-  const forgotMail = el("a", "account-foot-link", "artemsakhnyuk33@gmail.com");
-  forgotMail.href = "mailto:artemsakhnyuk33@gmail.com";
-  const contactLink = el("a", "account-foot-link", "Open the contact page");
-  contactLink.href = "/contact.html";
-  forgotPanel.append(forgotLine, forgotMail, contactLink);
+  const forgotButton = el("button", "ctl-button account-button", "Send reset link");
+  forgotButton.type = "button";
+  const forgotStatus = el("p", "account-line");
+  forgotStatus.setAttribute("role", "status");
+  forgotPanel.append(forgotLine, forgotButton, forgotStatus);
 
   // Trouble signing in: a real person, and when he usually replies.
   const trouble = el("p", "account-trouble");
@@ -378,6 +383,8 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   let creating = options.create === true;
   let busy = false;
   let codeMode = false;
+  let resetMode = false;
+  let resetToken = "";
   let mailOn = false;
   let seconds = 0;
   let timer = 0;
@@ -412,26 +419,41 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   };
 
   const labels = () => {
-    title.textContent = codeMode ? "Enter your code" : creating ? "Create your account" : "Sign in";
-    line.textContent = codeMode
-      ? "Type the six digit code we sent to your email."
-      : creating
-        ? "Choose Reader or Publisher, then an email and a password of at least 10 characters."
-        : "Sign in with your email and password. Store books and saved pages open on every device.";
+    title.textContent = resetMode
+      ? "Choose a new password"
+      : codeMode
+        ? "Enter your code"
+        : creating
+          ? "Create your account"
+          : "Sign in";
+    line.textContent = resetMode
+      ? "Type a new password of at least 10 characters."
+      : codeMode
+        ? "Type the six digit code we sent to your email."
+        : creating
+          ? "Choose Reader or Publisher, then an email and a password of at least 10 characters."
+          : "Sign in with your email and password. Store books and saved pages open on every device.";
     passwordField.hidden = codeMode;
-    passwordHint.hidden = !creating || codeMode;
-    trouble.hidden = codeMode;
-    emailField.hidden = codeMode;
-    roleField.hidden = !creating || codeMode;
-    codeField.hidden = !codeMode;
-    submit.textContent = codeMode ? "Verify code" : creating ? "Create account" : "Sign in";
-    password.autocomplete = creating ? "new-password" : "current-password";
+    passwordHint.hidden = !(creating || resetMode) || codeMode;
+    password.placeholder = resetMode ? "At least 10 characters" : creating ? "At least 10 characters" : "At least 10 characters";
+    trouble.hidden = codeMode || resetMode;
+    emailField.hidden = codeMode || resetMode;
+    roleField.hidden = !creating || codeMode || resetMode;
+    codeField.hidden = !codeMode || resetMode;
+    submit.textContent = resetMode
+      ? "Save new password"
+      : codeMode
+        ? "Verify code"
+        : creating
+          ? "Create account"
+          : "Sign in";
+    password.autocomplete = creating || resetMode ? "new-password" : "current-password";
     switchMode.textContent = creating ? "I already have an account" : "Create an account";
-    switchMode.hidden = codeMode;
-    codeLink.hidden = !(mailOn && seconds === 0 && !creating && !codeMode);
+    switchMode.hidden = codeMode || resetMode;
+    codeLink.hidden = !(mailOn && seconds === 0 && !creating && !codeMode && !resetMode);
     divider.hidden = codeLink.hidden;
-    forgot.hidden = creating || codeMode;
-    if (creating || codeMode) {
+    forgot.hidden = !mailOn || creating || codeMode || resetMode;
+    if (creating || codeMode || resetMode) {
       forgotPanel.hidden = true;
     }
   };
@@ -452,9 +474,29 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   };
 
   forgot.addEventListener("click", () => {
-    // A plain notice only. No request is sent and the email field is ignored.
-    forgotPanel.hidden = false;
+    forgotPanel.hidden = !forgotPanel.hidden;
+    forgotStatus.textContent = "";
     say("");
+  });
+
+  forgotButton.addEventListener("click", () => {
+    void (async () => {
+      const address = email.value.trim();
+      if (!address) {
+        say("Enter your email first.");
+        email.focus();
+        return;
+      }
+      forgotButton.disabled = true;
+      forgotStatus.textContent = "Sending…";
+      try {
+        forgotStatus.textContent = await authRequestPasswordReset(address);
+      } catch (failure) {
+        forgotStatus.textContent = plainError(failure, "The reset email could not be sent.");
+      } finally {
+        forgotButton.disabled = false;
+      }
+    })();
   });
 
   switchMode.addEventListener("click", () => {
@@ -500,12 +542,12 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     void (async () => {
       const address = email.value.trim();
       const secret = password.value;
-      if (!address && !codeMode) {
+      if (!resetMode && !address && !codeMode) {
         say("Enter your email address.");
         email.focus();
         return;
       }
-      if (creating && secret.length < 10) {
+      if ((creating || resetMode) && secret.length < 10) {
         say("That password is too short. Use at least 10 characters.");
         password.focus();
         return;
@@ -517,11 +559,22 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       }
       setBusy(
         true,
-        creating ? "Creating…" : codeMode ? "Checking…" : "Signing in…",
-        creating ? "Creating your account…" : codeMode ? "Checking your code…" : "Signing you in…",
+        resetMode ? "Saving…" : creating ? "Creating…" : codeMode ? "Checking…" : "Signing in…",
+        resetMode ? "Saving your new password…" : creating ? "Creating your account…" : codeMode ? "Checking your code…" : "Signing you in…",
       );
       say("");
       try {
+        if (resetMode) {
+          const sentence = await authResetPassword(resetToken, secret);
+          resetMode = false;
+          resetToken = "";
+          creating = false;
+          codeMode = false;
+          password.value = "";
+          labels();
+          say(sentence);
+          return;
+        }
         if (codeMode) {
           await authVerifyCode(address, code.value.trim());
           await options.onSignedIn();
@@ -559,15 +612,24 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       } catch (failure) {
         say(plainError(failure, "Something went wrong. Try again."));
       } finally {
-        setBusy(false, codeMode ? "Verify code" : creating ? "Create account" : "Sign in");
+        setBusy(
+          false,
+          resetMode ? "Save new password" : codeMode ? "Verify code" : creating ? "Create account" : "Sign in",
+        );
       }
     })();
   });
 
   labels();
-  // Ask the Worker whether the code option can show. It stays hidden until then.
+  // Ask the Worker whether the mail options can show. They stay hidden until then.
   void mailReady().then((ready) => {
     mailOn = ready;
+    if (ready && options.resetToken) {
+      resetMode = true;
+      resetToken = options.resetToken;
+      creating = false;
+      codeMode = false;
+    }
     labels();
   });
   window.setTimeout(() => {
@@ -718,6 +780,64 @@ export function accountPage(
     change.append(currentField, nextField, said, save);
   }
   page.append(change);
+
+  // Notification emails: one switch per account, saved in the database.
+  const mailSection = el("section", "account-change");
+  mailSection.append(el("h2", "account-change-title", "Email notifications"));
+  if (live) {
+    mailSection.append(
+      el(
+        "p",
+        "subtle",
+        "Change email notifications on the Pagefold website, in the browser where you signed in.",
+      ),
+    );
+  } else {
+    const mailField = el("label", "account-field");
+    mailField.append(el("span", "account-label", "Send my Pagefold notifications by email"));
+    const mailToggle = el("input", "account-input");
+    mailToggle.type = "checkbox";
+    mailToggle.checked = true;
+    mailField.append(mailToggle);
+    const mailSaid = el("p", "subtle", "Email notifications are on.");
+    mailSaid.setAttribute("role", "status");
+    let mailLoaded = false;
+    mailToggle.addEventListener("change", () => {
+      if (!mailLoaded) {
+        return;
+      }
+      const wanted = mailToggle.checked;
+      mailToggle.disabled = true;
+      void authSetNotificationEmailPref(wanted)
+        .then((saved) => {
+          mailToggle.checked = saved;
+          mailSaid.textContent = saved
+            ? "Email notifications are on."
+            : "Email notifications are off. Notices stay in the app.";
+        })
+        .catch((failure: unknown) => {
+          mailToggle.checked = !wanted;
+          mailSaid.textContent = plainError(failure, "The email setting was not saved. Try again.");
+        })
+        .finally(() => {
+          mailToggle.disabled = false;
+        });
+    });
+    void authNotificationEmailPref()
+      .then((on) => {
+        mailToggle.checked = on;
+        mailLoaded = true;
+        mailSaid.textContent = on
+          ? "Email notifications are on."
+          : "Email notifications are off. Notices stay in the app.";
+      })
+      .catch(() => {
+        mailLoaded = true;
+      });
+    mailSection.append(mailField, mailSaid);
+  }
+  page.append(mailSection);
+
   page.append(
     el(
       "p",

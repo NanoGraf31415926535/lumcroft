@@ -73,6 +73,7 @@ before(async () => {
     "0014_share_codes.sql",
     "0015_notifications.sql",
     "0016_accounting.sql",
+    "0017_mail.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -507,6 +508,8 @@ async function withMailStub(): Promise<void> {
     }
     return realFetch(input, init);
   }) as typeof fetch;
+  // Notifications left pending by earlier tests are not part of this test.
+  await pg.query("update pagefold_notifications set emailed_at = now() where emailed_at is null").catch(() => {});
   sent = [];
 }
 

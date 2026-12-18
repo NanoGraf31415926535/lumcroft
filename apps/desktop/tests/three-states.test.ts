@@ -2,9 +2,9 @@
 //
 // E: the card shows a loading line (never a blank page), a failed line with a
 // Try again button, and the sign in form itself.
-// F: Forgot your password shows a plain notice that reset by email is not set
-// up yet and points at the contact page. It sends no request and never asks
-// the Worker whether an email has an account.
+// F: With mail off, the sign in screen hides the email code option and the
+// password reset action, so no dead action is shown. It still asks the Worker
+// nothing about whether an email has an account.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -200,7 +200,7 @@ test("E: a failed check shows the sentence and a Try again that runs again", () 
   assert.equal(retried, 1);
 });
 
-test("F: Forgot your password tells the truth and sends nothing", async () => {
+test("F: with mail off the reset and code actions stay hidden", async () => {
   const calls: { url: string; method: string }[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -220,16 +220,16 @@ test("F: Forgot your password tells the truth and sends nothing", async () => {
     // The sign in form is there with our own fields and buttons.
     assert.equal(root.tags("INPUT").length >= 2, true);
     assert.equal(root.withClass("spinner").length, 0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const forgot = root.byText("Forgot your password?");
-    assert.ok(forgot, "there is a Forgot your password? link");
-    forgot.click();
-    assert.match(root.textContent, /Passwords cannot be reset by email yet/);
-    assert.match(root.textContent, /Artem usually replies within one day/);
-    assert.match(root.textContent, /contact page/);
-    const contact = root.tags("A").find((node) => node.href === "/contact.html");
-    assert.ok(contact, "the notice links to the contact page");
-    const mail = root.tags("A").find((node) => node.href === "mailto:artemsakhnyuk33@gmail.com");
-    assert.ok(mail, "the notice has a mail link to Artem");
+    assert.ok(forgot, "the Forgot your password? control is in the card");
+    assert.equal(forgot.hidden, true, "mail off hides the password reset action");
+    const codeLink = root.byText("Email me a code instead");
+    assert.ok(codeLink, "the code option is in the card");
+    assert.equal(codeLink.hidden, true, "mail off hides the code option");
+    const panel = root.withClass("account-forgot")[0];
+    assert.ok(panel);
+    assert.equal(panel.hidden, true, "mail off hides the reset panel");
     // No reset address was called at all: no POST left the page.
     assert.equal(
       calls.filter((call) => call.method === "POST").length,

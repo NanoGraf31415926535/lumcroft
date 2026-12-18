@@ -9,7 +9,16 @@ import { visitorId } from "./client-ip.ts";
 import type { ProxyEnv } from "./client-ip.ts";
 import type { Db, Query } from "./db.ts";
 import { asDbError } from "./db.ts";
-import { MAIL_NOT_SET_UP, mailReady, sendEmail } from "./mail.ts";
+import {
+  CODE_NOT_SET_UP,
+  mailReady,
+  newSignInEmail,
+  passwordChangedEmail,
+  passwordResetEmail,
+  sendMail,
+  signInCodeEmail,
+  welcomeEmail,
+} from "./mail.ts";
 import type { MailEnv } from "./mail.ts";
 
 /// The values the sign in reads.
@@ -293,13 +302,19 @@ export async function handleAuth(
       return await me(request, cors, open);
     }
     if (path === "/v1/auth/password") {
-      return await changePassword(request, cors, open);
+      return await changePassword(request, env, cors, open);
+    }
+    if (path === "/v1/auth/password/reset/request") {
+      return await requestPasswordReset(request, env, cors, open);
+    }
+    if (path === "/v1/auth/password/reset/confirm") {
+      return await confirmPasswordReset(request, env, cors, open);
     }
     if (path === "/v1/auth/code/request") {
       return await requestCode(request, env, cors, open);
     }
     if (path === "/v1/auth/code/verify") {
-      return await verifyCode(request, cors, open);
+      return await verifyCode(request, env, cors, open);
     }
     return json(404, { error: "There is no such sign in address." }, cors);
   } catch (error) {
@@ -345,8 +360,32 @@ export async function sessionOwner(request: Request, open: () => Promise<Db>): P
   }
 }
 
+/// The public site origin used in email links. The allowlisted site origin is
+/// first; a local Worker or test falls back to the request address.
+function siteOrigin(env: AuthEnv, request: Request): string {
+  const allowed = (env.PAGEFOLD_ALLOWED_ORIGIN ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .find((item) => item.length > 0);
+  if (allowed) {
+    return allowed.replace(/\/+$/, "");
+  }
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return "";
+  }
+}
+
 /// Make a session row and answer with the cookie.
-async function startSession(db: Db, userId: string, cors: Record<string, string>, email: string): Promise<Response> {
+async function startSession(
+  db: Db,
+  userId: string,
+  cors: Record<string, string>,
+  email: string,
+  env: AuthEnv = {},
+  how = "You signed in with your email and password.",
+): Promise<Response> {
   const { token, hash } = await newSessionToken();
   const expires = new Date(Date.now() + SESSION_SECONDS * 1000);
   const account = await db.run(userId, [
@@ -373,6 +412,10 @@ async function startSession(db: Db, userId: string, cors: Record<string, string>
     { text: "update pagefold_users set last_sign_in_at = now() where id = auth.user_id()" },
     { text: "delete from auth_sessions where expires_at < now()" },
   ]);
+  if (mailReady(env)) {
+    const notice = newSignInEmail(how);
+    await sendMail(shownEmail, notice.subject, notice.text, notice.html, env).catch(() => null);
+  }
   return json(
     200,
     { ok: true, user: { id: userId, email: shownEmail, is_admin: admin, role }, message: "You are signed in." },
@@ -447,6 +490,12 @@ async function register(
     await db.run(userId, [{ text: "delete from pagefold_users where id = auth.user_id()" }]);
     return json(200, { ok: true, message: GENERIC_CREATE }, cors);
   }
+  // The welcome email goes only to a brand new account. The answer stays the
+  // same whether or not the email was new, so it never says which accounts exist.
+  if (mailReady(env)) {
+    const welcome = welcomeEmail(email, siteOrigin(env, request));
+    await sendMail(email, welcome.subject, welcome.text, welcome.html, env).catch(() => null);
+  }
   return json(200, { ok: true, message: GENERIC_CREATE }, cors);
 }
 
@@ -502,7 +551,14 @@ async function login(
   if (!good) {
     return json(401, { error: BAD_SIGN_IN }, cors);
   }
-  return startSession(db, String(row.user_id), cors, email);
+  return startSession(
+    db,
+    String(row.user_id),
+    cors,
+    email,
+    env,
+    "You signed in with your email and password.",
+  );
 }
 
 async function logout(
@@ -571,7 +627,7 @@ async function requestCode(
     return json(400, { error: "Enter a valid email address." }, cors);
   }
   if (!mailReady(env)) {
-    return json(503, { error: MAIL_NOT_SET_UP, mail: "off" }, cors);
+    return json(503, { error: CODE_NOT_SET_UP, mail: "off" }, cors);
   }
   const db = await open();
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
@@ -588,7 +644,8 @@ async function requestCode(
     },
     { text: "delete from auth_codes where expires_at < now() - interval '1 day'" },
   ]);
-  const sent = await sendEmail(email, "Your Pagefold sign-in code", `Your code is ${code}. It works once, for ten minutes.`, env);
+  const mail = signInCodeEmail(code);
+  const sent = await sendMail(email, mail.subject, mail.text, mail.html, env);
   if (!sent.ok) {
     return json(503, { error: sent.sentence, mail: "off" }, cors);
   }
@@ -597,6 +654,7 @@ async function requestCode(
 
 async function verifyCode(
   request: Request,
+  env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
 ): Promise<Response> {
@@ -639,13 +697,146 @@ async function verifyCode(
     // email has an account.
     return json(401, { error: "That code is wrong or has expired. Ask for a new one." }, cors);
   }
-  return startSession(db, String(userId), cors, email);
+  return startSession(
+    db,
+    String(userId),
+    cors,
+    email,
+    env,
+    "You signed in with a one-time email code.",
+  );
+}
+
+// Password reset by email.
+
+async function requestPasswordReset(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A password reset is asked for with POST." }, cors);
+  }
+  const body = await readBody(request);
+  const email = normalizeEmail(body.email);
+  if (!emailLooksRight(email)) {
+    return json(400, { error: "Enter a valid email address." }, cors);
+  }
+  if (!mailReady(env)) {
+    return json(503, { error: CODE_NOT_SET_UP, mail: "off" }, cors);
+  }
+  const db = await open();
+  const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  if (!(await countTry(db, `reset:email:${email}`, hourStart, 5))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const answer = {
+    ok: true,
+    message: "If that email has an account, a password reset link is on its way.",
+  };
+  // Look up the account first. An unknown email gets the same 200 answer and
+  // sends nothing, so this route never says which emails are registered.
+  const known = await db.run(null, [
+    { text: "select user_id from auth_credentials where email = $1", values: [email] },
+  ]);
+  if (!known[0] || known[0].length === 0) {
+    return json(200, answer, cors);
+  }
+  const { token, hash } = await newSessionToken();
+  const minutes = 60;
+  const expires = new Date(Date.now() + minutes * 60 * 1000);
+  await db.run(null, [
+    {
+      text: `insert into auth_password_resets (token_hash, email, expires_at) values ($1, $2, $3)`,
+      values: [hash, email, expires.toISOString()],
+    },
+    { text: "delete from auth_password_resets where expires_at < now() - interval '1 day'" },
+  ]);
+  const link = `${siteOrigin(env, request)}/signin.html?reset=${token}`;
+  const mail = passwordResetEmail(link, minutes);
+  await sendMail(email, mail.subject, mail.text, mail.html, env).catch(() => null);
+  return json(200, answer, cors);
+}
+
+async function confirmPasswordReset(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A new password is saved with POST." }, cors);
+  }
+  const body = await readBody(request);
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  const next = typeof body.new_password === "string" ? body.new_password : "";
+  if (!token) {
+    return json(400, { error: "That reset link is wrong or has expired. Ask for a new one." }, cors);
+  }
+  if (next.length < MIN_PASSWORD) {
+    return json(400, { error: "That password is too short. Use at least 10 characters." }, cors);
+  }
+  if (next.length > 512) {
+    return json(400, { error: "That password is too long." }, cors);
+  }
+  const db = await open();
+  const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  if (!(await countTry(db, `reset-confirm:${visitorId(request, env)}`, hourStart, 20))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const tokenHash = await sha256Hex(token);
+  const secret = await hashPassword(next);
+  // Claim the link in one statement: it must be unused and not expired. A
+  // second use finds no row and gets the same answer as a bad link.
+  const claimed = await db.run(null, [
+    {
+      text: `update auth_password_resets
+             set used_at = now()
+             where token_hash = $1 and used_at is null and expires_at > now()
+             returning email`,
+      values: [tokenHash],
+    },
+  ]);
+  const email = claimed[0]?.[0]?.email;
+  if (typeof email !== "string" || !email) {
+    return json(401, { error: "That reset link is wrong or has expired. Ask for a new one." }, cors);
+  }
+  const changed = await db.run(null, [
+    {
+      text: `update auth_credentials
+             set password_hash = $1, salt = $2, iterations = $3
+             where email = $4
+             returning user_id`,
+      values: [secret.hash, secret.salt, secret.iterations, email],
+    },
+  ]);
+  const userId = changed[0]?.[0]?.user_id;
+  if (typeof userId !== "string" || !userId) {
+    return json(401, { error: "That reset link is wrong or has expired. Ask for a new one." }, cors);
+  }
+  await db.run(null, [
+    { text: "update auth_password_resets set used_at = now() where email = $1 and used_at is null", values: [email] },
+    { text: "delete from auth_sessions where user_id = $1", values: [userId] },
+  ]);
+  if (mailReady(env)) {
+    const notice = passwordChangedEmail(
+      "Your Pagefold password was reset by email. Every device is signed out. Sign in again with the new password.",
+    );
+    await sendMail(email, notice.subject, notice.text, notice.html, env).catch(() => null);
+  }
+  return json(
+    200,
+    { ok: true, message: "Your password is changed. Sign in with your new password." },
+    cors,
+  );
 }
 
 /// Change the password of the signed in account. Every other session ends;
 /// the session in use stays.
 async function changePassword(
   request: Request,
+  env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
 ): Promise<Response> {
@@ -702,6 +893,26 @@ async function changePassword(
       values: [owner, keep],
     },
   ]);
+  // The change also ends every password reset link that was still waiting.
+  try {
+    const account = await db.run(null, [
+      { text: "select email from auth_credentials where user_id = $1", values: [owner] },
+    ]);
+    const email = String(account[0]?.[0]?.email ?? "");
+    if (email) {
+      await db.run(null, [
+        { text: "update auth_password_resets set used_at = now() where email = $1 and used_at is null", values: [email] },
+      ]);
+      if (mailReady(env)) {
+        const notice = passwordChangedEmail(
+          "Your Pagefold password was changed. Every other device is signed out.",
+        );
+        await sendMail(email, notice.subject, notice.text, notice.html, env).catch(() => null);
+      }
+    }
+  } catch {
+    // A missing reset table must not undo a password change.
+  }
   return json(
     200,
     { ok: true, message: "Your password is changed. Every other device is signed out." },

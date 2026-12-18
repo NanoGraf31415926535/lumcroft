@@ -14,7 +14,7 @@
       "steps": [
         "Type your Email and Password on the sign in screen, then choose Sign in. The sign in page shows the 10-character password rule before you type a new password.",
         "New here? Choose Create an account, pick Reader or Publisher, then choose Create account. You are signed in straight away with no second sign in. Email me a code instead appears only when email is set up.",
-        "Forgot your password? Open Trouble signing in? and write to Artem, or open the contact page. Artem usually replies within one day. In Account, type Current password and New password, then choose Change password.",
+        "Forgot your password? Choose Forgot your password? on the sign in page and send yourself a one-time reset link by email. In Account, type Current password and New password, then choose Change password. If email is not set up, use Trouble signing in? and write to Artem.",
         "In Account choose Sign out to leave. Choose Delete account and then Delete to erase the account and shelf for good."
       ]
     },
@@ -287,9 +287,9 @@
       },
       "steps": [
         "Choose the bell in the app header, or Notifications in the rail, to open the list.",
+        "Each update about books, sales, payouts or account changes is also sent to your email, with the same title and body and a link to the item.",
         "Choose an item to mark it read. An item with Open also goes to the book or page it talks about.",
-        "Choose Mark all as read to clear the unread count at once.",
-        "The bell and the list check for new items while the app is open."
+        "Choose Mark all as read to clear the unread count. On the website, Account has an Email notifications switch, on by default."
       ]
     },
     {
@@ -598,8 +598,8 @@
       "fix": "Check your connection and choose Try again. Your notifications stay in your account."
     },
     {
-      "state": "Forgot your password has no email reset yet",
-      "fix": "Open Trouble signing in? on the sign in page and write to Artem; he usually replies within one day."
+      "state": "The password reset link is wrong or has expired",
+      "fix": "Ask for a new reset link on the sign in page and use it once within one hour."
     }
   ],
   "limits": [

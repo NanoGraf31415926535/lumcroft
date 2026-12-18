@@ -84,7 +84,7 @@ CI runs `npm run build:web`, so the same check runs on every push.
 | Worker packages | `npm ci` in `apps/worker` |
 | Worker variables | Writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` in `apps/worker/wrangler.toml` |
 | Worker deploy | `npx wrangler deploy`. The step reads the `workers.dev` address from the deploy output and keeps it. |
-| Worker secrets | `DATABASE_URL`, from the repository secrets, through `npx wrangler secret put` |
+| Worker secrets | `DATABASE_URL`, `RESEND_API_KEY`, `MAIL_FROM` and the optional keys, from the repository secrets, through `npx wrangler secret put` |
 | Web packages | `npm ci` in `apps/desktop` |
 | Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL` in the environment |
 | Pages project | Makes the `pagefold` project when it is missing |
@@ -178,7 +178,9 @@ The database address is a secret of the Worker in `apps/worker`. It never reache
 
 The migrations run on every deploy (`npm run migrate` in `apps/worker`), against the Neon project `young-lake-48129089`. The last one, `0007_reading_stats.sql`, adds one daily reading stats row per account: date, seconds, pages and books finished. Do not expect an empty database when you test it.
 
-The Worker needs one secret: `DATABASE_URL`. The deploy workflow sets it on every run with `npx wrangler secret put`, from the repository secret. The sign in is our own: no provider key and no provider secret.
+The Worker needs `DATABASE_URL`. The deploy workflow sets it on every run with `npx wrangler secret put`, from the repository secret. The sign in is our own: no sign-in provider key.
+
+Email is optional for deploy and off without its secrets. Add repository secrets `RESEND_API_KEY` (a Resend API key) and `MAIL_FROM` (a sender on a verified Resend domain, such as `Pagefold <hello@yourdomain>`). The Deploy workflow copies both to the Worker as secrets on every run. When both are set, `/health` reports `"mail":"set"` and account and notification emails are sent.
 
 ### Sign in on the web
 

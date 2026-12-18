@@ -159,12 +159,61 @@ export async function authChangePassword(current: string, next: string): Promise
     : "Your password is changed. Every other device is signed out.";
 }
 
-/// True when the Worker has a mail provider, so the code option can show.
+/// Ask for a password reset link by email. Answers the generic sentence.
+export async function authRequestPasswordReset(email: string): Promise<string> {
+  const answer = await call("/v1/auth/password/reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "If that email has an account, a password reset link is on its way.";
+}
+
+/// Save a new password through a one-time reset link.
+export async function authResetPassword(token: string, newPassword: string): Promise<string> {
+  const answer = await call("/v1/auth/password/reset/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return typeof answer.body?.message === "string"
+    ? answer.body.message
+    : "Your password is changed. Sign in with your new password.";
+}
+
+/// Read whether notification emails are on for this account. Defaults to on.
+export async function authNotificationEmailPref(): Promise<boolean> {
+  const answer = await call("/v1/notifications/preference", { cache: "no-store" });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return answer.body?.email !== false;
+}
+
+/// Save the notification email preference. Answers the saved value.
+export async function authSetNotificationEmailPref(on: boolean): Promise<boolean> {
+  const answer = await call("/v1/notifications/preference", {
+    method: "POST",
+    body: JSON.stringify({ email: on }),
+  });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return answer.body?.email !== false;
+}
+
+/// True when the Worker has a mail provider, so the code and reset options can show.
 export async function mailReady(): Promise<boolean> {
   try {
     const response = await fetch(`${API_BASE}/health`, { credentials: "include" });
     const body = (await response.json()) as { mail?: unknown };
-    return body.mail === "on";
+    return body.mail === "set" || body.mail === "on";
   } catch {
     return false;
   }

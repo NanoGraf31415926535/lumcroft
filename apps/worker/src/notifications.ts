@@ -8,8 +8,15 @@
 
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
+import { mailReady, notificationEmail, sendMail } from "./mail.ts";
+import type { MailEnv } from "./mail.ts";
 
 const NOT_FOUND = "That notification was not found.";
+
+/// The values notification email delivery reads.
+export interface NotificationMailEnv extends MailEnv {
+  PAGEFOLD_ALLOWED_ORIGIN?: string;
+}
 
 /// Handle one `/v1/notifications...` request for a signed in account, or
 /// answer null for another address.
@@ -32,6 +39,28 @@ export async function handleNotifications(
         { text: "select pagefold_notifications_list() as list" },
       ]);
       return json(200, parsed(rows, "list"), cors);
+    }
+    if (path === "/v1/notifications/preference") {
+      if (request.method === "GET") {
+        const rows = await db.run(owner, [
+          { text: "select pagefold_notification_email_get() as preference" },
+        ]);
+        return json(200, parsed(rows, "preference"), cors);
+      }
+      if (request.method !== "POST") {
+        return json(405, { error: "The email preference is read with GET and saved with POST." }, cors);
+      }
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body.email !== "boolean") {
+        return json(400, { error: "Choose whether notification emails are on or off." }, cors);
+      }
+      const rows = await db.run(owner, [
+        {
+          text: "select pagefold_notification_email_set($1) as preference",
+          values: [body.email],
+        },
+      ]);
+      return json(200, parsed(rows, "preference"), cors);
     }
     if (path === "/v1/notifications/read-all") {
       if (request.method !== "POST") {
@@ -79,6 +108,64 @@ export async function handleNotifications(
     }
     console.error("pagefold notifications:", failure.code, failure.message);
     return json(500, { error: "Your notifications could not be answered. Try again in a moment." }, cors);
+  }
+}
+
+/// The public site origin used in notification email links.
+export function notificationSiteOrigin(
+  env: NotificationMailEnv,
+  requestUrl: string,
+): string {
+  const allowed = (env.PAGEFOLD_ALLOWED_ORIGIN ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .find((item) => item.length > 0);
+  if (allowed) {
+    return allowed.replace(/\/+$/, "");
+  }
+  try {
+    return new URL(requestUrl).origin;
+  } catch {
+    return "https://pagefold-23p.pages.dev";
+  }
+}
+
+/// Send the emails for notifications that wait for one. The claim marks each
+/// row before the mail goes out, so retries and concurrent requests never send
+/// the same notification twice. Accounts with the email preference off are
+/// claimed and dropped without a send.
+export async function dispatchNotificationEmails(
+  env: NotificationMailEnv,
+  open: () => Promise<Db>,
+  requestUrl: string,
+): Promise<void> {
+  if (!mailReady(env)) {
+    return;
+  }
+  const base = notificationSiteOrigin(env, requestUrl);
+  const notificationsUrl = `${base}/?page=notifications`;
+  const db = await open();
+  for (let round = 0; round < 5; round += 1) {
+    const rows = await db.run(null, [
+      { text: "select pagefold_notification_email_claim(20) as claimed" },
+    ]);
+    const claimed = parsed(rows, "claimed");
+    if (!Array.isArray(claimed) || claimed.length === 0) {
+      return;
+    }
+    for (const item of claimed) {
+      const row = (item ?? {}) as Record<string, unknown>;
+      const email = typeof row.email === "string" ? row.email.trim() : "";
+      if (!email) {
+        continue;
+      }
+      const title = typeof row.title === "string" && row.title.trim() ? row.title : "Pagefold update";
+      const body = typeof row.body === "string" ? row.body : "";
+      const rawLink = typeof row.link === "string" && row.link.startsWith("/") ? row.link : "";
+      const link = rawLink ? `${base}${rawLink}` : notificationsUrl;
+      const mail = notificationEmail(title, body, link, notificationsUrl);
+      await sendMail(email, mail.subject, mail.text, mail.html, env).catch(() => null);
+    }
   }
 }
 

@@ -32,6 +32,7 @@ const migrations = [
   "0014_share_codes.sql",
   "0015_notifications.sql",
   "0016_accounting.sql",
+  "0017_mail.sql",
 ];
 
 const CODE_PATTERN = /^[A-HJ-KM-NP-Z2-9]{6}$/;

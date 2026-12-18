@@ -14,6 +14,11 @@ There is no sign in provider and no provider SDK.
 | `GET /v1/auth/me` | `200 {signed_in:true, user:{id,email}}` with a session, `401 {"error":"Sign in to use your shelf."}` without one. |
 | `POST /v1/auth/code/request` | Sends a six digit code by email. Answers 503 while mail is not set up. |
 | `POST /v1/auth/code/verify` | Signs in with the six digit code. |
+| `POST /v1/auth/password/reset/request` | Emails a one-time password reset link to a registered address. Always answers 200 with the same sentence. |
+| `POST /v1/auth/password/reset/confirm` | Saves a new password through a valid reset link, ends every session and sends a security notice. |
+| `POST /v1/auth/password` | Changes the password of the signed in account and sends a security notice. |
+| `GET /v1/notifications/preference` | Reads the notification email preference: `{"email":true}` or `{"email":false}`. On by default. |
+| `POST /v1/notifications/preference` | Saves `{"email":true|false}` for the signed in account. |
 | `DELETE /v1/me` | Erases the shelf, the sign in and every session, and clears the cookie. |
 
 Every failure is one plain English sentence in `{"error":"..."}`. A wrong
@@ -54,13 +59,44 @@ When a limit is hit the answer is 429 with:
 
 > Too many tries. Wait a few minutes and try again.
 
-## Email codes
+## Email
 
-The code path is built: six digits, 10 minutes, one use, stored hashed in
-`auth_codes`. It sits behind `sendEmail(to, subject, text, env)` in
-`apps/worker/src/mail.ts`. With no mail provider set, that function answers
-that mail is not set up, `/health` reports `"mail":"off"`, and the sign in
-screen hides the code option. Adding a provider later only changes that file.
+Mail is delivered by Resend from `https://api.resend.com/emails`. The Worker
+reads the secrets `RESEND_API_KEY` and `MAIL_FROM`. `apps/worker/src/mail.ts`
+has the one `sendMail(to, subject, text, html, env)` function and the small
+table-based HTML templates in the leather desk palette, each with a plain text
+fallback. `/health` reports `"mail":"set"` only when both values are set;
+otherwise it reports `"mail":"off"`, and the sign in screen hides the email
+code and password reset actions.
+
+Account emails:
+
+- A welcome email for a new account. The register answer stays the same whether
+  or not the email was new.
+- A six digit sign-in code: 10 minutes, one use, stored hashed in `auth_codes`,
+  five requests an hour for one email.
+- A one-time password reset link: one hour, one use, stored hashed in
+  `auth_password_resets`, five requests an hour for one email. A request for an
+  unknown email gets the same 200 sentence and sends nothing.
+- A security notice for a new sign-in and for a password change or reset.
+
+The `signin.html` page shows `Email me a code instead` and `Forgot your
+password?` only when `/api/health` says `"mail":"set"`. A reset link opens
+`/signin.html?reset=<token>` and asks for a new password.
+
+## Notification emails
+
+Every row written to `pagefold_notifications` is also sent as an email to the
+account address with the same title and body and a link to the app page, plus a
+link to the notification list. The `notify_email` column of `pagefold_users`
+defaults to true and is changed with the preference routes or the Email
+notifications switch in Account on the website.
+
+Delivery is safe against retries: `pagefold_notification_email_claim` locks and
+marks `emailed_at` on each waiting row before the Worker calls the mail
+provider, so a second request or a retried webhook never sends the same
+notification twice. Accounts with the preference off keep the in-app notice and
+get no notification email.
 
 ## Tables
 
@@ -73,6 +109,7 @@ every `pagefold_*` table still has it.
 | `auth_credentials` | One row per account: user id, email, salt, hash, iterations |
 | `auth_sessions` | SHA-256 hash of a session token, user id, expiry |
 | `auth_codes` | SHA-256 hash of an email code, email, expiry, whether it was used |
+| `auth_password_resets` | SHA-256 hash of a reset token, email, expiry, whether it was used |
 | `auth_tries` | One row per attempt, by kind and key, for the limits |
 
 ## The web
@@ -83,7 +120,7 @@ on another site. `apps/desktop/public/_worker.js` (Pages advanced mode) passes
 travels with every call.
 
 `/signin.html` draws the sign in card: email and password fields, a create
-account mode, and the code option only when `/api/health` says `"mail":"on"`.
+account mode, and the code and password reset options only when `/api/health` says `"mail":"set"`.
 On success it goes straight into the signed in app shell at `/?page=library`,
 or at a safe same site `?next=` app path such as a share book `/b/<CODE>`.
 The legacy `/shelf.html` still opens for old links and bookmarks: it shows the

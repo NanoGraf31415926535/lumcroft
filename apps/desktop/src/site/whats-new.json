@@ -2,6 +2,15 @@
   "intro": "Changes to Pagefold, newest first. Each entry says who it is for: readers, publishers, or everyone.",
   "entries": [
     {
+      "date": "2026-12-18",
+      "title": "Email for accounts and notifications",
+      "lines": [
+        "Pagefold now sends account emails: a welcome email, a one-time sign-in code, a password reset link and a security notice for a new sign-in or a password change.",
+        "The sign-in page shows Email me a code instead and Forgot your password? only when email is set up. Reset links work once and expire in one hour.",
+        "Notifications about books, sales, payouts and account changes are also sent by email with the same title and body and a link to the item. Email notifications are on by default, with a switch in Account on the website."
+      ]
+    },
+    {
       "date": "2026-12-17",
       "title": "Security review fixes",
       "lines": [

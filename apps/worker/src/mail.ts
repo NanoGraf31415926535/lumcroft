@@ -1,18 +1,23 @@
 // The one place that sends an email, and the brand templates around it.
 //
-// Resend is the provider behind `sendMail`: one call to
-// https://api.resend.com/emails with RESEND_API_KEY and MAIL_FROM from the
-// Worker secrets. Every mail is plain text plus a small table-based HTML
-// layout that works in Gmail and Apple Mail: leather desk, cream paper, ink
-// text and one amber thread, with no images.
+// Brevo is the first provider behind `sendMail`: one call to
+// https://api.brevo.com/v3/smtp/email with BREVO_API_KEY and MAIL_FROM from the
+// Worker secrets. When BREVO_API_KEY is absent, Resend is used instead: one
+// call to https://api.resend.com/emails with RESEND_API_KEY (or the old
+// MAIL_API_KEY) and MAIL_FROM. Every mail is plain text plus a small
+// table-based HTML layout that works in Gmail and Apple Mail: leather desk,
+// cream paper, ink text and one amber thread, with no images.
 
 /// The values the mail provider reads.
 export interface MailEnv {
-  /// The Resend API key. A Worker secret.
+  /// The Brevo API key. A Worker secret. When set, Brevo sends the mail.
+  BREVO_API_KEY?: string;
+  /// The Resend API key. A Worker secret, used when BREVO_API_KEY is absent.
   RESEND_API_KEY?: string;
-  /// The old name for the same key, kept so older configs still work.
+  /// The old name for the same Resend key, kept so older configs still work.
   MAIL_API_KEY?: string;
-  /// The verified sender, such as "Pagefold <hello@example.com>".
+  /// The verified sender, such as "Pagefold <hello@example.com>" or a plain
+  /// address such as "pagefoldautomatedemail@gmail.com".
   MAIL_FROM?: string;
 }
 
@@ -24,13 +29,23 @@ export const MAIL_PALETTE = {
   amber: "#E08A2B",
 } as const;
 
-function apiKey(env: MailEnv): string {
+function brevoKey(env: MailEnv): string {
+  return (env.BREVO_API_KEY ?? "").trim();
+}
+
+function resendKey(env: MailEnv): string {
   return (env.RESEND_API_KEY ?? env.MAIL_API_KEY ?? "").trim();
 }
 
-/// True when mail can be sent: the key and the from address are both set.
+/// The sender address without a display name, for Brevo.
+function senderEmail(from: string): string {
+  const match = /<([^<>]+)>/.exec(from);
+  return (match?.[1] ?? from).trim();
+}
+
+/// True when mail can be sent: one provider key and the from address are set.
 export function mailReady(env: MailEnv): boolean {
-  return Boolean(apiKey(env) && (env.MAIL_FROM ?? "").trim());
+  return Boolean((brevoKey(env) || resendKey(env)) && (env.MAIL_FROM ?? "").trim());
 }
 
 /// The sentence a caller shows when mail is not set up.
@@ -63,20 +78,42 @@ export async function sendMail(
   if (!mailReady(env)) {
     return { ok: false, sentence: MAIL_NOT_SET_UP };
   }
-  const body: Record<string, unknown> = {
-    from: (env.MAIL_FROM ?? "").trim(),
-    to: [to],
-    subject,
-    text,
-  };
-  if (html) {
-    body.html = html;
-  }
+  const from = (env.MAIL_FROM ?? "").trim();
   try {
+    if (brevoKey(env)) {
+      const answer = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey(env),
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "Pagefold", email: senderEmail(from) },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html ?? text,
+          textContent: text,
+        }),
+      });
+      if (!answer.ok) {
+        return { ok: false, sentence: "The email could not be sent. Try again in a moment." };
+      }
+      return { ok: true, sentence: "The email was sent." };
+    }
+    const body: Record<string, unknown> = {
+      from,
+      to: [to],
+      subject,
+      text,
+    };
+    if (html) {
+      body.html = html;
+    }
     const answer = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        authorization: `Bearer ${apiKey(env)}`,
+        authorization: `Bearer ${resendKey(env)}`,
         "content-type": "application/json",
       },
       body: JSON.stringify(body),

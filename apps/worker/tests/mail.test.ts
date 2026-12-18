@@ -21,6 +21,7 @@ import {
   notificationEmail,
   passwordChangedEmail,
   passwordResetEmail,
+  sendMail,
   signInCodeEmail,
   welcomeEmail,
 } from "../src/mail.ts";
@@ -38,6 +39,9 @@ let db: Db;
 let ipCounter = 40;
 
 interface SentMail {
+  provider: "brevo" | "resend";
+  apiKey: string;
+  sender?: { name: string; email: string };
   to: string[];
   subject: string;
   text: string;
@@ -93,6 +97,7 @@ before(async () => {
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const headers = (init?.headers ?? {}) as Record<string, string>;
     if (url === "https://api.resend.com/emails") {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         to?: string[];
@@ -101,6 +106,8 @@ before(async () => {
         html?: string;
       };
       sent.push({
+        provider: "resend",
+        apiKey: String(headers.authorization ?? ""),
         to: body.to ?? [],
         subject: String(body.subject ?? ""),
         text: String(body.text ?? ""),
@@ -108,6 +115,28 @@ before(async () => {
       });
       return new Response(JSON.stringify({ id: `mail_${String(sent.length)}` }), {
         status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (url === "https://api.brevo.com/v3/smtp/email") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        sender?: { name: string; email: string };
+        to?: { email: string }[];
+        subject?: string;
+        htmlContent?: string;
+        textContent?: string;
+      };
+      sent.push({
+        provider: "brevo",
+        apiKey: String(headers["api-key"] ?? ""),
+        sender: body.sender,
+        to: (body.to ?? []).map((item) => item.email),
+        subject: String(body.subject ?? ""),
+        text: String(body.textContent ?? ""),
+        html: String(body.htmlContent ?? ""),
+      });
+      return new Response(JSON.stringify({ messageId: `mail_${String(sent.length)}` }), {
+        status: 201,
         headers: { "content-type": "application/json" },
       });
     }
@@ -176,12 +205,73 @@ async function accountFor(
   return { cookie: cookieOf(signed.response), userId: String(user.id) };
 }
 
-test("mailReady needs both the key and the from address", () => {
+test("mailReady needs a provider key and the from address", () => {
   assert.equal(mailReady({}), false);
+  assert.equal(mailReady({ BREVO_API_KEY: "xkeysib_x" }), false);
   assert.equal(mailReady({ RESEND_API_KEY: "re_x" }), false);
   assert.equal(mailReady({ MAIL_FROM: "Pagefold <a@example.com>" }), false);
+  assert.equal(mailReady({ BREVO_API_KEY: "xkeysib_x", MAIL_FROM: "a@example.com" }), true);
   assert.equal(mailReady({ RESEND_API_KEY: "re_x", MAIL_FROM: "Pagefold <a@example.com>" }), true);
   assert.equal(mailReady({ MAIL_API_KEY: "re_old", MAIL_FROM: "Pagefold <a@example.com>" }), true);
+});
+
+test("Brevo sends when BREVO_API_KEY is set and Resend stays the fallback", async () => {
+  const brevoEnv: ApiEnv = {
+    BREVO_API_KEY: "xkeysib_test_key",
+    MAIL_FROM: "Pagefold <pagefoldautomatedemail@gmail.com>",
+  };
+  const resendEnv: ApiEnv = {
+    RESEND_API_KEY: "re_test_key_for_tests",
+    MAIL_FROM: "Pagefold <no-reply@example.com>",
+  };
+
+  const brevoHealth = await call("/health", { env: brevoEnv });
+  assert.equal(brevoHealth.status, 200);
+  assert.equal(brevoHealth.body.mail, "set");
+  const resendHealth = await call("/health", { env: resendEnv });
+  assert.equal(resendHealth.body.mail, "set");
+  const offHealth = await call("/health", { env: {} });
+  assert.equal(offHealth.body.mail, "off");
+
+  const first = await sendMail(
+    "reader@example.com",
+    "Hello",
+    "Plain words",
+    "<p>HTML words</p>",
+    brevoEnv,
+  );
+  assert.equal(first.ok, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.provider, "brevo");
+  assert.equal(sent[0]!.apiKey, "xkeysib_test_key");
+  assert.deepEqual(sent[0]!.sender, { name: "Pagefold", email: "pagefoldautomatedemail@gmail.com" });
+  assert.deepEqual(sent[0]!.to, ["reader@example.com"]);
+  assert.equal(sent[0]!.subject, "Hello");
+  assert.equal(sent[0]!.text, "Plain words");
+  assert.equal(sent[0]!.html, "<p>HTML words</p>");
+
+  // A plain MAIL_FROM address works too, and text fills htmlContent when no HTML is given.
+  await sendMail("plain@example.com", "Plain", "Only text", undefined, {
+    BREVO_API_KEY: "xkeysib_test_key",
+    MAIL_FROM: "pagefoldautomatedemail@gmail.com",
+  });
+  assert.equal(sent[1]!.provider, "brevo");
+  assert.deepEqual(sent[1]!.sender, { name: "Pagefold", email: "pagefoldautomatedemail@gmail.com" });
+  assert.equal(sent[1]!.html, "Only text");
+
+  // When both keys are set, Brevo wins.
+  await sendMail("both@example.com", "Both", "Words", undefined, {
+    BREVO_API_KEY: "xkeysib_test_key",
+    RESEND_API_KEY: "re_test_key_for_tests",
+    MAIL_FROM: "pagefoldautomatedemail@gmail.com",
+  });
+  assert.equal(sent[2]!.provider, "brevo");
+
+  // Without BREVO_API_KEY, Resend still sends as before.
+  await sendMail("fallback@example.com", "Fallback", "Words", "<p>Words</p>", resendEnv);
+  assert.equal(sent[3]!.provider, "resend");
+  assert.equal(sent[3]!.apiKey, "Bearer re_test_key_for_tests");
+  assert.deepEqual(sent[3]!.to, ["fallback@example.com"]);
 });
 
 test("templates escape user text and carry the leather desk palette", () => {

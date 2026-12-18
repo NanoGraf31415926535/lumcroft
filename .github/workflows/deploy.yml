@@ -5,7 +5,8 @@ name: Deploy
 # go stale; the Worker address is read from the deploy output at run time.
 #
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL.
-# Optional: RESEND_API_KEY and MAIL_FROM turn on account and notification emails.
+# Optional: BREVO_API_KEY and MAIL_FROM turn on account and notification emails.
+# RESEND_API_KEY also works as a fallback provider when BREVO_API_KEY is absent.
 # Optional: TELEGRAM_BOT_TOKEN turns on the Telegram option of the Contact page.
 # docs/web-deploy.md section 2 says what each one is.
 #
@@ -186,24 +187,32 @@ jobs:
             echo "::notice title=Telegram token missing::TELEGRAM_BOT_TOKEN is not a repository secret, so the Contact page Telegram option stays off."
           fi
 
-      # Account and notification emails are optional: without both secrets the
-      # site still ships, /health reports mail off, and the sign in screen hides
-      # the code and password reset actions.
+      # Account and notification emails are optional: without a provider key and
+      # MAIL_FROM the site still ships, /health reports mail off, and the sign in
+      # screen hides the code and password reset actions. Brevo is the first
+      # provider; RESEND_API_KEY still works as a fallback.
       - name: Set the mail Worker secrets when present
         if: steps.preflight.outputs.ready == '1'
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
         run: |
           set -euo pipefail
+          if [ -n "${BREVO_API_KEY:-}" ]; then
+            printf '%s' "$BREVO_API_KEY" | npx wrangler secret put BREVO_API_KEY
+            echo "BREVO_API_KEY is set on the Worker."
+          else
+            echo "::notice title=Brevo key missing::BREVO_API_KEY is not a repository secret, so Brevo mail is off."
+          fi
           if [ -n "${RESEND_API_KEY:-}" ]; then
             printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY
             echo "RESEND_API_KEY is set on the Worker."
           else
-            echo "::notice title=Mail key missing::RESEND_API_KEY is not a repository secret, so account and notification emails stay off."
+            echo "::notice title=Resend key missing::RESEND_API_KEY is not a repository secret, so Resend mail is off."
           fi
           if [ -n "${MAIL_FROM:-}" ]; then
             printf '%s' "$MAIL_FROM" | npx wrangler secret put MAIL_FROM

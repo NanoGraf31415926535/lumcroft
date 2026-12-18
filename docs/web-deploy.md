@@ -84,7 +84,7 @@ CI runs `npm run build:web`, so the same check runs on every push.
 | Worker packages | `npm ci` in `apps/worker` |
 | Worker variables | Writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` in `apps/worker/wrangler.toml` |
 | Worker deploy | `npx wrangler deploy`. The step reads the `workers.dev` address from the deploy output and keeps it. |
-| Worker secrets | `DATABASE_URL`, `RESEND_API_KEY`, `MAIL_FROM` and the optional keys, from the repository secrets, through `npx wrangler secret put` |
+| Worker secrets | `DATABASE_URL`, `BREVO_API_KEY`, `RESEND_API_KEY`, `MAIL_FROM` and the optional keys, from the repository secrets, through `npx wrangler secret put` |
 | Web packages | `npm ci` in `apps/desktop` |
 | Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL` in the environment |
 | Pages project | Makes the `pagefold` project when it is missing |
@@ -180,7 +180,7 @@ The migrations run on every deploy (`npm run migrate` in `apps/worker`), against
 
 The Worker needs `DATABASE_URL`. The deploy workflow sets it on every run with `npx wrangler secret put`, from the repository secret. The sign in is our own: no sign-in provider key.
 
-Email is optional for deploy and off without its secrets. Add repository secrets `RESEND_API_KEY` (a Resend API key) and `MAIL_FROM` (a sender on a verified Resend domain, such as `Pagefold <hello@yourdomain>`). The Deploy workflow copies both to the Worker as secrets on every run. When both are set, `/health` reports `"mail":"set"` and account and notification emails are sent.
+Email is optional for deploy and off without its secrets. Brevo is the first provider: add repository secrets `BREVO_API_KEY` (a Brevo API key) and `MAIL_FROM` (the verified sender address, such as `pagefoldautomatedemail@gmail.com`). Brevo verifies a single sender address without a domain, and its free plan sends 300 emails a day; `docs/accounts.md` has the exact steps. Resend still works as a fallback: set `RESEND_API_KEY` and `MAIL_FROM` instead, or as well. When `BREVO_API_KEY` is set, Brevo sends; otherwise `RESEND_API_KEY` sends. The Deploy workflow copies the present secrets to the Worker on every run. When a provider key and `MAIL_FROM` are set, `/health` reports `"mail":"set"` and account and notification emails are sent.
 
 ### Sign in on the web
 

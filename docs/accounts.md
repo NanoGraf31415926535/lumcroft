@@ -61,13 +61,35 @@ When a limit is hit the answer is 429 with:
 
 ## Email
 
-Mail is delivered by Resend from `https://api.resend.com/emails`. The Worker
-reads the secrets `RESEND_API_KEY` and `MAIL_FROM`. `apps/worker/src/mail.ts`
-has the one `sendMail(to, subject, text, html, env)` function and the small
-table-based HTML templates in the leather desk palette, each with a plain text
-fallback. `/health` reports `"mail":"set"` only when both values are set;
-otherwise it reports `"mail":"off"`, and the sign in screen hides the email
-code and password reset actions.
+Mail is delivered by Brevo from `https://api.brevo.com/v3/smtp/email` when
+`BREVO_API_KEY` is set. When `BREVO_API_KEY` is absent and `RESEND_API_KEY` (or
+the old `MAIL_API_KEY`) is set, Resend sends from
+`https://api.resend.com/emails`. Both providers read `MAIL_FROM` as the sender.
+`apps/worker/src/mail.ts` has the one `sendMail(to, subject, text, html, env)`
+function and the small table-based HTML templates in the leather desk palette,
+each with a plain text fallback. `/health` reports `"mail":"set"` when a
+provider key and `MAIL_FROM` are set; otherwise it reports `"mail":"off"`, and
+the sign in screen hides the email code and password reset actions.
+
+### Brevo setup without a domain
+
+Brevo lets you verify a single sender address without owning a domain. The free
+plan sends 300 emails a day.
+
+1. Create a Brevo account at `https://www.brevo.com` with
+   `pagefoldautomatedemail@gmail.com`.
+2. In Brevo, open Senders, Domains & Dedicated IPs (or Senders), add
+   `pagefoldautomatedemail@gmail.com` as a sender, then open the verification
+   email in that Gmail inbox and click the link.
+3. In Brevo, open SMTP & API, then API keys, create a key and copy it once.
+4. In GitHub, open Settings, Secrets and variables, Actions, and add two
+   repository secrets: `BREVO_API_KEY` (the key from step 3) and
+   `MAIL_FROM` = `pagefoldautomatedemail@gmail.com`.
+5. Push to `main` or run the Deploy workflow. It copies both secrets to the
+   Worker. `/health` then reports `"mail":"set"`.
+
+Keep the key out of the repo and out of logs. The Worker reads it from its
+secrets and sends it only in the `api-key` header to Brevo.
 
 Account emails:
 

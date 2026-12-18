@@ -13,7 +13,7 @@ import { signInHref } from "./post-signin";
 import { mountFrame } from "./site/frame";
 import { landingPage } from "./site/landing";
 import { applyTheme, storedTheme } from "./theme";
-import { revealPage } from "./page-ready";
+import { holdPage, revealPage } from "./page-ready";
 import type { PageHandlers } from "./pages/mod";
 import type { CatalogBook } from "./types";
 
@@ -172,7 +172,10 @@ void authMe()
       return;
     }
     // An account: the header drops its two buttons, and the app shell takes
-    // the place of the landing page.
+    // the place of the landing page. The grace paint may have lifted the mask
+    // on the landing page already, so hold the page hidden again before the
+    // frame changes and until the shell and its stylesheets are ready.
+    holdPage();
     portal = true;
     mountFrame({ portal: true });
     document.body.classList.add("is-portal");
@@ -191,6 +194,7 @@ void authMe()
       .catch(() => {
         // The app shell could not open: put the public page back so the window
         // never ends on an empty root.
+        holdPage();
         portal = false;
         painted = false;
         document.body.classList.remove("is-portal");

@@ -476,6 +476,7 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
       ),
     );
     section.append(heading);
+    const scroller = element("div", "details-chapter-scroll");
     const list = element("ol", "details-chapter-list");
     details.chapters.forEach((name, index) => {
       const item = element("li", "details-chapter");
@@ -488,7 +489,33 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
       );
       list.append(item);
     });
-    section.append(list);
+    scroller.append(list);
+    // The list has a short window, so the edges fade and a hint names the
+    // scroll until the last chapter is on the screen.
+    const hint = element("p", "details-chapter-scroll-hint");
+    hint.hidden = true;
+    hint.append(
+      element("span", "details-chapter-scroll-hint-text", "Scroll for more chapters"),
+      icon("forward", { size: ICON_SIZE.inline }),
+    );
+    const syncScroll = () => {
+      const overflow = list.scrollHeight - list.clientHeight;
+      const scrollable = overflow > 1;
+      const canUp = scrollable && list.scrollTop > 1;
+      const canDown = scrollable && list.scrollTop < overflow - 1;
+      scroller.classList.toggle("can-scroll-up", canUp);
+      scroller.classList.toggle("can-scroll-down", canDown);
+      hint.hidden = !scrollable;
+      hint.classList.toggle("is-at-end", scrollable && !canDown);
+    };
+    list.addEventListener("scroll", syncScroll, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(syncScroll).observe(list);
+    }
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(syncScroll);
+    }
+    section.append(scroller, hint);
     page.append(section);
   }
 

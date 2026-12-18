@@ -2331,6 +2331,49 @@ menu .section-title {
   margin-top: var(--space-2xl);
 }
 
+.details-chapter-scroll {
+  position: relative;
+}
+
+/* The fade at each edge follows the chapter rows and stays clear of the rail. */
+.details-chapter-scroll::before,
+.details-chapter-scroll::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  left: 0;
+  z-index: 1;
+  height: 44px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-enter) var(--motion-ease-enter);
+}
+
+.details-chapter-scroll::before {
+  top: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--bg) 8%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 58%,
+    transparent 100%
+  );
+}
+
+.details-chapter-scroll::after {
+  bottom: 0;
+  background: linear-gradient(
+    to top,
+    var(--bg) 8%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 58%,
+    transparent 100%
+  );
+}
+
+.details-chapter-scroll.can-scroll-up::before,
+.details-chapter-scroll.can-scroll-down::after {
+  opacity: 1;
+}
+
 .details-chapter-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2339,8 +2382,77 @@ menu .section-title {
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--line);
   list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+/* A visible amber rail with a stitched track, so the list reads as scrollable
+   at a glance. Browsers without the WebKit scrollbar parts keep the coloured
+   thin scrollbar above. */
+@supports selector(::-webkit-scrollbar) {
+  .details-chapter-list {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  .details-chapter-list::-webkit-scrollbar {
+    width: 14px;
+  }
+
+  .details-chapter-list::-webkit-scrollbar-track {
+    background:
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--accent) 24%, var(--surface)) 0 1px,
+        transparent 1px 5px
+      ),
+      color-mix(in srgb, var(--accent) 18%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--line));
+    border-radius: var(--radius-sm);
+  }
+
+  .details-chapter-list::-webkit-scrollbar-thumb {
+    min-height: 44px;
+    background: var(--accent);
+    border: 2px solid color-mix(in srgb, var(--accent) 18%, var(--surface));
+    border-radius: var(--radius-sm);
+  }
+
+  .details-chapter-list::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  }
+}
+
+.details-chapter-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 16px;
+  margin: 8px 18px 0 0;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  transition: opacity var(--motion-exit) var(--motion-ease-exit);
+}
+
+.details-chapter-scroll-hint[hidden] {
+  display: none;
+}
+
+.details-chapter-scroll-hint.is-at-end {
+  opacity: 0;
+}
+
+.details-chapter-scroll-hint .icon {
+  transform: rotate(90deg);
 }
 
 .details-chapter {

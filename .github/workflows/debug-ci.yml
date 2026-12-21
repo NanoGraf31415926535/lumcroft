@@ -1,0 +1,35 @@
+name: Debug CI tests
+
+on:
+  push:
+    branches: [debug-ci]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    if: github.event.head_commit != null && contains(github.event.head_commit.message, 'Run tests')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run frontend tests and save log
+        run: |
+          set +e
+          cd apps/desktop
+          npm install --no-audit --no-fund
+          npm test > /tmp/test.log 2>&1
+          code=$?
+          cd ../..
+          cp /tmp/test.log debug-test.log
+          git config user.name "Pagefold"
+          git config user.email "artemsakhnyuk33@gmail.com"
+          git add debug-test.log
+          git commit -m "test log"
+          git push origin HEAD:debug-ci
+          exit $code

@@ -562,7 +562,7 @@ export class BookView {
     }
     this.listenButton = must<HTMLButtonElement>(this.element, '[data-action="listen"]');
     this.translateButton = must<HTMLButtonElement>(this.element, '[data-action="translate"]');
-    this.translateButton.classList.toggle("is-active", this.settings.translate_book === true);
+    this.translateButton.setAttribute("aria-pressed", String(this.settings.translate_book === true));
     this.translatePanelEl = must(this.element, ".translate-panel");
 
     this.stage = must(this.element, ".stage");
@@ -1049,7 +1049,7 @@ export class BookView {
       next.show_original !== this.settings.show_original ||
       (next.language ?? "") !== (this.settings.language ?? "");
     this.settings = next;
-    this.translateButton.classList.toggle("is-active", next.translate_book === true);
+    this.translateButton.setAttribute("aria-pressed", String(next.translate_book === true));
     this.translateButton.setAttribute(
       "aria-label",
       next.translate_book === true ? "Translate (on)" : "Translate",

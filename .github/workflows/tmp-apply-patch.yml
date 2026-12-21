@@ -15,6 +15,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Fix pending patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".github/tmp-changes.patch")
+          s = p.read_text()
+          old = "+  }\n+\n+  private hideTranslationNote(): void {\n+    this.translationFailure = \"\";\n"
+          new = "@@ -2494,0 +2653,2 @@ export class BookView {\n+    this.translationFailure = \"\";\n"
+          assert old in s
+          p.write_text(s.replace(old, new, 1))
+          PY
       - name: Apply pending changes
         run: |
           git config user.name "Pagefold"

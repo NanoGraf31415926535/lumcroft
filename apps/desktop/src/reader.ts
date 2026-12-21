@@ -3185,6 +3185,7 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
     this.aiPanelEl.hidden = true;
+    this.translatePanelEl.hidden = true;
     this.searchPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
@@ -3198,6 +3199,7 @@ export class BookView {
     this.settingsPanelEl.hidden = true;
     this.listenPanelEl.hidden = true;
     this.aiPanelEl.hidden = true;
+    this.translatePanelEl.hidden = true;
     this.searchPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     this.scheduleChromeHide();

@@ -1,0 +1,39 @@
+diff --git a/apps/desktop/src/reader.ts b/apps/desktop/src/reader.ts
+index 760143f..d5156ce 100644
+--- a/apps/desktop/src/reader.ts
++++ b/apps/desktop/src/reader.ts
+@@ -562,7 +562,7 @@ export class BookView {
+     }
+     this.listenButton = must<HTMLButtonElement>(this.element, '[data-action="listen"]');
+     this.translateButton = must<HTMLButtonElement>(this.element, '[data-action="translate"]');
+-    this.translateButton.classList.toggle("is-active", this.settings.translate_book === true);
++    this.translateButton.setAttribute("aria-pressed", String(this.settings.translate_book === true));
+     this.translatePanelEl = must(this.element, ".translate-panel");
+ 
+     this.stage = must(this.element, ".stage");
+@@ -1049,7 +1049,7 @@ export class BookView {
+       next.show_original !== this.settings.show_original ||
+       (next.language ?? "") !== (this.settings.language ?? "");
+     this.settings = next;
+-    this.translateButton.classList.toggle("is-active", next.translate_book === true);
++    this.translateButton.setAttribute("aria-pressed", String(next.translate_book === true));
+     this.translateButton.setAttribute(
+       "aria-label",
+       next.translate_book === true ? "Translate (on)" : "Translate",
+diff --git a/apps/desktop/src/reading.css b/apps/desktop/src/reading.css
+index 2373641..1f7c730 100644
+--- a/apps/desktop/src/reading.css
++++ b/apps/desktop/src/reading.css
+@@ -530,12 +530,6 @@ html[data-reduce-motion="true"] [data-motion] {
+   font-weight: 500;
+ }
+ 
+-.reader .book-header .translate-button.is-active {
+-  border-color: var(--accent);
+-  background: var(--accent-soft);
+-  color: var(--ink);
+-}
+-
+ .reader .translate-panel .panel-body,
+ .reader .type-panel .panel-body {
+   padding-bottom: calc(var(--space-xl) + env(safe-area-inset-bottom));

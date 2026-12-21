@@ -30,6 +30,7 @@ export type IconName =
   | "note"
   | "highlight"
   | "globe"
+  | "translate"
   | "refresh"
   | "star"
   | "check"
@@ -74,6 +75,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   highlight: "M4 20.5h16M7.5 17 16 8.5l-2-2L5.5 15zM15 5.5 17.5 3l3 3L18 8.5",
   globe:
     "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.2 2.3 3.4 5.3 3.4 8.5s-1.2 6.2-3.4 8.5c-2.2-2.3-3.4-5.3-3.4-8.5S9.8 5.8 12 3.5z",
+  translate: "M4 19 8.5 5 13 19M6 14.2h5M14.5 16h6M17.8 13.3 20.5 16l-2.7 2.7",
   refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5",
   star: "M12 3.8 14.55 9 20.3 9.84 16.14 13.89 17.12 19.61 12 17 6.88 19.61 7.86 13.89 3.7 9.84 9.45 9z",
   check: "M5 12.5 9.5 17 19 7",

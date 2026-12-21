@@ -539,7 +539,7 @@ export class BookView {
       ["contents", "read"],
       ["listen", "listen"],
       ["search", "search"],
-      ["translate", "globe"],
+      ["translate", "translate"],
       ["ai", "ai"],
       ["settings", "settings"],
     ];

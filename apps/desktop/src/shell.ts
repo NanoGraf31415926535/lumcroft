@@ -385,9 +385,25 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }
   };
 
+  const refreshLibrary = () => {
+    void api
+      .recentBooks()
+      .then((books) => {
+        if (!shell.isConnected || route !== "library") {
+          return;
+        }
+        state.books = books;
+        paint();
+      })
+      .catch(() => undefined);
+  };
+
   const closeBrowser = () => {
     route = lastRoute === "browser" ? "home" : lastRoute;
     paint();
+    if (route === "library") {
+      refreshLibrary();
+    }
   };
 
   const ensureBrowser = (): BrowserView => {
@@ -396,6 +412,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         fetchPage: (url) => api.fetchPage(url),
         savePage: (url, document) => api.saveWebPage(url, document),
         onClose: closeBrowser,
+        onSaved: (entry) => {
+          state.books = [entry, ...state.books.filter((book) => book.path !== entry.path)];
+        },
       });
     }
     return browserView;
@@ -540,6 +559,11 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     }
     setNavOpen(false);
     paint();
+    // Every visit to Library reads the shelf again, so a saved page or a
+    // change from another device shows at once.
+    if (next === "library") {
+      refreshLibrary();
+    }
   };
 
   /// A calm skeleton page for a screen whose words are still on their way.

@@ -243,7 +243,7 @@
       "steps": [
         "Open a book and choose Ask AI in the reader header.",
         "Under This chapter choose Summarise this chapter or Recap where I stopped.",
-        "Select words on the page, choose Language, then choose Explain the selection or Translate the selection. Choose Translate this chapter to translate the whole chapter.",
+        "Select words on the page, choose Language, then choose Explain the selection or Translate the selection. Choose Translate this chapter to turn on translation for the whole chapter in the language you chose. The Translate button in the reader header opens the same translation controls.",
         "Type what you remember in What the passage is about and choose Find the passage. The panel marks answers with The AI wrote this. Choose Try again when an answer fails."
       ]
     },
@@ -259,7 +259,7 @@
         "Open Library from the rail. Type in Search the library, choose Sort, and switch Grid or List.",
         "Choose a book card to open Book details. Change the rating and Your note about this book, or choose Read, Continue or Read again.",
         "Right-click a book or press and hold it on a phone for its menu: Open, Read, Book details, Add a bookmark, Rate and Remove. Open starts at page one; Read goes back to your saved page.",
-        "Choose Library menu for See the guide again. In the desktop or Mac app, choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
+        "Choose Library menu for See the guide again. In the desktop or Mac app, choose Folder books for folders. On an empty shelf choose Read a 5-minute classic, Paste a link, Open a file or Browse the store."
       ]
     },
     {
@@ -1221,6 +1221,21 @@
       "section": "library"
     },
     {
+      "label": "Read a 5-minute classic",
+      "where": "Library",
+      "section": "library"
+    },
+    {
+      "label": "Paste a link",
+      "where": "Library",
+      "section": "add-browser"
+    },
+    {
+      "label": "Open link",
+      "where": "Library",
+      "section": "add-browser"
+    },
+    {
       "label": "Folder books",
       "where": "Library",
       "section": "folders"
@@ -1712,6 +1727,11 @@
     },
     {
       "label": "Ask AI",
+      "where": "Reader header",
+      "section": "ai-panel"
+    },
+    {
+      "label": "Translate",
       "where": "Reader header",
       "section": "ai-panel"
     },

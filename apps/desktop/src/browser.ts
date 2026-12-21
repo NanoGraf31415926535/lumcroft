@@ -13,6 +13,8 @@ export interface BrowserHandlers {
   savePage: (url: string, document: Document) => Promise<SavedWebPage>;
   onClose: () => void;
   onOpenBook?: (entry: LibraryEntry) => void;
+  /// The page was saved to the shelf, for the list that shows the shelf.
+  onSaved?: (entry: LibraryEntry, updated: boolean) => void;
 }
 
 export type BrowserStatus = "empty" | "loading" | "failed" | "ready";
@@ -587,6 +589,7 @@ export class BrowserView {
     this.render();
     try {
       const answer = await this.handlers.savePage(url, documentToSave);
+      this.handlers.onSaved?.(answer.entry, answer.updated);
       this.savedMessage = saveNote(answer.updated);
       this.savedTone = "info";
     } catch (error) {

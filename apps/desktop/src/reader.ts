@@ -57,7 +57,7 @@ import {
   spreadStarts,
 } from "./layout";
 import { countIsFinal, pageLabelText } from "./page-count";
-import { slider, textField, toast } from "./controls";
+import { listBox, slider, textField, toast, toggle } from "./controls";
 import type { SliderControl, TextFieldControl } from "./controls";
 import type { PdfPages as PdfPagesView } from "./pdf-pages";
 import { aiPanel } from "./ai-panel";
@@ -73,7 +73,7 @@ import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
 import { samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
-import { currentLanguage } from "./i18n";
+import { LANGUAGES, aiLanguageCode, aiLanguageName, currentLanguage, languageInfo } from "./i18n";
 import { detectTextLanguage, languageTag, sameLanguage } from "./language-detect";
 import { translateTexts } from "./translate-client";
 import { coverSource } from "./pages/mod";
@@ -143,6 +143,12 @@ function shortTimeLeft(text: string): string {
 
 type Direction = "forward" | "backward";
 
+interface TranslationOutcome {
+  ok: boolean;
+  error?: string;
+  skipped?: boolean;
+}
+
 export interface ReaderHandlers {
   onSettings: (settings: Settings) => void;
   onLibrary: () => void;
@@ -203,6 +209,8 @@ export class BookView {
   private readonly listenPanelEl: HTMLElement;
   private readonly listenLayer: HTMLElement;
   private readonly listenButton: HTMLButtonElement;
+  private readonly translateButton: HTMLButtonElement;
+  private readonly translatePanelEl: HTMLElement;
   private readonly listenPanelControl!: ListenPanelControl;
   private readonly aiPanelEl: HTMLElement;
   private readonly aiPanelControl!: AiPanelControl;
@@ -314,6 +322,8 @@ export class BookView {
   private translationRun = 0;
   private translationAbort: AbortController | null = null;
   private translationJobKey = "";
+  private translationJobPromise: Promise<TranslationOutcome> | null = null;
+  private translationFailure = "";
   private translationSavedLanguage: string | null | undefined;
   // The place a book opens at, before its parts and pages are known. The saved
   // page counts inside a chapter, so it is put on a part after the measure.
@@ -393,6 +403,7 @@ export class BookView {
           <button class="chrome-button" type="button" data-action="contents">Contents</button>
           <button class="chrome-button listen-button" type="button" data-action="listen">Listen</button>
           <button class="chrome-button search-button" type="button" data-action="search">Search</button>
+          <button class="chrome-button translate-button" type="button" data-action="translate">Translate</button>
           <button class="chrome-button pdf-view-button" type="button" data-action="pdf-view" hidden>Original pages</button>
           <button class="chrome-button" type="button" data-action="ai">Ask AI</button>
           <button class="chrome-button" type="button" data-action="settings">Type</button>
@@ -474,6 +485,13 @@ export class BookView {
         </div>
         <div class="panel-body"></div>
       </aside>
+      <aside class="panel translate-panel" hidden>
+        <div class="panel-head">
+          <h2>Translate</h2>
+          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
+        </div>
+        <div class="panel-body"></div>
+      </aside>
       <aside class="panel ai-panel" hidden>
         <div class="panel-head">
           <h2>Ask the AI</h2>
@@ -521,6 +539,7 @@ export class BookView {
       ["contents", "read"],
       ["listen", "listen"],
       ["search", "search"],
+      ["translate", "globe"],
       ["ai", "ai"],
       ["settings", "settings"],
     ];
@@ -542,6 +561,9 @@ export class BookView {
       button.prepend(icon("close", { size: ICON_SIZE.inline }));
     }
     this.listenButton = must<HTMLButtonElement>(this.element, '[data-action="listen"]');
+    this.translateButton = must<HTMLButtonElement>(this.element, '[data-action="translate"]');
+    this.translateButton.classList.toggle("is-active", this.settings.translate_book === true);
+    this.translatePanelEl = must(this.element, ".translate-panel");
 
     this.stage = must(this.element, ".stage");
     this.bookEl = must(this.element, ".book");
@@ -626,12 +648,7 @@ export class BookView {
     this.rateNote.addEventListener("blur", () => this.flushRating());
     this.paintRating();
 
-    must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
-      settingsPanel(this.settings, (next) => {
-        this.setSettings(next);
-        this.handlers.onSettings(next);
-      }),
-    );
+    this.paintSettingsPanel();
 
     this.speaker = new Speaker(
       {
@@ -691,6 +708,7 @@ export class BookView {
       chapters: () => this.aiChapterHints(),
       selection: () => this.aiSelection(),
       goTo: (chapter, quote, query) => this.aiGoTo(chapter, quote, query),
+      translateChapter: (language) => this.translateChapter(language),
     });
     must<HTMLElement>(this.aiPanelEl, ".panel-body").append(this.aiPanelControl.element);
     document.addEventListener("selectionchange", this.onSelectionChange);
@@ -1031,6 +1049,11 @@ export class BookView {
       next.show_original !== this.settings.show_original ||
       (next.language ?? "") !== (this.settings.language ?? "");
     this.settings = next;
+    this.translateButton.classList.toggle("is-active", next.translate_book === true);
+    this.translateButton.setAttribute(
+      "aria-label",
+      next.translate_book === true ? "Translate (on)" : "Translate",
+    );
     if (pageChanged || translationChanged) {
       this.abortTranslation();
     }
@@ -2489,9 +2512,146 @@ export class BookView {
     this.translationAbort?.abort();
     this.translationAbort = null;
     this.translationJobKey = "";
+    this.translationJobPromise = null;
+  }
+
+  private paintSettingsPanel(): void {
+    const body = must<HTMLElement>(this.settingsPanelEl, ".panel-body");
+    body.replaceChildren(
+      settingsPanel(this.settings, (next) => {
+        this.setSettings(next);
+        this.handlers.onSettings(next);
+        if (!this.translatePanelEl.hidden) {
+          this.paintTranslatePanel();
+        }
+      }),
+    );
+  }
+
+  /// The Translate panel in the reader header: one clear place for the
+  /// translation switch, its target language and the real failure reason.
+  private paintTranslatePanel(): void {
+    const body = must<HTMLElement>(this.translatePanelEl, ".panel-body");
+    const current = this.settings;
+    const wrap = document.createElement("div");
+    wrap.className = "settings translate-settings";
+    const group = document.createElement("section");
+    group.className = "type-group";
+    const title = document.createElement("h3");
+    title.textContent = "Translation";
+    const row = (labelText: string, control: HTMLElement): HTMLElement => {
+      const line = document.createElement("div");
+      line.className = "type-row type-inline-row";
+      const label = document.createElement("span");
+      label.className = "type-label";
+      label.textContent = labelText;
+      line.append(label, control);
+      return line;
+    };
+    const translateSwitch = toggle({
+      label: "Translate this book",
+      checked: current.translate_book === true,
+      onChange: (value) => {
+        this.updateSettingsFromPanel({
+          ...this.settings,
+          translate_book: value,
+          translate_target: (this.settings.translate_target ?? "").trim(),
+          show_original: value ? this.settings.show_original === true : false,
+        });
+      },
+    });
+    const targetOptions = [
+      {
+        value: "",
+        label: `App language (${languageInfo(currentLanguage()).name})`,
+      },
+      ...LANGUAGES.map((item) => ({
+        value: item.code,
+        label: `${item.name} (${item.code === "zh-Hans" ? "zh-CN" : item.code})`,
+      })),
+    ];
+    const targetSelect = listBox({
+      label: "Target language",
+      value: current.translate_target ?? "",
+      options: targetOptions,
+      onChange: (value) => {
+        this.updateSettingsFromPanel({
+          ...this.settings,
+          translate_target: value,
+          translate_book: true,
+        });
+      },
+    });
+    const originalSwitch = toggle({
+      label: "Show original text",
+      checked: current.show_original === true,
+      onChange: (value) => {
+        this.updateSettingsFromPanel({ ...this.settings, show_original: value });
+      },
+    });
+    const note = document.createElement("p");
+    note.className = "type-note";
+    note.textContent =
+      "The translated text keeps the same font and fills the page. Turn on Show original text to read the original.";
+    const status = document.createElement("p");
+    status.className = "type-note translate-status";
+    status.setAttribute("role", "status");
+    status.textContent = this.translationFailure;
+    status.hidden = !this.translationFailure;
+    group.append(title, row("Translate this book", translateSwitch));
+    group.append(row("Target language", targetSelect.element));
+    const originalRow = row("Show original text", originalSwitch);
+    originalRow.hidden = current.translate_book !== true;
+    group.append(originalRow, note, status);
+    wrap.append(group);
+    body.replaceChildren(wrap);
+  }
+
+  private updateSettingsFromPanel(next: Settings): void {
+    this.setSettings(next);
+    this.handlers.onSettings(next);
+    this.paintTranslatePanel();
+  }
+
+  /// Turn on the reader's translation mode for the chapter in one language.
+  private async translateChapter(languageName: string): Promise<string> {
+    const code = aiLanguageCode(languageName);
+    if (!code) {
+      throw new Error("Pick a language first.");
+    }
+    const next: Settings = {
+      ...this.settings,
+      translate_book: true,
+      translate_target: code,
+      show_original: false,
+    };
+    this.setSettings(next);
+    this.handlers.onSettings(next);
+    if (!this.translatePanelEl.hidden) {
+      this.paintTranslatePanel();
+    }
+    const outcome = await this.syncTranslation();
+    if (!outcome.ok) {
+      throw new Error(outcome.error || "The chapter could not be translated.");
+    }
+    if (outcome.skipped) {
+      return `This chapter is already in ${aiLanguageName(code)}.`;
+    }
+    return `This chapter is shown in ${aiLanguageName(code)}.`;
+  }
+
+  private paintTranslateStatus(): void {
+    const status = this.translatePanelEl?.querySelector<HTMLElement>(".translate-status");
+    if (!status) {
+      return;
+    }
+    status.textContent = this.translationFailure;
+    status.hidden = !this.translationFailure;
   }
 
   private hideTranslationNote(): void {
+    this.translationFailure = "";
+    this.paintTranslateStatus();
     if (!this.translationNote) {
       return;
     }
@@ -2506,25 +2666,32 @@ export class BookView {
     }
   }
 
-  private showTranslationNote(): void {
+  private showTranslationNote(reason?: string): void {
     if (!this.translationNote) {
       return;
     }
+    const clean = (reason ?? "").trim().replace(/[.!?]+$/, "");
+    this.translationFailure = clean
+      ? `Translation failed: ${clean}. Showing the original text.`
+      : "Translation failed. Showing the original text.";
     const text = this.translationNote.querySelector<HTMLElement>(".translation-note-text");
     if (text) {
-      text.textContent = "Translation failed. Showing the original text.";
+      text.textContent = this.translationFailure;
     }
     const retry = this.translationNote.querySelector<HTMLButtonElement>(".translation-note-retry");
     if (retry) {
       retry.hidden = false;
     }
     this.translationNote.hidden = false;
+    this.paintTranslateStatus();
   }
 
   private showTranslatingNote(): void {
     if (!this.translationNote) {
       return;
     }
+    this.translationFailure = "";
+    this.paintTranslateStatus();
     const text = this.translationNote.querySelector<HTMLElement>(".translation-note-text");
     if (text) {
       text.textContent = "Translating this chapter\u2026";
@@ -2539,7 +2706,7 @@ export class BookView {
   private retryTranslation(): void {
     this.abortTranslation();
     this.hideTranslationNote();
-    this.syncTranslation();
+    void this.syncTranslation();
   }
 
   private setTranslating(active: boolean): void {
@@ -2608,16 +2775,19 @@ export class BookView {
     return changed || modeChanged;
   }
 
-  private syncTranslation(): void {
+  private syncTranslation(): Promise<TranslationOutcome> {
     if (!this.book || !this.countFinal) {
-      return;
+      return Promise.resolve({
+        ok: false,
+        error: "The chapter is still loading. Try again in a moment.",
+      });
     }
     if (this.settings.translate_book !== true) {
       const changed = this.clearTranslation();
       if (changed) {
         this.reflowTranslatedSection();
       }
-      return;
+      return Promise.resolve({ ok: true });
     }
     const target = this.translationTargetLanguage();
     const bookLanguage = this.bookLanguage();
@@ -2638,7 +2808,7 @@ export class BookView {
       if (changed) {
         this.reflowTranslatedSection();
       }
-      return;
+      return Promise.resolve({ ok: true, skipped: true });
     }
     const modeChanged = this.applyOriginalMode();
     let targetChanged = false;
@@ -2686,7 +2856,7 @@ export class BookView {
       }
       this.hideTranslationNote();
       this.rememberTranslatedLanguage(target);
-      return;
+      return Promise.resolve({ ok: true });
     }
 
     const jobKey = `${target}\u0000${this.sectionIndex}\u0000${[...missing].join("\u0000")}`;
@@ -2697,14 +2867,14 @@ export class BookView {
     ) {
       // The same part is already on its way. A turn of the page while the
       // loading note is up does not cancel and ask for every paragraph again.
-      return;
+      return this.translationJobPromise ?? Promise.resolve({ ok: true });
     }
     this.abortTranslation();
     const run = ++this.translationRun;
     const controller = new AbortController();
     this.translationAbort = controller;
     this.translationJobKey = jobKey;
-    void this.translateSection(
+    const job = this.translateSection(
       run,
       target,
       [...missing],
@@ -2712,6 +2882,8 @@ export class BookView {
       controller.signal,
       skipTexts,
     );
+    this.translationJobPromise = job;
+    return job;
   }
 
   /// Translate every block of the current part, then measure it once.
@@ -2728,7 +2900,7 @@ export class BookView {
     forceReflow: boolean,
     signal: AbortSignal,
     skipTexts: ReadonlySet<string>,
-  ): Promise<void> {
+  ): Promise<TranslationOutcome> {
     // The flow stays hidden behind one loading note until every paragraph of
     // the part has its answer and the reflow has settled.
     if (this.settings.show_original !== true) {
@@ -2758,21 +2930,26 @@ export class BookView {
         translateTexts(pending, target, "auto", signal, publisherBookId),
         timedOut,
       ]);
-    } catch {
+    } catch (error) {
       window.clearTimeout(deadline);
       if (run !== this.translationRun) {
-        return;
+        return { ok: false, error: "Translation was cancelled." };
       }
-      this.finishTranslationFailure(forceReflow);
-      return;
+      const reason =
+        error instanceof Error && error.message.trim()
+          ? error.message.trim()
+          : "The translation service did not answer.";
+      this.finishTranslationFailure(forceReflow, reason);
+      return { ok: false, error: reason };
     }
     window.clearTimeout(deadline);
     if (run !== this.translationRun) {
-      return;
+      return { ok: false, error: "Translation was cancelled." };
     }
     if (signal.aborted) {
-      this.finishTranslationFailure(forceReflow);
-      return;
+      const reason = "Translation was cancelled.";
+      this.finishTranslationFailure(forceReflow, reason);
+      return { ok: false, error: reason };
     }
     if (
       this.settings.translate_book !== true ||
@@ -2780,9 +2957,10 @@ export class BookView {
     ) {
       this.translationAbort = null;
       this.translationJobKey = "";
+      this.translationJobPromise = null;
       this.setTranslating(false);
       this.hideTranslationNote();
-      return;
+      return { ok: false, error: "Translation was cancelled." };
     }
     const complete =
       answer.texts.length === pending.length &&
@@ -2790,11 +2968,13 @@ export class BookView {
         (value) => typeof value === "string" && value.trim().length > 0,
       );
     if (!complete) {
-      this.finishTranslationFailure(forceReflow);
-      return;
+      const reason = "The translation service did not translate every paragraph.";
+      this.finishTranslationFailure(forceReflow, reason);
+      return { ok: false, error: reason };
     }
     this.translationAbort = null;
     this.translationJobKey = "";
+    this.translationJobPromise = null;
     // A book without a named language may still turn out to be in the target
     // language when the service names what it detected. Leave it untouched.
     if (
@@ -2812,7 +2992,7 @@ export class BookView {
         this.reflowTranslatedSection();
       }
       this.hideTranslationNote();
-      return;
+      return { ok: true, skipped: true };
     }
     pending.forEach((text, index) => {
       const value = answer.texts[index];
@@ -2840,12 +3020,14 @@ export class BookView {
     }
     this.hideTranslationNote();
     this.rememberTranslatedLanguage(target);
+    return { ok: true };
   }
 
   /// Put the original text back, clear the loading label and offer a retry.
-  private finishTranslationFailure(forceReflow: boolean): void {
+  private finishTranslationFailure(forceReflow: boolean, reason?: string): void {
     this.translationAbort = null;
     this.translationJobKey = "";
+    this.translationJobPromise = null;
     let restored = false;
     for (const el of [...this.translationSources.keys()]) {
       if (this.restoreOriginalBlock(el)) {
@@ -2856,7 +3038,7 @@ export class BookView {
     if (restored || forceReflow) {
       this.reflowTranslatedSection();
     }
-    this.showTranslationNote();
+    this.showTranslationNote(reason);
   }
 
   /// Measure the current part again after translated text changed its height.
@@ -3673,7 +3855,12 @@ export class BookView {
       case "contents":
         this.openPanel(this.chapterPanel);
         break;
+      case "translate":
+        this.paintTranslatePanel();
+        this.openPanel(this.translatePanelEl);
+        break;
       case "settings":
+        this.paintSettingsPanel();
         this.openPanel(this.settingsPanelEl);
         break;
       case "listen":

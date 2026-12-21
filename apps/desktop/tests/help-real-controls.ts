@@ -424,6 +424,7 @@ export async function collectRealControls(): Promise<RealControls> {
     chapters: () => [],
     selection: () => "",
     goTo: () => null,
+    translateChapter: async () => "",
   });
   put("Ask AI panel", labelsIn(ai.element as unknown as FakeElement));
 

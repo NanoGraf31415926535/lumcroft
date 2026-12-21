@@ -1,8 +1,8 @@
 // The library: search, sort, two views, and one menu on a book.
 
+import { api } from "../api";
 import { emptyDrawing } from "../empty-drawing";
 import { desktopFolderBooks } from "../platform";
-import { SYNC_SENTENCE } from "../sync-copy";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
 import type { LibraryEntry } from "../types";
@@ -274,14 +274,109 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
             "Choose All books to see the whole shelf, or add a book to this collection.",
           ),
         );
-      } else {
+      } else if (state.books.length > 0) {
         empty.append(emptyDrawing("library"));
         empty.append(
-          element("h2", undefined, "This shelf is empty"),
-          element("p", undefined, SYNC_SENTENCE),
+          element("h2", undefined, "No books in this view"),
+          element("p", undefined, "Choose All books to see the whole shelf, or open another book."),
         );
+      } else {
+        empty.className = "empty-state";
+        empty.append(emptyDrawing("library"));
+        empty.append(
+          element("h2", undefined, "Start reading"),
+          element(
+            "p",
+            undefined,
+            "Open a short classic, paste a link, or add a book from this device.",
+          ),
+        );
+        const status = element("p", "toolbar-note");
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+
+        const linkForm = element("form", "link-bar");
+        const linkInput = element("input", "link-input");
+        linkInput.type = "text";
+        linkInput.placeholder = "Paste a link or search the web";
+        linkInput.setAttribute("aria-label", "Web address on Library");
+        linkInput.autocomplete = "off";
+        linkInput.spellcheck = false;
+        const openLink = element("button", "button", "Open link");
+        openLink.type = "submit";
+        openLink.prepend(icon("globe", { size: ICON_SIZE.inline }));
+        linkForm.append(linkInput, openLink);
+        linkForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const url = linkInput.value.trim();
+          if (url) {
+            linkInput.value = "";
+            handlers.openUrl(url);
+          } else {
+            linkInput.focus();
+          }
+        });
+
         const row = element("div", "pill-row");
-        const file = element("button", "button primary", "Open a file");
+        const classic = element("button", "button primary", "Read a 5-minute classic");
+        classic.type = "button";
+        classic.addEventListener("click", () => {
+          if (classic.disabled) {
+            return;
+          }
+          classic.disabled = true;
+          status.textContent = "Looking for the classic.";
+          void (async () => {
+            try {
+              const catalog = await api.storeSearch("The Time Machine", null);
+              const found =
+                catalog.books.find((book) => book.id === "gutenberg:35") ??
+                catalog.books.find((book) => /time machine/i.test(book.title));
+              if (!found) {
+                throw new Error("The short classic was not found in the store.");
+              }
+              const onShelf = state.books.find((entry) =>
+                entry.path.startsWith(`store:${found.id}.`),
+              );
+              if (onShelf) {
+                handlers.openEntry(onShelf);
+                return;
+              }
+              status.textContent = "Adding The Time Machine to your shelf.";
+              const saved = await api.storeAdd(found);
+              handlers.storeAdded(saved);
+              handlers.openEntry(saved);
+            } catch (failure) {
+              status.textContent =
+                failure instanceof Error
+                  ? failure.message
+                  : "The classic could not be opened.";
+            } finally {
+              classic.disabled = false;
+            }
+          })();
+        });
+        const paste = element("button", "button", "Paste a link");
+        paste.type = "button";
+        paste.addEventListener("click", () => {
+          status.textContent = "";
+          void api
+            .readClipboard()
+            .then((text) => {
+              const value = text.trim();
+              if (value) {
+                linkInput.value = value;
+                handlers.openUrl(value);
+              } else {
+                linkInput.focus();
+                status.textContent = "Copy a link first, or type it in the box above.";
+              }
+            })
+            .catch(() => {
+              linkInput.focus();
+            });
+        });
+        const file = element("button", "button", "Open a file");
         file.type = "button";
         file.prepend(icon("plus", { size: ICON_SIZE.inline }));
         file.addEventListener("click", handlers.openFile);
@@ -289,8 +384,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         store.type = "button";
         store.prepend(icon("store", { size: ICON_SIZE.inline }));
         store.addEventListener("click", handlers.goStore);
-        row.append(file, store);
-        empty.append(row);
+        row.append(classic, paste, file, store);
+        empty.append(linkForm, row, status);
       }
       results.append(empty);
       return;

@@ -31,6 +31,8 @@ export interface AiPanelOptions {
     quote: string,
     query: string,
   ) => { chapter: number; page: number; pages: number } | null;
+  /// Turn on the reader's translation mode for this chapter in one language.
+  translateChapter: (language: string) => Promise<string>;
 }
 
 /// The panel, and the one thing the reader tells it when the selection moves.
@@ -124,7 +126,8 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   };
 
   /// Show one answer, with the line that says who wrote it.
-  const show = (answer: AiAnswer, before?: string) => {
+  const show = (answer: AiAnswer, before?: string, labelText = "The AI wrote this") => {
+    label.textContent = labelText;
     answerText.replaceChildren();
     if (before) {
       const lead = document.createElement("p");
@@ -289,12 +292,12 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
       return;
     }
     run(translateChapter, async () => {
-      const answer = await askAi({
-        task: "translate",
-        text: here.text,
-        language: chapterLanguageValue,
-      });
-      show(answer, `“${here.chapterTitle}” in ${answer.language ?? "another language"}.`);
+      const message = await options.translateChapter(chapterLanguageValue);
+      show(
+        { text: message },
+        `“${here.chapterTitle}” in ${chapterLanguageValue}.`,
+        "Translation",
+      );
     });
   });
   const chapterRow = document.createElement("div");

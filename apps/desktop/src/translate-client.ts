@@ -175,17 +175,15 @@ async function requestTranslation(
       signal: controller.signal,
     });
     if (!response.ok) {
-      if (response.status === 403) {
-        const held = (await response.json().catch(() => ({}))) as { error?: unknown; locked?: unknown };
-        if (held.locked === true) {
-          throw new TranslationLockedError(
-            typeof held.error === "string" && held.error.trim()
-              ? held.error.trim()
-              : "Buy this book before translating its text.",
-          );
-        }
+      const held = (await response.json().catch(() => ({}))) as { error?: unknown; locked?: unknown };
+      const detail =
+        typeof held.error === "string" && held.error.trim()
+          ? held.error.trim()
+          : `The translation service answered ${response.status}.`;
+      if (response.status === 403 && held.locked === true) {
+        throw new TranslationLockedError(detail);
       }
-      throw new Error(`The translation service answered ${response.status}.`);
+      throw new Error(detail);
     }
     const body = (await response.json()) as {
       texts?: unknown;
@@ -363,9 +361,18 @@ async function requestBrowserWithRetry(
       }
     }
   }
-  throw last instanceof Error
-    ? last
-    : new Error("The translation service did not answer.");
+  if (last instanceof Error) {
+    if (last.name === "AbortError") {
+      throw new Error("The translation service took too long to answer.");
+    }
+    if (last instanceof TypeError) {
+      throw new Error(
+        "The translation service could not be reached. Check your connection and try again.",
+      );
+    }
+    throw last;
+  }
+  throw new Error("The translation service did not answer.");
 }
 
 /// Split a text into pieces that fit both the character limit and a GET

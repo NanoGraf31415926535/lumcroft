@@ -91,6 +91,20 @@ export function aiLanguageName(code: LanguageCode = active): string {
   return AI_NAMES[code];
 }
 
+/// The app language code for one AI language name or code.
+export function aiLanguageCode(name: string): LanguageCode | null {
+  const clean = name.trim().toLowerCase();
+  if (!clean) {
+    return null;
+  }
+  for (const item of LANGUAGES) {
+    if (item.code.toLowerCase() === clean || AI_NAMES[item.code].toLowerCase() === clean) {
+      return item.code;
+    }
+  }
+  return null;
+}
+
 /// Map one tag such as `de-DE`, `pt-BR` or `zh-TW` to a supported language.
 export function matchLanguageTag(tag: string): LanguageCode | null {
   const clean = tag.trim().replace(/_/g, "-").toLowerCase();

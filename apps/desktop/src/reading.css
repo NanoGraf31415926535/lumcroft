@@ -530,6 +530,13 @@ html[data-reduce-motion="true"] [data-motion] {
   font-weight: 500;
 }
 
+.reader .book-header .translate-button.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.reader .translate-panel .panel-body,
 .reader .type-panel .panel-body {
   padding-bottom: calc(var(--space-xl) + env(safe-area-inset-bottom));
 }

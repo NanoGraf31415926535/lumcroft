@@ -1,0 +1,595 @@
+diff --git a/apps/desktop/src/ai-panel.ts b/apps/desktop/src/ai-panel.ts
+index 78f8593..20718b0 100644
+--- a/apps/desktop/src/ai-panel.ts
++++ b/apps/desktop/src/ai-panel.ts
+@@ -33,0 +34,2 @@ export interface AiPanelOptions {
++  /// Turn on the reader's translation mode for this chapter in one language.
++  translateChapter: (language: string) => Promise<string>;
+@@ -127 +129,2 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
+-  const show = (answer: AiAnswer, before?: string) => {
++  const show = (answer: AiAnswer, before?: string, labelText = "The AI wrote this") => {
++    label.textContent = labelText;
+@@ -292,6 +295,6 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
+-      const answer = await askAi({
+-        task: "translate",
+-        text: here.text,
+-        language: chapterLanguageValue,
+-      });
+-      show(answer, `“${here.chapterTitle}” in ${answer.language ?? "another language"}.`);
++      const message = await options.translateChapter(chapterLanguageValue);
++      show(
++        { text: message },
++        `“${here.chapterTitle}” in ${chapterLanguageValue}.`,
++        "Translation",
++      );
+diff --git a/apps/desktop/src/browser.ts b/apps/desktop/src/browser.ts
+index 8413ffa..7368673 100644
+--- a/apps/desktop/src/browser.ts
++++ b/apps/desktop/src/browser.ts
+@@ -15,0 +16,2 @@ export interface BrowserHandlers {
++  /// The page was saved to the shelf, for the list that shows the shelf.
++  onSaved?: (entry: LibraryEntry, updated: boolean) => void;
+@@ -589,0 +592 @@ export class BrowserView {
++      this.handlers.onSaved?.(answer.entry, answer.updated);
+diff --git a/apps/desktop/src/i18n.ts b/apps/desktop/src/i18n.ts
+index 1269a39..eb966bb 100644
+--- a/apps/desktop/src/i18n.ts
++++ b/apps/desktop/src/i18n.ts
+@@ -93,0 +94,14 @@ export function aiLanguageName(code: LanguageCode = active): string {
++/// The app language code for one AI language name or code.
++export function aiLanguageCode(name: string): LanguageCode | null {
++  const clean = name.trim().toLowerCase();
++  if (!clean) {
++    return null;
++  }
++  for (const item of LANGUAGES) {
++    if (item.code.toLowerCase() === clean || AI_NAMES[item.code].toLowerCase() === clean) {
++      return item.code;
++    }
++  }
++  return null;
++}
++
+diff --git a/apps/desktop/src/manual.json b/apps/desktop/src/manual.json
+index 63b2ce4..1ed51a2 100644
+--- a/apps/desktop/src/manual.json
++++ b/apps/desktop/src/manual.json
+@@ -246 +246 @@
+-        "Select words on the page, choose Language, then choose Explain the selection or Translate the selection. Choose Translate this chapter to translate the whole chapter.",
++        "Select words on the page, choose Language, then choose Explain the selection or Translate the selection. Choose Translate this chapter to turn on translation for the whole chapter in the language you chose. The Translate button in the reader header opens the same translation controls.",
+@@ -262 +262 @@
+-        "Choose Library menu for See the guide again. In the desktop or Mac app, choose Folder books for folders. On an empty shelf choose Open a file or Browse the store."
++        "Choose Library menu for See the guide again. In the desktop or Mac app, choose Folder books for folders. On an empty shelf choose Read a 5-minute classic, Paste a link, Open a file or Browse the store."
+@@ -1222,0 +1223,15 @@
++    {
++      "label": "Read a 5-minute classic",
++      "where": "Library",
++      "section": "library"
++    },
++    {
++      "label": "Paste a link",
++      "where": "Library",
++      "section": "add-browser"
++    },
++    {
++      "label": "Open link",
++      "where": "Library",
++      "section": "add-browser"
++    },
+@@ -1717,0 +1733,5 @@
++    {
++      "label": "Translate",
++      "where": "Reader header",
++      "section": "ai-panel"
++    },
+diff --git a/apps/desktop/src/pages/library.ts b/apps/desktop/src/pages/library.ts
+index 9119a10..b99c89d 100644
+--- a/apps/desktop/src/pages/library.ts
++++ b/apps/desktop/src/pages/library.ts
+@@ -2,0 +3 @@
++import { api } from "../api";
+@@ -5 +5,0 @@ import { desktopFolderBooks } from "../platform";
+-import { SYNC_SENTENCE } from "../sync-copy";
+@@ -276,0 +277,6 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
++      } else if (state.books.length > 0) {
++        empty.append(emptyDrawing("library"));
++        empty.append(
++          element("h2", undefined, "No books in this view"),
++          element("p", undefined, "Choose All books to see the whole shelf, or open another book."),
++        );
+@@ -277,0 +284 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
++        empty.className = "empty-state";
+@@ -280,2 +287,6 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
+-          element("h2", undefined, "This shelf is empty"),
+-          element("p", undefined, SYNC_SENTENCE),
++          element("h2", undefined, "Start reading"),
++          element(
++            "p",
++            undefined,
++            "Open a short classic, paste a link, or add a book from this device.",
++          ),
+@@ -282,0 +294,26 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
++        const status = element("p", "toolbar-note");
++        status.setAttribute("role", "status");
++        status.setAttribute("aria-live", "polite");
++
++        const linkForm = element("form", "link-bar");
++        const linkInput = element("input", "link-input");
++        linkInput.type = "text";
++        linkInput.placeholder = "Paste a link or search the web";
++        linkInput.setAttribute("aria-label", "Web address on Library");
++        linkInput.autocomplete = "off";
++        linkInput.spellcheck = false;
++        const openLink = element("button", "button", "Open link");
++        openLink.type = "submit";
++        openLink.prepend(icon("globe", { size: ICON_SIZE.inline }));
++        linkForm.append(linkInput, openLink);
++        linkForm.addEventListener("submit", (event) => {
++          event.preventDefault();
++          const url = linkInput.value.trim();
++          if (url) {
++            linkInput.value = "";
++            handlers.openUrl(url);
++          } else {
++            linkInput.focus();
++          }
++        });
++
+@@ -284 +321,59 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
+-        const file = element("button", "button primary", "Open a file");
++        const classic = element("button", "button primary", "Read a 5-minute classic");
++        classic.type = "button";
++        classic.addEventListener("click", () => {
++          if (classic.disabled) {
++            return;
++          }
++          classic.disabled = true;
++          status.textContent = "Looking for the classic.";
++          void (async () => {
++            try {
++              const catalog = await api.storeSearch("The Time Machine", null);
++              const found =
++                catalog.books.find((book) => book.id === "gutenberg:35") ??
++                catalog.books.find((book) => /time machine/i.test(book.title));
++              if (!found) {
++                throw new Error("The short classic was not found in the store.");
++              }
++              const onShelf = state.books.find((entry) =>
++                entry.path.startsWith(`store:${found.id}.`),
++              );
++              if (onShelf) {
++                handlers.openEntry(onShelf);
++                return;
++              }
++              status.textContent = "Adding The Time Machine to your shelf.";
++              const saved = await api.storeAdd(found);
++              handlers.storeAdded(saved);
++              handlers.openEntry(saved);
++            } catch (failure) {
++              status.textContent =
++                failure instanceof Error
++                  ? failure.message
++                  : "The classic could not be opened.";
++            } finally {
++              classic.disabled = false;
++            }
++          })();
++        });
++        const paste = element("button", "button", "Paste a link");
++        paste.type = "button";
++        paste.addEventListener("click", () => {
++          status.textContent = "";
++          void api
++            .readClipboard()
++            .then((text) => {
++              const value = text.trim();
++              if (value) {
++                linkInput.value = value;
++                handlers.openUrl(value);
++              } else {
++                linkInput.focus();
++                status.textContent = "Copy a link first, or type it in the box above.";
++              }
++            })
++            .catch(() => {
++              linkInput.focus();
++            });
++        });
++        const file = element("button", "button", "Open a file");
+@@ -292,2 +387,2 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
+-        row.append(file, store);
+-        empty.append(row);
++        row.append(classic, paste, file, store);
++        empty.append(linkForm, row, status);
+diff --git a/apps/desktop/src/reader.ts b/apps/desktop/src/reader.ts
+index bdb95d2..f91a013 100644
+--- a/apps/desktop/src/reader.ts
++++ b/apps/desktop/src/reader.ts
+@@ -60 +60 @@ import { countIsFinal, pageLabelText } from "./page-count";
+-import { slider, textField, toast } from "./controls";
++import { listBox, slider, textField, toast, toggle } from "./controls";
+@@ -76 +76 @@ import { settingsPanel } from "./settings-panel";
+-import { currentLanguage } from "./i18n";
++import { LANGUAGES, aiLanguageCode, aiLanguageName, currentLanguage, languageInfo } from "./i18n";
+@@ -145,0 +146,6 @@ type Direction = "forward" | "backward";
++interface TranslationOutcome {
++  ok: boolean;
++  error?: string;
++  skipped?: boolean;
++}
++
+@@ -205,0 +212,2 @@ export class BookView {
++  private readonly translateButton: HTMLButtonElement;
++  private readonly translatePanelEl: HTMLElement;
+@@ -316,0 +325,2 @@ export class BookView {
++  private translationJobPromise: Promise<TranslationOutcome> | null = null;
++  private translationFailure = "";
+@@ -395,0 +406 @@ export class BookView {
++          <button class="chrome-button translate-button" type="button" data-action="translate">Translate</button>
+@@ -476,0 +488,7 @@ export class BookView {
++      <aside class="panel translate-panel" hidden>
++        <div class="panel-head">
++          <h2>Translate</h2>
++          <button class="chrome-button" type="button" data-action="close-panel">Close</button>
++        </div>
++        <div class="panel-body"></div>
++      </aside>
+@@ -523,0 +542 @@ export class BookView {
++      ["translate", "globe"],
+@@ -544,0 +564,3 @@ export class BookView {
++    this.translateButton = must<HTMLButtonElement>(this.element, '[data-action="translate"]');
++    this.translateButton.classList.toggle("is-active", this.settings.translate_book === true);
++    this.translatePanelEl = must(this.element, ".translate-panel");
+@@ -629,6 +651 @@ export class BookView {
+-    must<HTMLElement>(this.settingsPanelEl, ".panel-body").append(
+-      settingsPanel(this.settings, (next) => {
+-        this.setSettings(next);
+-        this.handlers.onSettings(next);
+-      }),
+-    );
++    this.paintSettingsPanel();
+@@ -693,0 +711 @@ export class BookView {
++      translateChapter: (language) => this.translateChapter(language),
+@@ -1033,0 +1052,5 @@ export class BookView {
++    this.translateButton.classList.toggle("is-active", next.translate_book === true);
++    this.translateButton.setAttribute(
++      "aria-label",
++      next.translate_book === true ? "Translate (on)" : "Translate",
++    );
+@@ -2491,0 +2515,135 @@ export class BookView {
++    this.translationJobPromise = null;
++  }
++
++  private paintSettingsPanel(): void {
++    const body = must<HTMLElement>(this.settingsPanelEl, ".panel-body");
++    body.replaceChildren(
++      settingsPanel(this.settings, (next) => {
++        this.setSettings(next);
++        this.handlers.onSettings(next);
++        if (!this.translatePanelEl.hidden) {
++          this.paintTranslatePanel();
++        }
++      }),
++    );
++  }
++
++  /// The Translate panel in the reader header: one clear place for the
++  /// translation switch, its target language and the real failure reason.
++  private paintTranslatePanel(): void {
++    const body = must<HTMLElement>(this.translatePanelEl, ".panel-body");
++    const current = this.settings;
++    const wrap = document.createElement("div");
++    wrap.className = "settings translate-settings";
++    const group = document.createElement("section");
++    group.className = "type-group";
++    const title = document.createElement("h3");
++    title.textContent = "Translation";
++    const row = (labelText: string, control: HTMLElement): HTMLElement => {
++      const line = document.createElement("div");
++      line.className = "type-row type-inline-row";
++      const label = document.createElement("span");
++      label.className = "type-label";
++      label.textContent = labelText;
++      line.append(label, control);
++      return line;
++    };
++    const translateSwitch = toggle({
++      label: "Translate this book",
++      checked: current.translate_book === true,
++      onChange: (value) => {
++        this.updateSettingsFromPanel({
++          ...this.settings,
++          translate_book: value,
++          translate_target: (this.settings.translate_target ?? "").trim(),
++          show_original: value ? this.settings.show_original === true : false,
++        });
++      },
++    });
++    const targetOptions = [
++      {
++        value: "",
++        label: `App language (${languageInfo(currentLanguage()).name})`,
++      },
++      ...LANGUAGES.map((item) => ({
++        value: item.code,
++        label: `${item.name} (${item.code === "zh-Hans" ? "zh-CN" : item.code})`,
++      })),
++    ];
++    const targetSelect = listBox({
++      label: "Target language",
++      value: current.translate_target ?? "",
++      options: targetOptions,
++      onChange: (value) => {
++        this.updateSettingsFromPanel({
++          ...this.settings,
++          translate_target: value,
++          translate_book: true,
++        });
++      },
++    });
++    const originalSwitch = toggle({
++      label: "Show original text",
++      checked: current.show_original === true,
++      onChange: (value) => {
++        this.updateSettingsFromPanel({ ...this.settings, show_original: value });
++      },
++    });
++    const note = document.createElement("p");
++    note.className = "type-note";
++    note.textContent =
++      "The translated text keeps the same font and fills the page. Turn on Show original text to read the original.";
++    const status = document.createElement("p");
++    status.className = "type-note translate-status";
++    status.setAttribute("role", "status");
++    status.textContent = this.translationFailure;
++    status.hidden = !this.translationFailure;
++    group.append(title, row("Translate this book", translateSwitch));
++    group.append(row("Target language", targetSelect.element));
++    const originalRow = row("Show original text", originalSwitch);
++    originalRow.hidden = current.translate_book !== true;
++    group.append(originalRow, note, status);
++    wrap.append(group);
++    body.replaceChildren(wrap);
++  }
++
++  private updateSettingsFromPanel(next: Settings): void {
++    this.setSettings(next);
++    this.handlers.onSettings(next);
++    this.paintTranslatePanel();
++  }
++
++  /// Turn on the reader's translation mode for the chapter in one language.
++  private async translateChapter(languageName: string): Promise<string> {
++    const code = aiLanguageCode(languageName);
++    if (!code) {
++      throw new Error("Pick a language first.");
++    }
++    const next: Settings = {
++      ...this.settings,
++      translate_book: true,
++      translate_target: code,
++      show_original: false,
++    };
++    this.setSettings(next);
++    this.handlers.onSettings(next);
++    if (!this.translatePanelEl.hidden) {
++      this.paintTranslatePanel();
++    }
++    const outcome = await this.syncTranslation();
++    if (!outcome.ok) {
++      throw new Error(outcome.error || "The chapter could not be translated.");
++    }
++    if (outcome.skipped) {
++      return `This chapter is already in ${aiLanguageName(code)}.`;
++    }
++    return `This chapter is shown in ${aiLanguageName(code)}.`;
++  }
++
++  private paintTranslateStatus(): void {
++    const status = this.translatePanelEl?.querySelector<HTMLElement>(".translate-status");
++    if (!status) {
++      return;
++    }
++    status.textContent = this.translationFailure;
++    status.hidden = !this.translationFailure;
++  }
++
++  private hideTranslationNote(): void {
++    this.translationFailure = "";
++    this.paintTranslateStatus();
+@@ -2509 +2669 @@ export class BookView {
+-  private showTranslationNote(): void {
++  private showTranslationNote(reason?: string): void {
+@@ -2512,0 +2673,4 @@ export class BookView {
++    const clean = (reason ?? "").trim().replace(/[.!?]+$/, "");
++    this.translationFailure = clean
++      ? `Translation failed: ${clean}. Showing the original text.`
++      : "Translation failed. Showing the original text.";
+@@ -2515 +2679 @@ export class BookView {
+-      text.textContent = "Translation failed. Showing the original text.";
++      text.textContent = this.translationFailure;
+@@ -2521,0 +2686 @@ export class BookView {
++    this.paintTranslateStatus();
+@@ -2527,0 +2693,2 @@ export class BookView {
++    this.translationFailure = "";
++    this.paintTranslateStatus();
+@@ -2542 +2709 @@ export class BookView {
+-    this.syncTranslation();
++    void this.syncTranslation();
+@@ -2611 +2778 @@ export class BookView {
+-  private syncTranslation(): void {
++  private syncTranslation(): Promise<TranslationOutcome> {
+@@ -2613 +2780,4 @@ export class BookView {
+-      return;
++      return Promise.resolve({
++        ok: false,
++        error: "The chapter is still loading. Try again in a moment.",
++      });
+@@ -2620 +2790 @@ export class BookView {
+-      return;
++      return Promise.resolve({ ok: true });
+@@ -2641 +2811 @@ export class BookView {
+-      return;
++      return Promise.resolve({ ok: true, skipped: true });
+@@ -2689 +2859 @@ export class BookView {
+-      return;
++      return Promise.resolve({ ok: true });
+@@ -2700 +2870 @@ export class BookView {
+-      return;
++      return this.translationJobPromise ?? Promise.resolve({ ok: true });
+@@ -2707 +2877 @@ export class BookView {
+-    void this.translateSection(
++    const job = this.translateSection(
+@@ -2714,0 +2885,2 @@ export class BookView {
++    this.translationJobPromise = job;
++    return job;
+@@ -2731 +2903 @@ export class BookView {
+-  ): Promise<void> {
++  ): Promise<TranslationOutcome> {
+@@ -2761 +2933 @@ export class BookView {
+-    } catch {
++    } catch (error) {
+@@ -2764 +2936 @@ export class BookView {
+-        return;
++        return { ok: false, error: "Translation was cancelled." };
+@@ -2766,2 +2938,6 @@ export class BookView {
+-      this.finishTranslationFailure(forceReflow);
+-      return;
++      const reason =
++        error instanceof Error && error.message.trim()
++          ? error.message.trim()
++          : "The translation service did not answer.";
++      this.finishTranslationFailure(forceReflow, reason);
++      return { ok: false, error: reason };
+@@ -2771 +2947 @@ export class BookView {
+-      return;
++      return { ok: false, error: "Translation was cancelled." };
+@@ -2774,2 +2950,3 @@ export class BookView {
+-      this.finishTranslationFailure(forceReflow);
+-      return;
++      const reason = "Translation was cancelled.";
++      this.finishTranslationFailure(forceReflow, reason);
++      return { ok: false, error: reason };
+@@ -2782,0 +2960 @@ export class BookView {
++      this.translationJobPromise = null;
+@@ -2785 +2963 @@ export class BookView {
+-      return;
++      return { ok: false, error: "Translation was cancelled." };
+@@ -2793,2 +2971,3 @@ export class BookView {
+-      this.finishTranslationFailure(forceReflow);
+-      return;
++      const reason = "The translation service did not translate every paragraph.";
++      this.finishTranslationFailure(forceReflow, reason);
++      return { ok: false, error: reason };
+@@ -2797,0 +2977 @@ export class BookView {
++    this.translationJobPromise = null;
+@@ -2815 +2995 @@ export class BookView {
+-      return;
++      return { ok: true, skipped: true };
+@@ -2842,0 +3023 @@ export class BookView {
++    return { ok: true };
+@@ -2846 +3027 @@ export class BookView {
+-  private finishTranslationFailure(forceReflow: boolean): void {
++  private finishTranslationFailure(forceReflow: boolean, reason?: string): void {
+@@ -2848,0 +3030 @@ export class BookView {
++    this.translationJobPromise = null;
+@@ -2859 +3041 @@ export class BookView {
+-    this.showTranslationNote();
++    this.showTranslationNote(reason);
+@@ -3675,0 +3858,4 @@ export class BookView {
++      case "translate":
++        this.paintTranslatePanel();
++        this.openPanel(this.translatePanelEl);
++        break;
+@@ -3676,0 +3863 @@ export class BookView {
++        this.paintSettingsPanel();
+diff --git a/apps/desktop/src/reading.css b/apps/desktop/src/reading.css
+index aa19538..2373641 100644
+--- a/apps/desktop/src/reading.css
++++ b/apps/desktop/src/reading.css
+@@ -532,0 +533,7 @@ html[data-reduce-motion="true"] [data-motion] {
++.reader .book-header .translate-button.is-active {
++  border-color: var(--accent);
++  background: var(--accent-soft);
++  color: var(--ink);
++}
++
++.reader .translate-panel .panel-body,
+diff --git a/apps/desktop/src/shell.ts b/apps/desktop/src/shell.ts
+index b1d6645..f505a3c 100644
+--- a/apps/desktop/src/shell.ts
++++ b/apps/desktop/src/shell.ts
+@@ -387,0 +388,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
++  const refreshLibrary = () => {
++    void api
++      .recentBooks()
++      .then((books) => {
++        if (!shell.isConnected || route !== "library") {
++          return;
++        }
++        state.books = books;
++        paint();
++      })
++      .catch(() => undefined);
++  };
++
+@@ -390,0 +404,3 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
++    if (route === "library") {
++      refreshLibrary();
++    }
+@@ -398,0 +415,3 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
++        onSaved: (entry) => {
++          state.books = [entry, ...state.books.filter((book) => book.path !== entry.path)];
++        },
+@@ -542,0 +562,5 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
++    // Every visit to Library reads the shelf again, so a saved page or a
++    // change from another device shows at once.
++    if (next === "library") {
++      refreshLibrary();
++    }
+diff --git a/apps/desktop/src/translate-client.ts b/apps/desktop/src/translate-client.ts
+index db7eaa7..fc3485b 100644
+--- a/apps/desktop/src/translate-client.ts
++++ b/apps/desktop/src/translate-client.ts
+@@ -178,9 +178,7 @@ async function requestTranslation(
+-      if (response.status === 403) {
+-        const held = (await response.json().catch(() => ({}))) as { error?: unknown; locked?: unknown };
+-        if (held.locked === true) {
+-          throw new TranslationLockedError(
+-            typeof held.error === "string" && held.error.trim()
+-              ? held.error.trim()
+-              : "Buy this book before translating its text.",
+-          );
+-        }
++      const held = (await response.json().catch(() => ({}))) as { error?: unknown; locked?: unknown };
++      const detail =
++        typeof held.error === "string" && held.error.trim()
++          ? held.error.trim()
++          : `The translation service answered ${response.status}.`;
++      if (response.status === 403 && held.locked === true) {
++        throw new TranslationLockedError(detail);
+@@ -188 +186 @@ async function requestTranslation(
+-      throw new Error(`The translation service answered ${response.status}.`);
++      throw new Error(detail);
+@@ -366,3 +364,12 @@ async function requestBrowserWithRetry(
+-  throw last instanceof Error
+-    ? last
+-    : new Error("The translation service did not answer.");
++  if (last instanceof Error) {
++    if (last.name === "AbortError") {
++      throw new Error("The translation service took too long to answer.");
++    }
++    if (last instanceof TypeError) {
++      throw new Error(
++        "The translation service could not be reached. Check your connection and try again.",
++      );
++    }
++    throw last;
++  }
++  throw new Error("The translation service did not answer.");
+diff --git a/apps/desktop/tests/help-real-controls.ts b/apps/desktop/tests/help-real-controls.ts
+index 91da68e..bb8b4c5 100644
+--- a/apps/desktop/tests/help-real-controls.ts
++++ b/apps/desktop/tests/help-real-controls.ts
+@@ -426,0 +427 @@ export async function collectRealControls(): Promise<RealControls> {
++    translateChapter: async () => "",

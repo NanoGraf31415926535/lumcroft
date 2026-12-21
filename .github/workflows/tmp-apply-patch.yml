@@ -1,0 +1,25 @@
+name: TEMP apply patch
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit != null && contains(github.event.head_commit.message, 'TEMP apply patch')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply pending changes
+        run: |
+          git config user.name "Pagefold"
+          git config user.email "artemsakhnyuk33@gmail.com"
+          git apply --unidiff-zero .github/tmp-changes.patch
+          git add apps/desktop/src apps/desktop/tests
+          git commit -m "Fix chapter translation and saved library updates"
+          git push origin HEAD:main

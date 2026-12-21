@@ -1,0 +1,46 @@
+diff --git a/apps/desktop/src/icons.ts b/apps/desktop/src/icons.ts
+index 0ddcf02..f0bc19f 100644
+--- a/apps/desktop/src/icons.ts
++++ b/apps/desktop/src/icons.ts
+@@ -30,6 +30,7 @@ export type IconName =
+   | "note"
+   | "highlight"
+   | "globe"
++  | "translate"
+   | "refresh"
+   | "star"
+   | "check"
+@@ -74,6 +75,7 @@ export const ICON_PATHS: Record<IconName, string> = {
+   highlight: "M4 20.5h16M7.5 17 16 8.5l-2-2L5.5 15zM15 5.5 17.5 3l3 3L18 8.5",
+   globe:
+     "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.2 2.3 3.4 5.3 3.4 8.5s-1.2 6.2-3.4 8.5c-2.2-2.3-3.4-5.3-3.4-8.5S9.8 5.8 12 3.5z",
++  translate: "M4 19 8.5 5 13 19M6 14.2h5M14.5 16h6M17.8 13.3 20.5 16l-2.7 2.7",
+   refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5",
+   star: "M12 3.8 14.55 9 20.3 9.84 16.14 13.89 17.12 19.61 12 17 6.88 19.61 7.86 13.89 3.7 9.84 9.45 9z",
+   check: "M5 12.5 9.5 17 19 7",
+diff --git a/apps/desktop/src/reader.ts b/apps/desktop/src/reader.ts
+index d5156ce..15d6094 100644
+--- a/apps/desktop/src/reader.ts
++++ b/apps/desktop/src/reader.ts
+@@ -539,7 +539,7 @@ export class BookView {
+       ["contents", "read"],
+       ["listen", "listen"],
+       ["search", "search"],
+-      ["translate", "globe"],
++      ["translate", "translate"],
+       ["ai", "ai"],
+       ["settings", "settings"],
+     ];
+diff --git a/apps/desktop/tests/icons.test.ts b/apps/desktop/tests/icons.test.ts
+index d673477..feb31ee 100644
+--- a/apps/desktop/tests/icons.test.ts
++++ b/apps/desktop/tests/icons.test.ts
+@@ -53,7 +53,7 @@ test("every icon is one path on a 24 grid", () => {
+   const paths = [...block.matchAll(/"([^"]+)"/g)]
+     .map((match) => match[1] ?? "")
+     .filter((value) => value.startsWith("M"));
+-  assert.equal(paths.length, 38, "one path for every name");
++  asset.equal(paths.length, 39, "one path for every name");
+   for (const path of paths) {
+     assert.match(path, /^M/, `a path starts with a move: ${path}`);
+     // A path may step by a relative amount, so a value is checked by size: a

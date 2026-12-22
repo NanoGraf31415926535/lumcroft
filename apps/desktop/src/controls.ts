@@ -9,6 +9,8 @@
 import { icon, ICON_SIZE } from "./icons";
 import { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
 import { anchorMotion, playMotion } from "./motion";
+import { holdToConfirm as holdConfirm, squashToggle, wireToastTilt } from "./transitions";
+export { holdConfirm };
 
 export { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
 
@@ -85,11 +87,15 @@ export function toggle(options: {
   track.className = "ctl-switch-track";
   const knob = document.createElement("span");
   knob.className = "ctl-switch-knob";
+  const core = document.createElement("span");
+  core.className = "ctl-switch-knob-core";
+  knob.append(core);
   track.append(knob);
   control.append(track);
   control.addEventListener("click", () => {
     const next = control.getAttribute("aria-checked") !== "true";
     control.setAttribute("aria-checked", String(next));
+    squashToggle(control);
     options.onChange(next);
   });
   return control;
@@ -554,10 +560,11 @@ export function openContextMenu(options: {
   y: number;
   label: string;
   items: MenuItem[];
+  anchor?: Element | null;
   onClose?: () => void;
 }): { close: () => void } {
   document.querySelector(".ctl-menu")?.remove();
-  const previous = document.activeElement as HTMLElement | null;
+  const previous = (options.anchor as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
   const menu = document.createElement("div");
   menu.className = "ctl-menu";
   menu.setAttribute("role", "menu");
@@ -693,11 +700,11 @@ export function openContextMenu(options: {
   };
 
   document.body.append(menu);
-  playMotion(menu, "panel-open");
-  anchorMotion(menu, previous);
   const rect = menu.getBoundingClientRect();
   menu.style.left = `${clamp(options.x, EDGE, window.innerWidth - rect.width - EDGE)}px`;
   menu.style.top = `${clamp(options.y, EDGE, window.innerHeight - rect.height - EDGE)}px`;
+  playMotion(menu, "panel-open");
+  anchorMotion(menu, previous);
   focusRow(nextEnabled(rows, -1, 1, false));
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", onKey, true);
@@ -926,10 +933,40 @@ export function toast(text: string, options: { tone?: "info" | "danger"; timeout
   note.setAttribute("role", "status");
   note.textContent = text;
   stack.append(note);
-  window.setTimeout(() => {
+  let timer = 0;
+  let gone = false;
+  const leave = () => {
+    if (gone) {
+      return;
+    }
+    gone = true;
+    window.clearTimeout(timer);
+    note.style.transform = `translateX(${note.dataset.thrown === "left" ? -120 : 120}%)`;
     note.classList.add("is-leaving");
-    window.setTimeout(() => note.remove(), 180);
-  }, options.timeout ?? 4500);
+    window.setTimeout(() => note.remove(), 200);
+  };
+  const schedule = () => {
+    window.clearTimeout(timer);
+    if (!gone) {
+      timer = window.setTimeout(leave, options.timeout ?? 4500);
+    }
+  };
+  schedule();
+  try {
+    wireToastTilt(note, {
+      onGrab: () => window.clearTimeout(timer),
+      onRelease: (dismissed) => {
+        if (dismissed) {
+          gone = true;
+          window.setTimeout(() => note.remove(), 220);
+        } else {
+          schedule();
+        }
+      },
+    });
+  } catch {
+    // A stand-in element keeps the quiet timer.
+  }
 }
 
 /** A small note that appears above a control on hover or focus. */

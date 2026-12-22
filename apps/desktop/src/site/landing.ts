@@ -5,6 +5,7 @@
 // own pieces: the theme palette, the icons and the type scale.
 
 import { icon, ICON_SIZE } from "../icons";
+import { magnetize } from "../transitions";
 import type { IconName } from "../icons";
 import { ACCOUNT_REASON, FORMAT_SENTENCE, SYNC_SENTENCE } from "../sync-copy";
 import { readerDemo } from "./demo";
@@ -31,6 +32,7 @@ function action(label: string, href: string, kind: "primary" | "quiet" = "primar
   if (kind === "primary") {
     link.classList.add("site-button-large");
   }
+  magnetize(link, kind === "primary" ? 6 : 3);
   return link;
 }
 

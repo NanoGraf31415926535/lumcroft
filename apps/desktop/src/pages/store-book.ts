@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api";
 import { countsText } from "../counts";
 import { currentLanguage, languageInfo, validLanguage } from "../i18n";
 import { icon, ICON_SIZE } from "../icons";
+import { magnetize, setButtonProgress } from "../transitions";
 import { openShareSheet } from "../share-book";
 import type { Block, CatalogBook, Chapter, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
 import { element } from "./mod";
@@ -17,6 +18,16 @@ import {
   trackPreviewRead,
   rawPublisherId,
 } from "../publisher-api";
+
+/// Set a label that may sit inside the magnetic label span.
+function setLabel(button: HTMLElement, text: string): void {
+  const label = button.querySelector(".magnetic-label");
+  if (label) {
+    label.textContent = text;
+  } else {
+    button.textContent = text;
+  }
+}
 
 function languageName(code: string | null): string | null {
   if (!code) {
@@ -190,6 +201,8 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   read.type = "button";
   const add = element("button", "button store-book-add", "Add to library");
   add.type = "button";
+  magnetize(read, 5);
+  magnetize(add, 4);
   actions.append(read, add);
   body.append(actions);
 
@@ -251,7 +264,9 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   const paintActions = () => {
     read.disabled = !ready || busy;
     add.disabled = !ready || busy || inLibrary;
-    add.textContent = inLibrary ? "In your library" : busy ? "Adding" : "Add to library";
+    setLabel(add, inLibrary ? "In your library" : busy ? "Adding" : "Add to library");
+    setButtonProgress(add, busy ? "sweep" : null);
+    setButtonProgress(read, busy ? "sweep" : null);
   };
 
   const showChosen = () => {
@@ -542,6 +557,9 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   add.type = "button";
   const buy = element("button", "primary-button store-book-buy", "Buy");
   buy.type = "button";
+  magnetize(read, 5);
+  magnetize(add, 4);
+  magnetize(buy, 5);
   const share = element("button", "button store-book-share");
   share.type = "button";
   share.append(icon("share", { size: ICON_SIZE.inline }), document.createTextNode("Share"));
@@ -636,9 +654,12 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
     read.disabled = !ready || busy || !unlocked;
     add.disabled = !ready || busy || inLibrary || !unlocked;
     buy.disabled = !ready || busy;
-    read.textContent = inLibrary ? "Read" : "Read";
-    add.textContent = inLibrary ? "In your library" : busy ? "Adding" : "Add to library";
-    buy.textContent = busy ? "Starting checkout…" : `Buy for ${priceOf()}`;
+    setLabel(read, "Read");
+    setLabel(add, inLibrary ? "In your library" : busy ? "Adding" : "Add to library");
+    setLabel(buy, busy ? "Starting checkout…" : `Buy for ${priceOf()}`);
+    setButtonProgress(add, busy ? "sweep" : null);
+    setButtonProgress(read, busy ? "sweep" : null);
+    setButtonProgress(buy, busy ? "sweep" : null);
     share.hidden = !canShare();
     share.disabled = busy;
   };

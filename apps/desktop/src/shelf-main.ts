@@ -10,6 +10,7 @@
 import { authLogout, authMe, API_BASE } from "./account/browser";
 import { adoptAccountLanguage, initLanguage } from "./i18n";
 import { playMotion } from "./motion";
+import { skeletonHandoff } from "./transitions";
 import { APP_LIBRARY_PATH, signInHref } from "./post-signin";
 import { applyTheme, storedTheme } from "./theme";
 import { revealPage } from "./page-ready";
@@ -196,7 +197,7 @@ function drawEmpty(main: HTMLElement, openButton: HTMLAnchorElement): void {
   const actions = el("div", "shelf-actions");
   actions.append(openButton);
   box.append(actions);
-  main.replaceChildren(box);
+  skeletonHandoff(main, () => main.replaceChildren(box));
 }
 
 function drawFailed(
@@ -216,7 +217,7 @@ function drawFailed(
   again.addEventListener("click", retry);
   actions.append(openButton, again);
   box.append(actions);
-  main.replaceChildren(box);
+  skeletonHandoff(main, () => main.replaceChildren(box));
 }
 
 let paintedCount: number | null = null;
@@ -272,7 +273,7 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], openButton: HTMLAnchorE
   const actions = el("div", "shelf-actions");
   actions.append(openButton);
   box.append(actions);
-  main.replaceChildren(box);
+  skeletonHandoff(main, () => main.replaceChildren(box));
 }
 
 async function start(): Promise<void> {

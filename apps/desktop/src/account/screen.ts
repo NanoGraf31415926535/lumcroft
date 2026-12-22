@@ -7,6 +7,7 @@
 import { confirmDialog } from "../controls";
 import { live } from "../platform";
 import { playMotion } from "../motion";
+import { setButtonProgress } from "../transitions";
 import type * as Desktop from "../desktop-api";
 import type { PageHandlers, PageState } from "../pages/mod";
 import {
@@ -416,6 +417,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     } else {
       submit.textContent = label;
     }
+    setButtonProgress(submit, on ? "sweep" : null);
   };
 
   const labels = () => {

@@ -31,6 +31,7 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, CatalogBook, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
+import { skeletonHandoff } from "./transitions";
 import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 import { publisherCatalogFromServer } from "./publisher-api";
@@ -621,30 +622,30 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         host.className = "page";
         host.removeAttribute("role");
         host.removeAttribute("aria-label");
-        host.replaceChildren(
-          bookDetailsPage(details, {
-            backLabel: start?.fromReader ? "Back to the book" : "Library",
-            onBack: () => {
-              if (start?.fromReader) {
-                hooks.openEntry(entry);
-              } else {
-                go("library");
-              }
-            },
-            onOpen: open,
-            onRemove: (path) => handlers.removeBook(path),
-            onRating: (path, rating) => handlers.ratingChanged(path, rating),
-            sessions,
-            pages,
-            onPages: (path, fill) => {
-              if (pages && pages > 0) {
-                fill(pages);
-                return;
-              }
-              void measurePages(path, key, state.settings, false).then(fill);
-            },
-          }),
-        );
+        const content = bookDetailsPage(details, {
+          backLabel: start?.fromReader ? "Back to the book" : "Library",
+          onBack: () => {
+            if (start?.fromReader) {
+              hooks.openEntry(entry);
+            } else {
+              go("library");
+            }
+          },
+          onOpen: open,
+          onRemove: (path) => handlers.removeBook(path),
+          onRating: (path, rating) => handlers.ratingChanged(path, rating),
+          sessions,
+          pages,
+          onPages: (path, fill) => {
+            if (pages && pages > 0) {
+              fill(pages);
+              return;
+            }
+            void measurePages(path, key, state.settings, false).then(fill);
+          },
+        });
+        // The shimmer of the skeleton sweeps away and reveals the details.
+        skeletonHandoff(host, () => host.replaceChildren(content));
         settleCover(details.path, host.querySelector(".details-cover .cover"));
       })
       .catch((error) => {

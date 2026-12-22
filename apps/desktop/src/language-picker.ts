@@ -13,6 +13,7 @@ import {
   type LanguageCode,
 } from "./i18n";
 import "./language-picker.css";
+import { anchorMotion } from "./motion";
 
 export interface LanguagePickerOptions {
   compact?: boolean;
@@ -130,6 +131,7 @@ export function languagePicker(options: LanguagePickerOptions = {}): HTMLElement
     wrap.classList.add("is-open");
     button.setAttribute("aria-expanded", "true");
     place();
+    anchorMotion(menu, button);
     // The button has an aria-label; the menu is the one thing that must show.
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", onKey, true);

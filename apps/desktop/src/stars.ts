@@ -52,7 +52,10 @@ export function starRow(options: StarOptions): HTMLElement {
     fill.className = "star-fill";
     const width = fillOf(value, index);
     fill.style.width = `${width}%`;
-    fill.append(icon("star", { size, className: "star-on" }));
+    const liquid = document.createElement("span");
+    liquid.className = "star-liquid";
+    liquid.append(icon("star", { size, className: "star-on" }));
+    fill.append(liquid);
     star.append(fill);
     if (width > 0) {
       star.classList.add("is-on");
@@ -61,22 +64,21 @@ export function starRow(options: StarOptions): HTMLElement {
     row.append(star);
   }
 
-  // After a tap the filled stars grow in one after another, so the eye can
-  // follow the change. The label and the value change at once; the drawing is
-  // the only thing that waits, and only for 230 ms.
+  // After a tap the filled stars rise like liquid in a glass: the new fill
+  // sloshes once and settles. The label and the value change at once; the
+  // drawing is the only thing that moves, and only for 500 ms.
   if (options.animate && change && fills.length > 0 && motionAllowed()) {
     row.classList.add("is-filling");
     for (const fill of fills) {
-      fill.element.style.width = "0%";
+      fill.element.style.setProperty("--fill-index", String(fill.index));
+      fill.element.classList.add("is-liquid");
     }
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        for (const fill of fills) {
-          fill.element.style.transitionDelay = `${fill.index * 22}ms`;
-          fill.element.style.width = `${fill.width}%`;
-        }
-      });
-    });
+    window.setTimeout(() => {
+      for (const fill of fills) {
+        fill.element.classList.remove("is-liquid");
+      }
+      row.classList.remove("is-filling");
+    }, 520);
   }
 
   if (change) {

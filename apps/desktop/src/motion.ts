@@ -99,6 +99,22 @@ export function anchorMotion(element: HTMLElement, control: Element | null): voi
   }
 }
 
+/// Set the transform origin of a popup to a box on the screen, such as the
+/// selection it belongs to.
+export function anchorMotionRect(
+  element: HTMLElement,
+  box: { left: number; top: number; width: number; height: number },
+): void {
+  try {
+    const own = element.getBoundingClientRect();
+    const x = Math.round(box.left + box.width / 2 - own.left);
+    const y = Math.round(box.top + box.height / 2 - own.top);
+    element.style.setProperty("--motion-origin", `${x}px ${y}px`);
+  } catch {
+    // A stand-in element has no box; the popup opens from its top left.
+  }
+}
+
 /// Play one named animation on an element. The element carries
 /// `data-motion` while it runs, so CSS does the work and a second call simply
 /// restarts it. With motion off nothing moves; with reduced motion the same

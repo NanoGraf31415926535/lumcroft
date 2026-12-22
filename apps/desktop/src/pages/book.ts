@@ -18,6 +18,8 @@ import { starRow, starsText } from "../stars";
 import type { BookDetails, BookRating, ReadingSession } from "../types";
 import { countsText } from "../counts";
 import { SYNC_SENTENCE } from "../sync-copy";
+import { holdToConfirm } from "../transitions";
+import type { HoldHandle } from "../transitions";
 import { coverSource, element, paintPageCover, siteLabelOf, isAddress } from "./mod";
 
 export interface DetailsHooks {
@@ -239,22 +241,27 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
   const remove = element("button", "button details-remove", "Remove");
   remove.type = "button";
   let removing = false;
+  let hold: HoldHandle | null = null;
   const keep = element("button", "button details-keep", "Keep");
   keep.type = "button";
   keep.hidden = true;
   keep.addEventListener("click", () => {
     removing = false;
+    hold?.disarm();
+    hold = null;
+    remove.classList.remove("is-holding", "is-draining");
     remove.textContent = "Remove";
     keep.hidden = true;
   });
   remove.addEventListener("click", () => {
-    if (!removing) {
-      removing = true;
-      remove.textContent = "Remove this book";
-      keep.hidden = false;
+    if (removing) {
       return;
     }
-    hooks.onRemove(details.path);
+    removing = true;
+    remove.textContent = "Remove this book";
+    keep.hidden = false;
+    // Hold to confirm: fills while pressed, drains when let go early.
+    hold = holdToConfirm(remove, { onConfirm: () => hooks.onRemove(details.path) });
   });
   actions.append(primary, remove, keep);
   body.append(actions);

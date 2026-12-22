@@ -67,7 +67,9 @@ import type { ListenPanelControl } from "./listen-panel";
 import { spokenTextAllowed, splitSentences } from "./listen";
 import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
-import { MOTION, liftCover, motionState, playMotion, settleCover } from "./motion";
+import { MOTION, anchorMotion, anchorMotionRect, liftCover, motionState, playMotion, settleCover } from "./motion";
+import { createTabPill, holdToConfirm } from "./transitions";
+import type { TabPill } from "./transitions";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
@@ -368,6 +370,7 @@ export class BookView {
   private searchToken = 0;
   private searchTimer: number | null = null;
   private searchFlashTimer: number | null = null;
+  private tabPill: TabPill | null = null;
   private positionErrorShown = false;
   // The original-page view of a PDF and the bytes reader that draws it.
   private pdfMode = false;
@@ -460,6 +463,7 @@ export class BookView {
           <p class="rate-saved"></p>
         </div>
         <div class="panel-tabs" role="tablist">
+          <span class="tab-pill" aria-hidden="true"></span>
           <button class="panel-tab is-active" type="button" role="tab" data-tab="chapters" aria-selected="true">Chapters</button>
           <button class="panel-tab" type="button" role="tab" data-tab="marks" aria-selected="false">Marks<span class="mark-count"></span></button>
           <button class="panel-tab" type="button" role="tab" data-tab="highlights" aria-selected="false">Highlights<span class="highlight-count"></span></button>
@@ -624,6 +628,8 @@ export class BookView {
     this.rateSaved = must(this.element, ".rate-saved");
     this.highlightList = must(this.element, ".highlight-list");
     this.highlightTools = must(this.element, ".highlight-tools");
+    const panelTabs = must<HTMLElement>(this.element, ".panel-tabs");
+    this.tabPill = createTabPill(panelTabs);
     this.highlightCount = must(this.element, ".highlight-count");
     this.searchPanelEl = must(this.element, ".search-panel");
     this.searchStatus = must(this.searchPanelEl, ".search-status");
@@ -1915,11 +1921,14 @@ export class BookView {
   private selectTab(tab: "chapters" | "marks" | "highlights"): void {
     const showMarks = tab === "marks";
     const showHighlights = tab === "highlights";
+    let active: HTMLButtonElement | null = null;
     for (const button of this.element.querySelectorAll<HTMLButtonElement>(".panel-tab")) {
       const on = button.dataset.tab === tab;
       button.classList.toggle("is-active", on);
       button.setAttribute("aria-selected", String(on));
+      if (on) active = button;
     }
+    this.tabPill?.moveTo(active, true);
     this.chapterList.hidden = showMarks || showHighlights;
     this.markList.hidden = !showMarks;
     this.highlightList.hidden = !showHighlights;
@@ -3189,7 +3198,26 @@ export class BookView {
     this.searchPanelEl.hidden = true;
     this.urlPanel.hidden = true;
     panel.hidden = false;
+    const action =
+      panel === this.chapterPanel
+        ? "contents"
+        : panel === this.settingsPanelEl
+          ? "settings"
+          : panel === this.listenPanelEl
+            ? "listen"
+            : panel === this.aiPanelEl
+              ? "ai"
+              : panel === this.translatePanelEl
+                ? "translate"
+                : panel === this.searchPanelEl
+                  ? "search"
+                  : "web";
+    anchorMotion(panel, this.element.querySelector<HTMLElement>(`[data-action="${action}"]`));
     playMotion(panel, "panel-open");
+    if (panel === this.chapterPanel && this.tabPill) {
+      const active = this.element.querySelector<HTMLElement>(".panel-tab.is-active");
+      window.requestAnimationFrame?.(() => this.tabPill?.moveTo(active, false));
+    }
     this.markActiveChapter();
     this.showChrome();
   }
@@ -4519,6 +4547,8 @@ export class BookView {
     this.element.append(popup);
     this.registerPopup(popup);
     this.placePopupOnRect(popup, selection.rect);
+    playMotion(popup, "panel-open");
+    anchorMotionRect(popup, selection.rect);
   }
 
   private async highlightSelection(
@@ -4611,7 +4641,7 @@ export class BookView {
       void this.shareText(highlight.text, this.bookTitle.textContent ?? "Pagefold");
     });
     const remove = this.popupButton("Delete", "is-danger");
-    remove.addEventListener("click", () => void this.deleteHighlight(highlight));
+    holdToConfirm(remove, { onConfirm: () => void this.deleteHighlight(highlight) });
     actions.append(addNote, copy, share, remove);
     popup.append(actions);
 
@@ -4619,6 +4649,8 @@ export class BookView {
     this.element.append(popup);
     this.registerPopup(popup);
     this.placePopupOnRect(popup, rect);
+    playMotion(popup, "panel-open");
+    anchorMotionRect(popup, rect);
   }
 
   private async changeHighlightColour(highlight: Highlight, colour: string): Promise<void> {
@@ -4701,7 +4733,7 @@ export class BookView {
     actions.append(save);
     if (existing) {
       const remove = this.popupButton("Delete note", "is-danger");
-      remove.addEventListener("click", () => void this.deleteNote(existing, popup));
+      holdToConfirm(remove, { onConfirm: () => void this.deleteNote(existing, popup) });
       actions.append(remove);
     }
     const cancel = this.popupButton("Cancel");
@@ -4712,6 +4744,8 @@ export class BookView {
     this.element.append(popup);
     this.registerPopup(popup);
     this.placePopupOnRect(popup, rect);
+    playMotion(popup, "panel-open");
+    anchorMotionRect(popup, rect);
     window.setTimeout(() => area.focus(), 0);
   }
 
@@ -4875,6 +4909,8 @@ export class BookView {
     this.element.append(popup);
     this.registerPopup(popup);
     this.placePopupOnRect(popup, rect);
+    playMotion(popup, "panel-open");
+    anchorMotionRect(popup, rect);
     void this.dictionary.lookup(term).then((result) => {
       if (this.dictionaryPopup !== popup) {
         return;

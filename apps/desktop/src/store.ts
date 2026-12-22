@@ -7,6 +7,7 @@
 
 import { api, errorMessage } from "./api";
 import { playMotion } from "./motion";
+import { createTabPill, overlaySkeleton, setButtonProgress, wireSearchExpand } from "./transitions";
 import { icon, ICON_SIZE } from "./icons";
 import { currentLanguage } from "./i18n";
 import { countsText } from "./counts";
@@ -243,6 +244,9 @@ function cardOf(
     document.createTextNode(label),
   );
   add.disabled = inLibrary || (!buyInDetail && isAdding);
+  if (isAdding) {
+    setButtonProgress(add, percent === null ? "sweep" : "percent", percent);
+  }
   add.addEventListener("click", () => {
     if (buyInDetail) {
       openBook(book);
@@ -293,6 +297,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   let loading = false;
   let line = "";
   let shown = PAGE;
+  let showingSkeleton = false;
   const adding = new Set<string>();
   const failed = new Map<string, string>();
   const progress = new Map<string, { received: number; total: number | null }>();
@@ -321,23 +326,31 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   page.append(head);
 
   const toolbar = element("div", "toolbar");
-  const search = element("div", "search-field");
+  const search = element("div", "search-field search-expand");
+  const searchButton = element("button", "search-expand-button");
+  searchButton.type = "button";
+  searchButton.setAttribute("aria-label", "Search the store");
+  searchButton.setAttribute("aria-expanded", "false");
+  searchButton.append(icon("search", { size: ICON_SIZE.inline }));
   const input = element("input");
   input.type = "search";
   input.placeholder = "Search a title or an author";
   input.setAttribute("aria-label", "Search the store");
-  search.append(icon("search", { size: ICON_SIZE.inline }), input);
+  search.append(searchButton, input);
+  wireSearchExpand(search, input);
   const status = element("p", "toolbar-note");
   toolbar.append(search, status);
   page.append(toolbar);
   page.append(shareCodeForm({ onFound: handlers.openStoreBook, className: "store-share-code" }));
 
   const subjects = element("div", "subject-row");
+  const subjectPill = createTabPill(subjects);
   const chips: HTMLButtonElement[] = [];
   const all = element("button", "chip", "All");
   all.type = "button";
   all.addEventListener("click", () => {
     subject = null;
+    subjectPill.moveTo(all, true);
     void load();
   });
   chips.push(all);
@@ -347,11 +360,19 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     chip.type = "button";
     chip.addEventListener("click", () => {
       subject = subject === name ? null : name;
+      subjectPill.moveTo(subject === name ? chip : all, true);
       void load();
     });
     chips.push(chip);
     subjects.append(chip);
   }
+  subjectPill.moveTo(all, false);
+  window.requestAnimationFrame?.(() => {
+    if (page.isConnected) {
+      const current = chips.find((chip) => chip.getAttribute("aria-pressed") === "true") ?? all;
+      subjectPill.moveTo(current, false);
+    }
+  });
   page.append(subjects);
 
   // Approved books from writers get a small shelf of their own at the top of
@@ -434,11 +455,29 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     } else {
       status.textContent = total === 1 ? "One book" : `${total} books`;
     }
+    const previousSkeleton = showingSkeleton && grid.childNodes ? Array.from(grid.childNodes) : [];
+    showingSkeleton = false;
     grid.replaceChildren();
     more.replaceChildren();
     writers.hidden = true;
     writersGrid.replaceChildren();
     if (!catalog) {
+      if (loading) {
+        showingSkeleton = true;
+        for (let index = 0; index < 6; index += 1) {
+          const card = element("article", "store-card store-skeleton-card");
+          card.setAttribute("aria-hidden", "true");
+          const cover = element("span", "skeleton-line store-skel-cover");
+          const body = element("div", "store-body");
+          body.append(
+            element("span", "skeleton-line"),
+            element("span", "skeleton-line store-skel-line"),
+            element("span", "skeleton-line store-skel-meta"),
+          );
+          card.append(cover, body);
+          grid.append(card);
+        }
+      }
       return;
     }
     if (total === 0 && !loading) {
@@ -483,6 +522,9 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
       );
     }
     loadLanguages(shelfBooks.slice(0, shown));
+    if (previousSkeleton.length > 0) {
+      overlaySkeleton(grid, previousSkeleton);
+    }
     if (shelfBooks.length > shown) {
       const button = element("button", "button", `Show ${Math.min(PAGE, shelfBooks.length - shown)} more`);
       button.type = "button";

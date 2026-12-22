@@ -151,12 +151,7 @@
   left: 3px;
   width: 18px;
   height: 18px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
   transform: translateY(-50%);
-  
 }
 
 .ctl-switch[aria-checked="true"] .ctl-switch-track {
@@ -166,7 +161,6 @@
 
 .ctl-switch[aria-checked="true"] .ctl-switch-knob {
   left: calc(100% - 21px);
-  background: var(--accent-ink);
 }
 
 .ctl-switch:disabled {
@@ -961,3 +955,20 @@
 }
 
 
+
+/* The switch knob stretches as it slides, then lands round. */
+.ctl-switch-knob-core {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transform-origin: center;
+}
+
+.ctl-switch[aria-checked="true"] .ctl-switch-knob-core {
+  border-color: var(--accent);
+  background: var(--accent-ink);
+}

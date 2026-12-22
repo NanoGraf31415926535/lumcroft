@@ -5,6 +5,7 @@
 import "./browser-search.css";
 import { blocksHaveContent } from "./contents";
 import { icon, ICON_SIZE } from "./icons";
+import { setButtonProgress, wireSearchExpand } from "./transitions";
 import { styledTextNode } from "./text";
 import type { Block, Document, FetchedPage, LibraryEntry, SavedWebPage } from "./types";
 
@@ -625,6 +626,7 @@ export class BrowserView {
     this.saveButton.hidden = this.status !== "ready" || searchPage;
     this.saveButton.disabled = this.status !== "ready" || !hasReader || this.saving || searchPage;
     this.saveButton.textContent = this.saving ? "Saving..." : "Save to shelf";
+    setButtonProgress(this.saveButton, this.saving ? "sweep" : null);
 
     if (this.savedMessage) {
       this.saveLine.hidden = false;
@@ -663,7 +665,13 @@ export class BrowserView {
     note.className = "browser-start-note";
     note.textContent = "Paste a link, or search for a page. Reader mode shows its main text without menus and adverts.";
     const form = document.createElement("form");
-    form.className = "browser-start-form";
+    form.className = "browser-start-form search-expand";
+    const opener = document.createElement("button");
+    opener.className = "search-expand-button";
+    opener.type = "button";
+    opener.setAttribute("aria-label", "Search or enter address");
+    opener.setAttribute("aria-expanded", "false");
+    opener.append(icon("search", { size: ICON_SIZE.inline }));
     const input = document.createElement("input");
     input.className = "browser-start-input";
     input.type = "text";
@@ -675,7 +683,13 @@ export class BrowserView {
     submit.className = "button primary";
     submit.type = "submit";
     submit.textContent = "Search";
-    form.append(input, submit);
+    form.append(opener, input, submit);
+    wireSearchExpand(form, input);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        input.value = "";
+      }
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const value = input.value.trim();

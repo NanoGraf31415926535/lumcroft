@@ -13,13 +13,20 @@ import { element, bookButton, coverOf, percentOf, sourceMark, formatOf, displayA
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
 import { listBox, openContextMenu } from "../controls";
+import { createTabPill } from "../transitions";
 import type { MenuItem } from "../controls";
 import { bookMenuRows } from "../book-menu";
 import type { BookAction } from "../book-menu";
 import { LIBRARY_MENU_LABEL, libraryMenuItems } from "../navigation";
 
 /** The one menu that a book opens, from a card or from a row. */
-function bookMenu(x: number, y: number, entry: LibraryEntry, handlers: PageHandlers): void {
+function bookMenu(
+  x: number,
+  y: number,
+  entry: LibraryEntry,
+  handlers: PageHandlers,
+  anchor: Element | null = null,
+): void {
   const actions: Record<BookAction, () => void> = {
     // Open starts at the first page; Read goes back to the saved page.
     open: () => handlers.openEntry(entry, true),
@@ -36,7 +43,7 @@ function bookMenu(x: number, y: number, entry: LibraryEntry, handlers: PageHandl
     danger: row.danger,
     action: actions[row.action],
   }));
-  openContextMenu({ x, y, label: "Book actions", items });
+  openContextMenu({ x, y, label: "Book actions", items, anchor });
 }
 
 /** A long press on a touch screen opens the same menu as a right click. */
@@ -56,7 +63,7 @@ function longPress(node: HTMLElement, entry: LibraryEntry, handlers: PageHandler
     timer = window.setTimeout(() => {
       opened = true;
       const rect = node.getBoundingClientRect();
-      bookMenu(rect.left + 20, rect.top + 20, entry, handlers);
+      bookMenu(rect.left + 20, rect.top + 20, entry, handlers, node);
     }, 550);
   };
   const cancel = () => window.clearTimeout(timer);
@@ -121,6 +128,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       x: rect.left,
       y: rect.bottom + 4,
       label: LIBRARY_MENU_LABEL,
+      anchor: menuButton,
       items: libraryMenuItems(state.isAdmin === true).map((item) => ({
         label: item.label,
         action: () => {
@@ -192,6 +200,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
   const collectionBar = element("div", "chips collection-filter");
   collectionBar.setAttribute("role", "group");
   collectionBar.setAttribute("aria-label", "Filter by collection");
+  const filterPill = createTabPill(collectionBar);
+  let filterPainted = false;
   page.append(collectionBar);
 
   const results = element("div", "grid");
@@ -215,11 +225,14 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       ["web", "Saved web pages"],
       ["comics", "Comics"],
     ];
+    let activeChip: HTMLButtonElement | null = null;
     for (const [id, label] of filters) {
       const chip = element("button", "chip", label);
       chip.type = "button";
       chip.dataset.filter = id;
-      chip.setAttribute("aria-pressed", String(filter === id && collectionId === null));
+      const pressed = filter === id && collectionId === null;
+      chip.setAttribute("aria-pressed", String(pressed));
+      if (pressed) activeChip = chip;
       chip.addEventListener("click", () => {
         filter = id;
         collectionId = null;
@@ -231,13 +244,18 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       const chip = element("button", "chip", collection.name);
       chip.type = "button";
       chip.dataset.collectionId = collection.id;
-      chip.setAttribute("aria-pressed", String(collectionId === collection.id));
+      const pressed = collectionId === collection.id;
+      chip.setAttribute("aria-pressed", String(pressed));
+      if (pressed) activeChip = chip;
       chip.addEventListener("click", () => {
         collectionId = collection.id;
         paint();
       });
       collectionBar.append(chip);
     }
+    filterPill.attach();
+    filterPill.moveTo(activeChip, filterPainted);
+    filterPainted = true;
     let books = sortBooks(
       filterBooks(state.books, { query, collectionId }),
       sort,
@@ -396,7 +414,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         wrapper.append(bookButton(entry, handlers));
         wrapper.addEventListener("contextmenu", (event) => {
           event.preventDefault();
-          bookMenu(event.clientX, event.clientY, entry, handlers);
+          bookMenu(event.clientX, event.clientY, entry, handlers, wrapper);
         });
         longPress(wrapper, entry, handlers);
         results.append(wrapper);
@@ -421,7 +439,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         });
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
-          bookMenu(event.clientX, event.clientY, entry, handlers);
+          bookMenu(event.clientX, event.clientY, entry, handlers, row);
         });
         longPress(row, entry, handlers);
         results.append(row);

@@ -1,5 +1,8 @@
 name: Apply the transitions change
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [freebuff-apply]
 permissions:
   contents: write
 jobs:

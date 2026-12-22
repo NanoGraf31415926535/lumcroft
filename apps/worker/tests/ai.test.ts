@@ -37,7 +37,11 @@ function pgliteDb(database: PGlite): Db {
 
 const realFetch = globalThis.fetch;
 /// The answers the stand-in AI service gives, and the calls it saw.
-let calls: { url: string; body: { messages: { role: string; content: string }[]; model?: string } }[] = [];
+let calls: {
+  url: string;
+  body: { messages: { role: string; content: string }[]; model?: string };
+  headers: Record<string, string>;
+}[] = [];
 let reply: (body: unknown) => Response | Promise<Response> = () => json({ text: "- one\n- two\n- three" });
 
 function json(body: unknown, status = 200): Response {
@@ -55,7 +59,7 @@ before(async () => {
         messages: { role: string; content: string }[];
         model?: string;
       };
-      calls.push({ url, body });
+      calls.push({ url, body, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
       return reply(body);
     }
     return realFetch(input, init);
@@ -80,6 +84,7 @@ before(async () => {
     "0015_notifications.sql",
     "0016_accounting.sql",
     "0017_mail.sql",
+    "0018_security_hardening.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -139,6 +144,18 @@ test("a chapter is summed up in three bullets, and the answer is cached", async 
   const again = (await second.json()) as { text: string; cached: boolean };
   assert.equal(again.cached, true);
   assert.equal(calls.length, 1, "the cache answered, the service was not asked twice");
+});
+
+test("the AI proxy receives the shared secret and the visitor key", async () => {
+  reply = () => json({ text: "One sentence." });
+  const answer = await ask(
+    { task: "explain", text: "The wind rose." },
+    { env: env({ AI_PROXY_SECRET: "shared-secret-for-tests" }), ip: "203.0.113.77" },
+  );
+  assert.equal(answer.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.headers.authorization, "Bearer shared-secret-for-tests");
+  assert.ok(calls[0]?.headers["x-pagefold-client-ip"], "the proxy gets a visitor key for its per-IP limit");
 });
 
 test("a long chapter is cut into parts and every part is read", async () => {

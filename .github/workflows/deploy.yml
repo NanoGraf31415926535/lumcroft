@@ -140,6 +140,12 @@ jobs:
           printf '%s' "$proxy_secret" | npx wrangler secret put PAGEFOLD_PROXY_SECRET
           echo "PAGEFOLD_PROXY_SECRET=$proxy_secret" >> "$GITHUB_ENV"
           echo "The Worker has its proxy secret."
+          # The Worker and the AI proxy share this secret. The proxy is
+          # deployed below with the same value; callers without it get 401.
+          ai_proxy_secret=$(openssl rand -hex 32)
+          printf '%s' "$ai_proxy_secret" | npx wrangler secret put AI_PROXY_SECRET
+          echo "AI_PROXY_SECRET=$ai_proxy_secret" >> "$GITHUB_ENV"
+          echo "The Worker has its AI proxy secret."
 
       # Stripe is optional for deploy: the whole site still ships without it,
       # paid Checkout stays off and no payment is ever faked. Add both
@@ -220,6 +226,22 @@ jobs:
           else
             echo "::notice title=Mail from missing::MAIL_FROM is not a repository secret, so account and notification emails stay off."
           fi
+
+      - name: Deploy the AI proxy and set its shared secret
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AI_PROXY_SECRET:-}" ]; then
+            echo "::error title=No AI proxy secret::The shared AI proxy secret was not made. Set a valid token first."
+            exit 1
+          fi
+          npx wrangler deploy --config ../../tools/ai-proxy/wrangler.toml
+          printf '%s' "$AI_PROXY_SECRET" | npx wrangler secret put AI_PROXY_SECRET --config ../../tools/ai-proxy/wrangler.toml
+          echo "The AI proxy has its shared secret."
 
       - name: Install the web packages
         if: steps.preflight.outputs.ready == '1'
@@ -336,6 +358,13 @@ jobs:
             exit 1
           fi
           echo "/v1/shelf answers 401 with no token."
+
+          proxy_code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://artem-ai-proxy.artemsakhnyuk33.workers.dev/" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"hi"}]}')
+          if [ "$proxy_code" != "401" ]; then
+            echo "::error title=AI proxy open::The AI proxy answered $proxy_code with no secret. It must answer 401."
+            exit 1
+          fi
+          echo "The AI proxy answers 401 with no secret."
 
           site_ok=0
           for attempt in $(seq 1 12); do

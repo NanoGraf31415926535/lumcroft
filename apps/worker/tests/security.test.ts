@@ -74,6 +74,7 @@ before(async () => {
     "0015_notifications.sql",
     "0016_accounting.sql",
     "0017_mail.sql",
+    "0018_security_hardening.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -119,6 +120,7 @@ async function call(
   if (options.body !== undefined) {
     headers["content-type"] = "application/json";
   }
+  const pendingWork: Promise<unknown>[] = [];
   const response = await handleApi(
     new Request(`https://shelf.test${path}`, {
       method: options.method ?? (options.body === undefined ? "GET" : "POST"),
@@ -127,9 +129,15 @@ async function call(
     }),
     env,
     async () => db,
+    (promise) => {
+      pendingWork.push(promise);
+    },
   );
   assert.ok(response, `the service should answer ${path}`);
-  return { status: response.status, body: (await response.json()) as Record<string, unknown>, response };
+  const answer = { status: response.status, body: (await response.json()) as Record<string, unknown>, response };
+  // Background mail work is awaited here so the mail stub has seen it.
+  await Promise.allSettled(pendingWork);
+  return answer;
 }
 
 const env: ApiEnv = {};
@@ -571,6 +579,7 @@ test("D: a code that is more than ten minutes old is refused", async () => {
   try {
     const email = "expired-g13@example.com";
     const ip = nextIp();
+    await call(env, "/v1/auth/register", { body: { email, password: "a long expired password" }, ip });
     const asked = await call(mailEnv, "/v1/auth/code/request", { body: { email }, ip });
     assert.equal(asked.status, 200);
     const code = sent[0]!.code;
@@ -595,15 +604,19 @@ test("D: the code request and check never say whether the email has an account",
     await call(env, "/v1/auth/register", { body: { email: knownEmail, password: "a long known password" }, ip });
 
     const known = await call(mailEnv, "/v1/auth/code/request", { body: { email: knownEmail }, ip });
+    assert.equal(known.status, 200);
+    assert.equal(sent.length, 1, "the registered address gets the code mail");
     const knownCode = sent[0]!.code;
     const unknown = await call(mailEnv, "/v1/auth/code/request", { body: { email: unknownEmail }, ip });
-    const unknownCode = sent[1]!.code;
     assert.equal(known.status, unknown.status);
-    assert.equal(known.status, 200);
+    assert.equal(unknown.status, 200);
     assert.deepEqual(known.body, unknown.body);
+    assert.equal(sent.length, 1, "an unregistered address gets no mail");
+    const unknownRows = await pg.query("select 1 from auth_codes where email = $1", [unknownEmail]);
+    assert.equal(unknownRows.rows.length, 0, "an unregistered address gets no code row");
 
-    // The right code for an email with no account gets the same 401 as a wrong code.
-    const noAccount = await call(env, "/v1/auth/code/verify", { body: { email: unknownEmail, code: unknownCode }, ip });
+    // A code for an email with no account gets the same 401 as a wrong code.
+    const noAccount = await call(env, "/v1/auth/code/verify", { body: { email: unknownEmail, code: knownCode }, ip });
     assert.equal(noAccount.status, 401);
     assert.equal(noAccount.body.error, "That code is wrong or has expired. Ask for a new one.");
     const badCode = await call(env, "/v1/auth/code/verify", { body: { email: knownEmail, code: "000000" }, ip });

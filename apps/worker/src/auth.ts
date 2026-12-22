@@ -6,8 +6,9 @@
 // login code is built too, and stays hidden while mail is not set up.
 
 import { visitorId } from "./client-ip.ts";
-import type { ProxyEnv } from "./client-ip.ts";
 import type { Db, Query } from "./db.ts";
+import { allowDaily, allowVisitor, positive } from "./limits.ts";
+import type { LimitEnv } from "./limits.ts";
 import { asDbError } from "./db.ts";
 import {
   CODE_NOT_SET_UP,
@@ -22,9 +23,21 @@ import {
 import type { MailEnv } from "./mail.ts";
 
 /// The values the sign in reads.
-export interface AuthEnv extends MailEnv, ProxyEnv {
+export interface AuthEnv extends MailEnv, LimitEnv {
   /// Origins that may call this service with a cookie, separated by commas.
   PAGEFOLD_ALLOWED_ORIGIN?: string;
+}
+
+/// Run work after the response is sent (a mail provider call, for example).
+export type WaitUntil = (promise: Promise<unknown>) => void;
+
+function afterAnswer(work: Promise<unknown>, waitUntil?: WaitUntil): void {
+  const safe = work.catch(() => null);
+  if (waitUntil) {
+    waitUntil(safe);
+  } else {
+    void safe;
+  }
 }
 
 /// A refusal with a status and one plain sentence.
@@ -284,6 +297,7 @@ export async function handleAuth(
   env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
 ): Promise<Response | null> {
   if (!path.startsWith("/v1/auth/")) {
     return null;
@@ -305,13 +319,13 @@ export async function handleAuth(
       return await changePassword(request, env, cors, open);
     }
     if (path === "/v1/auth/password/reset/request") {
-      return await requestPasswordReset(request, env, cors, open);
+      return await requestPasswordReset(request, env, cors, open, waitUntil);
     }
     if (path === "/v1/auth/password/reset/confirm") {
       return await confirmPasswordReset(request, env, cors, open);
     }
     if (path === "/v1/auth/code/request") {
-      return await requestCode(request, env, cors, open);
+      return await requestCode(request, env, cors, open, waitUntil);
     }
     if (path === "/v1/auth/code/verify") {
       return await verifyCode(request, env, cors, open);
@@ -446,7 +460,7 @@ async function register(
     return json(400, { error: "That password is too long." }, cors);
   }
   // A new account may be a reader or a publisher. Admin is never accepted
-  // from a request: it comes only from the listed admin emails in Postgres.
+  // from a request: it comes only from an explicit is_admin flag in Postgres.
   const askedRole = typeof body.role === "string" ? body.role.trim().toLowerCase() : "reader";
   if (askedRole !== "reader" && askedRole !== "publisher") {
     return json(400, { error: "Choose reader or publisher for a new account." }, cors);
@@ -464,6 +478,13 @@ async function register(
   ]);
   if (known[0] && known[0].length > 0) {
     // The same answer as a new account: the site never says which emails exist.
+    return json(200, { ok: true, message: GENERIC_CREATE }, cors);
+  }
+  const reserved = await db.run(null, [
+    { text: "select pagefold_email_is_reserved($1) as reserved", values: [email] },
+  ]);
+  if (reserved[0]?.[0]?.reserved === true) {
+    // Both admin addresses are reserved: registration can never take them.
     return json(200, { ok: true, message: GENERIC_CREATE }, cors);
   }
   const userId = `u_${hex(crypto.getRandomValues(new Uint8Array(12)))}`;
@@ -617,6 +638,7 @@ async function requestCode(
   env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (request.method !== "POST") {
     return json(405, { error: "A code is asked for with POST." }, cors);
@@ -630,14 +652,38 @@ async function requestCode(
     return json(503, { error: CODE_NOT_SET_UP, mail: "off" }, cors);
   }
   const db = await open();
+  if (
+    !(await allowVisitor(
+      request,
+      env,
+      "code:request",
+      positive(env.CODE_REQUEST_PER_MINUTE, 5),
+      positive(env.CODE_REQUEST_PER_HOUR, 20),
+      open,
+    ))
+  ) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  if (!(await allowDaily("code:request", positive(env.CODE_REQUEST_DAILY_CAP, 300), open))) {
+    return json(429, { error: "Sign-in codes have reached their limit for today. Try again tomorrow." }, cors);
+  }
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   if (!(await countTry(db, `code:email:${email}`, hourStart, 5))) {
     return json(429, { error: TOO_MANY }, cors);
+  }
+  // Do not mail an address without an account. The answer stays the same, so
+  // this route never says which emails are registered.
+  const known = await db.run(null, [
+    { text: "select 1 as found from auth_credentials where email = $1", values: [email] },
+  ]);
+  if (!known[0] || known[0].length === 0) {
+    return json(200, { ok: true, message: "We sent a six digit code to your email." }, cors);
   }
   const digits = crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
   const code = String(digits).padStart(6, "0");
   const expires = new Date(Date.now() + 10 * 60 * 1000);
   await db.run(null, [
+    { text: "update auth_codes set used_at = now() where email = $1 and used_at is null", values: [email] },
     {
       text: `insert into auth_codes (email, code_hash, expires_at) values ($1, $2, $3)`,
       values: [email, await sha256Hex(`${email}:${code}`), expires.toISOString()],
@@ -645,11 +691,9 @@ async function requestCode(
     { text: "delete from auth_codes where expires_at < now() - interval '1 day'" },
   ]);
   const mail = signInCodeEmail(code);
-  const sent = await sendMail(email, mail.subject, mail.text, mail.html, env);
-  if (!sent.ok) {
-    return json(503, { error: sent.sentence, mail: "off" }, cors);
-  }
-  return json(200, { ok: true, message: "We sent a six digit code to your email." }, cors);
+  const answer = json(200, { ok: true, message: "We sent a six digit code to your email." }, cors);
+  afterAnswer(Promise.resolve().then(() => sendMail(email, mail.subject, mail.text, mail.html, env)), waitUntil);
+  return answer;
 }
 
 async function verifyCode(
@@ -669,7 +713,12 @@ async function verifyCode(
   }
   const db = await open();
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
-  if (!(await countTry(db, `login:email:${email}`, hourStart, 10))) {
+  // Code verify has its own buckets, separate from the password login bucket.
+  if (!(await countTry(db, `code:verify:email:${email}`, hourStart, 10))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const verifyIpCap = positive(env.CODE_VERIFY_PER_HOUR_IP, 30);
+  if (!(await countTry(db, `code:verify:ip:${visitorId(request, env)}`, hourStart, verifyIpCap))) {
     return json(429, { error: TOO_MANY }, cors);
   }
   const rows = await db.run(null, [
@@ -683,6 +732,18 @@ async function verifyCode(
   const row = rows[0]?.[0];
   const wanted = await sha256Hex(`${email}:${code}`);
   if (!row || String(row.code_hash) !== wanted) {
+    if (row) {
+      // After five wrong tries the code is burned and a new one is needed.
+      await db.run(null, [
+        {
+          text: `update auth_codes
+                 set failed_attempts = failed_attempts + 1,
+                     used_at = case when failed_attempts + 1 >= 5 then now() else used_at end
+                 where code_hash = $1 and used_at is null`,
+          values: [String(row.code_hash)],
+        },
+      ]);
+    }
     return json(401, { error: "That code is wrong or has expired. Ask for a new one." }, cors);
   }
   await db.run(null, [
@@ -714,6 +775,7 @@ async function requestPasswordReset(
   env: AuthEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (request.method !== "POST") {
     return json(405, { error: "A password reset is asked for with POST." }, cors);
@@ -727,6 +789,21 @@ async function requestPasswordReset(
     return json(503, { error: CODE_NOT_SET_UP, mail: "off" }, cors);
   }
   const db = await open();
+  if (
+    !(await allowVisitor(
+      request,
+      env,
+      "reset:request",
+      positive(env.RESET_REQUEST_PER_MINUTE, 5),
+      positive(env.RESET_REQUEST_PER_HOUR, 20),
+      open,
+    ))
+  ) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  if (!(await allowDaily("reset:request", positive(env.RESET_REQUEST_DAILY_CAP, 300), open))) {
+    return json(429, { error: "Password reset requests have reached their limit for today. Try again tomorrow." }, cors);
+  }
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   if (!(await countTry(db, `reset:email:${email}`, hourStart, 5))) {
     return json(429, { error: TOO_MANY }, cors);
@@ -755,8 +832,11 @@ async function requestPasswordReset(
   ]);
   const link = `${siteOrigin(env, request)}/signin.html?reset=${token}`;
   const mail = passwordResetEmail(link, minutes);
-  await sendMail(email, mail.subject, mail.text, mail.html, env).catch(() => null);
-  return json(200, answer, cors);
+  const response = json(200, answer, cors);
+  // Answer first, send the mail in the background, so response time does not
+  // tell a caller whether the address has an account or which provider ran.
+  afterAnswer(Promise.resolve().then(() => sendMail(email, mail.subject, mail.text, mail.html, env)), waitUntil);
+  return response;
 }
 
 async function confirmPasswordReset(

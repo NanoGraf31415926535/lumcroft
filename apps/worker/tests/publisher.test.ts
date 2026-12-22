@@ -34,6 +34,7 @@ const migrations = [
   "0015_notifications.sql",
   "0016_accounting.sql",
   "0017_mail.sql",
+  "0018_security_hardening.sql",
 ];
 
 let pg: PGlite;
@@ -153,6 +154,7 @@ async function accountFor(
   email: string,
   password: string,
   role?: "reader" | "publisher",
+  admin = false,
 ): Promise<{ cookie: string; userId: string; user: Record<string, unknown> }> {
   const ip = nextIp();
   const made = await call("/v1/auth/register", {
@@ -160,6 +162,12 @@ async function accountFor(
     ip,
   });
   assert.equal(made.status, 200, JSON.stringify(made.body));
+  if (admin) {
+    await pg.query(
+      "update pagefold_users set is_admin = true where id = (select user_id from auth_credentials where email = $1)",
+      [email],
+    );
+  }
   const signed = await call("/v1/auth/login", { body: { email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip });
@@ -322,7 +330,7 @@ test("sign up asks reader or publisher, and a client can never make itself admin
   assert.equal(reader.user.role, "reader");
   const publisher = await accountFor("publisher@example.com", "publisher long password 42", "publisher");
   assert.equal(publisher.user.role, "publisher");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
   assert.equal(admin.user.role, "admin");
   assert.equal(admin.user.is_admin, true);
 
@@ -345,7 +353,7 @@ test("publisher upload, moderation, store, paid gating, refund, split and stats"
   const otherPublisher = await accountFor("other.writer@example.com", "writer long password 43", "publisher");
   const readerOne = await accountFor("reader.one@example.com", "reader long password 42", "reader");
   const readerTwo = await accountFor("reader.two@example.com", "reader long password 43", "reader");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
 
   // Reader is refused on every publisher route; publisher is refused on admin routes.
   const readerMe = await call("/v1/publisher/me", { cookie: readerOne.cookie });
@@ -848,7 +856,7 @@ test("publisher upload, moderation, store, paid gating, refund, split and stats"
 test("Stripe product and price are created once, reused, and Checkout uses them", async () => {
   const publisherUser = await accountFor("stripe.writer@example.com", "writer long password 42", "publisher");
   const reader = await accountFor("stripe.reader@example.com", "reader long password 42", "reader");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
   await call("/v1/publisher/terms", {
     cookie: publisherUser.cookie,
     body: { version: "2026-12-16", display_name: "Stripe Press" },
@@ -978,6 +986,49 @@ test("Stripe product and price are created once, reused, and Checkout uses them"
       body: {},
     });
     assert.equal(noKey.status, 503);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("reader talk never calls upstream or returns metadata for a draft book", async () => {
+  const publisher = await accountFor("draft.talk@example.com", "writer long password 42", "publisher");
+  const terms = await call("/v1/publisher/terms", {
+    cookie: publisher.cookie,
+    body: { version: "2026-12-16", display_name: "Draft Talk Press" },
+  });
+  assert.equal(terms.status, 200);
+  const created = await call("/v1/publisher/books", {
+    cookie: publisher.cookie,
+    body: bookBody({
+      title: "Draft Talk Book",
+      author: "Draft Author",
+      feedback_consent_reddit: true,
+      is_free: true,
+      price_pence: 0,
+    }),
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const bookId = String((created.body.book as Record<string, unknown>).id);
+  assert.equal((created.body.book as Record<string, unknown>).status, "draft");
+
+  const originalFetch = globalThis.fetch;
+  let fetched = 0;
+  globalThis.fetch = (async () => {
+    fetched += 1;
+    throw new Error("no network expected for a draft");
+  }) as typeof fetch;
+  try {
+    const talk = await call(
+      `/v1/reader-talk?book_id=${bookId}&title=Draft+Talk+Book&author=Draft+Author&lang=en`,
+    );
+    assert.equal(talk.status, 200);
+    assert.equal(talk.body.allowed, false);
+    assert.deepEqual(talk.body.posts, []);
+    assert.equal(talk.body.book_id, undefined);
+    assert.equal(talk.body.title, undefined);
+    assert.equal(talk.body.author, undefined);
+    assert.equal(fetched, 0, "a draft must not call Reddit or any upstream");
   } finally {
     globalThis.fetch = originalFetch;
   }

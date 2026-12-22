@@ -1,0 +1,22 @@
+# The AI proxy Worker. `.github/workflows/deploy.yml` deploys it on every push
+# to main and keeps its shared secret in step with the Pagefold Worker.
+#
+# Secrets (never in this file):
+#   GROQ_API_KEY      the Groq key that answers model calls
+#   AI_PROXY_SECRET   the shared secret Pagefold Worker sends as Bearer auth
+
+name = "artem-ai-proxy"
+main = "worker.mjs"
+compatibility_date = "2026-06-13"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev"
+
+[[durable_objects.bindings]]
+name = "AI_LIMITER"
+class_name = "AiRateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AiRateLimiter"]

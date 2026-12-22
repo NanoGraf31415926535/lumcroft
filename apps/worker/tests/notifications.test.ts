@@ -34,6 +34,7 @@ const migrations = [
   "0015_notifications.sql",
   "0016_accounting.sql",
   "0017_mail.sql",
+  "0018_security_hardening.sql",
 ];
 
 let pg: PGlite;
@@ -148,6 +149,7 @@ async function accountFor(
   email: string,
   password: string,
   role?: "reader" | "publisher",
+  admin = false,
 ): Promise<{ cookie: string; userId: string; user: Record<string, unknown> }> {
   const ip = nextIp();
   const made = await call("/v1/auth/register", {
@@ -155,6 +157,12 @@ async function accountFor(
     ip,
   });
   assert.equal(made.status, 200, JSON.stringify(made.body));
+  if (admin) {
+    await pg.query(
+      "update pagefold_users set is_admin = true where id = (select user_id from auth_credentials where email = $1)",
+      [email],
+    );
+  }
   const signed = await call("/v1/auth/login", { body: { email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip });
@@ -315,7 +323,7 @@ test("real events create positive and negative notifications for the affected ac
   const readerOne = await accountFor("notify.reader.one@example.com", "reader long password 42", "reader");
   const readerTwo = await accountFor("notify.reader.two@example.com", "reader long password 43", "reader");
   const readerThree = await accountFor("notify.reader.three@example.com", "reader long password 44", "reader");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
 
   assert.equal(
     (await call("/v1/publisher/terms", {

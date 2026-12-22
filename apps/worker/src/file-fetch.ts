@@ -5,8 +5,14 @@
 // allowlist of book sites, follows redirects only to the same allowlist, caps
 // the size, stops after a timeout and answers with the real content type.
 
+import { visitorId } from "./client-ip.ts";
+import type { Db } from "./db.ts";
+import { allowDaily, allowVisitor, positive } from "./limits.ts";
+import type { LimitEnv } from "./limits.ts";
+
 /// The largest book file this Worker returns, in bytes.
 export const MAX_BOOK_BYTES = 64 * 1024 * 1024;
+const DAY_MS = 86_400_000;
 /// How long one book download may take, tail included.
 export const FILE_TIMEOUT_MS = 30_000;
 /// How many redirects one download may follow.
@@ -240,11 +246,73 @@ export async function fetchBookFile(
   }
 }
 
+async function remainingBytes(
+  visitor: string,
+  env: LimitEnv,
+  open: () => Promise<Db>,
+): Promise<number | null> {
+  try {
+    const db = await open();
+    const dayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    const rows = await db.run(null, [
+      {
+        text: "select bytes from pagefold_fetch_bytes where bucket = $1 and window_start = $2",
+        values: [`file:visitor:${visitor}`, dayStart],
+      },
+      {
+        text: "select bytes from pagefold_fetch_bytes where bucket = $1 and window_start = $2",
+        values: ["file:day", dayStart],
+      },
+    ]);
+    const visitorUsed = Number(rows[0]?.[0]?.bytes ?? 0);
+    const globalUsed = Number(rows[1]?.[0]?.bytes ?? 0);
+    const visitorCap = positive(env.FILE_BYTES_PER_DAY, 256 * 1024 * 1024);
+    const globalCap = positive(env.FILE_BYTES_DAILY_CAP, 4 * 1024 * 1024 * 1024);
+    return Math.min(visitorCap - visitorUsed, globalCap - globalUsed);
+  } catch {
+    return null;
+  }
+}
+
+async function chargeBytes(
+  visitor: string,
+  bytes: number,
+  open: () => Promise<Db>,
+): Promise<void> {
+  if (bytes <= 0) {
+    return;
+  }
+  try {
+    const db = await open();
+    const dayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    await db.run(null, [
+      {
+        text: `insert into pagefold_fetch_bytes (bucket, window_start, bytes) values ($1, $2, $3)
+               on conflict (bucket, window_start) do update set bytes = pagefold_fetch_bytes.bytes + excluded.bytes`,
+        values: [`file:visitor:${visitor}`, dayStart, bytes],
+      },
+      {
+        text: `insert into pagefold_fetch_bytes (bucket, window_start, bytes) values ($1, $2, $3)
+               on conflict (bucket, window_start) do update set bytes = pagefold_fetch_bytes.bytes + excluded.bytes`,
+        values: ["file:day", dayStart, bytes],
+      },
+      {
+        text: "delete from pagefold_fetch_bytes where window_start < $1",
+        values: [dayStart - 2 * DAY_MS],
+      },
+    ]);
+  } catch {
+    // Byte accounting waits for its table; the request is not failed for it.
+  }
+}
+
 /// The `/v1/fetch` route: return one allowed book file with CORS headers.
 export async function handleFileFetch(
   request: Request,
   cors: Record<string, string>,
   options: FileFetchOptions = {},
+  env: LimitEnv = {},
+  open?: () => Promise<Db>,
 ): Promise<Response> {
   if (request.method !== "GET") {
     return fileText(405, "Book files are downloaded with GET.", cors);
@@ -253,8 +321,38 @@ export async function handleFileFetch(
   if (!asked.trim()) {
     return fileText(400, "Add a book address: /v1/fetch?url=https://www.gutenberg.org/...", cors);
   }
+  const dbOpen = open ?? (async () => {
+    throw new Error("No database for the book download limits.");
+  });
+  if (
+    !(await allowVisitor(
+      request,
+      env,
+      "file",
+      positive(env.FILE_RATE_PER_MINUTE, 30),
+      positive(env.FILE_RATE_PER_HOUR, 300),
+      dbOpen,
+    ))
+  ) {
+    return fileText(429, "Too many book downloads. Try again in a few minutes.", cors);
+  }
+  if (!(await allowDaily("file", positive(env.FILE_DAILY_CAP, 1000), dbOpen))) {
+    return fileText(429, "Book downloads have reached their limit for today. Try again tomorrow.", cors);
+  }
+  const visitor = visitorId(request, env);
+  const remaining = await remainingBytes(visitor, env, dbOpen);
+  if (remaining !== null && remaining <= 0) {
+    return fileText(429, "Book downloads have reached their byte limit for today. Try again tomorrow.", cors);
+  }
+  const bounded: FileFetchOptions =
+    remaining === null
+      ? options
+      : { ...options, maxBytes: Math.min(options.maxBytes ?? MAX_BOOK_BYTES, remaining) };
   try {
-    const file = await fetchBookFile(asked, options, request.signal);
+    const file = await fetchBookFile(asked, bounded, request.signal);
+    if (remaining !== null) {
+      await chargeBytes(visitor, file.bytes.byteLength, dbOpen);
+    }
     const body = new ArrayBuffer(file.bytes.byteLength);
     new Uint8Array(body).set(file.bytes);
     return new Response(body, {

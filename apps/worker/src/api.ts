@@ -14,7 +14,7 @@ import { handleAi } from "./ai.ts";
 import { handleAbout, handleReaderTalk } from "./book-page.ts";
 import type { AiEnv } from "./ai.ts";
 import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
-import type { AuthEnv } from "./auth.ts";
+import type { AuthEnv, WaitUntil } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
@@ -49,8 +49,9 @@ export async function handleApi(
   request: Request,
   env: ApiEnv,
   open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
 ): Promise<Response | null> {
-  const response = await routeApi(request, env, open);
+  const response = await routeApi(request, env, open, waitUntil);
   const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
   // Account sign-in routes send their own account emails. Only registration
   // can create a notification among them, so the other auth routes do not run
@@ -71,6 +72,7 @@ async function routeApi(
   request: Request,
   env: ApiEnv,
   open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -108,12 +110,12 @@ async function routeApi(
     // The Contact page may send a message to the developer's Telegram chat.
     // Anyone may send one; the route is counted by address and capped.
     if (path === "/v1/contact/telegram") {
-      return await handleContact(request, path, env, cors);
+      return await handleContact(request, path, env, cors, open);
     }
     // Book files from Project Gutenberg and the Internet Archive have no
     // account of their own: anyone may download a free book file.
     if (path === "/v1/fetch") {
-      return await handleFileFetch(request, cors);
+      return await handleFileFetch(request, cors, {}, env, open);
     }
     // Stripe tells this Worker about a paid Checkout Session, a refund or a
     // dispute with a signed event. Only a valid signature can change a purchase.
@@ -130,14 +132,14 @@ async function routeApi(
     }
     // Share codes resolve to published books without a sign in.
     if (path === "/v1/share" || path.startsWith("/v1/share/")) {
-      const share = await handleSharePublic(request, path, cors, open);
+      const share = await handleSharePublic(request, path, env, cors, open);
       if (share) {
         return share;
       }
     }
     // Sign in, sign out, the session itself and the emailed code. These
     // routes need no session of their own.
-    const auth = await handleAuth(request, path, env, cors, open);
+    const auth = await handleAuth(request, path, env, cors, open, waitUntil);
     if (auth) {
       return auth;
     }

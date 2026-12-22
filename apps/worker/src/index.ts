@@ -127,12 +127,16 @@ class Refusal extends Error {
   }
 }
 
+interface RequestContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: RequestContext): Promise<Response> {
     // The shelf service, the account check and the health answer live in
     // api.ts. The rest of this file reads one web page.
     const openDb = () => neonDb(env.DATABASE_URL ?? "");
-    const shelf = await handleApi(request, env, openDb);
+    const shelf = await handleApi(request, env, openDb, ctx ? (promise) => ctx.waitUntil(promise) : undefined);
     if (shelf) {
       return shelf;
     }

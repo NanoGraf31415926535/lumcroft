@@ -9,6 +9,8 @@
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
 import { sessionOwner } from "./auth.ts";
+import { allowDaily, allowVisitor, positive } from "./limits.ts";
+import type { LimitEnv, LimitKind } from "./limits.ts";
 import {
   PAYMENTS_NOT_SET_UP,
   StripeError,
@@ -20,7 +22,27 @@ import {
 } from "./stripe.ts";
 import type { PublisherBookRow, StripeEnv } from "./stripe.ts";
 
-export interface PublisherEnv extends StripeEnv {}
+export interface PublisherEnv extends StripeEnv, LimitEnv {}
+
+/// The shared limit of one public storefront route. Refusals are plain 429s.
+async function publicLimit(
+  request: Request,
+  env: PublisherEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+  kind: Extract<LimitKind, "store" | "preview" | "cover" | "share">,
+  perMinute: number,
+  perHour: number,
+  dailyCap: number,
+): Promise<Response | null> {
+  if (!(await allowVisitor(request, env, kind, perMinute, perHour, open))) {
+    return json(429, { error: "Too many requests. Try again in a few minutes." }, cors);
+  }
+  if (!(await allowDaily(kind, dailyCap, open))) {
+    return json(429, { error: "This service has reached its limit for today. Try again tomorrow." }, cors);
+  }
+  return null;
+}
 
 export const TERMS_VERSION = "2026-12-16";
 export const TERMS_SENTENCE =
@@ -703,6 +725,17 @@ export async function handleStorePublic(
     if (request.method !== "GET") {
       return json(405, { error: "The store list is read with GET." }, cors);
     }
+    const limited = await publicLimit(
+      request,
+      env,
+      cors,
+      open,
+      "store",
+      positive(env.STORE_RATE_PER_MINUTE, 120),
+      positive(env.STORE_RATE_PER_HOUR, 1200),
+      positive(env.STORE_DAILY_CAP, 20000),
+    );
+    if (limited) return limited;
     try {
       const db = await open();
       const rows = await db.run(null, [{ text: "select pagefold_store_books() as books" }]);
@@ -725,6 +758,42 @@ export async function handleStorePublic(
   }
   const action = match[2] ?? "";
   const method = request.method;
+  if (action === "" || action === "preview" || action === "cover") {
+    const limited =
+      action === "cover"
+        ? await publicLimit(
+            request,
+            env,
+            cors,
+            open,
+            "cover",
+            positive(env.COVER_RATE_PER_MINUTE, 120),
+            positive(env.COVER_RATE_PER_HOUR, 1200),
+            positive(env.COVER_DAILY_CAP, 20000),
+          )
+        : action === "preview"
+          ? await publicLimit(
+              request,
+              env,
+              cors,
+              open,
+              "preview",
+              positive(env.PREVIEW_RATE_PER_MINUTE, 120),
+              positive(env.PREVIEW_RATE_PER_HOUR, 1200),
+              positive(env.PREVIEW_DAILY_CAP, 20000),
+            )
+          : await publicLimit(
+              request,
+              env,
+              cors,
+              open,
+              "store",
+              positive(env.STORE_RATE_PER_MINUTE, 120),
+              positive(env.STORE_RATE_PER_HOUR, 1200),
+              positive(env.STORE_DAILY_CAP, 20000),
+            );
+    if (limited) return limited;
+  }
   try {
     const db = await open();
     const owner = await sessionOwner(request, open);
@@ -892,6 +961,7 @@ export async function handleStorePublic(
 export async function handleSharePublic(
   request: Request,
   path: string,
+  env: PublisherEnv,
   cors: Record<string, string>,
   open: () => Promise<Db>,
 ): Promise<Response | null> {
@@ -901,6 +971,17 @@ export async function handleSharePublic(
   if (request.method !== "GET") {
     return json(405, { error: "A share code is read with GET." }, cors);
   }
+  const limited = await publicLimit(
+    request,
+    env,
+    cors,
+    open,
+    "share",
+    positive(env.SHARE_RATE_PER_MINUTE, 60),
+    positive(env.SHARE_RATE_PER_HOUR, 600),
+    positive(env.SHARE_DAILY_CAP, 5000),
+  );
+  if (limited) return limited;
   const raw = path.slice("/v1/share".length).replace(/^\/+/, "");
   let code = "";
   try {

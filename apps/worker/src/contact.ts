@@ -5,8 +5,9 @@
 // the request can never choose where the message goes. The bot token is a
 // Worker secret and never leaves the server.
 
-import { visitorId } from "./client-ip.ts";
-import type { ProxyEnv } from "./client-ip.ts";
+import type { Db } from "./db.ts";
+import { allowDaily, allowVisitor, positive } from "./limits.ts";
+import type { LimitEnv } from "./limits.ts";
 
 /// The developer's chat with the bot. Fixed, never read from the request.
 const TELEGRAM_CHAT_ID = 476960829;
@@ -24,7 +25,7 @@ const DEFAULT_RATE_PER_HOUR = 10;
 /// The Bot API must answer within this time.
 const TELEGRAM_TIMEOUT_MS = 12_000;
 
-export interface ContactEnv extends ProxyEnv {
+export interface ContactEnv extends LimitEnv {
   /// The Telegram bot token. A Worker secret. Without it the route is off.
   TELEGRAM_BOT_TOKEN?: string;
   /// Most messages one visitor may send in a minute. Default 3.
@@ -33,23 +34,9 @@ export interface ContactEnv extends ProxyEnv {
   CONTACT_RATE_PER_HOUR?: string;
 }
 
-interface RateHeld {
-  minute: number;
-  minuteUsed: number;
-  hour: number;
-  hourUsed: number;
-}
-
-const rateMemory = new Map<string, RateHeld>();
-
 /// True when the bot token is set on the Worker.
 export function telegramConfigured(env: ContactEnv): boolean {
   return Boolean((env.TELEGRAM_BOT_TOKEN ?? "").trim());
-}
-
-function positive(value: string | undefined, fallback: number): number {
-  const found = Number((value ?? "").trim());
-  return Number.isFinite(found) && found > 0 ? Math.floor(found) : fallback;
 }
 
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
@@ -76,35 +63,6 @@ export function telegramText(body: { name: string; email: string; message: strin
     body.message,
   ];
   return lines.join("\n");
-}
-
-/// Count one message of one address. Memory keeps a tight limit in one isolate.
-function allowMessage(request: Request, env: ContactEnv): boolean {
-  const perMinute = positive(env.CONTACT_RATE_PER_MINUTE, DEFAULT_RATE_PER_MINUTE);
-  const perHour = positive(env.CONTACT_RATE_PER_HOUR, DEFAULT_RATE_PER_HOUR);
-  const visitor = visitorId(request, env);
-  const now = Date.now();
-  const minute = Math.floor(now / 60_000);
-  const hour = Math.floor(now / 3_600_000);
-  const held = rateMemory.get(visitor);
-  const next: RateHeld =
-    held && held.hour === hour
-      ? {
-          minute,
-          hour,
-          minuteUsed: held.minute === minute ? held.minuteUsed + 1 : 1,
-          hourUsed: held.hourUsed + 1,
-        }
-      : { minute, hour, minuteUsed: 1, hourUsed: 1 };
-  rateMemory.set(visitor, next);
-  if (rateMemory.size > 5000) {
-    for (const [key, value] of rateMemory) {
-      if (value.hour !== hour) {
-        rateMemory.delete(key);
-      }
-    }
-  }
-  return next.minuteUsed <= perMinute && next.hourUsed <= perHour;
 }
 
 /// Read one JSON object from the request, with a size cap.
@@ -143,6 +101,7 @@ export async function handleContact(
   path: string,
   env: ContactEnv,
   cors: Record<string, string>,
+  open: () => Promise<Db>,
 ): Promise<Response | null> {
   if (path !== "/v1/contact/telegram") {
     return null;
@@ -187,8 +146,20 @@ export async function handleContact(
     return json(400, { error: `Keep your message under ${CONTACT_MESSAGE_LIMIT} characters.` }, cors);
   }
 
-  if (!allowMessage(request, env)) {
+  if (
+    !(await allowVisitor(
+      request,
+      env,
+      "contact",
+      positive(env.CONTACT_RATE_PER_MINUTE, DEFAULT_RATE_PER_MINUTE),
+      positive(env.CONTACT_RATE_PER_HOUR, DEFAULT_RATE_PER_HOUR),
+      open,
+    ))
+  ) {
     return json(429, { error: "Too many messages. Try again in a few minutes." }, cors);
+  }
+  if (!(await allowDaily("contact", positive(env.CONTACT_DAILY_CAP, 300), open))) {
+    return json(429, { error: "The contact form has reached its limit for today. Try again tomorrow." }, cors);
   }
 
   const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();

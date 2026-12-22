@@ -25,6 +25,8 @@ export interface AiBinding {
 export interface AiEnv extends ProxyEnv {
   /// The base address of the AI service, such as https://ai.example.workers.dev/.
   AI_BASE_URL?: string;
+  /// The shared secret between this Worker and the AI proxy. A Worker secret.
+  AI_PROXY_SECRET?: string;
   /// The model name, when the service takes one. Empty for the proxy.
   AI_MODEL?: string;
   /// The binding to the AI service, when this account runs it as a Worker.
@@ -43,6 +45,8 @@ type Task = "summarise" | "explain" | "translate" | "find" | "recap";
 /// The tokens spent by one request, added up across its model calls.
 interface AiUsage {
   tokens: number;
+  /// The visitor key sent to the AI proxy for its per-IP limit.
+  clientIp?: string;
 }
 
 /// The longest text that one request may carry, in characters.
@@ -134,7 +138,7 @@ export async function handleAi(
         cors,
       );
     }
-    const usage: AiUsage = { tokens: 0 };
+    const usage: AiUsage = { tokens: 0, clientIp: visitorId(request, env) };
     const answer = await answerFor(task, body as Record<string, unknown>, env, base, open, usage);
     await recordUse(task, usage.tokens, open);
     return json(200, answer, cors);
@@ -559,9 +563,20 @@ async function askModel(
   const timer = setTimeout(() => {
     controller.abort();
   }, TIMEOUT_MS);
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json",
+  };
+  const proxySecret = (env.AI_PROXY_SECRET ?? "").trim();
+  if (proxySecret) {
+    headers.authorization = `Bearer ${proxySecret}`;
+  }
+  if (usage?.clientIp) {
+    headers["x-pagefold-client-ip"] = usage.clientIp;
+  }
   const ask: RequestInit = {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers,
     body: JSON.stringify(body),
     signal: controller.signal,
   };

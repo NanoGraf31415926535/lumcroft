@@ -32,6 +32,7 @@ const migrations = [
     "0015_notifications.sql",
     "0016_accounting.sql",
     "0017_mail.sql",
+  "0018_security_hardening.sql",
 ];
 
 let pg: PGlite;
@@ -131,10 +132,17 @@ async function call(
 async function accountFor(
   email: string,
   password: string,
+  admin = false,
 ): Promise<{ cookie: string; userId: string; login: Record<string, unknown> }> {
   const ip = nextIp();
   const made = await call("/v1/auth/register", { body: { email, password }, ip });
   assert.equal(made.status, 200);
+  if (admin) {
+    await pg.query(
+      "update pagefold_users set is_admin = true where id = (select user_id from auth_credentials where email = $1)",
+      [email],
+    );
+  }
   const signed = await call("/v1/auth/login", { body: { email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip });
@@ -163,49 +171,54 @@ function epochSeconds(date: Date, hour = 12): number {
   return Math.floor(date.getTime() / 1000) + hour * 3600;
 }
 
-test("the seed marks only the two emails, and applies when the listed email registers later", async () => {
+test("admin emails are reserved and admin comes only from an explicit is_admin flag", async () => {
   const local = await PGlite.create();
   try {
-    for (const name of migrations.slice(0, 7)) {
+    for (const name of migrations) {
       await local.exec(await readFile(join(folder, name), "utf8"));
     }
-    await local.exec(`
-      insert into pagefold_users (id, email) values
-        ('u_seeded', ' ARTEMSAKHNYUK33@Gmail.com '),
-        ('u_other', 'someone@example.com');
-    `);
-    await local.exec(await readFile(join(folder, "0008_admin.sql"), "utf8"));
-    const seeded = await local.query<{ id: string; is_admin: boolean }>(
-      "select id, is_admin from pagefold_users order by id",
+    // The old email-to-admin triggers are gone: no reserved email can be used.
+    await assert.rejects(
+      local.query("insert into pagefold_users (id, email) values ('u_later', 'Artem.Krvna@Gmail.COM')"),
+      /reserved/,
+      "a reserved admin email cannot be inserted",
     );
-    const flags = new Map(seeded.rows.map((row) => [row.id, row.is_admin]));
-    assert.equal(flags.get("u_seeded"), true, "the listed email is admin without case");
-    assert.equal(flags.get("u_other"), false, "no other account is admin");
-    assert.equal(flags.size, 2, "the missing second email does not fail the seed");
+    await assert.rejects(
+      local.query("insert into pagefold_users (id, email) values ('u_owner', 'artemsakhnyuk33@gmail.com')"),
+      /reserved/,
+    );
+    await local.query("insert into pagefold_users (id, email) values ('u_plain', 'plain@example.com')");
+    await assert.rejects(
+      local.query(
+        "insert into auth_credentials (user_id, email, password_hash, salt) values ('u_plain', 'artem.krvna@gmail.com', 'hash', 'salt')",
+      ),
+      /reserved/,
+      "a reserved admin email cannot be a credential",
+    );
 
-    await local.exec(
-      "insert into pagefold_users (id, email) values ('u_later', 'Artem.Krvna@Gmail.COM'), ('u_plain', 'plain@example.com')",
-    );
-    await local.exec(
-      "insert into pagefold_users (id, email) values ('u_cred', '')",
-    );
+    // A role alone never grants admin; only is_admin = true does.
     await local.query(
-      "insert into auth_credentials (user_id, email, password_hash, salt) values ('u_cred', 'artem.krvna@gmail.com', 'hash', 'salt')",
+      "insert into pagefold_users (id, email, role) values ('u_role', 'role@example.com', 'admin')",
     );
-    const after = await local.query<{ id: string; is_admin: boolean }>(
-      "select id, is_admin from pagefold_users order by id",
+    const roleOnly = await local.query<{ is_admin: boolean; role: string }>(
+      "select is_admin, role from pagefold_users where id = 'u_role'",
     );
-    const next = new Map(after.rows.map((row) => [row.id, row.is_admin]));
-    assert.equal(next.get("u_later"), true, "a listed email is admin as soon as the row is made");
-    assert.equal(next.get("u_plain"), false, "a new normal account stays normal");
-    assert.equal(next.get("u_cred"), true, "a listed credential promotes its account");
+    assert.equal(roleOnly.rows[0]?.is_admin, false);
+    assert.equal(roleOnly.rows[0]?.role, "reader");
+
+    await local.query("update pagefold_users set is_admin = true where id = 'u_role'");
+    const promoted = await local.query<{ is_admin: boolean; role: string }>(
+      "select is_admin, role from pagefold_users where id = 'u_role'",
+    );
+    assert.equal(promoted.rows[0]?.is_admin, true);
+    assert.equal(promoted.rows[0]?.role, "admin");
   } finally {
     await local.close();
   }
 });
 
 test("the admin endpoints refuse signed out and normal callers, and answer an admin", async () => {
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", true);
   const normal = await accountFor("buffy.test.0915@example.com", "test-password-0915");
 
   assert.equal((admin.login.user as { is_admin: boolean }).is_admin, true);
@@ -237,7 +250,7 @@ test("the admin endpoints refuse signed out and normal callers, and answer an ad
   assert.equal(users.status, 200);
   assert.equal(users.body.total, 2);
   const listed = users.body.users as { email: string; is_admin: boolean }[];
-  assert.equal(listed.find((user) => user.email === "artemsakhnyuk33@gmail.com")?.is_admin, true);
+  assert.equal(listed.find((user) => user.email === "site.admin@example.com")?.is_admin, true);
   assert.equal(listed.find((user) => user.email === "buffy.test.0915@example.com")?.is_admin, false);
 
   const today = utcToday();
@@ -256,7 +269,7 @@ test("the admin endpoints refuse signed out and normal callers, and answer an ad
 });
 
 test("the stats come from real rows for a range and for all time", async () => {
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", true);
   const readerOne = await accountFor("reader.one@example.com", "reader long password 42");
   const readerTwo = await accountFor("reader.two@example.com", "reader long password 43");
 
@@ -394,7 +407,7 @@ test("the stats come from real rows for a range and for all time", async () => {
 });
 
 test("empty tables answer real empty values, not invented rows", async () => {
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", true);
   const answer = await call("/v1/admin/stats", { cookie: admin.cookie });
   assert.equal(answer.status, 200);
   const stats = answer.body as unknown as {

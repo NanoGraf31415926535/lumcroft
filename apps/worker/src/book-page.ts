@@ -775,36 +775,34 @@ export async function handleReaderTalk(
     // no Reddit or Hacker News lookup is made for that book at all.
     let lookupTitle = title;
     let lookupAuthor = author;
-    let consentAllowed: boolean | null = null;
     if (bookId) {
+      let policy: { allowed?: boolean; status?: string; title?: string; author?: string } | null = null;
       try {
         const db = await open();
         const rows = await db.run(null, [
           { text: "select pagefold_publisher_talk_policy($1) as policy", values: [bookId] },
         ]);
         const held = rows[0]?.[0]?.policy;
-        const policy = (typeof held === "string" ? JSON.parse(held) : held) as
-          | { allowed?: boolean; title?: string; author?: string }
+        policy = (typeof held === "string" ? JSON.parse(held) : held) as
+          | { allowed?: boolean; status?: string; title?: string; author?: string }
           | null;
-        if (policy && typeof policy === "object") {
-          consentAllowed = policy.allowed === true;
-          if (!lookupTitle && typeof policy.title === "string") lookupTitle = policy.title;
-          if (!lookupAuthor && typeof policy.author === "string") lookupAuthor = policy.author;
-          if (!consentAllowed) {
-            return json(200, {
-              posts: [],
-              source: "none",
-              translated: false,
-              cached: false,
-              fetched_at: Math.floor(Date.now() / 1000),
-              allowed: false,
-              book_id: bookId,
-            }, cors);
-          }
-        }
       } catch {
-        // Without the policy row, fall through to the normal lookup.
+        policy = null;
       }
+      // Only an approved book with Reddit consent on may reach an upstream
+      // lookup, and no draft or pending book returns its title or author.
+      if (!policy || policy.status !== "approved" || policy.allowed !== true) {
+        return json(200, {
+          posts: [],
+          source: "none",
+          translated: false,
+          cached: false,
+          fetched_at: Math.floor(Date.now() / 1000),
+          allowed: false,
+        }, cors);
+      }
+      if (!lookupTitle && typeof policy.title === "string") lookupTitle = policy.title;
+      if (!lookupAuthor && typeof policy.author === "string") lookupAuthor = policy.author;
     }
     if (!lookupTitle) {
       return json(400, { error: "A title is needed for reader talk." }, cors);
@@ -836,7 +834,7 @@ export async function handleReaderTalk(
     if (kept) {
       return json(200, {
         ...kept,
-        ...(bookId ? { allowed: consentAllowed !== false, book_id: bookId } : {}),
+        ...(bookId ? { allowed: true, book_id: bookId } : {}),
       }, cors);
     }
     const answer = await fetchTalk(title2, author2, lang, open);
@@ -849,7 +847,7 @@ export async function handleReaderTalk(
     }
     return json(200, {
       ...answer,
-      ...(bookId ? { allowed: consentAllowed !== false, book_id: bookId } : {}),
+      ...(bookId ? { allowed: true, book_id: bookId } : {}),
     }, cors);
   } catch (error) {
     if (error instanceof TranslateRefusal) {

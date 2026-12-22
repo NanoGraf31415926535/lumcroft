@@ -33,6 +33,7 @@ const migrations = [
   "0015_notifications.sql",
   "0016_accounting.sql",
   "0017_mail.sql",
+  "0018_security_hardening.sql",
 ];
 
 const CODE_PATTERN = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -153,6 +154,7 @@ async function accountFor(
   email: string,
   password: string,
   role?: "reader" | "publisher",
+  admin = false,
 ): Promise<{ cookie: string; userId: string; user: Record<string, unknown> }> {
   const ip = nextIp();
   const made = await call("/v1/auth/register", {
@@ -160,6 +162,12 @@ async function accountFor(
     ip,
   });
   assert.equal(made.status, 200, JSON.stringify(made.body));
+  if (admin) {
+    await pg.query(
+      "update pagefold_users set is_admin = true where id = (select user_id from auth_credentials where email = $1)",
+      [email],
+    );
+  }
   const signed = await call("/v1/auth/login", { body: { email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip });
@@ -257,7 +265,7 @@ test("share code generator uses the safe alphabet and skips offensive words", as
 
 test("approval makes one code, kept through edits, unpublish and republish", async () => {
   const publisher = await accountFor("share.writer@example.com", "writer long password 42", "publisher");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
   await acceptTerms(publisher.cookie);
   const bookId = await uploadBook(publisher.cookie);
   assert.equal(await shareCodeOf(bookId), null, "a draft has no share code yet");
@@ -368,7 +376,7 @@ test("approval makes one code, kept through edits, unpublish and republish", asy
 
 test("share codes are unique and the database refuses duplicates and look-alikes", async () => {
   const publisher = await accountFor("unique.writer@example.com", "writer long password 42", "publisher");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
   await acceptTerms(publisher.cookie);
   const firstId = await uploadBook(publisher.cookie, { title: "First Share Book" });
   const secondId = await uploadBook(publisher.cookie, { title: "Second Share Book" });
@@ -415,7 +423,7 @@ test("unknown, malformed and unpublished codes answer a friendly 404", async () 
 test("paid share page shows only the free preview and never the file", async () => {
   const publisher = await accountFor("paid.writer@example.com", "writer long password 42", "publisher");
   const reader = await accountFor("paid.reader@example.com", "reader long password 42", "reader");
-  const admin = await accountFor("artemsakhnyuk33@gmail.com", "admin long password 42", "reader");
+  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
   await acceptTerms(publisher.cookie);
   const paidId = await uploadBook(publisher.cookie, { title: "Paid Share Book", is_free: false, price_pence: 499 });
   const freeId = await uploadBook(publisher.cookie, { title: "Free Share Book", is_free: true, price_pence: 0 });

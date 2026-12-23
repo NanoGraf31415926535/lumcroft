@@ -13,7 +13,6 @@ import {
   type LanguageCode,
 } from "./i18n";
 import "./language-picker.css";
-import { anchorMotion } from "./motion";
 
 export interface LanguagePickerOptions {
   compact?: boolean;
@@ -78,6 +77,14 @@ export function languagePicker(options: LanguagePickerOptions = {}): HTMLElement
     if (rect.bottom > window.innerHeight - 8 && buttonRect.top > rect.height + 12) {
       wrap.classList.add("is-up");
     }
+    try {
+      const x = Math.round(buttonRect.left + buttonRect.width / 2 - rect.left);
+      const y = Math.round(buttonRect.top + buttonRect.height / 2 - rect.top);
+      menu.style.setProperty("--motion-origin", `${x}px ${y}px`);
+      menu.dataset.motion = "panel-open";
+    } catch {
+      // A stand-in element has no box; the menu opens from its top left.
+    }
   };
   const close = (focusButton = false) => {
     if (!open) {
@@ -131,7 +138,6 @@ export function languagePicker(options: LanguagePickerOptions = {}): HTMLElement
     wrap.classList.add("is-open");
     button.setAttribute("aria-expanded", "true");
     place();
-    anchorMotion(menu, button);
     // The button has an aria-label; the menu is the one thing that must show.
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", onKey, true);

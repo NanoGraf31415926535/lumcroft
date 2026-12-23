@@ -6,11 +6,18 @@
 // transform and opacity move. With motion off or reduced, the state change
 // stays and the movement is skipped or becomes a quiet fade.
 
-import { anchorMotion, motionAllowed } from "./motion";
-
 function canMove(): boolean {
   try {
-    return motionAllowed();
+    const root = typeof document !== "undefined" ? document.documentElement : null;
+    if (root?.dataset?.reduceMotion === "true") {
+      return false;
+    }
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }
@@ -486,7 +493,18 @@ export function setButtonProgress(
 // ---------------------------------------------------------------------------
 
 export function anchorAt(element: HTMLElement, control: Element | null): void {
-  anchorMotion(element, control);
+  if (!control) {
+    return;
+  }
+  try {
+    const box = control.getBoundingClientRect();
+    const own = element.getBoundingClientRect();
+    const x = Math.round(box.left + box.width / 2 - own.left);
+    const y = Math.round(box.top + box.height / 2 - own.top);
+    element.style.setProperty("--motion-origin", `${x}px ${y}px`);
+  } catch {
+    // A stand-in element has no box; the menu opens from its top left.
+  }
 }
 
 // ---------------------------------------------------------------------------

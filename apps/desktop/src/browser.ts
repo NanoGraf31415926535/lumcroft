@@ -5,7 +5,7 @@
 import "./browser-search.css";
 import { blocksHaveContent } from "./contents";
 import { icon, ICON_SIZE } from "./icons";
-import { setButtonProgress, wireSearchExpand } from "./transitions";
+import { markSaved, setButtonProgress, wireSearchExpand } from "./transitions";
 import { styledTextNode } from "./text";
 import type { Block, Document, FetchedPage, LibraryEntry, SavedWebPage } from "./types";
 
@@ -631,7 +631,11 @@ export class BrowserView {
     if (this.savedMessage) {
       this.saveLine.hidden = false;
       this.saveLine.dataset.tone = this.savedTone;
-      this.saveLine.textContent = this.savedMessage;
+      if (this.savedTone === "info") {
+        markSaved(this.saveLine, this.savedMessage);
+      } else {
+        this.saveLine.textContent = this.savedMessage;
+      }
     } else {
       this.saveLine.hidden = true;
       this.saveLine.textContent = "";

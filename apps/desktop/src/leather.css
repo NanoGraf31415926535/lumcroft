@@ -1811,3 +1811,355 @@ textarea::placeholder {
     display: none;
   }
 }
+
+/* ---------- second set of transitions ---------- */
+
+/* 1. Dark-mode ink wipe from the theme card. */
+.theme-ink {
+  position: fixed;
+  z-index: 9999;
+  width: 220vmax;
+  height: 220vmax;
+  margin-left: -110vmax;
+  margin-top: -110vmax;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 36%, transparent),
+    color-mix(in srgb, var(--accent) 14%, transparent) 45%,
+    transparent 70%
+  );
+  animation: theme-ink-bloom 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes theme-ink-bloom {
+  from {
+    transform: scale(0.02);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* 2. Number odometer: the digits roll on their track. */
+.odo {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: bottom;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.odo-track {
+  display: flex;
+  flex-direction: column;
+  height: 2em;
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.odo-char {
+  display: block;
+  height: 1em;
+  line-height: 1;
+}
+
+/* 6. Toast stack: older notes tuck into a pile, then spread on hover or tap. */
+.ctl-toast {
+  transition:
+    transform 180ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ctl-toast-stack.is-piled:not(:hover):not(.is-expanded) .ctl-toast:nth-last-child(2) {
+  transform: translateY(10px) scale(0.97);
+  opacity: 0.82;
+}
+
+.ctl-toast-stack.is-piled:not(:hover):not(.is-expanded) .ctl-toast:nth-last-child(3) {
+  transform: translateY(19px) scale(0.94);
+  opacity: 0.68;
+}
+
+.ctl-toast-stack.is-piled:not(:hover):not(.is-expanded) .ctl-toast:nth-last-child(n + 4) {
+  transform: translateY(26px) scale(0.91);
+  opacity: 0.56;
+}
+
+/* 4. Drag lift: the held card rises and its neighbours part. */
+.is-lifted {
+  position: relative;
+  z-index: 2;
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: var(--shadow-2);
+  transition:
+    transform 160ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.lift-parted-up,
+.lift-parted-down {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.lift-parted-up {
+  transform: translateY(-5px);
+}
+
+.lift-parted-down {
+  transform: translateY(5px);
+}
+
+/* 7. Swipe actions: the row slides and the action stretches in behind. */
+.swipe-host {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  touch-action: pan-y;
+  --swipe: 0;
+  --swipe-w: 92px;
+}
+
+.swipe-actions {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 0;
+  display: flex;
+  align-items: stretch;
+  width: var(--swipe-w);
+  opacity: var(--swipe);
+  transform: translateX(calc((1 - var(--swipe)) * 100%)) scaleX(calc(0.72 + var(--swipe) * 0.28));
+  transform-origin: right center;
+  transition:
+    transform 160ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+  pointer-events: none;
+}
+
+.swipe-host.is-open .swipe-actions {
+  pointer-events: auto;
+}
+
+.swipe-action {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent, var(--surface));
+  font: inherit;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.swipe-action.is-danger {
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.swipe-host > .list-item,
+.swipe-host > .notif-item {
+  position: relative;
+  z-index: 1;
+  transform: translateX(calc(var(--swipe) * -1 * var(--swipe-w)));
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.swipe-host > .list-item {
+  background: var(--surface);
+}
+
+.swipe-host > .list-item:hover,
+.swipe-host > .notif-item:hover {
+  transform: translateX(calc(var(--swipe) * -1 * var(--swipe-w)));
+}
+
+.swipe-host.is-dragging > .list-item,
+.swipe-host.is-dragging > .notif-item,
+.swipe-host.no-swipe-motion > .list-item,
+.swipe-host.no-swipe-motion > .notif-item {
+  transition: none;
+}
+
+.list > .swipe-host {
+  border-radius: var(--radius-sm);
+}
+
+/* 8. Checkmark draw: the ring closes and the tick draws itself. */
+.check-draw {
+  position: relative;
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-inline-end: 6px;
+  vertical-align: -0.18em;
+  color: var(--success);
+}
+
+.check-ring {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  animation: check-ring-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.check-tick span {
+  position: absolute;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: left center;
+}
+
+.check-tick span:first-child {
+  left: 23%;
+  top: 53%;
+  width: 24%;
+  transform: rotate(45deg) scaleX(0);
+  animation: check-tick-short-in 160ms 150ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+.check-tick span:last-child {
+  left: 40%;
+  top: 64%;
+  width: 40%;
+  transform: rotate(-48deg) scaleX(0);
+  animation: check-tick-long-in 220ms 230ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@keyframes check-ring-in {
+  from {
+    transform: scale(0.2) rotate(-70deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes check-tick-short-in {
+  from {
+    transform: rotate(45deg) scaleX(0);
+  }
+  to {
+    transform: rotate(45deg) scaleX(1);
+  }
+}
+
+@keyframes check-tick-long-in {
+  from {
+    transform: rotate(-48deg) scaleX(0);
+  }
+  to {
+    transform: rotate(-48deg) scaleX(1);
+  }
+}
+
+/* 9. Carousel depth: the horizontal cover row, with the sides receding. */
+.row-of-books.is-carousel {
+  display: flex;
+  gap: var(--space-xl);
+  overflow-x: auto;
+  padding: 4px 2px var(--space-lg);
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.row-of-books.is-carousel > .book-card {
+  flex: 0 0 clamp(150px, 23vw, 190px);
+  width: auto;
+  scroll-snap-align: center;
+  transform-origin: center center;
+  animation: none;
+  transition:
+    transform 120ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 10. Delete collapse: a removed row folds and the gap closes. */
+.is-collapsing {
+  transform-origin: top center;
+  transform: scaleY(0.01);
+  opacity: 0;
+  transition:
+    transform 180ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.is-collapsed {
+  opacity: 0;
+}
+
+.highlight-row.is-collapsing,
+.highlight-note.is-collapsing {
+  display: block;
+  transform-origin: left top;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-ink,
+  .odo-track,
+  .ctl-toast,
+  .ctl-toast-stack .ctl-toast,
+  .is-lifted,
+  .lift-parted-up,
+  .lift-parted-down,
+  .swipe-actions,
+  .swipe-host > .list-item,
+  .swipe-host > .notif-item,
+  .row-of-books.is-carousel > .book-card,
+  .check-ring,
+  .check-tick span,
+  .is-collapsing {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .theme-ink {
+    display: none;
+  }
+
+  .check-tick span:first-child {
+    transform: rotate(45deg) scaleX(1);
+  }
+
+  .check-tick span:last-child {
+    transform: rotate(-48deg) scaleX(1);
+  }
+}
+
+html[data-reduce-motion="true"] .theme-ink,
+html[data-reduce-motion="true"] .odo-track,
+html[data-reduce-motion="true"] .ctl-toast,
+html[data-reduce-motion="true"] .is-lifted,
+html[data-reduce-motion="true"] .lift-parted-up,
+html[data-reduce-motion="true"] .lift-parted-down,
+html[data-reduce-motion="true"] .swipe-actions,
+html[data-reduce-motion="true"] .swipe-host > .list-item,
+html[data-reduce-motion="true"] .swipe-host > .notif-item,
+html[data-reduce-motion="true"] .row-of-books.is-carousel > .book-card,
+html[data-reduce-motion="true"] .check-ring,
+html[data-reduce-motion="true"] .check-tick span,
+html[data-reduce-motion="true"] .is-collapsing {
+  animation: none !important;
+  transition: none !important;
+}
+
+html[data-reduce-motion="true"] .theme-ink {
+  display: none;
+}
+
+html[data-reduce-motion="true"] .check-tick span:first-child {
+  transform: rotate(45deg) scaleX(1);
+}
+
+html[data-reduce-motion="true"] .check-tick span:last-child {
+  transform: rotate(-48deg) scaleX(1);
+}

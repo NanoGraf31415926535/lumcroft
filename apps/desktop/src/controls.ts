@@ -9,7 +9,7 @@
 import { icon, ICON_SIZE } from "./icons";
 import { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
 import { anchorMotion, playMotion } from "./motion";
-import { holdToConfirm as holdConfirm, squashToggle, wireToastTilt } from "./transitions";
+import { countToastStack, holdToConfirm as holdConfirm, squashToggle, wireToastStack, wireToastTilt } from "./transitions";
 export { holdConfirm };
 
 export { nextEnabled, snapValue, stepValue, valueFromX } from "./control-math";
@@ -927,12 +927,14 @@ export function toast(text: string, options: { tone?: "info" | "danger"; timeout
     stack.setAttribute("aria-live", "polite");
     document.body.append(stack);
   }
+  wireToastStack(stack);
   const note = document.createElement("p");
   note.className = "ctl-toast";
   note.dataset.tone = options.tone ?? "info";
   note.setAttribute("role", "status");
   note.textContent = text;
   stack.append(note);
+  countToastStack(stack);
   let timer = 0;
   let gone = false;
   const leave = () => {
@@ -943,6 +945,7 @@ export function toast(text: string, options: { tone?: "info" | "danger"; timeout
     window.clearTimeout(timer);
     note.style.transform = `translateX(${note.dataset.thrown === "left" ? -120 : 120}%)`;
     note.classList.add("is-leaving");
+    countToastStack(stack);
     window.setTimeout(() => note.remove(), 200);
   };
   const schedule = () => {
@@ -958,6 +961,7 @@ export function toast(text: string, options: { tone?: "info" | "danger"; timeout
       onRelease: (dismissed) => {
         if (dismissed) {
           gone = true;
+          countToastStack(stack);
           window.setTimeout(() => note.remove(), 220);
         } else {
           schedule();

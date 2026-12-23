@@ -60,7 +60,7 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
 
     card.append(preview, element("p", "theme-name", theme.label));
     card.append(element("p", "theme-note", theme.note));
-    card.addEventListener("click", () => handlers.setTheme(theme.name));
+    card.addEventListener("click", () => handlers.setTheme(theme.name, card));
     grid.append(card);
   }
   page.append(grid);

@@ -68,7 +68,7 @@ import { spokenTextAllowed, splitSentences } from "./listen";
 import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
 import { MOTION, anchorMotion, anchorMotionRect, liftCover, motionState, playMotion, settleCover } from "./motion";
-import { createTabPill, holdToConfirm } from "./transitions";
+import { collapseRow, createTabPill, holdToConfirm, markSaved, setOdometer } from "./transitions";
 import type { TabPill } from "./transitions";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { ReadingStatsClock } from "./stats";
@@ -922,7 +922,11 @@ export class BookView {
       if (changed) {
         this.paintRating();
       }
-      this.rateSaved.textContent = saved ? "Saved" : "Rating cleared";
+      if (saved) {
+        markSaved(this.rateSaved, "Saved");
+      } else {
+        this.rateSaved.textContent = "Rating cleared";
+      }
       window.setTimeout(() => {
         if (this.rateSaved.textContent === "Saved" || this.rateSaved.textContent === "Rating cleared") {
           this.rateSaved.textContent = "";
@@ -1770,10 +1774,10 @@ export class BookView {
       final: this.countFinal,
       spread: twoShown,
     });
-    this.pageLabel.textContent = label;
+    setOdometer(this.pageLabel, label);
     if (this.countFinal) {
       const percent = percentOfPage(bookPage, this.totalPages);
-      this.percentLabel.textContent = `${Math.round(percent * 100)}%`;
+      setOdometer(this.percentLabel, `${Math.round(percent * 100)}%`);
     } else {
       this.percentLabel.textContent = "";
     }
@@ -4691,8 +4695,11 @@ export class BookView {
       this.highlights = this.highlights.filter((item) => item.id !== highlight.id);
       this.notes = this.notes.filter((note) => note.highlight !== highlight.id);
       this.repaintHighlights();
-      this.renderHighlightList();
+      const row = Array.from(this.highlightList.querySelectorAll<HTMLElement>(".highlight-jump"))
+        .find((node) => node.dataset.id === highlight.id)
+        ?.closest("li") ?? null;
       toast("Highlight deleted.");
+      collapseRow(row, () => this.renderHighlightList());
     } catch (error) {
       toast(storageErrorMessage(error, "The highlight could not be deleted."), {
         tone: "danger",
@@ -4819,9 +4826,13 @@ export class BookView {
         return;
       }
       this.notes = this.notes.filter((item) => item.id !== note.id);
-      this.renderHighlightList();
+      const line =
+        Array.from(this.highlightList.querySelectorAll<HTMLElement>(".highlight-jump"))
+          .find((node) => node.dataset.id === note.highlight)
+          ?.querySelector<HTMLElement>(".highlight-note") ?? null;
       this.closePopup(popup);
       toast("Note removed.");
+      collapseRow(line, () => this.renderHighlightList());
     } catch (error) {
       toast(storageErrorMessage(error, "The note could not be deleted."), { tone: "danger" });
     }

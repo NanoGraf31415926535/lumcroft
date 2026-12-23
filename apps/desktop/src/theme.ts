@@ -9,6 +9,7 @@
 
 import data from "./themes.json" with { type: "json" };
 import csvText from "../../../docs/themes.csv?raw";
+import { inkWipe } from "./transitions";
 
 export type ThemeBase = "light" | "sepia" | "dark" | "black";
 
@@ -273,9 +274,10 @@ export function storedTheme(): string {
  * Put one theme on the whole document: the shell, the pages, the reader and
  * every panel. One call changes the look of the app.
  */
-export function applyTheme(name: string): Theme {
+export function applyTheme(name: string, origin?: Element | null): Theme {
   const theme = themeByName(name);
   const root = document.documentElement;
+  const changed = root.dataset?.theme !== theme.name;
   for (const [token, value] of Object.entries(theme.colors)) {
     root.style.setProperty(VARIABLES[token as keyof ThemeColors], value);
   }
@@ -292,6 +294,9 @@ export function applyTheme(name: string): Theme {
     window.localStorage.setItem(STORE_KEY, theme.name);
   } catch {
     // A window that keeps no storage still shows the theme for this session.
+  }
+  if (changed && origin) {
+    inkWipe(origin);
   }
   return theme;
 }

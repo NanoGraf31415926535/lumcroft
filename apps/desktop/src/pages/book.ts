@@ -18,7 +18,7 @@ import { starRow, starsText } from "../stars";
 import type { BookDetails, BookRating, ReadingSession } from "../types";
 import { countsText } from "../counts";
 import { SYNC_SENTENCE } from "../sync-copy";
-import { holdToConfirm } from "../transitions";
+import { decodeText, holdToConfirm, markSaved, setOdometer } from "../transitions";
 import type { HoldHandle } from "../transitions";
 import { coverSource, element, paintPageCover, siteLabelOf, isAddress } from "./mod";
 
@@ -149,7 +149,9 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
     .filter(Boolean)
     .join(" · ");
   body.append(element("p", "details-kicker", kicker));
-  body.append(element("h1", "details-title", details.title));
+  const titleEl = element("h1", "details-title", details.title);
+  body.append(titleEl);
+  decodeText(titleEl, details.title);
   const author = details.author && !isAddress(details.author) ? details.author : null;
   if (author) {
     body.append(element("p", "details-author", author));
@@ -207,7 +209,11 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
       }
       note = answer?.note ?? "";
       hooks.onRating(details.path, answer);
-      saved.textContent = answer ? "Saved" : "Rating cleared";
+      if (answer) {
+        markSaved(saved, "Saved");
+      } else {
+        saved.textContent = "Rating cleared";
+      }
       window.setTimeout(() => {
         if (saved.textContent === "Saved" || saved.textContent === "Rating cleared") {
           saved.textContent = "";
@@ -397,9 +403,7 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
       return;
     }
     const whole = timeLeftText(pagesLeft(count, percent), speed);
-    timeValue.textContent = whole
-      ? `${whole.text}${whole.estimate ? " (estimate)" : ""}`
-      : "Unknown";
+    setOdometer(timeValue, whole ? `${whole.text}${whole.estimate ? " (estimate)" : ""}` : "Unknown");
 
     const chapterIndex = Math.min(
       Math.max(0, details.position.chapter),
@@ -415,17 +419,17 @@ export function bookDetailsPage(details: BookDetails, hooks: DetailsHooks): HTML
       chapterPagesLeft(chapterCount, details.position.page),
       speed,
     );
-    chapterTimeValue.textContent = part
-      ? `${part.text}${part.estimate ? " (estimate)" : ""}`
-      : "Unknown";
+    setOdometer(chapterTimeValue, part ? `${part.text}${part.estimate ? " (estimate)" : ""}` : "Unknown");
   };
   let pagesShown = hooks.pages;
   let counted = hooks.pages !== null;
   const showPages = (pages: number | null) => {
     counted = true;
     pagesShown = pages;
-    pagesValue.textContent =
-      pages && pages > 0 ? (pages === 1 ? "1 page" : `${pages} pages`) : "Unknown";
+    setOdometer(
+      pagesValue,
+      pages && pages > 0 ? (pages === 1 ? "1 page" : `${pages} pages`) : "Unknown",
+    );
     updateTime();
   };
   showPages(hooks.pages);

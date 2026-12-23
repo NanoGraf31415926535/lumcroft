@@ -12,6 +12,7 @@ import { announceUnread } from "../notification-bell";
 import { NOTIFICATIONS_CHANGED } from "../notification-bell";
 import type { AppNotification } from "../types";
 import { element } from "./mod";
+import { wireSwipe } from "../transitions";
 import type { PageHandlers, PageState } from "./mod";
 import "../notifications.css";
 
@@ -278,7 +279,12 @@ export function notificationsPage(state: PageState, handlers: PageHandlers): HTM
           }
         });
       }
-      rows.push(row);
+      const host = element("div", "swipe-host");
+      host.append(row);
+      if (!item.read) {
+        wireSwipe(host, row, [{ label: "Mark read", run: () => { void markOne(item); } }]);
+      }
+      rows.push(host);
     }
     list.replaceChildren(...rows);
   };

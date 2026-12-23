@@ -669,3 +669,395 @@ export function wireToastTilt(
   note.addEventListener("pointerup", () => finish(false));
   note.addEventListener("pointercancel", () => finish(false));
 }
+
+// ---------------------------------------------------------------------------
+// Second set: ink wipe, odometer, decode, drag lift, swipe, check, carousel,
+// delete collapse.
+// ---------------------------------------------------------------------------
+
+/// 1. The new theme blooms from the control like ink. The theme itself is
+/// already applied, so the state is correct at once and nothing flashes back.
+export function inkWipe(origin: Element | null): void {
+  if (!canMove() || !origin || typeof document === "undefined") {
+    return;
+  }
+  try {
+    const box = origin.getBoundingClientRect();
+    const ink = document.createElement("span");
+    ink.className = "theme-ink";
+    ink.setAttribute("aria-hidden", "true");
+    ink.style.left = `${Math.round(box.left + box.width / 2)}px`;
+    ink.style.top = `${Math.round(box.top + box.height / 2)}px`;
+    document.body.append(ink);
+    window.setTimeout(() => ink.remove(), 560);
+  } catch {
+    // A window without a box still gets the theme at once.
+  }
+}
+
+/// 2. Each digit rolls into its new place. Other characters stay still.
+const odoValues = new WeakMap<Element, string>();
+
+export function setOdometer(element: HTMLElement, text: string, rollIn = false): void {
+  const previous = odoValues.get(element) ?? (rollIn ? "0".repeat(text.length) : "");
+  odoValues.set(element, text);
+  if (
+    !canMove() ||
+    !element.replaceChildren ||
+    previous === text ||
+    previous.length !== text.length ||
+    !/\d/.test(text)
+  ) {
+    element.textContent = text;
+    return;
+  }
+  element.textContent = "";
+  let roll = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const next = text[index] ?? "";
+    const old = previous[index] ?? "";
+    if (next === old || !/\d/.test(next)) {
+      element.append(document.createTextNode(next));
+      continue;
+    }
+    const digit = document.createElement("span");
+    digit.className = "odo";
+    const track = document.createElement("span");
+    track.className = "odo-track";
+    const from = document.createElement("span");
+    from.className = "odo-char";
+    from.textContent = old;
+    const to = document.createElement("span");
+    to.className = "odo-char";
+    to.textContent = next;
+    track.append(from, to);
+    digit.append(track);
+    element.append(digit);
+    roll += 1;
+    const delay = roll * 22;
+    track.style.transitionDelay = `${delay}ms`;
+    digit.style.minWidth = "0.62em";
+    window.requestAnimationFrame?.(() => {
+      track.classList.add("is-rolling");
+      track.style.transform = "translateY(-50%)";
+    });
+  }
+}
+
+/// 3. Letters scramble, then resolve into the final words. Runs once on an
+/// element, after the real content is already known.
+const decoded = new WeakSet<Element>();
+const decodedTexts = new Set<string>();
+
+export function decodeText(element: HTMLElement, text: string): void {
+  if (!text || decoded.has(element) || decodedTexts.has(text)) {
+    if (text) {
+      element.textContent = text;
+    }
+    return;
+  }
+  decoded.add(element);
+  decodedTexts.add(text);
+  element.setAttribute("aria-label", text);
+  odoValues.set(element, text);
+  if (!canMove()) {
+    element.textContent = text;
+    return;
+  }
+  const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#%&+=";
+  let frame = 0;
+  const total = 10;
+  const paint = () => {
+    if (frame >= total) {
+      element.textContent = text;
+      return;
+    }
+    const settled = Math.floor((frame / total) * text.length);
+    let out = "";
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index] ?? "";
+      if (index < settled || /\s/.test(char)) {
+        out += char;
+      } else {
+        out += glyphs[(index * 7 + frame * 3) % glyphs.length] ?? "?";
+      }
+    }
+    element.textContent = out;
+    frame += 1;
+    const timer = window.setTimeout(paint, 38);
+    odoValues.set(element, text);
+    void timer;
+  };
+  paint();
+}
+
+/// 4. Touch drag lift for library cards: the card rises and its neighbours
+/// part while a long press is held.
+export function wireDragLift(card: HTMLElement): void {
+  let timer = 0;
+  let lifted = false;
+  let fromX = 0;
+  let fromY = 0;
+  const drop = () => {
+    window.clearTimeout(timer);
+    if (!lifted) {
+      return;
+    }
+    lifted = false;
+    card.classList.remove("is-lifted");
+    const host = card.closest?.(".list, .grid, .row-of-books");
+    host?.classList.remove("has-lift");
+    let prev = card.previousElementSibling;
+    let next = card.nextElementSibling;
+    prev?.classList.remove("lift-parted-up");
+    next?.classList.remove("lift-parted-down");
+    prev = null;
+    next = null;
+  };
+  if (typeof card.addEventListener !== "function") {
+    return;
+  }
+  card.addEventListener("pointerdown", (event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType === "mouse") {
+      return;
+    }
+    fromX = pointer.clientX;
+    fromY = pointer.clientY;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (!canMove()) {
+        return;
+      }
+      lifted = true;
+      card.classList.add("is-lifted");
+      const host = card.closest?.(".list, .grid, .row-of-books");
+      host?.classList.add("has-lift");
+      card.previousElementSibling?.classList.add("lift-parted-up");
+      card.nextElementSibling?.classList.add("lift-parted-down");
+    }, 180);
+  });
+  card.addEventListener("pointermove", (event) => {
+    const pointer = event as PointerEvent;
+    if (Math.hypot(pointer.clientX - fromX, pointer.clientY - fromY) > 12) {
+      drop();
+    }
+  });
+  card.addEventListener("pointerup", drop);
+  card.addEventListener("pointercancel", drop);
+  card.addEventListener("pointerleave", drop);
+}
+
+/// 6. Stacked toasts pile up; the stack is expanded with a class.
+export function wireToastStack(stack: HTMLElement): void {
+  if (stack.dataset.stackWired === "true") {
+    return;
+  }
+  stack.dataset.stackWired = "true";
+  stack.addEventListener("pointerdown", () => {
+    stack.classList.add("is-expanded");
+    window.setTimeout(() => stack.classList.remove("is-expanded"), 2400);
+  });
+}
+
+export function countToastStack(stack: HTMLElement): void {
+  const count = stack.querySelectorAll(".ctl-toast:not(.is-leaving)").length;
+  stack.dataset.count = String(count);
+  stack.classList.toggle("is-piled", count > 1);
+}
+
+/// 7. Swipe actions for touch rows: the row moves and the real action
+/// stretches in behind it. A mouse row keeps its normal click.
+export interface SwipeAction {
+  label: string;
+  danger?: boolean;
+  run: () => void;
+}
+
+export function wireSwipe(host: HTMLElement, row: HTMLElement, actions: SwipeAction[]): void {
+  if (!host || !row || actions.length === 0) {
+    return;
+  }
+  host.classList.add("swipe-host");
+  const layer = document.createElement("div");
+  layer.className = "swipe-actions";
+  for (const action of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `swipe-action${action.danger ? " is-danger" : ""}`;
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      close(false);
+      action.run();
+    });
+    layer.append(button);
+  }
+  host.insertBefore(layer, row);
+  const width = Math.min(112, Math.max(78, actions.length * 82));
+  let startX = 0;
+  let startY = 0;
+  let baseX = 0;
+  let dx = 0;
+  let swiping = false;
+  let suppress = false;
+  const set = (p: number) => {
+    host.style.setProperty("--swipe", String(clamp(p, 0, 1)));
+    host.style.setProperty("--swipe-w", `${width}px`);
+  };
+  const close = (animate = true) => {
+    host.classList.remove("is-open", "is-dragging");
+    host.classList.toggle("no-swipe-motion", !animate);
+    set(0);
+    window.setTimeout(() => host.classList.remove("no-swipe-motion"), 180);
+  };
+  set(0);
+  row.addEventListener("pointerdown", (event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType === "mouse" || pointer.pointerType === "pen") {
+      return;
+    }
+    startX = pointer.clientX;
+    startY = pointer.clientY;
+    baseX = host.classList.contains("is-open") ? -width : 0;
+    dx = baseX;
+    swiping = false;
+    suppress = false;
+  });
+  row.addEventListener("pointermove", (event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType === "mouse" || pointer.pointerType === "pen") {
+      return;
+    }
+    const moveX = pointer.clientX - startX;
+    const moveY = pointer.clientY - startY;
+    if (!swiping) {
+      if (Math.abs(moveX) < 8 || Math.abs(moveY) > Math.abs(moveX)) {
+        return;
+      }
+      swiping = true;
+      host.classList.add("is-dragging");
+    }
+    dx = clamp(baseX + moveX, -width, 0);
+    suppress = true;
+    set(-dx / width);
+  });
+  const finish = () => {
+    if (!swiping) {
+      return;
+    }
+    swiping = false;
+    host.classList.remove("is-dragging");
+    const open = -dx > width * 0.36;
+    host.classList.toggle("is-open", open);
+    set(open ? 1 : 0);
+    window.setTimeout(() => {
+      suppress = false;
+    }, 60);
+  };
+  row.addEventListener("pointerup", finish);
+  row.addEventListener("pointercancel", () => {
+    swiping = false;
+    host.classList.remove("is-dragging");
+    if (host.classList.contains("is-open")) {
+      set(1);
+    } else {
+      set(0);
+    }
+  });
+  row.addEventListener(
+    "click",
+    (event) => {
+      if (suppress) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (host.classList.contains("is-open")) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    },
+    true,
+  );
+}
+
+/// 8. Saved confirmations draw a circle and a tick. The state is already
+/// saved; only the mark draws itself.
+export function markSaved(element: HTMLElement, text: string): void {
+  element.replaceChildren();
+  const mark = document.createElement("span");
+  mark.className = "check-draw";
+  mark.setAttribute("aria-hidden", "true");
+  const ring = document.createElement("span");
+  ring.className = "check-ring";
+  const tick = document.createElement("span");
+  tick.className = "check-tick";
+  tick.append(document.createElement("span"), document.createElement("span"));
+  mark.append(ring, tick);
+  element.append(mark, document.createTextNode(text));
+}
+
+/// 9. Horizontal cover row depth: the centred card is sharp, the side cards
+/// step back and blur.
+export function wireCarouselDepth(row: HTMLElement): void {
+  if (!row || !canMove()) {
+    return;
+  }
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const cards = Array.from(row.children) as HTMLElement[];
+    if (cards.length < 2) {
+      return;
+    }
+    const own = row.getBoundingClientRect();
+    if (!own.width || row.scrollWidth <= row.clientWidth + 4) {
+      for (const card of cards) {
+        card.style.transform = "";
+        card.style.filter = "";
+        card.style.opacity = "";
+      }
+      return;
+    }
+    const centre = own.left + own.width / 2;
+    for (const card of cards) {
+      const box = card.getBoundingClientRect();
+      const at = box.left + box.width / 2;
+      const distance = clamp(Math.abs(at - centre) / (own.width / 2), 0, 1);
+      const eased = distance * distance;
+      card.style.transform = `scale(${(1 - eased * 0.1).toFixed(3)})`;
+      card.style.filter = `blur(${(eased * 1.6).toFixed(2)}px)`;
+      card.style.opacity = `${(1 - eased * 0.22).toFixed(3)}`;
+    }
+  };
+  const schedule = () => {
+    if (frame || typeof window.requestAnimationFrame !== "function") {
+      return;
+    }
+    frame = window.requestAnimationFrame(paint);
+  };
+  row.classList.add("is-carousel");
+  row.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule);
+  schedule();
+  paint();
+}
+
+/// 10. A deleted row folds away and the list closes the gap after it.
+export function collapseRow(element: Element | null, done: () => void): void {
+  const node = element as HTMLElement | null;
+  if (!node || !canMove() || !node.classList) {
+    done();
+    return;
+  }
+  try {
+    node.classList.add("is-collapsing");
+    window.setTimeout(() => {
+      node.classList.add("is-collapsed");
+      done();
+    }, 190);
+  } catch {
+    done();
+  }
+}

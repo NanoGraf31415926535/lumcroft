@@ -31,7 +31,7 @@ import type { PageHandlers, PageState } from "./pages/mod";
 import type { BookRating, CatalogBook, LibraryEntry, Settings } from "./types";
 import { messageDialog } from "./controls";
 import { liftCover, settleCover } from "./motion";
-import { skeletonHandoff } from "./transitions";
+import { collapseRow, skeletonHandoff } from "./transitions";
 import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
 import { publisherCatalogFromServer } from "./publisher-api";
@@ -452,6 +452,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
           if (route === "book") {
             route = "library";
           }
+          if (route === "library") {
+            const row = Array.from(shell.querySelectorAll<HTMLElement>("[data-path]")).find(
+              (node) => node.dataset.path === path,
+            );
+            collapseRow(row ?? null, () => paint());
+            return;
+          }
           paint();
         })
         .catch((error) => {
@@ -491,8 +498,8 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
           state.notice = errorMessage(error);
         });
     },
-    setTheme: (theme) => {
-      void applyTheme(theme);
+    setTheme: (theme, origin) => {
+      void applyTheme(theme, origin ?? null);
     },
     setName: (name) => {
       void api
@@ -534,9 +541,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
   };
 
-  const applyTheme = async (theme: string) => {
+  const applyTheme = async (theme: string, origin: Element | null = null) => {
     // One theme paints the whole app at once, before the shelf is asked.
-    paintTheme(theme);
+    paintTheme(theme, origin);
     try {
       const settings = await saveReaderSettings({
         ...state.settings,

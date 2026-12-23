@@ -5,7 +5,7 @@
 // own pieces: the theme palette, the icons and the type scale.
 
 import { icon, ICON_SIZE } from "../icons";
-import { magnetize } from "../transitions";
+import { decodeText, magnetize } from "../transitions";
 import type { IconName } from "../icons";
 import { ACCOUNT_REASON, FORMAT_SENTENCE, SYNC_SENTENCE } from "../sync-copy";
 import { readerDemo } from "./demo";
@@ -218,9 +218,9 @@ export function landingPage(): HTMLElement {
   const hero = el("section", "site-hero");
   const words = el("div", "hero-words");
   words.append(el("p", "hero-kicker", "Free and open source reader"));
-  words.append(
-    el("h1", "hero-title", "Pagefold. Any file or web page, read like a book."),
-  );
+  const heroTitle = el("h1", "hero-title", "Pagefold. Any file or web page, read like a book.");
+  words.append(heroTitle);
+  decodeText(heroTitle, heroTitle.textContent ?? "");
   words.append(
     el(
       "p",

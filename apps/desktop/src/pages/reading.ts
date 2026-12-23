@@ -12,6 +12,7 @@ import type { ReadingSession, ReadingStatsDay } from "../types";
 import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import { live } from "../platform";
+import { setOdometer } from "../transitions";
 
 const COUNTS_NOTE =
   "Time counts only while the reader is open and the window is focused, in whole seconds. It is saved every 30 seconds and when the reader closes. Each page turn counts as one page. A book counts as finished when you reach its end card. This week starts on Monday; this month starts on the first.";
@@ -20,11 +21,13 @@ const STORAGE_NOTE = "Reading stats are kept with your shelf in your account.";
 
 function stat(label: string, value: string, note: string): HTMLElement {
   const card = element("div", "reading-stat");
+  const valueEl = element("p", "reading-stat-value");
   card.append(
     element("p", "reading-stat-label", label),
-    element("p", "reading-stat-value", value),
+    valueEl,
     element("p", "reading-stat-note", note),
   );
+  setOdometer(valueEl, value, true);
   return card;
 }
 

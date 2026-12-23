@@ -5,6 +5,7 @@ import { emptyDrawing } from "../empty-drawing";
 import { firstFiveCard, firstFiveDismissed } from "../first-five";
 import { icon, ICON_SIZE } from "../icons";
 import { liftCover } from "../motion";
+import { wireCarouselDepth } from "../transitions";
 import { SYNC_SENTENCE } from "../sync-copy";
 import { element, greeting, percentOf, coverOf, bookButton, displayAuthor } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
@@ -153,6 +154,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     row.append(bookButton(entry, handlers));
   }
   section.append(row);
+  wireCarouselDepth(row);
   page.append(section);
 
   const count = state.books.length;

@@ -47,7 +47,7 @@ export interface PageHandlers {
   saveSettings: (settings: Settings) => void;
   /// Save the chosen interface language in the account settings.
   setLanguage?: (language: LanguageCode) => void;
-  setTheme: (theme: string) => void;
+  setTheme: (theme: string, origin?: Element | null) => void;
   setName: (name: string) => void;
   goStore: () => void;
   goLibrary: () => void;

@@ -13,7 +13,7 @@ import { element, bookButton, coverOf, percentOf, sourceMark, formatOf, displayA
 import type { PageHandlers, PageState } from "./mod";
 import type { Sort } from "../shelf-order";
 import { listBox, openContextMenu } from "../controls";
-import { createTabPill } from "../transitions";
+import { createTabPill, wireDragLift, wireSwipe } from "../transitions";
 import type { MenuItem } from "../controls";
 import { bookMenuRows } from "../book-menu";
 import type { BookAction } from "../book-menu";
@@ -48,6 +48,7 @@ function bookMenu(
 
 /** A long press on a touch screen opens the same menu as a right click. */
 function longPress(node: HTMLElement, entry: LibraryEntry, handlers: PageHandlers): void {
+  wireDragLift(node);
   let timer = 0;
   let opened = false;
   let fromX = 0;
@@ -411,6 +412,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
     for (const entry of books) {
       if (view === "grid") {
         const wrapper = element("div");
+        wrapper.dataset.path = entry.path;
         wrapper.append(bookButton(entry, handlers));
         wrapper.addEventListener("contextmenu", (event) => {
           event.preventDefault();
@@ -421,6 +423,7 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
       } else {
         const row = element("button", "list-item");
         row.type = "button";
+        row.dataset.path = entry.path;
         row.append(coverOf(entry), element("span", "card-title", entry.title));
         const author = element("span", "card-author", displayAuthor(entry));
         const mark = sourceMark(entry);
@@ -442,7 +445,13 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
           bookMenu(event.clientX, event.clientY, entry, handlers, row);
         });
         longPress(row, entry, handlers);
-        results.append(row);
+        const host = element("div", "swipe-host");
+        host.dataset.path = entry.path;
+        host.append(row);
+        wireSwipe(host, row, [
+          { label: "Remove", danger: true, run: () => handlers.removeBook(entry.path) },
+        ]);
+        results.append(host);
       }
     }
   };

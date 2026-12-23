@@ -6,7 +6,7 @@ import { api, errorMessage } from "../api";
 import { countsText } from "../counts";
 import { currentLanguage, languageInfo, validLanguage } from "../i18n";
 import { icon, ICON_SIZE } from "../icons";
-import { magnetize, setButtonProgress } from "../transitions";
+import { decodeText, magnetize, markSaved, setButtonProgress } from "../transitions";
 import { openShareSheet } from "../share-book";
 import type { Block, CatalogBook, Chapter, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
 import { element } from "./mod";
@@ -191,7 +191,9 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   const format = /\.pdf(?:\?|$)/i.test(book.download_url) ? "PDF" : "EPUB";
   const kicker = [format, languageName(book.language)].filter(Boolean).join(" · ");
   body.append(element("p", "details-kicker", kicker));
-  body.append(element("h1", "details-title", book.title));
+  const titleEl = element("h1", "details-title", book.title);
+  body.append(titleEl);
+  decodeText(titleEl, book.title);
   if (author) {
     body.append(element("p", "details-author", author));
   }
@@ -300,7 +302,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
       entry = saved;
       inLibrary = true;
       handlers.storeAdded(saved);
-      status.textContent = "Added to your library.";
+      markSaved(status, "Added to your library.");
       paintActions();
       if (openAfter) {
         handlers.openEntry(saved);
@@ -531,7 +533,9 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
     .filter(Boolean)
     .join(" · ");
   body.append(element("p", "details-kicker", kicker));
-  body.append(element("h1", "details-title", book.title));
+  const pubTitleEl = element("h1", "details-title", book.title);
+  body.append(pubTitleEl);
+  decodeText(pubTitleEl, book.title);
   const author = (book.authors ?? []).join(", ");
   if (author) body.append(element("p", "details-author", author));
   const publisherLine = element(
@@ -636,6 +640,10 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   };
 
   const setStatus = (text: string, link?: { label: string; href: string }) => {
+    if (!link && /^Added to your library/.test(text)) {
+      markSaved(status, text);
+      return;
+    }
     status.replaceChildren(document.createTextNode(text));
     if (link) {
       status.append(document.createTextNode(" "));

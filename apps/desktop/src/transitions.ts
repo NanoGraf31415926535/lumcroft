@@ -999,8 +999,8 @@ export function markSaved(element: HTMLElement, text: string): void {
 }
 
 /// 9. Horizontal cover row depth: the card at the leading edge is sharp, the
-/// side cards step back and blur. The first card starts sharp at rest, and the
-/// last card turns sharp when the row reaches its end.
+/// side cards step back and blur. The trailing gap in the row lets every
+/// cover, including the last one, stop at the leading edge and take focus.
 export function wireCarouselDepth(row: HTMLElement): void {
   if (!row || !canMove()) {
     return;
@@ -1028,17 +1028,13 @@ export function wireCarouselDepth(row: HTMLElement): void {
     const centres = boxes.map((box) => box.left + box.width / 2);
     const halfCard = (cards[0]!.offsetWidth || boxes[0]!.width) / 2;
     const anchor = rtl ? own.right - padStart - halfCard : own.left + padStart + halfCard;
-    const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
-    const atEnd = maxScroll > 0 && row.scrollLeft >= maxScroll - 2;
-    let active = cards.length - 1;
-    if (!atEnd) {
-      let best = Infinity;
-      for (let index = 0; index < centres.length; index += 1) {
-        const gap = Math.abs(centres[index]! - anchor);
-        if (gap < best) {
-          best = gap;
-          active = index;
-        }
+    let active = 0;
+    let best = Infinity;
+    for (let index = 0; index < centres.length; index += 1) {
+      const gap = Math.abs(centres[index]! - anchor);
+      if (gap < best) {
+        best = gap;
+        active = index;
       }
     }
     const focus = centres[active]!;
@@ -1057,6 +1053,9 @@ export function wireCarouselDepth(row: HTMLElement): void {
     }
     frame = window.requestAnimationFrame(paint);
   };
+  if (row.children.length < 2) {
+    return;
+  }
   row.classList.add("is-carousel");
   row.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);

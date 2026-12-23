@@ -2064,16 +2064,26 @@ textarea::placeholder {
 
 /* 9. Carousel depth: the horizontal cover row, with the sides receding. */
 .row-of-books.is-carousel {
+  --carousel-card: clamp(150px, 23vw, 190px);
   display: flex;
   gap: var(--space-xl);
   overflow-x: auto;
   padding: 4px 2px var(--space-lg);
-  scroll-snap-type: x proximity;
+  scroll-padding-inline: 2px;
+  scroll-snap-type: x mandatory;
   scrollbar-width: thin;
 }
 
+/* The trailing gap lets every cover stop at the leading edge. Without it the
+   last cover fills the row and the cover before it never takes focus. */
+.row-of-books.is-carousel::after {
+  content: "";
+  flex: 0 0 calc(100% - var(--carousel-card) - var(--space-xl));
+  pointer-events: none;
+}
+
 .row-of-books.is-carousel > .book-card {
-  flex: 0 0 clamp(150px, 23vw, 190px);
+  flex: 0 0 var(--carousel-card);
   width: auto;
   scroll-snap-align: start;
   transform-origin: center center;

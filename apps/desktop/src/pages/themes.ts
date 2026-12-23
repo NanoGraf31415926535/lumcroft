@@ -60,6 +60,7 @@ export function themesPage(state: PageState, handlers: PageHandlers): HTMLElemen
 
     card.append(preview, element("p", "theme-name", theme.label));
     card.append(element("p", "theme-note", theme.note));
+    // The theme changes at once and the ink wipe spreads from this card.
     card.addEventListener("click", () => handlers.setTheme(theme.name, card));
     grid.append(card);
   }

@@ -80,6 +80,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -135,9 +136,9 @@ async function call(
 }
 
 async function newAccount(email: string, password: string, ip: string): Promise<Response> {
-  const made = await call("/v1/auth/register", { body: { email, password }, ip });
+  const made = await call("/v1/auth/register", { body: { age_13: true, email, password }, ip });
   assert.equal(made.status, 200);
-  const signed = await call("/v1/auth/login", { body: { email, password }, ip });
+  const signed = await call("/v1/auth/login", { body: { age_13: true, email, password }, ip });
   assert.equal(signed.status, 200);
   return signed.response;
 }
@@ -181,7 +182,7 @@ test("a session token is 32 random bytes and only its hash is kept", async () =>
 
 test("register, sign in, me, sign out: the old cookie stops working", async () => {
   const created = await call("/v1/auth/register", {
-    body: { email: "Reader@Example.com", password: "correct horse battery" },
+    body: { age_13: true, email: "Reader@Example.com", password: "correct horse battery" },
     ip: "198.51.100.1",
   });
   assert.equal(created.status, 200);
@@ -261,11 +262,11 @@ test("an unknown email gives the same answer as a wrong password", async () => {
 
 test("creating the same email twice gives the same answer", async () => {
   const first = await call("/v1/auth/register", {
-    body: { email: "same@example.com", password: "a long password one" },
+    body: { age_13: true, email: "same@example.com", password: "a long password one" },
     ip: "198.51.100.4",
   });
   const second = await call("/v1/auth/register", {
-    body: { email: "same@example.com", password: "a long password two" },
+    body: { age_13: true, email: "same@example.com", password: "a long password two" },
     ip: "198.51.100.5",
   });
   assert.equal(first.status, 200);
@@ -281,7 +282,7 @@ test("creating the same email twice gives the same answer", async () => {
 
 test("a short password gets one plain sentence", async () => {
   const short = await call("/v1/auth/register", {
-    body: { email: "short@example.com", password: "ninechars" },
+    body: { age_13: true, email: "short@example.com", password: "ninechars" },
     ip: "198.51.100.6",
   });
   assert.equal(short.status, 400);
@@ -309,7 +310,7 @@ test("the sixth account creation from one address in an hour is refused", async 
   let sentence = "";
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const answer = await call("/v1/auth/register", {
-      body: { email: `many${String(attempt)}@example.com`, password: "a long password here" },
+      body: { age_13: true, email: `many${String(attempt)}@example.com`, password: "a long password here" },
       ip: "203.0.113.9",
     });
     last = answer.status;

@@ -193,6 +193,7 @@ export function signInStatus(
   for (const [label, href] of [
     ["Help", "/help.html"],
     ["Privacy", "/privacy.html"],
+    ["Terms", "/terms.html"],
     ["Contact", "/contact.html"],
   ] as const) {
     const link = el("a", "account-foot-link", label);
@@ -294,6 +295,18 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   }
   roleField.append(roleChoices);
 
+  // Age check: Pagefold is for people aged 13 and over. The box is needed to
+  // create an account, and the Worker refuses a request without it.
+  const ageField = el("label", "account-field account-age-field");
+  ageField.hidden = true;
+  const ageBox = el("input", "account-age-box");
+  ageBox.type = "checkbox";
+  ageBox.name = "age_13";
+  ageBox.id = "account-age-13";
+  ageField.append(ageBox, el("span", "account-label", "I am 13 years old or older"));
+  const ageHint = el("span", "account-hint", "Pagefold is for people aged 13 and over. Read the Terms for the rules.");
+  ageField.append(ageHint);
+
   const codeField = el("label", "account-field");
   codeField.hidden = true;
   codeField.append(el("span", "account-label", "Six digit code"));
@@ -318,7 +331,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   submit.type = "submit";
   submit.dataset.tone = "primary";
 
-  form.append(emailField, passwordField, passwordHint, roleField, codeField, waiting, error, submit);
+  form.append(emailField, passwordField, passwordHint, roleField, ageField, codeField, waiting, error, submit);
 
   const switchMode = el("button", "account-link", "Create an account");
   switchMode.type = "button";
@@ -368,7 +381,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   for (const [label, href] of [
     ["Help", "/help.html"],
     ["Privacy", "/privacy.html"],
-    ["Terms", "/privacy.html"],
+    ["Terms", "/terms.html"],
   ] as const) {
     const link = el("a", "account-foot-link", label);
     link.href = href;
@@ -441,6 +454,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
     trouble.hidden = codeMode || resetMode;
     emailField.hidden = codeMode || resetMode;
     roleField.hidden = !creating || codeMode || resetMode;
+    ageField.hidden = !creating || codeMode || resetMode;
     codeField.hidden = !codeMode || resetMode;
     submit.textContent = resetMode
       ? "Save new password"
@@ -552,6 +566,11 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
       if ((creating || resetMode) && secret.length < 10) {
         say("That password is too short. Use at least 10 characters.");
         password.focus();
+        return;
+      }
+      if (creating && !ageBox.checked) {
+        say("Pagefold is for people aged 13 and over. Confirm your age to create an account.");
+        ageBox.focus();
         return;
       }
       if (!creating && !codeMode && !secret) {

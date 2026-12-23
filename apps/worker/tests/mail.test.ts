@@ -196,9 +196,9 @@ async function accountFor(
   password: string,
 ): Promise<{ cookie: string; userId: string }> {
   const ip = nextIp();
-  const made = await call("/v1/auth/register", { body: { email, password }, ip, env: {} });
+  const made = await call("/v1/auth/register", { body: { age_13: true, email, password }, ip, env: {} });
   assert.equal(made.status, 200, JSON.stringify(made.body));
-  const signed = await call("/v1/auth/login", { body: { email, password }, ip, env: {} });
+  const signed = await call("/v1/auth/login", { body: { age_13: true, email, password }, ip, env: {} });
   assert.equal(signed.status, 200, JSON.stringify(signed.body));
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip, env: {} });
   const user = me.body.user as { id: string };

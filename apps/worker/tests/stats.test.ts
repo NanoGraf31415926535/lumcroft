@@ -66,6 +66,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -119,13 +120,13 @@ async function call(
 async function signIn(email: string, ip: string, password = "a reading stats password"): Promise<string> {
   const made = await call("/v1/auth/register", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: `${ip}.1`,
   });
   assert.equal(made.status, 200);
   const signed = await call("/v1/auth/login", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: `${ip}.2`,
   });
   assert.equal(signed.status, 200);

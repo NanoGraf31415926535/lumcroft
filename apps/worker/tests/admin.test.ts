@@ -33,6 +33,7 @@ const migrations = [
     "0016_accounting.sql",
     "0017_mail.sql",
   "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
 ];
 
 let pg: PGlite;
@@ -135,7 +136,7 @@ async function accountFor(
   admin = false,
 ): Promise<{ cookie: string; userId: string; login: Record<string, unknown> }> {
   const ip = nextIp();
-  const made = await call("/v1/auth/register", { body: { email, password }, ip });
+  const made = await call("/v1/auth/register", { body: { age_13: true, email, password }, ip });
   assert.equal(made.status, 200);
   if (admin) {
     await pg.query(
@@ -143,7 +144,7 @@ async function accountFor(
       [email],
     );
   }
-  const signed = await call("/v1/auth/login", { body: { email, password }, ip });
+  const signed = await call("/v1/auth/login", { body: { age_13: true, email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call("/v1/auth/me", { cookie: cookieOf(signed.response), ip });
   assert.equal(me.status, 200);

@@ -267,6 +267,7 @@ impl AuthClient {
             Some(&serde_json::json!({
                 "email": email.trim(),
                 "password": password,
+                "age_13": true,
             })),
         )?;
         if reply.status != 200 {

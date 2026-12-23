@@ -72,6 +72,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -142,7 +143,7 @@ test("a book added by the desktop through the shelf route shows in the browser",
   const password = "a synced shelf password";
   const made = await call("/v1/auth/register", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: "10.7.0.1",
   });
   assert.equal(made.status, 200);
@@ -150,7 +151,7 @@ test("a book added by the desktop through the shelf route shows in the browser",
   // The desktop signs in and keeps the Bearer token.
   const desktopSignIn = await call("/v1/auth/login", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: "10.7.0.2",
   });
   assert.equal(desktopSignIn.status, 200);
@@ -210,7 +211,7 @@ test("a book added by the desktop through the shelf route shows in the browser",
   // shelf through its own cookie route and its own web shelf mapping.
   const webSignIn = await call("/v1/auth/login", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: "10.7.0.3",
   });
   assert.equal(webSignIn.status, 200);
@@ -237,7 +238,7 @@ test("a book added by the desktop through the shelf route shows in the browser",
   const otherEmail = `sync-other-${Date.now()}@example.test`;
   const other = await call("/v1/auth/register", {
     method: "POST",
-    body: { email: otherEmail, password },
+    body: { age_13: true, email: otherEmail, password },
     ip: "10.7.1.1",
   });
   assert.equal(other.status, 200);
@@ -256,13 +257,13 @@ test("web settings, appearance and store text survive the database round trip", 
   const password = "a web settings password";
   const registered = await call("/v1/auth/register", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: "10.8.0.1",
   });
   assert.equal(registered.status, 200);
   const signedIn = await call("/v1/auth/login", {
     method: "POST",
-    body: { email, password },
+    body: { age_13: true, email, password },
     ip: "10.8.0.2",
   });
   assert.equal(signedIn.status, 200);

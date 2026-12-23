@@ -83,7 +83,8 @@ export async function authRegister(
 ): Promise<string> {
   const answer = await call("/v1/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password, role: role === "publisher" ? "publisher" : "reader" }),
+    // The sign-up form asks the person to confirm they are 13 or older.
+    body: JSON.stringify({ email, password, age_13: true, role: role === "publisher" ? "publisher" : "reader" }),
   });
   if (answer.status !== 200) {
     throw new Error(sentenceOf(answer.body, answer.status));

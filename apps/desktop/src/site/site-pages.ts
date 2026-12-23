@@ -7,6 +7,7 @@ import { developerPage } from "./developer";
 import { mountFrame } from "./frame";
 import type { SitePage } from "./frame";
 import { privacyPage } from "./privacy";
+import { termsPage } from "./terms";
 import { initLanguage } from "../i18n";
 import { revealPage } from "../page-ready";
 
@@ -66,6 +67,9 @@ if (root) {
   } else if (name === "privacy") {
     page = privacyPage();
     active = "privacy";
+  } else if (name === "terms") {
+    page = termsPage();
+    active = "terms";
   } else if (name === "developer") {
     page = developerPage();
     active = "developer";

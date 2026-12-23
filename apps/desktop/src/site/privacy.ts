@@ -1,8 +1,8 @@
 // The Privacy page: what Pagefold stores, who processes it, and how to erase it.
 //
-// Every sentence here matches what the code does: the shelf lives in Neon
-// Postgres behind the Worker, the session belongs to our own sign in, and the site is
-// served by Cloudflare Pages. There are no adverts and no trackers.
+// Every sentence here matches what the code does: the shelf and sign in live
+// in Neon Postgres behind the Cloudflare Worker, the site is served by
+// Cloudflare Pages, and there are no adverts and no tracking scripts.
 
 import { SITE } from "./frame";
 
@@ -30,44 +30,71 @@ const PARTS: Part[] = [
   {
     title: "What Pagefold stores",
     lines: [
-      "Your shelf, in a database: the books you added, their title and author, where you stopped, your reading sessions, your collections, your ratings and your reader settings. The shelf is kept in Neon Postgres, not on your computer.",
-      "Your sign-in session, kept as a hashed token in our own database. Your password is stored only as a slow hash with a salt, and the session cookie is not readable by scripts on the page.",
-      "A theme choice and a few interface choices, kept in your browser. These stay on your device.",
+      "Your account: your email address, a slow hash of your password with a salt, your account type (reader or publisher), a publisher display name if you set one, your email notification switch, and the times of your account creation and last sign in. The live site is https://pagefold-23p.pages.dev.",
+      "Your sign in: a hash of your session token, hashes of any six digit sign in code, and hashes of any password reset link. Pagefold never keeps the raw token or code.",
+      "Your shelf: the books you add (id, title, author, format, location, source, dates, cover address, collections and store data), collections, reading positions, highlights and notes (including their text and character range), bookmarks, ratings and rating notes, reading sessions, saved web pages (address, title and text), reader settings, chosen copies, and daily reading stats (day, seconds, pages and books finished).",
+      "If you publish books: the book details, the EPUB or PDF file, the cover image, the extracted text and preview, the word count, the price in pence, your Reddit feedback consent, and the date you accepted the publisher terms.",
+      "Purchases and payouts: for a paid book, the Stripe Checkout session and payment ids, amount, currency, card fee, refund id, status and dates, with a snapshot of the book title and publisher name. For a publisher payout, the month, status, reference and paid date.",
+      "Notifications: your notices, their read state, and the time they were emailed.",
+      "Rate limit counters: your IP address and a counter, kept in Postgres for at most two days. Pagefold does not store your user agent. The IP address is used only to stop abuse and to keep the free services inside their limits.",
+      "On your device only: your theme choice and language choice in browser storage. Your own EPUB or PDF files stay on the device where you opened them.",
     ],
   },
   {
-    title: "Who processes it",
+    title: "Caches that are not tied to your account",
     lines: [
-      "Pagefold signs you in itself, with your email address and a password. The account and its hashed password live in the same database.",
-      "Neon keeps the shelf database, with one row set for each account, separated by row level security.",
-      "Cloudflare serves the site and runs the small service that reads and writes the shelf.",
-      "No other company receives your books or your reading.",
+      "Translation cache: the hash of a paragraph, its source and target language, the translated text, and the detected language.",
+      "AI cache: the hash of a task, model name and text, the answer, and the time it was made.",
+      "Book caches: Open Library book descriptions and edition language counts, and public reader talk posts from Reddit and Hacker News, kept with the book title, author and language for up to seven days.",
+      "Store index: public book details and cover addresses from the free book sources, shipped with the site. No account data is in these caches or in the store index.",
     ],
   },
   {
-    title: "What leaves Pagefold",
+    title: "Who processes data, and what each one receives",
     lines: [
-      "Translated text goes to a translation service. Pagefold sends the chapter through its own service first, which passes it to Google Translate; if that is unavailable, the browser asks Google Translate directly.",
-      "Dictionary words go to dictionaryapi.dev, and the answer is kept on your device for next time.",
-      "Reddit comments load only when you allow them: on a public-domain store book when reader talk loads, and for a publisher book only when the publisher allowed Reddit feedback.",
-      "The Ask AI panel sends the passage or question you give it through Pagefold's AI service.",
-      "A pasted web page is fetched by Pagefold's fetch service. A store download comes from the book's public source.",
+      "Cloudflare Pages and Cloudflare Workers: serve the site and run the shelf, fetch, email and AI service. Cloudflare sees each request: your IP address, browser details and the address you open. The Pages proxy passes your IP address to the shelf Worker for rate limits.",
+      "Neon Postgres: keeps the database described above. The database address is a Worker secret and never reaches a browser.",
+      "Brevo, with Resend as a fallback: send account and notification emails (welcome, sign in code, password reset, new sign in or password change notice, and notifications). They receive your email address and the email content.",
+      "Stripe: handles paid book payments and refunds. Stripe receives your email address and payment details for the Checkout, and sends Pagefold the payment status, ids, amount, currency and fee. Pagefold never sees your full card number. Book purchases are one-time payments. There is no subscription and no recurring charge.",
+      "Telegram: if you choose Telegram on the Contact page, the Worker sends your name, reply email if you give one, and your message to the developer's private Telegram chat. Telegram and the developer then hold that message.",
+      "Formspree: if you choose email on the Contact page, your name, reply email if you give one, and your message go to Formspree, which forwards them to the developer's mailbox.",
+      "Google Translate and MyMemory: receive the book text you ask to translate, with language codes, through the Pagefold Worker. If the Worker translation is unavailable, the browser can ask Google Translate directly, and then Google also sees your IP address.",
+      "Groq, through Pagefold's own AI proxy: receives the text and task you send to Ask AI (for example summarise or explain). The request carries no account email. The proxy is a Cloudflare Worker and holds the Groq key.",
+      "Open Library: receives the book title and author searched for the About section and edition language count. Reddit and Hacker News (Algolia): receive the book title and author searched for reader talk. None of these lookups include your account email.",
+      "Project Gutenberg, Internet Archive, Standard Ebooks and Ebooks libres et gratuits: when you download a free store book, the Pagefold Worker asks the source for the file. The source sees the Worker, not your IP address.",
+      "Bing, Mwmbl and Wikipedia: receive the words you type in the Pagefold web search, through the fetch Worker. A web page you paste is fetched by the same Worker; the site you open sees the Worker, not your IP address.",
+      "dictionaryapi.dev: receives the word you look up from your browser, and the answer is kept on your device for next time.",
+      "GitHub: Pagefold links to its public repository and licence. No personal data is sent to GitHub by those links.",
+      "Read aloud uses the voices that your browser or device provides. Pagefold has no speech service of its own.",
     ],
   },
   {
     title: "What Pagefold does not do",
     lines: [
-      "There are no adverts and no trackers, and no data is sold or shared for marketing. Cloudflare, the host, may count visits without cookies.",
-      "No tracker follows you from another site. The page loads its own files and the fonts that come with it.",
-      "A book you open from your own files is kept on the device where you opened it and is not copied to another device. Store books and saved pages live with your account.",
+      "There are no adverts and no trackers. Pagefold has no Meta pixel, no Google Analytics, no tag manager and no other third party tracking script. No data is sold or shared for marketing.",
+      "The only cookie Pagefold sets is the sign in cookie, pagefold_session. It is HttpOnly, Secure and SameSite=Lax, and scripts on the page cannot read it. The site uses no advertising or analytics cookies.",
+      "Pagefold accounts are for people aged 13 and over. Pagefold keeps no ads and no tracking for anyone, including adults.",
+      "If a publisher is under 18, a parent or guardian must agree to the publisher terms and the paid book sales on their behalf.",
     ],
   },
   {
-    title: "How to erase it",
+    title: "Paying for books and cancelling",
     lines: [
-      "Open Account in the app and choose Delete account. It calls DELETE /v1/me, which erases your shelf, your sign in and every session from the database.",
-      "Signing out deletes the session at once and clears the cookie.",
-      "Signing out ends the session at once. The shelf stays until you delete the account.",
+      "A paid book is a one-time purchase through Stripe Checkout. Pagefold has no subscriptions and no recurring charges, so there is nothing to cancel after a purchase.",
+      "Before you pay, Stripe Checkout shows the price in pounds sterling. The purchase is complete when Stripe confirms the payment.",
+      "If a paid book will not open or does not match its listing, write to " + SITE.email + " and Pagefold will look at a refund. A refund goes back through Stripe to the original payment method, and the paid book is then locked again.",
+      "Publisher sales are split 50/50 of net revenue after card fees and refunds, each month, as the publisher terms say.",
+    ],
+  },
+  {
+    title: "How to erase your account",
+    lines: [
+      "Open Account in the app and choose Delete account. It calls DELETE /api/v1/me and asks you to confirm first.",
+      "Deleting the account erases your shelf, saved pages, highlights, notes, bookmarks, ratings, reading sessions, reading stats, collections, settings, chosen copies, notifications, publisher terms acceptance and sign in sessions. It deletes your email address, password hash, publisher display name and notification setting, and any sign in codes or reset links.",
+      "A publisher book with no purchase history is deleted with its file, cover and text. A book with a purchase history stays unpublished for accounting, with its file, cover and extracted text removed.",
+      "Purchases and payouts that Stripe and tax rules need are kept without your personal details: amount, currency, dates, Stripe ids, status, book title, an anonymous random account id, and the publisher name replaced with Pagefold publisher. Your email address, name, password and book files are gone.",
+      "If you have paid sales or an unsettled payout as a publisher, Pagefold asks you to settle or refund them first so the accounting record stays correct.",
+      "Signing out deletes the session at once and clears the cookie. The shelf stays until you delete the account.",
     ],
   },
 ];
@@ -82,7 +109,7 @@ export function privacyPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "Plain words about the data Pagefold keeps, who keeps it, and how to remove it. Last changed 17 December 2026.",
+      "Plain words about the data Pagefold keeps, who receives it, and how to remove it. Last changed 23 December 2026.",
     ),
   );
   page.append(head);
@@ -102,8 +129,8 @@ export function privacyPage(): HTMLElement {
   const line = el("p");
   const mail = el("a", undefined, SITE.email);
   mail.href = `mailto:${SITE.email}`;
-  line.append(document.createTextNode("Artem Sakhniuk keeps Pagefold. Write to "), mail, document.createTextNode(" about anything on this page."));
-  contact.append(line, el("p", undefined, "Pagefold is free and open source. The code is public, so you can check each sentence above."));
+  line.append(document.createTextNode("Artem Sakhniuk keeps Pagefold. Write to "), mail, document.createTextNode(" about anything on this page, including a privacy question or a deletion request."));
+  contact.append(line, el("p", undefined, "Pagefold is free and open source. The code is public, so you can check each sentence above. Read the Terms for the rules of use."));
   body.append(contact);
 
   page.append(body);

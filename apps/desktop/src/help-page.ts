@@ -44,6 +44,26 @@ function textOfTopic(topic: ManualTopic): string {
   return parts.join(" ").toLowerCase();
 }
 
+/// Credits and licences for every font, icon and asset Pagefold ships.
+function creditsSection(): HTMLElement {
+  const section = el("section", "help-topic");
+  section.id = "credits";
+  section.dataset.topic = "credits";
+  section.append(el("h2", undefined, "Credits and licences"));
+  const lines = [
+    "Fonts: every face is shipped under the SIL Open Font Licence 1.1 (OFL-1.1), with the full text in public/fonts/OFL-1.1.txt. The faces are Newsreader, Source Serif, EB Garamond, Crimson, Libre Baskerville, Lora, Gentium, Bitter, Inter, IBM Plex Sans, IBM Plex Mono, Public Sans, Work Sans, JetBrains Mono, Atkinson Hyperlegible and OpenDyslexic. Each copyright holder is listed in public/fonts/LICENCES.md.",
+    "Icons: the 39 line icons in src/icons.ts were drawn for Pagefold and are part of the MIT licensed source. No third party icon set is used.",
+    "Logo, app icons and social image: the Pagefold wordmark, logo mark and app icons are original Pagefold artwork and are part of the MIT licensed repository. No stock images or music are included.",
+    "Free book store: the bundled index holds metadata and cover addresses from Standard Ebooks (CC0 1.0), Project Gutenberg (public domain in the United States, under the Project Gutenberg licence and trademark terms), Internet Archive (public domain, as marked on each item) and Ebooks libres et gratuits (public domain in France). Each entry shows its source, licence and licence link in the app. Book files are downloaded from the source, not stored by Pagefold. Standard Ebooks covers are CC0; other cover rights follow the source item.",
+    "Demo books in the app: the sample library uses public domain texts from Project Gutenberg, credited in the demo book details.",
+    "Open source software: Pagefold is MIT licensed. It uses open source packages and crates under their own permissive licences (MIT, Apache-2.0, BSD and ISC), including pdf.js (Apache-2.0), Tauri and its plugins (MIT or Apache-2.0), Vite (MIT), TypeScript (Apache-2.0), Neon serverless driver (Apache-2.0), PGlite (Apache-2.0) and Wrangler (MIT or Apache-2.0). The exact versions and licence files are in package-lock.json, Cargo.lock and node_modules on install.",
+  ];
+  for (const line of lines) {
+    section.append(el("p", undefined, line));
+  }
+  return section;
+}
+
 /// One topic of the manual: the heading, the why, the numbered steps and its tables.
 function topicSection(topic: ManualTopic): HTMLElement {
   const section = el("section", "help-topic");
@@ -153,6 +173,7 @@ if (root) {
     list.append(section);
   }
   body.append(list);
+  body.append(creditsSection());
 
   const paint = () => {
     const needle = input.value.trim().toLowerCase();

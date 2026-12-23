@@ -75,6 +75,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -144,9 +145,9 @@ const env: ApiEnv = {};
 
 async function accountFor(email: string, password: string): Promise<{ cookie: string; userId: string }> {
   const ip = nextIp();
-  const made = await call(env, "/v1/auth/register", { body: { email, password }, ip });
+  const made = await call(env, "/v1/auth/register", { body: { age_13: true, email, password }, ip });
   assert.equal(made.status, 200);
-  const signed = await call(env, "/v1/auth/login", { body: { email, password }, ip });
+  const signed = await call(env, "/v1/auth/login", { body: { age_13: true, email, password }, ip });
   assert.equal(signed.status, 200);
   const me = await call(env, "/v1/auth/me", { cookie: cookieOf(signed.response), ip });
   assert.equal(me.status, 200);
@@ -319,14 +320,14 @@ test("H1: the proxy client IP keeps a separate rate-limit bucket per visitor", a
   // Five sign-up tries from one visitor through the proxy fill that bucket.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const made = await call(proxyEnv, "/v1/auth/register", {
-      body: { email: `proxied-${String(attempt)}@example.com`, password: "a long proxied password" },
+      body: { age_13: true, email: `proxied-${String(attempt)}@example.com`, password: "a long proxied password" },
       ip: "10.0.0.1",
       headers: via("203.0.113.201"),
     });
     assert.equal(made.status, 200);
   }
   const sixth = await call(proxyEnv, "/v1/auth/register", {
-    body: { email: "proxied-6@example.com", password: "a long proxied password" },
+    body: { age_13: true, email: "proxied-6@example.com", password: "a long proxied password" },
     ip: "10.0.0.1",
     headers: via("203.0.113.201"),
   });
@@ -334,7 +335,7 @@ test("H1: the proxy client IP keeps a separate rate-limit bucket per visitor", a
 
   // Another visitor through the same proxy is not blocked.
   const other = await call(proxyEnv, "/v1/auth/register", {
-    body: { email: "proxied-other@example.com", password: "a long proxied password" },
+    body: { age_13: true, email: "proxied-other@example.com", password: "a long proxied password" },
     ip: "10.0.0.1",
     headers: via("203.0.113.202"),
   });
@@ -342,7 +343,7 @@ test("H1: the proxy client IP keeps a separate rate-limit bucket per visitor", a
 
   // A forged client IP header without the shared proof cannot pick a bucket.
   const forged = await call(proxyEnv, "/v1/auth/register", {
-    body: { email: "proxied-forged@example.com", password: "a long proxied password" },
+    body: { age_13: true, email: "proxied-forged@example.com", password: "a long proxied password" },
     ip: "198.51.100.77",
     headers: { "x-pagefold-client-ip": "203.0.113.201" },
   });
@@ -379,7 +380,7 @@ test("L2: CORS grants credentials only to the allowlisted origin, and HSTS is se
 test("C: the cookie carries HttpOnly, Secure and SameSite=Lax", async () => {
   const ip = nextIp();
   const email = "cookie-g13@example.com";
-  const made = await call(env, "/v1/auth/register", { body: { email, password: "a long cookie password" }, ip });
+  const made = await call(env, "/v1/auth/register", { body: { age_13: true, email, password: "a long cookie password" }, ip });
   assert.equal(made.status, 200);
   const signed = await call(env, "/v1/auth/login", { body: { email, password: "a long cookie password" }, ip });
   assert.equal(signed.status, 200);
@@ -396,10 +397,10 @@ test("C: a new sign in rotates the token and the old token stops working", async
   const ip = nextIp();
   const email = "rotate-g13@example.com";
   const password = "a long rotate password";
-  await call(env, "/v1/auth/register", { body: { email, password }, ip });
-  const first = await call(env, "/v1/auth/login", { body: { email, password }, ip });
+  await call(env, "/v1/auth/register", { body: { age_13: true, email, password }, ip });
+  const first = await call(env, "/v1/auth/login", { body: { age_13: true, email, password }, ip });
   const firstCookie = cookieOf(first.response);
-  const second = await call(env, "/v1/auth/login", { body: { email, password }, ip });
+  const second = await call(env, "/v1/auth/login", { body: { age_13: true, email, password }, ip });
   const secondCookie = cookieOf(second.response);
   assert.notEqual(firstCookie, secondCookie);
 
@@ -526,7 +527,7 @@ test("D: the code is sent once, stored hashed, works once and expires in ten min
   try {
     const email = "code-g13@example.com";
     const ip = nextIp();
-    await call(env, "/v1/auth/register", { body: { email, password: "a long code password" }, ip });
+    await call(env, "/v1/auth/register", { body: { age_13: true, email, password: "a long code password" }, ip });
 
     const asked = await call(mailEnv, "/v1/auth/code/request", { body: { email }, ip });
     assert.equal(asked.status, 200);
@@ -579,7 +580,7 @@ test("D: a code that is more than ten minutes old is refused", async () => {
   try {
     const email = "expired-g13@example.com";
     const ip = nextIp();
-    await call(env, "/v1/auth/register", { body: { email, password: "a long expired password" }, ip });
+    await call(env, "/v1/auth/register", { body: { age_13: true, email, password: "a long expired password" }, ip });
     const asked = await call(mailEnv, "/v1/auth/code/request", { body: { email }, ip });
     assert.equal(asked.status, 200);
     const code = sent[0]!.code;
@@ -601,7 +602,7 @@ test("D: the code request and check never say whether the email has an account",
     const knownEmail = "known-g13@example.com";
     const unknownEmail = "unknown-g13@example.com";
     const ip = nextIp();
-    await call(env, "/v1/auth/register", { body: { email: knownEmail, password: "a long known password" }, ip });
+    await call(env, "/v1/auth/register", { body: { age_13: true, email: knownEmail, password: "a long known password" }, ip });
 
     const known = await call(mailEnv, "/v1/auth/code/request", { body: { email: knownEmail }, ip });
     assert.equal(known.status, 200);

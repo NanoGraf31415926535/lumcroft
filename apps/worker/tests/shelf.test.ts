@@ -69,6 +69,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -115,7 +116,7 @@ async function accountFor(email: string): Promise<string> {
     new Request("https://shelf.test/v1/auth/register", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": `10.0.0.${email.length}` },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ age_13: true, email, password }),
     }),
     env,
     async () => db,

@@ -78,6 +78,7 @@ before(async () => {
     "0016_accounting.sql",
     "0017_mail.sql",
     "0018_security_hardening.sql",
+    "0019_account_erasure_and_cleanup.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -145,7 +146,7 @@ async function call(
 }
 
 async function register(email: string, password: string, ip = nextIp()): Promise<void> {
-  const made = await call({}, "/v1/auth/register", { body: { email, password }, ip });
+  const made = await call({}, "/v1/auth/register", { body: { age_13: true, email, password }, ip });
   assert.equal(made.status, 200);
 }
 
@@ -184,7 +185,7 @@ test("both admin emails are reserved and registration creates no account for the
     const normalized = email.toLowerCase();
     const ip = nextIp();
     const made = await call({}, "/v1/auth/register", {
-      body: { email, password: "a long reserved password" },
+      body: { age_13: true, email, password: "a long reserved password" },
       ip,
     });
     assert.equal(made.status, 200, "the answer looks the same as a normal registration");
@@ -206,13 +207,13 @@ test("admin is granted only by the explicit is_admin flag, not by email or role"
   const password = "a long explicit password";
   const ip = nextIp();
   await register(email, password, ip);
-  const plain = await call({}, "/v1/auth/login", { body: { email, password }, ip });
+  const plain = await call({}, "/v1/auth/login", { body: { age_13: true, email, password }, ip });
   assert.equal(plain.status, 200);
   assert.equal((plain.body.user as Record<string, unknown>).is_admin, false);
   assert.equal((plain.body.user as Record<string, unknown>).role, "reader");
 
   await pg.query("update pagefold_users set is_admin = true where id = (select user_id from auth_credentials where email = $1)", [email]);
-  const promoted = await call({}, "/v1/auth/login", { body: { email, password }, ip });
+  const promoted = await call({}, "/v1/auth/login", { body: { age_13: true, email, password }, ip });
   assert.equal(promoted.status, 200);
   assert.equal((promoted.body.user as Record<string, unknown>).is_admin, true);
   assert.equal((promoted.body.user as Record<string, unknown>).role, "admin");
@@ -228,7 +229,7 @@ test("password login lockout does not block code verify, which has its own bucke
   for (let attempt = 0; attempt < 11; attempt += 1) {
     await call({}, "/v1/auth/login", { body: { email, password: "wrong password here" }, ip: nextIp() });
   }
-  const blockedLogin = await call({}, "/v1/auth/login", { body: { email, password }, ip: nextIp() });
+  const blockedLogin = await call({}, "/v1/auth/login", { body: { age_13: true, email, password }, ip: nextIp() });
   assert.equal(blockedLogin.status, 429);
   assert.equal(blockedLogin.body.error, TOO_MANY);
 

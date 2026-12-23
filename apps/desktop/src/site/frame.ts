@@ -16,7 +16,7 @@ import { themeVariables } from "../theme";
 
 export { SITE };
 
-export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "developer" | "whats-new";
+export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "terms" | "developer" | "whats-new";
 
 interface FrameOptions {
   /// The link that is where the visitor is now.
@@ -133,6 +133,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
       { label: "About the developer", href: SITE.developer },
       { label: "Contact", href: SITE.contact },
       { label: "Privacy", href: SITE.privacy },
+      { label: "Terms", href: SITE.terms },
     ]),
     footColumn("Code", [
       { label: "GitHub repository", href: SITE.github, outside: true },

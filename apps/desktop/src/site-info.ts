@@ -13,6 +13,7 @@ export const SITE = {
   help: "/help.html",
   contact: "/contact.html",
   privacy: "/privacy.html",
+  terms: "/terms.html",
   developer: "/developer.html",
   whatsNew: "/whats-new.html",
   publisher: "/publisher.html",

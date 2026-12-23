@@ -8,7 +8,7 @@ There is no sign in provider and no provider SDK.
 
 | Route | What it does |
 | --- | --- |
-| `POST /v1/auth/register` | Makes an account. Always answers 200 with one sentence, whether or not the email was new. It never signs in. |
+| `POST /v1/auth/register` | Makes an account for a person aged 13 or over. Needs `age_13: true`, otherwise 400 with one sentence. With it, always answers 200 with one sentence, whether or not the email was new. It never signs in. |
 | `POST /v1/auth/login` | Checks the email and password, makes a session and sets the cookie. |
 | `POST /v1/auth/logout` | Deletes the session row and clears the cookie. |
 | `GET /v1/auth/me` | `200 {signed_in:true, user:{id,email}}` with a session, `401 {"error":"Sign in to use your shelf."}` without one. |
@@ -19,7 +19,7 @@ There is no sign in provider and no provider SDK.
 | `POST /v1/auth/password` | Changes the password of the signed in account and sends a security notice. |
 | `GET /v1/notifications/preference` | Reads the notification email preference: `{"email":true}` or `{"email":false}`. On by default. |
 | `POST /v1/notifications/preference` | Saves `{"email":true|false}` for the signed in account. |
-| `DELETE /v1/me` | Erases the shelf, the sign in and every session, and clears the cookie. |
+| `DELETE /v1/me` | Erases the shelf, reading stats, notifications, sign in and every session, removes stored publisher book files and covers, anonymises the account row and clears the cookie. Purchases and payouts stay only with an anonymous id and accounting fields. Refuses with 409 while paid sales or a pending payout remain. |
 
 Every failure is one plain English sentence in `{"error":"..."}`. A wrong
 password and an unknown email get the same 401: "That email and password do not

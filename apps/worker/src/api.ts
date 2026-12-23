@@ -289,10 +289,22 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       text: `delete from auth_codes where email in
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
+    {
+      text: `delete from auth_password_resets where email in
+             (select email from auth_credentials where user_id = auth.user_id())`,
+    },
     { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
     { text: "delete from pagefold_publisher_terms where user_id = auth.user_id()" },
-    // A book with no purchase history goes. A book with any purchase record
-    // stays, unpublished, so the sale keeps its book link.
+    { text: "delete from pagefold_reading_stats where user_id = auth.user_id()" },
+    // A book with no purchase history goes, with its stored file and cover.
+    // A book with any purchase record stays unpublished so the sale keeps its
+    // book link, but its file, cover and extracted text are removed.
+    {
+      text: `delete from pagefold_publisher_events
+             where book_id in (
+               select id from pagefold_publisher_books where publisher_id = auth.user_id()
+             )`,
+    },
     {
       text: `delete from pagefold_publisher_books b
              where b.publisher_id = auth.user_id()
@@ -302,15 +314,27 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       text: `update pagefold_publisher_books
              set status = 'unpublished',
                  unpublished_at = coalesce(unpublished_at, now()),
-                 updated_at = now()
-             where publisher_id = auth.user_id() and status <> 'unpublished'`,
+                 updated_at = now(),
+                 cover_type = null,
+                 cover_data = null,
+                 file_name = '',
+                 file_sha256 = '',
+                 file_data = '',
+                 document_json = '{}'::jsonb,
+                 preview_json = '{}'::jsonb
+             where publisher_id = auth.user_id()`,
+    },
+    // Purchases and payouts stay for tax and accounting, linked to the
+    // anonymous id below. A publisher name snapshot is replaced.
+    {
+      text: "select pagefold_erase_publisher_purchases(auth.user_id())",
     },
     // Anonymise the account row and remove the sign in. Purchases and payouts
     // stay linked to this anonymous id.
     {
       text: `update pagefold_users
              set email = null, display_name = null, role = 'reader', is_admin = false,
-                 last_sign_in_at = null
+                 notify_email = false, last_sign_in_at = null
              where id = auth.user_id()
              returning id`,
     },

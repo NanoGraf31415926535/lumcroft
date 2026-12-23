@@ -86,6 +86,7 @@ export default defineConfig({
         help: resolve(root, "help.html"),
         contact: resolve(root, "contact.html"),
         privacy: resolve(root, "privacy.html"),
+        terms: resolve(root, "terms.html"),
         developer: resolve(root, "developer.html"),
         whatsNew: resolve(root, "whats-new.html"),
         notfound: resolve(root, "404.html"),

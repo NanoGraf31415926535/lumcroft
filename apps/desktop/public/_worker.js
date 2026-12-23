@@ -16,7 +16,7 @@ const SHARE_PATH = /^\/b(?:\/([^/]*))?\/?$/;
 // The same security headers the Pages project sends from _headers. Share pages
 // are built here by the worker, so they carry the headers themselves.
 const SECURITY_CSP =
-  "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formspree.io; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://standardebooks.org https://pagefold-fetch.artemsakhnyuk33.workers.dev https://clients5.google.com https://formspree.io https://cloudflareinsights.com https://api.dictionaryapi.dev; frame-src https://challenges.cloudflare.com; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests";
+  "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formspree.io; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://standardebooks.org https://pagefold-fetch.artemsakhnyuk33.workers.dev https://clients5.google.com https://formspree.io https://api.dictionaryapi.dev; frame-src https://challenges.cloudflare.com; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests";
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",

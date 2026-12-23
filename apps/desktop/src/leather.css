@@ -2075,7 +2075,7 @@ textarea::placeholder {
 .row-of-books.is-carousel > .book-card {
   flex: 0 0 clamp(150px, 23vw, 190px);
   width: auto;
-  scroll-snap-align: center;
+  scroll-snap-align: start;
   transform-origin: center center;
   animation: none;
   transition:

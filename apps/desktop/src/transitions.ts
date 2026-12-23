@@ -998,8 +998,9 @@ export function markSaved(element: HTMLElement, text: string): void {
   element.append(mark, document.createTextNode(text));
 }
 
-/// 9. Horizontal cover row depth: the centred card is sharp, the side cards
-/// step back and blur.
+/// 9. Horizontal cover row depth: the card at the leading edge is sharp, the
+/// side cards step back and blur. The first card starts sharp at rest, and the
+/// last card turns sharp when the row reaches its end.
 export function wireCarouselDepth(row: HTMLElement): void {
   if (!row || !canMove()) {
     return;
@@ -1020,11 +1021,30 @@ export function wireCarouselDepth(row: HTMLElement): void {
       }
       return;
     }
-    const centre = own.left + own.width / 2;
-    for (const card of cards) {
-      const box = card.getBoundingClientRect();
-      const at = box.left + box.width / 2;
-      const distance = clamp(Math.abs(at - centre) / (own.width / 2), 0, 1);
+    const style = typeof getComputedStyle === "function" ? getComputedStyle(row) : null;
+    const rtl = style?.direction === "rtl";
+    const padStart = parseFloat((rtl ? style?.paddingRight : style?.paddingLeft) ?? "") || 0;
+    const boxes = cards.map((card) => card.getBoundingClientRect());
+    const centres = boxes.map((box) => box.left + box.width / 2);
+    const halfCard = (cards[0]!.offsetWidth || boxes[0]!.width) / 2;
+    const anchor = rtl ? own.right - padStart - halfCard : own.left + padStart + halfCard;
+    const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
+    const atEnd = maxScroll > 0 && row.scrollLeft >= maxScroll - 2;
+    let active = cards.length - 1;
+    if (!atEnd) {
+      let best = Infinity;
+      for (let index = 0; index < centres.length; index += 1) {
+        const gap = Math.abs(centres[index]! - anchor);
+        if (gap < best) {
+          best = gap;
+          active = index;
+        }
+      }
+    }
+    const focus = centres[active]!;
+    for (let index = 0; index < cards.length; index += 1) {
+      const card = cards[index]!;
+      const distance = clamp(Math.abs(centres[index]! - focus) / (own.width / 2), 0, 1);
       const eased = distance * distance;
       card.style.transform = `scale(${(1 - eased * 0.1).toFixed(3)})`;
       card.style.filter = `blur(${(eased * 1.6).toFixed(2)}px)`;

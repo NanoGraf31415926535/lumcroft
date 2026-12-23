@@ -154,6 +154,7 @@ export function homePage(state: PageState, handlers: PageHandlers): HTMLElement 
     row.append(bookButton(entry, handlers));
   }
   section.append(row);
+  // The depth starts from the first cover at rest, so wire it after the row is filled.
   wireCarouselDepth(row);
   page.append(section);
 

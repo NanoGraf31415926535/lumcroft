@@ -1,6 +1,6 @@
-# Pagefold on your iPhone
+# Lumcroft on your iPhone
 
-This guide builds Pagefold for your iPhone and for your MacBook. It uses only
+This guide builds Lumcroft for your iPhone and for your MacBook. It uses only
 free tools. You do not need a paid Apple account.
 
 You need: a MacBook with Xcode, an iPhone, a cable to connect them, and your
@@ -58,7 +58,7 @@ Then:
 brew install cocoapods xcodegen
 ```
 
-## 5. Get the Pagefold code
+## 5. Get the Lumcroft code
 
 ```sh
 cd ~
@@ -91,13 +91,13 @@ that iOS needs into `src-tauri/gen/apple/Assets.xcassets`. You run it once.
 2. Unlock the iPhone.
 3. If the iPhone asks to trust the computer, tap **Trust**.
 
-## 8. Run Pagefold on the iPhone
+## 8. Run Lumcroft on the iPhone
 
 ```sh
 cargo tauri ios dev
 ```
 
-Pick your iPhone from the list. The first build takes 5 to 15 minutes. Pagefold
+Pick your iPhone from the list. The first build takes 5 to 15 minutes. Lumcroft
 then opens on the phone.
 
 If the build stops with a signing error, do the next step.
@@ -108,8 +108,8 @@ You do this in Xcode, once.
 
 1. Open Xcode.
 2. Choose **File → Open** and open
-   `pagefold/apps/desktop/src-tauri/gen/apple/Pagefold.xcodeproj`.
-3. Click the **Pagefold** project in the left column, then the **Pagefold_iOS**
+   `pagefold/apps/desktop/src-tauri/gen/apple/Lumcroft.xcodeproj`.
+3. Click the **Lumcroft** project in the left column, then the **Lumcroft_iOS**
    target.
 4. Open **Signing & Capabilities**.
 5. Tick **Automatically manage signing**.
@@ -117,7 +117,7 @@ You do this in Xcode, once.
    **Add an Account**, sign in with your Apple ID, and come back. A free account
    is enough; it is called a **Personal Team**.
 7. If Xcode says the bundle identifier is already used, change
-   `dev.pagefold.app` to `dev.pagefold.app1` (or any other ending).
+   `dev.lumcroft.app` to `dev.lumcroft.app1` (or any other ending).
 
 Now run `cargo tauri ios dev` again.
 
@@ -139,11 +139,11 @@ The paid Apple Developer Program ($99 a year) signs for a year instead.
 
 Two ways, both without a cable:
 
-* Open the **Files** app, open **On My iPhone → Pagefold**, and copy EPUB, PDF,
-  HTML, Markdown or text files there. They appear on the Pagefold start screen
-  under **In Pagefold's folder**.
-* Share a file to the phone from another app and choose **Pagefold**. The file
-  is copied into Pagefold and appears on the start screen.
+* Open the **Files** app, open **On My iPhone → Lumcroft**, and copy EPUB, PDF,
+  HTML, Markdown or text files there. They appear on the Lumcroft start screen
+  under **In Lumcroft's folder**.
+* Share a file to the phone from another app and choose **Lumcroft**. The file
+  is copied into Lumcroft and appears on the start screen.
 
 Web pages work the same as on the Mac: paste a link into the field on the start
 screen.
@@ -168,7 +168,7 @@ To build the app you keep:
 cargo tauri build
 ```
 
-The built app is in `src-tauri/target/release/bundle/macos/Pagefold.app`.
+The built app is in `src-tauri/target/release/bundle/macos/Lumcroft.app`.
 
 ## If something goes wrong
 
@@ -181,6 +181,6 @@ The built app is in `src-tauri/target/release/bundle/macos/Pagefold.app`.
 * Xcode says the app icon is missing — run
   `cargo tauri icon src-tauri/icons/icon.png` from
   `~/pagefold/apps/desktop`.
-* A file does not show under **In Pagefold's folder** — check the ending. The
+* A file does not show under **In Lumcroft's folder** — check the ending. The
   reader opens `.txt`, `.md`, `.markdown`, `.html`, `.htm`, `.epub`, `.docx`,
   `.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` and `.bmp`.

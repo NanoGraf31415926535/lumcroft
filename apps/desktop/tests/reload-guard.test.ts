@@ -89,20 +89,20 @@ test("G15: the Tauri watcher ignores data and keeps source files watched", () =>
     "shelf.json",
     "apps/desktop/shelf.json",
     "apps/desktop/src-tauri/settings.json",
-    "crates/pagefold-shelf/store-cache.json",
-    "Library/Application Support/Pagefold/account.json",
+    "crates/lumcroft-shelf/store-cache.json",
+    "Library/Application Support/Lumcroft/account.json",
     "apps/desktop/covers/book.jpg",
     "apps/desktop/store/book.epub",
     "apps/desktop/logs/webview.log",
-    "crates/pagefold-app/web-cache/page.html",
-    "crates/pagefold-app/src/tauri.log",
+    "crates/lumcroft-app/web-cache/page.html",
+    "crates/lumcroft-app/src/tauri.log",
   ]) {
     assert.equal(ignored(path), true, `${path} must not restart the window`);
   }
   for (const path of [
     "Cargo.toml",
-    "crates/pagefold-app/src/lib.rs",
-    "crates/pagefold-app/Cargo.toml",
+    "crates/lumcroft-app/src/lib.rs",
+    "crates/lumcroft-app/Cargo.toml",
     "apps/desktop/src-tauri/src/lib.rs",
     "apps/desktop/src-tauri/tauri.conf.json",
     "apps/desktop/src/main.ts",

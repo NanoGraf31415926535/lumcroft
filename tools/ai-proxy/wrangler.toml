@@ -1,9 +1,9 @@
 # The AI proxy Worker. `.github/workflows/deploy.yml` deploys it on every push
-# to main and keeps its shared secret in step with the Pagefold Worker.
+# to main and keeps its shared secret in step with the Lumcroft Worker.
 #
 # Secrets (never in this file):
 #   GROQ_API_KEY      the Groq key that answers model calls
-#   AI_PROXY_SECRET   the shared secret Pagefold Worker sends as Bearer auth
+#   AI_PROXY_SECRET   the shared secret Lumcroft Worker sends as Bearer auth
 
 name = "artem-ai-proxy"
 main = "worker.mjs"

@@ -1,7 +1,7 @@
 // EPUB parsing in the browser, through the Rust parser in WebAssembly.
 //
-// The module is `crates/pagefold-wasm`. It builds `pagefold_wasm.js` and
-// `pagefold_wasm_bg.wasm` into `public/wasm` before the web bundle is built.
+// The module is `crates/lumcroft-wasm`. It builds `lumcroft_wasm.js` and
+// `lumcroft_wasm_bg.wasm` into `public/wasm` before the web bundle is built.
 // It is fetched the first time a book is opened, not on the first page load.
 
 import {
@@ -25,7 +25,7 @@ let loading: Promise<WasmModule> | null = null;
 
 function load(): Promise<WasmModule> {
   loading ??= (async () => {
-    const moduleUrl = new URL("wasm/pagefold_wasm.js", document.baseURI).href;
+    const moduleUrl = new URL("wasm/lumcroft_wasm.js", document.baseURI).href;
     const module = (await import(/* @vite-ignore */ moduleUrl)) as WasmModule;
     await module.default();
     return module;

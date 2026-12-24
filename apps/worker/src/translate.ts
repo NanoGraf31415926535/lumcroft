@@ -1,4 +1,4 @@
-// Book translation and edition counts for Pagefold.
+// Book translation and edition counts for Lumcroft.
 //
 // The browser never calls the free Google endpoint and never calls Open
 // Library for a count: this Worker does both, so there is no key in a page and
@@ -555,7 +555,7 @@ async function translateChunk(
     try {
       return await translateChunkFrom(chunk, "auto", target);
     } catch (error) {
-      console.error(`pagefold translate: ${reasonOf(error)}`);
+      console.error(`lumcroft translate: ${reasonOf(error)}`);
       throw new TranslateRefusal(502, "Translation is not available right now.");
     }
   }
@@ -566,7 +566,7 @@ async function translateChunk(
       return await translateChunkFrom(chunk, "auto", target);
     } catch (autoFailure) {
       console.error(
-        `pagefold translate: ${reasonOf(namedFailure)}; auto retry: ${reasonOf(autoFailure)}`,
+        `lumcroft translate: ${reasonOf(namedFailure)}; auto retry: ${reasonOf(autoFailure)}`,
       );
       throw new TranslateRefusal(502, "Translation is not available right now.");
     }
@@ -927,7 +927,7 @@ async function openLibraryGet(url: string): Promise<unknown> {
         method: "GET",
         headers: {
           accept: "application/json",
-          "user-agent": "Pagefold/1.0 (https://pagefold.app; book edition counts)",
+          "user-agent": "Lumcroft/1.0 (https://pagefold.app; book edition counts)",
         },
       },
       EDITION_TIMEOUT_MS,

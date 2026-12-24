@@ -1,4 +1,4 @@
-// The landing page: what Pagefold is, a working demo, and the way in.
+// The landing page: what Lumcroft is, a working demo, and the way in.
 //
 // A signed-out visitor sees this page first, not the door. The sign in and
 // create account buttons open the door. Every section is built from the app's
@@ -109,7 +109,7 @@ const STEPS: { number: string; title: string; line: string }[] = [
   {
     number: "2",
     title: "Make the page yours",
-    line: "Pick a theme, a text size, a spread and a language. Pagefold remembers every choice for the next chapter.",
+    line: "Pick a theme, a text size, a spread and a language. Lumcroft remembers every choice for the next chapter.",
   },
   {
     number: "3",
@@ -121,7 +121,7 @@ const STEPS: { number: string; title: string; line: string }[] = [
 const FAQ: { ask: string; answer: string }[] = [
   {
     ask: "Is the reader free?",
-    answer: "Yes. Pagefold is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The source code is open under the MIT license.",
+    answer: "Yes. Lumcroft is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The source code is open under the MIT license.",
   },
   {
     ask: "What can I read?",
@@ -152,8 +152,8 @@ const FAQ: { ask: string; answer: string }[] = [
     answer: "The public-domain books come from Standard Ebooks, Project Gutenberg and Internet Archive. Writers also publish their own books in the store.",
   },
   {
-    ask: "What leaves Pagefold?",
-    answer: "Pagefold has no adverts and no trackers. Translated text goes to a translation service. Dictionary words go to dictionaryapi.dev. Reddit comments load only when you allow them. The Ask AI panel sends only the passage or question you give it. A pasted web page is fetched by Pagefold's fetch service.",
+    ask: "What leaves Lumcroft?",
+    answer: "Lumcroft has no adverts and no trackers. Translated text goes to a translation service. Dictionary words go to dictionaryapi.dev. Reddit comments load only when you allow them. The Ask AI panel sends only the passage or question you give it. A pasted web page is fetched by Lumcroft's fetch service.",
   },
   {
     ask: "Can I borrow books from a library?",
@@ -218,7 +218,7 @@ export function landingPage(): HTMLElement {
   const hero = el("section", "site-hero");
   const words = el("div", "hero-words");
   words.append(el("p", "hero-kicker", "Free and open source reader"));
-  const heroTitle = el("h1", "hero-title", "Pagefold. Any file or web page, read like a book.");
+  const heroTitle = el("h1", "hero-title", "Lumcroft. Any file or web page, read like a book.");
   words.append(heroTitle);
   decodeText(heroTitle, heroTitle.textContent ?? "");
   words.append(
@@ -339,7 +339,7 @@ export function landingPage(): HTMLElement {
     el(
       "p",
       "price-line",
-      "Pagefold is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The code is open under the MIT license, so you can read it, change it and keep it.",
+      "Lumcroft is free and open source. The reader and all its features are free, with no tiers, no trial and no adverts. The code is open under the MIT license, so you can read it, change it and keep it.",
     ),
   );
   const points = el("ul", "price-list");

@@ -86,8 +86,8 @@ export async function enterAccount(
       user_id: me.user_id,
       is_admin: me.is_admin === true,
       role: me.role,
-      storage: { mode: "database", place: "Your Pagefold account", reason: null },
-      sentence: "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser.",
+      storage: { mode: "database", place: "Your Lumcroft account", reason: null },
+      sentence: "Your account keeps your shelf and your reading, and syncs them between your devices. Lumcroft runs in your browser.",
       can_delete_user: true,
     };
   }
@@ -108,7 +108,7 @@ export async function offerImport(): Promise<void> {
     const count = report.before;
     const yes = await confirmDialog({
       title: "Bring your old books into your account?",
-      text: `${count} ${count === 1 ? "book is" : "books are"} in the old shelf file on this Mac. Pagefold can put them in your account now. It keeps the file as a backup and does not use it again.`,
+      text: `${count} ${count === 1 ? "book is" : "books are"} in the old shelf file on this Mac. Lumcroft can put them in your account now. It keeps the file as a backup and does not use it again.`,
       confirm: "Bring them in",
       cancel: "Leave them",
     });
@@ -119,7 +119,7 @@ export async function offerImport(): Promise<void> {
     const done = await api.accountImport();
     await messageDialog(
       "Your books are in your account",
-      `${done.before} ${done.before === 1 ? "book was" : "books were"} in the old file. Your account has ${done.after} now. The file is still on this Mac, and Pagefold does not use it again.`,
+      `${done.before} ${done.before === 1 ? "book was" : "books were"} in the old file. Your account has ${done.after} now. The file is still on this Mac, and Lumcroft does not use it again.`,
     );
     window.location.reload();
   } catch {

@@ -95,7 +95,7 @@ test("a message is sent as plain text to the fixed chat", async (t) => {
     {
       name: "Test Visitor",
       email: "visitor@example.com",
-      message: "TEST message for Pagefold.",
+      message: "TEST message for Lumcroft.",
       // A visitor must not be able to pick another destination.
       chat_id: 999,
       chatId: "999",
@@ -112,7 +112,7 @@ test("a message is sent as plain text to the fixed chat", async (t) => {
   const text = String(sentBody.text);
   assert.match(text, /Test Visitor/);
   assert.match(text, /visitor@example\.com/);
-  assert.match(text, /TEST message for Pagefold\./);
+  assert.match(text, /TEST message for Lumcroft\./);
 });
 
 test("the reply email is optional and named as not given", async (t) => {

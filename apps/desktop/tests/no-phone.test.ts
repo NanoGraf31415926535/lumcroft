@@ -1,4 +1,4 @@
-// Pagefold keeps a phone number off its pages. The developer's email is the
+// Lumcroft keeps a phone number off its pages. The developer's email is the
 // contact method. No public page may show a phone row or a tel: link.
 
 import assert from "node:assert/strict";

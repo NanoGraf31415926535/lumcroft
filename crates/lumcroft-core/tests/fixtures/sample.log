@@ -1,0 +1,5 @@
+2026-12-01 09:14:02 INFO  lumcroft: start
+2026-12-01 09:14:02 INFO  pagefold: store opened at /var/app/data
+2026-12-01 09:14:03 WARN  pagefold: web cache is empty
+2026-12-01 09:14:05 INFO  pagefold: ready
+2026-12-01 09:15:11 ERROR pagefold: cannot read book.epub: broken zip

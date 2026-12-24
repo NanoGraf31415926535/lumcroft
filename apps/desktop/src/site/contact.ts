@@ -74,7 +74,7 @@ export function contactPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "A question about Pagefold, a book that will not open, or a rights problem with the store: choose email or Telegram and write. You will get an answer.",
+      "A question about Lumcroft, a book that will not open, or a rights problem with the store: choose email or Telegram and write. You will get an answer.",
     ),
   );
   page.append(head);

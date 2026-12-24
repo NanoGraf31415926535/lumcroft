@@ -1,6 +1,6 @@
 // The manual, its control check, Help search and the Help entry points.
 //
-// The text lives in one file for the Help page and `pagefold help`. These
+// The text lives in one file for the Help page and `lumcroft help`. These
 // checks keep every topic short and complete, keep each shortcut tied to the
 // source that handles it, and keep every named control tied to the real app.
 
@@ -125,7 +125,7 @@ test("every known failed state has one plain fix", () => {
   for (const state of [
     "Sign in failed",
     "The shelf could not be loaded",
-    "Pagefold lost the page",
+    "Lumcroft lost the page",
     "Cannot open this book",
     "Cannot open this file",
     "This page could not be opened",

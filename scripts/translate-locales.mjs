@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the Pagefold locale files with the free Google Translate endpoint.
+// Build the Lumcroft locale files with the free Google Translate endpoint.
 //
 // Usage (from the repo root):
 //   node scripts/translate-locales.mjs              fill missing entries for all 15 target languages
@@ -52,7 +52,7 @@ export const LANGUAGES = [
 // company names and keyboard letters. Values that are only symbols or code
 // are never collected.
 const KEEP_AS_IS = new Set([
-  "Pagefold",
+  "Lumcroft",
   "GitHub",
   "EPUB",
   "PDF",
@@ -96,7 +96,7 @@ const KEEP_AS_IS = new Set([
   "한국어",
   "LinkedIn",
   "Formspree",
-  "Pagefold 0.1.0",
+  "Lumcroft 0.1.0",
   "Tauri 2",
 ]);
 
@@ -448,7 +448,7 @@ const PROTECTED_TOKENS = [
   "Standard Ebooks",
   "Project Gutenberg",
   "Internet Archive",
-  "Pagefold",
+  "Lumcroft",
   "GitHub",
   "Markdown",
   "EPUB",
@@ -466,7 +466,7 @@ const BRAND_TOKENS = [
   "Standard Ebooks",
   "Project Gutenberg",
   "Internet Archive",
-  "Pagefold",
+  "Lumcroft",
   "GitHub",
   "Tauri 2",
   "Cloudflare",

@@ -1,6 +1,6 @@
-# Deploy the Pagefold web app
+# Deploy the Lumcroft web app
 
-This page is the plan for putting the Pagefold web build online for free. The deploy is one GitHub Actions workflow. A push to `main`, or the Run workflow button, builds the app, deploys the Worker, deploys the static folder to Cloudflare Pages, then checks both addresses. No token sits on anyone's laptop.
+This page is the plan for putting the Lumcroft web build online for free. The deploy is one GitHub Actions workflow. A push to `main`, or the Run workflow button, builds the app, deploys the Worker, deploys the static folder to Cloudflare Pages, then checks both addresses. No token sits on anyone's laptop.
 
 The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with our own email and password sign in on the Worker, and Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, the database and the Worker names.
 
@@ -12,8 +12,8 @@ Everything is in `apps/desktop`. The web build shares the same source as the des
 
 | Step | Command | What it writes |
 | --- | --- | --- |
-| Parser | `npm run build:wasm` | `apps/desktop/public/wasm/pagefold_wasm.js` and `pagefold_wasm_bg.wasm` |
-| Store index | `node tools/copy-store-index.mjs` | `apps/desktop/public/store-index.json` from `crates/pagefold-catalog/data/seed.json` |
+| Parser | `npm run build:wasm` | `apps/desktop/public/wasm/lumcroft_wasm.js` and `lumcroft_wasm_bg.wasm` |
+| Store index | `node tools/copy-store-index.mjs` | `apps/desktop/public/store-index.json` from `crates/lumcroft-catalog/data/seed.json` |
 | Type check | `tsc --noEmit` | nothing |
 | Bundle | `vite build --config vite.web.config.ts` | `apps/desktop/dist-web` |
 | Budget | `node tools/check-web-budget.mjs` | prints the sizes, fails over the budget |
@@ -59,8 +59,8 @@ On demand, fetched only when it is needed:
 | File | Raw bytes | Gzip bytes | When |
 | --- | --- | --- | --- |
 | `store-index.json` | 639,231 | 69,449 | the first time Store opens |
-| `wasm/pagefold_wasm_bg.wasm` | 698,686 | 261,764 | the first time a book is opened |
-| `wasm/pagefold_wasm.js` | 7,757 | 2,218 | the same moment |
+| `wasm/lumcroft_wasm_bg.wasm` | 698,686 | 261,764 | the first time a book is opened |
+| `wasm/lumcroft_wasm.js` | 7,757 | 2,218 | the same moment |
 
 The other 17 font files are on disk but never join the first load. A reader who picks another face downloads that one file.
 
@@ -87,9 +87,9 @@ CI runs `npm run build:web`, so the same check runs on every push.
 | Worker secrets | `DATABASE_URL`, `BREVO_API_KEY`, `RESEND_API_KEY`, `MAIL_FROM` and the optional keys, from the repository secrets, through `npx wrangler secret put` |
 | Web packages | `npm ci` in `apps/desktop` |
 | Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL` in the environment |
-| Pages project | Makes the `pagefold` project when it is missing |
+| Pages project | Makes the `lumcroft` project when it is missing |
 | Pages deploy | `npx wrangler pages deploy apps/desktop/dist-web --project-name pagefold --branch main` |
-| Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://pagefold-23p.pages.dev/` must answer the Pagefold page |
+| Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://pagefold-23p.pages.dev/` must answer the Lumcroft page |
 
 No address is written in the workflow. The Worker address is read from the
 deploy output on every run, so a guessed subdomain cannot go wrong, and the
@@ -108,7 +108,7 @@ secrets yet does not show red. The run summary says that nothing was deployed.
 
 ### Why the address ends in -23p
 
-`pagefold.pages.dev` belongs to another owner, and it serves a different product today. Cloudflare does not give that name to a second project, so the project `pagefold` answers at `https://pagefold-23p.pages.dev`.
+`pagefold.pages.dev` belongs to another owner, and it serves a different product today. Cloudflare does not give that name to a second project, so the project `lumcroft` answers at `https://pagefold-23p.pages.dev`.
 
 `SITE_ORIGIN` in the workflow is the one place the site address is written. The Worker variables and the last check both read it from there, so there is no second copy to forget.
 
@@ -134,7 +134,7 @@ It fails, and the job shows red, in these cases:
 - the built page does not carry the Worker address
 - `/health` is not ok, the database is down, or sign in is not set
 - `/v1/shelf` answers anything but 401 with no token
-- `https://pagefold-23p.pages.dev` does not answer the Pagefold page
+- `https://pagefold-23p.pages.dev` does not answer the Lumcroft page
 
 ## 3. Cloudflare Worker for page fetching
 

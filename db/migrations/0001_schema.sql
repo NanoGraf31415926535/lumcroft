@@ -1,6 +1,6 @@
--- Pagefold shelf schema for Neon Postgres.
+-- Lumcroft shelf schema for Neon Postgres.
 --
--- One owner per row. The owner is the Pagefold account user id, a text such as
+-- One owner per row. The owner is the Lumcroft account user id, a text such as
 -- u_2abcDEF. Every table below carries that id, and no row can be written
 -- without one. The row level security policies are in 0002_rls.sql.
 --

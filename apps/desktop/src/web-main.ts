@@ -114,7 +114,7 @@ const paintShare = () => {
       const shareCode = share.shareCodeFromPath(window.location.pathname);
       if (!shareCode) {
         app.replaceChildren(share.shareNotFoundPanel({ signedIn: false }));
-        document.title = "Book not found - Pagefold";
+        document.title = "Book not found - Lumcroft";
         return;
       }
       try {
@@ -129,7 +129,7 @@ const paintShare = () => {
           return;
         }
         app.replaceChildren(share.shareNotFoundPanel({ signedIn: false }));
-        document.title = "Book not found - Pagefold";
+        document.title = "Book not found - Lumcroft";
       }
     })
     .catch(() => {
@@ -153,7 +153,7 @@ const paintShare = () => {
       card.append(title, text, store);
       fallback.append(card);
       app.replaceChildren(fallback);
-      document.title = "Book not found - Pagefold";
+      document.title = "Book not found - Lumcroft";
     });
 };
 

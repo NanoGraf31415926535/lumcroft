@@ -1,4 +1,4 @@
-// The one language layer of Pagefold.
+// The one language layer of Lumcroft.
 //
 // English is the source language. Every visible string in the app is written
 // in English in the source and is translated here by the active locale file.

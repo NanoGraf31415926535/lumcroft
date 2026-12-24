@@ -1,4 +1,4 @@
-// Reflow the text layer of a PDF into the common Pagefold document model.
+// Reflow the text layer of a PDF into the common Lumcroft document model.
 //
 // The desktop and CLI use the Rust parser for this. The browser uses the same
 // rules here, on text positions that PDF.js reads from the file, so a PDF in
@@ -32,9 +32,9 @@ export interface PdfInfo {
 
 export const PDF_SCAN_MESSAGE =
   "This PDF has no text layer. It looks like a scan, so there is no text to reflow. Show the original pages to read it.";
-export const PDF_BROKEN_MESSAGE = "This PDF is damaged or incomplete, so Pagefold cannot open it.";
+export const PDF_BROKEN_MESSAGE = "This PDF is damaged or incomplete, so Lumcroft cannot open it.";
 export const PDF_LOCKED_MESSAGE =
-  "This PDF is locked with a password or encryption, so Pagefold cannot open it.";
+  "This PDF is locked with a password or encryption, so Lumcroft cannot open it.";
 
 interface Line {
   x0: number;

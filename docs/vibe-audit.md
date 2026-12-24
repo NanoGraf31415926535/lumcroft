@@ -1,7 +1,7 @@
 # The vibe coded app audit
 
 The failures people report about apps built with AI help, read on r/vibecoding,
-r/SideProject and r/vibecodingcommunity, and checked on Pagefold one by one.
+r/SideProject and r/vibecodingcommunity, and checked on Lumcroft one by one.
 Each one has a check, a proof and a result in
 [security-audit.md](security-audit.md).
 
@@ -28,11 +28,11 @@ Each one has a check, a proof and a result in
    with a header and footer and nothing between them, no empty state and no
    failed state with a way to try again.
 8. **Payment edges.** Live keys in the bundle, prices taken from the browser,
-   a payment screen with no failed state. Pagefold sells no books and takes no
+   a payment screen with no failed state. Lumcroft sells no books and takes no
    payments, so there is nothing to check here today; if a shop is added, this
    line returns to the list.
 9. **Generic look.** The browser's own controls, default fonts, a page that
-   looks like a template. Pagefold uses its own control kit, its own theme and
+   looks like a template. Lumcroft uses its own control kit, its own theme and
    its own words; checked by hand and by the design notes in `design.md`.
 
 ## How each check is made

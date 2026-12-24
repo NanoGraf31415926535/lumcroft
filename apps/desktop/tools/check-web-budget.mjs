@@ -67,8 +67,8 @@ for (const path of [...first].sort()) {
 }
 
 const store = size("/store-index.json");
-const wasm = size("/wasm/pagefold_wasm_bg.wasm");
-const glue = size("/wasm/pagefold_wasm.js");
+const wasm = size("/wasm/lumcroft_wasm_bg.wasm");
+const glue = size("/wasm/lumcroft_wasm.js");
 
 const table = (rows) => {
   for (const [name, rawBytes, gzipBytes] of rows) {
@@ -85,8 +85,8 @@ console.log(
 console.log(`\nOn demand`);
 table([
   ["store-index.json", store.raw, store.gzip],
-  ["wasm/pagefold_wasm_bg.wasm", wasm.raw, wasm.gzip],
-  ["wasm/pagefold_wasm.js", glue.raw, glue.gzip],
+  ["wasm/lumcroft_wasm_bg.wasm", wasm.raw, wasm.gzip],
+  ["wasm/lumcroft_wasm.js", glue.raw, glue.gzip],
 ]);
 console.log(
   `\nBudget: ${BUDGET.toLocaleString("en-US")} bytes gzip. Measured: ${gzip.toLocaleString("en-US")} bytes.`,
@@ -96,7 +96,7 @@ if (gzip > BUDGET) {
   console.error("The web app first load is over the budget.");
   process.exit(1);
 }
-if (statSync(`${root}store-index.json`).size < 1 || statSync(`${root}wasm/pagefold_wasm_bg.wasm`).size < 1) {
+if (statSync(`${root}store-index.json`).size < 1 || statSync(`${root}wasm/lumcroft_wasm_bg.wasm`).size < 1) {
   console.error("The store index or the WebAssembly module is missing.");
   process.exit(1);
 }

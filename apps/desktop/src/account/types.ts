@@ -49,7 +49,7 @@ export function signedOut(): AccountView {
     is_admin: false,
     role: "reader",
     storage: { mode: "none", place: "", reason: "No account is signed in." },
-    sentence: "Sign in to use Pagefold.",
+    sentence: "Sign in to use Lumcroft.",
     can_delete_user: null,
   };
 }

@@ -43,7 +43,7 @@ test("the built CSP allows every store download host the web app fetches directl
   const headers = readFileSync(headersPath, "utf8");
   const allowed = directiveSources(headers, "connect-src");
   const seed = JSON.parse(
-    readFileSync(join(root, "../../crates/pagefold-catalog/data/seed.json"), "utf8"),
+    readFileSync(join(root, "../../crates/lumcroft-catalog/data/seed.json"), "utf8"),
   ) as SeedBook[];
 
   const direct = new Set<string>();

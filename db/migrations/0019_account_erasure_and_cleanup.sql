@@ -35,6 +35,6 @@ security definer
 set search_path = public, pg_temp
 as $$
     update pagefold_purchases
-    set publisher_name = 'Pagefold publisher'
+    set publisher_name = 'Lumcroft publisher'
     where publisher_id = target;
 $$;

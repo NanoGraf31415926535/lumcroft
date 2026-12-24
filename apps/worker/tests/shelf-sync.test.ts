@@ -20,7 +20,7 @@ import { entries, shelfOfDocument } from "../../desktop/src/platform/web-shelf.t
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const env: ApiEnv = {};
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;

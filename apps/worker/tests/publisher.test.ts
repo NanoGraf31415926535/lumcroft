@@ -15,7 +15,7 @@ import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 const migrations = [
   "0001_schema.sql",
   "0002_rls.sql",
@@ -930,7 +930,7 @@ test("Stripe product and price are created once, reused, and Checkout uses them"
     assert.equal(stripe.created_price, true);
     const productCreates = calls.filter((item) => item.method === "POST" && item.path === "/v1/products");
     assert.equal(productCreates.length, 1);
-    assert.match(productCreates[0]!.body, /name=Pagefold%3A\+Stripe\+Book|name=Pagefold%3A%20Stripe%20Book/);
+    assert.match(productCreates[0]!.body, /name=Lumcroft%3A\+Stripe\+Book|name=Lumcroft%3A%20Stripe%20Book/);
     assert.match(productCreates[0]!.body, /metadata%5BbookId%5D=pb_/);
     assert.match(productCreates[0]!.body, /metadata%5BpublisherId%5D=/);
     const priceCreates = calls.filter((item) => item.method === "POST" && item.path === "/v1/prices");

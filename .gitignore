@@ -17,8 +17,8 @@ apps/desktop/dist
 apps/desktop/dist-web
 
 # Built at the start of the web build. The store index comes from
-# crates/pagefold-catalog/data/seed.json, and the parser from
-# crates/pagefold-wasm.
+# crates/lumcroft-catalog/data/seed.json, and the parser from
+# crates/lumcroft-wasm.
 apps/desktop/public/store-index.json
 apps/desktop/public/wasm/
 
@@ -29,7 +29,7 @@ apps/desktop/public/wasm/
 
 # Logs from a local run. The sample log is a test fixture, so keep it.
 *.log
-!crates/pagefold-core/tests/fixtures/sample.log
+!crates/lumcroft-core/tests/fixtures/sample.log
 
 # Editor and Finder files.
 .DS_Store

@@ -233,22 +233,22 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   about.append(description);
   body.append(about);
 
-  // Pagefold ratings are separate from the external Reddit comments below.
+  // Lumcroft ratings are separate from the external Reddit comments below.
   const ratings = element("section", "pagefold-ratings");
   const pagefoldCount = book.rating_count ?? 0;
   const pagefoldRating =
     pagefoldCount > 0
-      ? `${String(pagefoldCount)} Pagefold ${pagefoldCount === 1 ? "rating" : "ratings"} · average ★ ${(book.average_rating ?? 0).toFixed(1)}`
-      : "No Pagefold ratings yet";
+      ? `${String(pagefoldCount)} Lumcroft ${pagefoldCount === 1 ? "rating" : "ratings"} · average ★ ${(book.average_rating ?? 0).toFixed(1)}`
+      : "No Lumcroft ratings yet";
   ratings.append(
-    element("h2", "section-title", "Pagefold ratings"),
+    element("h2", "section-title", "Lumcroft ratings"),
     element("p", "pagefold-ratings-note", pagefoldRating),
   );
   body.append(ratings);
 
   const talk = element("section", "reader-talk");
   talk.append(element("h2", "section-title", "From Reddit (external)"));
-  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Pagefold reviews."));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Lumcroft reviews."));
   const talkNote = element("p", "reader-talk-note", "Looking for Reddit comments.");
   const talkList = element("div", "reader-talk-list");
   talk.append(talkNote, talkList);
@@ -541,7 +541,7 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   const publisherLine = element(
     "p",
     "publisher-book-byline",
-    `Published by ${book.publisher_name ?? "a Pagefold publisher"}`,
+    `Published by ${book.publisher_name ?? "a Lumcroft publisher"}`,
   );
   body.append(publisherLine);
 
@@ -577,7 +577,7 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
 
   const facts = element("dl", "details-facts");
   facts.append(...fact("Language", languageName(book.language)));
-  facts.append(...fact("Publisher", book.publisher_name ?? "Pagefold publisher"));
+  facts.append(...fact("Publisher", book.publisher_name ?? "Lumcroft publisher"));
   facts.append(...fact("Format", (book.format ?? "epub").toUpperCase()));
   if ((book.word_count ?? 0) > 0) {
     facts.append(...fact("Length", `${Number(book.word_count).toLocaleString("en-US")} words`));
@@ -602,8 +602,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   body.append(about);
 
   const ratings = element("section", "pagefold-ratings");
-  const ratingText = element("p", "pagefold-ratings-note", "No Pagefold ratings yet");
-  ratings.append(element("h2", "section-title", "Pagefold ratings"), ratingText);
+  const ratingText = element("p", "pagefold-ratings-note", "No Lumcroft ratings yet");
+  ratings.append(element("h2", "section-title", "Lumcroft ratings"), ratingText);
   body.append(ratings);
 
   const previewSection = element("section", "publisher-preview");
@@ -612,7 +612,7 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
 
   const talk = element("section", "reader-talk publisher-talk");
   talk.append(element("h2", "section-title", "From Reddit (external)"));
-  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Pagefold reviews."));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Lumcroft reviews."));
   const talkConsent = element("p", "publisher-talk-consent", "");
   const talkNote = element("p", "reader-talk-note", "");
   const talkList = element("div", "reader-talk-list");
@@ -732,8 +732,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
         priceTag.className = `publisher-book-price${info.is_free ? " is-free" : " is-paid"}`;
         ratingText.textContent =
           info.rating_count > 0
-            ? `${String(info.rating_count)} Pagefold ${info.rating_count === 1 ? "rating" : "ratings"} · average ★ ${info.average_rating.toFixed(1)}`
-            : "No Pagefold ratings yet";
+            ? `${String(info.rating_count)} Lumcroft ${info.rating_count === 1 ? "rating" : "ratings"} · average ★ ${info.average_rating.toFixed(1)}`
+            : "No Lumcroft ratings yet";
         description.textContent = info.description?.trim() || "The publisher did not add a description.";
         if (!info.is_free && !info.owned && !inLibrary && info.preview) {
           trackPreview(info.preview.chapters ?? [], info.preview.percent ?? 10);
@@ -741,8 +741,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
           previewSection.hidden = true;
         }
         talkConsent.textContent = info.feedback_consent_reddit
-          ? "Reddit feedback: allowed. The publisher lets Pagefold pull public reader feedback about this book from Reddit."
-          : "Reddit feedback: not allowed. The publisher did not allow Pagefold to pull public feedback about this book from Reddit, so no Reddit lookup is made.";
+          ? "Reddit feedback: allowed. The publisher lets Lumcroft pull public reader feedback about this book from Reddit."
+          : "Reddit feedback: not allowed. The publisher did not allow Lumcroft to pull public feedback about this book from Reddit, so no Reddit lookup is made.";
         talkConsent.classList.toggle("is-off", !info.feedback_consent_reddit);
         if (info.feedback_consent_reddit) {
           topicTalk(info);

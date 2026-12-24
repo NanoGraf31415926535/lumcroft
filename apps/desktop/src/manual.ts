@@ -1,4 +1,4 @@
-// The one manual. The Help page and `pagefold help` read this file.
+// The one manual. The Help page and `lumcroft help` read this file.
 //
 // A topic is written for a reader: a short heading, one or two sentences of
 // why, and no more than four numbered steps. A Go button opens the page or the

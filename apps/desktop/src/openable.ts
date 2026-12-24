@@ -1,6 +1,6 @@
-/// Every ending that `pagefold-cli formats` prints, except the ones Pagefold
+/// Every ending that `lumcroft-cli formats` prints, except the ones Lumcroft
 /// refuses on purpose: doc, xls, ppt and cbr. A test in
-/// `crates/pagefold-cli/tests/app_lists.rs` keeps this list in step.
+/// `crates/lumcroft-cli/tests/app_lists.rs` keeps this list in step.
 export const OPENABLE_EXTENSIONS = [
   "txt",
   "text",

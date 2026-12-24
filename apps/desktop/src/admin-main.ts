@@ -140,7 +140,7 @@ async function fetchStats(key: RangeKey): Promise<AdminStats> {
       headers: { accept: "application/json" },
     });
   } catch {
-    throw new Error("Pagefold cannot be reached. Check your connection and try again.");
+    throw new Error("Lumcroft cannot be reached. Check your connection and try again.");
   }
   if (response.status === 401) {
     window.location.replace("/signin.html");
@@ -164,7 +164,7 @@ function displayNotFound(): void {
   if (!root) {
     return;
   }
-  document.title = "Page not found - Pagefold";
+  document.title = "Page not found - Lumcroft";
   const main = el("main", "admin-denied");
   const box = el("div", "admin-denied-box");
   box.append(el("p", "admin-denied-mark", "404"), el("h1", "admin-denied-title", "Not found"));
@@ -543,7 +543,7 @@ function mountAdmin(): void {
   if (!root) {
     return;
   }
-  document.title = "Admin - Pagefold";
+  document.title = "Admin - Lumcroft";
 
   const shell = el("div", "shell");
   const appTop = el("header", "app-top");
@@ -564,9 +564,9 @@ function mountAdmin(): void {
 
   const rail = el("nav", "rail");
   rail.id = "app-sidebar";
-  rail.setAttribute("aria-label", "Pagefold");
+  rail.setAttribute("aria-label", "Lumcroft");
   const railHead = el("div", "rail-head");
-  const brand = el("p", "rail-brand", "Pagefold");
+  const brand = el("p", "rail-brand", "Lumcroft");
   const closeButton = el("button", "rail-close");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Close menu");

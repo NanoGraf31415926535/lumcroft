@@ -17,7 +17,7 @@ import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const env: ApiEnv = {};
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;
@@ -137,7 +137,7 @@ async function accountFor(email: string): Promise<string> {
   return (signed.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 }
 
-/// A shelf document in the shape of crates/pagefold-shelf.
+/// A shelf document in the shape of crates/lumcroft-shelf.
 function shelf(title: string, id = "book-one") {
   return {
     schema_version: 3,

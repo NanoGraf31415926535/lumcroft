@@ -42,7 +42,7 @@ function localesPlugin() {
 /// web page is renamed after the build.
 function indexHtml() {
   return {
-    name: "pagefold-web-index",
+    name: "lumcroft-web-index",
     closeBundle() {
       const output = resolve(root, "dist-web");
       if (existsSync(resolve(output, "web.html"))) {

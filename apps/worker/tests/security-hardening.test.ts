@@ -20,7 +20,7 @@ import type { Db, Query } from "../src/db.ts";
 import { handleFileFetch } from "../src/file-fetch.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;
@@ -157,7 +157,7 @@ async function insertCode(email: string, code: string): Promise<void> {
   );
 }
 
-const mailEnv: ApiEnv = { MAIL_API_KEY: "re_test_key_for_tests", MAIL_FROM: "Pagefold <no-reply@example.com>" };
+const mailEnv: ApiEnv = { MAIL_API_KEY: "re_test_key_for_tests", MAIL_FROM: "Lumcroft <no-reply@example.com>" };
 const realFetch = globalThis.fetch;
 
 function mailStub(): { sent: { to: string; text: string; code: string }[] } {

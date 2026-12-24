@@ -1,0 +1,29 @@
+[package]
+name = "lumcroft-cli"
+description = "Command line tool to inspect Lumcroft documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "lumcroft-cli"
+path = "src/main.rs"
+
+[[bin]]
+name = "lumcroft"
+path = "src/bin/lumcroft.rs"
+
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+lumcroft-app = { path = "../lumcroft-app", version = "0.1.0" }
+lumcroft-core = { path = "../lumcroft-core", version = "0.1.0" }
+lumcroft-web = { path = "../lumcroft-web", version = "0.1.0" }
+lumcroft-shelf = { path = "../lumcroft-shelf", version = "0.1.0" }
+ratatui.workspace = true
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true

@@ -35,7 +35,7 @@ test("the landing page no longer says every book or the whole store is free", ()
   for (const old of OLD_CLAIMS) {
     assert.equal(text.includes(old), false, `landing still says: ${old}`);
   }
-  assert.match(text, /Pagefold is free and open source\. The reader and all its features are free, with no tiers, no trial and no adverts\./);
+  assert.match(text, /Lumcroft is free and open source\. The reader and all its features are free, with no tiers, no trial and no adverts\./);
   assert.match(
     text,
     /Free public-domain classics from Standard Ebooks, Project Gutenberg and Internet Archive/,
@@ -47,7 +47,7 @@ test("the landing page no longer says every book or the whole store is free", ()
   assert.match(text, /An account is needed to prevent abuse and keep your shelf\./);
   assert.match(
     text,
-    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Pagefold needs a connection to open your shelf and save notes\./,
+    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Lumcroft needs a connection to open your shelf and save notes\./,
   );
   assert.match(
     text,
@@ -86,7 +86,7 @@ test("store, help, developer page and web meta tags carry the same plain copy", 
     "src/pages/library.ts",
     "src/manual.json",
     "src-tauri/src/lib.rs",
-    "../../crates/pagefold-catalog/src/lib.rs",
+    "../../crates/lumcroft-catalog/src/lib.rs",
     "web.html",
   ];
   for (const path of sources) {
@@ -106,10 +106,10 @@ test("store, help, developer page and web meta tags carry the same plain copy", 
   );
   assert.match(
     developerText,
-    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Pagefold needs a connection to open your shelf and save notes\./,
+    /Store books and saved pages open on every device\. Your own EPUB or PDF stays on the device where you opened it\. Lumcroft needs a connection to open your shelf and save notes\./,
   );
   assert.match(read("src/store.ts"), /Standard Ebooks, Project Gutenberg and Internet Archive/);
   assert.equal(read("src/store.ts").includes("Ebooks libres"), false);
   assert.match(read("src-tauri/src/lib.rs"), /Public domain books/);
-  assert.match(read("../../crates/pagefold-catalog/src/lib.rs"), /Public domain books/);
+  assert.match(read("../../crates/lumcroft-catalog/src/lib.rs"), /Public domain books/);
 });

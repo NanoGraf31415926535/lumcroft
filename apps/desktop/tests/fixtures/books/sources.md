@@ -2,7 +2,7 @@
 
 The four EPUBs are real books from Project Gutenberg, in the United States
 public domain. They are the files that the store downloads. The JSON and the
-text file are the same book as Pagefold reads it, so a test needs no zip.
+text file are the same book as Lumcroft reads it, so a test needs no zip.
 
 The empty wrapper book and the serial JSON are made for the tests. They are
 not real books. They copy the shapes that real exports leave in a book: nested
@@ -20,5 +20,5 @@ that are numbers.
 
 `alice.epub` holds 18 parts, `the-time-machine.epub` 22,
 `pride-and-prejudice.epub` 79 and `frankenstein.epub` 35. `alice-text.json` is
-`alice.txt` as Pagefold reads it: a plain text file has no chapter names and no
+`alice.txt` as Lumcroft reads it: a plain text file has no chapter names and no
 headings, so its parts are named by their page range.

@@ -1,10 +1,10 @@
-// The contact form of Pagefold: one list of fields, the ways to reach the
+// The contact form of Lumcroft: one list of fields, the ways to reach the
 // developer and the send calls. The public Contact page and the Contact page
 // inside the app both read this file, so the two forms cannot drift apart.
 //
 // A message goes by email or by Telegram, whichever the visitor picks.
 // Email goes to the same Formspree form as the portfolio site, so it lands in
-// the same inbox. Telegram goes to the Pagefold Worker, which posts it to the
+// the same inbox. Telegram goes to the Lumcroft Worker, which posts it to the
 // developer's chat with the bot; the browser never sees the bot token.
 
 import { SITE } from "./site-info";
@@ -110,7 +110,7 @@ export async function sendContactEmail(body: Record<string, string>): Promise<vo
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Pagefold could not be reached. Check your connection and try again.");
+    throw new Error("Lumcroft could not be reached. Check your connection and try again.");
   }
   const reply = (await answer.json().catch(() => null)) as unknown;
   if (!answer.ok) {
@@ -134,7 +134,7 @@ export async function sendContactTelegram(body: Record<string, string>): Promise
       }),
     });
   } catch {
-    throw new Error("Pagefold could not be reached. Check your connection and try again.");
+    throw new Error("Lumcroft could not be reached. Check your connection and try again.");
   }
   const reply = (await answer.json().catch(() => null)) as unknown;
   if (!answer.ok) {

@@ -1,11 +1,11 @@
-# Pagefold security review
+# Lumcroft security review
 
 Date: 12 December 2026
 Reviewed commit: fb1cd56 (branch main, public repo NanoGraf31415926535/pagefold)
-Scope: crates/pagefold-core, crates/pagefold-store, crates/pagefold-web, crates/pagefold-cli, apps/desktop (Tauri 2 + iOS).
+Scope: crates/lumcroft-core, crates/lumcroft-store, crates/lumcroft-web, crates/lumcroft-cli, apps/desktop (Tauri 2 + iOS).
 Not reviewed: Android. The repo has no Android project. Android rules below are requirements, not findings.
 
-The `crates/pagefold-core` parsers are being edited in another chat. Line numbers are for commit fb1cd56 and may move.
+The `crates/lumcroft-core` parsers are being edited in another chat. Line numbers are for commit fb1cd56 and may move.
 
 ## Threat model
 
@@ -41,11 +41,11 @@ Count: 3 high, 5 medium, 6 low.
 
 Where:
 
-- `crates/pagefold-web/src/lib.rs:142` `parse_url`
-- `crates/pagefold-web/src/fetch.rs:46` and `:54` (client builders), `:49` and `:57` (`Policy::limited(10)`)
-- `crates/pagefold-web/src/images.rs:56` (image fetch)
+- `crates/lumcroft-web/src/lib.rs:142` `parse_url`
+- `crates/lumcroft-web/src/fetch.rs:46` and `:54` (client builders), `:49` and `:57` (`Policy::limited(10)`)
+- `crates/lumcroft-web/src/images.rs:56` (image fetch)
 
-What it is. Any `http` or `https` URL is accepted. The host is never resolved and the IP is never checked. Redirects are followed up to 10 times, and each hop is not checked. So Pagefold will fetch `http://127.0.0.1:8080/admin`, `http://192.168.1.1/`, `http://169.254.169.254/latest/meta-data/`, `http://[::1]:9200/`, and any hostname that resolves to a private address.
+What it is. Any `http` or `https` URL is accepted. The host is never resolved and the IP is never checked. Redirects are followed up to 10 times, and each hop is not checked. So Lumcroft will fetch `http://127.0.0.1:8080/admin`, `http://192.168.1.1/`, `http://169.254.169.254/latest/meta-data/`, `http://[::1]:9200/`, and any hostname that resolves to a private address.
 
 Why high. A page the user opens decides which internal URLs the app calls, with GET and with the app's network position. This reaches router admin pages, local dev servers, Docker and Ollama APIs, and cloud metadata on a desktop VM. The response is stored in the app cache, so a redirect to metadata also writes the metadata body to disk. The impact is blind today, but the connectors in feature 2 will reuse this client with tokens attached, and then it becomes token theft.
 
@@ -61,11 +61,11 @@ Fix:
 
 Where:
 
-- `crates/pagefold-core/src/parsers/epub.rs:213` `read_bytes`, `:220` `read_to_end`
-- `crates/pagefold-core/src/parsers/docx.rs:394` `read_text`, `:400` `read_to_string`
-- `crates/pagefold-core/src/detect.rs:111` opens the archive, `:114` reads the `mimetype` entry
-- `crates/pagefold-core/src/parsers/mod.rs:20` `fs::read` on the whole file
-- `crates/pagefold-core/src/split.rs:43` calls `block.plain_text()` twice per block
+- `crates/lumcroft-core/src/parsers/epub.rs:213` `read_bytes`, `:220` `read_to_end`
+- `crates/lumcroft-core/src/parsers/docx.rs:394` `read_text`, `:400` `read_to_string`
+- `crates/lumcroft-core/src/detect.rs:111` opens the archive, `:114` reads the `mimetype` entry
+- `crates/lumcroft-core/src/parsers/mod.rs:20` `fs::read` on the whole file
+- `crates/lumcroft-core/src/split.rs:43` calls `block.plain_text()` twice per block
 
 What it is. Every byte of the file is read into memory first. Then each zip entry is read to the end with no cap. The zip crate trusts the size in the central directory, and this code does not use `entry.size()` or a limited reader. A 1 MB zip can declare and produce many GB. The `mimetype` probe in `detect` runs before any format decision, so it also runs on a hostile zip.
 
@@ -87,9 +87,9 @@ Fix:
 
 Where:
 
-- `crates/pagefold-core/src/parsers/mod.rs:70` `resolve_href`, `:105` `fs::read`
-- `crates/pagefold-core/src/parsers/html.rs:185` image source
-- `crates/pagefold-core/src/parsers/markdown.rs:257` image source
+- `crates/lumcroft-core/src/parsers/mod.rs:70` `resolve_href`, `:105` `fs::read`
+- `crates/lumcroft-core/src/parsers/html.rs:185` image source
+- `crates/lumcroft-core/src/parsers/markdown.rs:257` image source
 
 What it is. When an HTML or Markdown file is parsed from disk, `<img src>` and `![]()` are joined to the folder of the document. `resolve_href` only blocks `http`, `https`, `data`, and `mailto`. It accepts an absolute path such as `/etc/passwd` or `~` style traversal such as `../../../../home/user/.ssh/id_rsa`. `Path::join` with an absolute path replaces the base. Then `fs::read` reads the target and `ImageAsset::from_bytes` base64 encodes it into the document, up to 4 MB.
 
@@ -105,7 +105,7 @@ Fix:
 
 ### M1. The 4 MB image cap does not cap pixels
 
-Where: `crates/pagefold-core/src/model.rs:12` and `:196`, `crates/pagefold-web/src/images.rs:86` and `:104`
+Where: `crates/lumcroft-core/src/model.rs:12` and `:196`, `crates/lumcroft-web/src/images.rs:86` and `:104`
 
 The cap is on base64 bytes, not on decoded pixels. A 4 MB PNG can declare 30000 x 30000 pixels. The bytes pass the cap and go into an `<img>` element in the web view, and WebKit allocates about 3.6 GB for the bitmap. The app dies.
 
@@ -129,7 +129,7 @@ Fix: keep an allow list of opened paths in Rust. `open_book` accepts a path only
 
 ### M4. Link schemes from documents are not allow listed
 
-Where: `crates/pagefold-core/src/parsers/html.rs:227` to `:235`, `crates/pagefold-core/src/parsers/markdown.rs:165`, `apps/desktop/src/text.ts:35`, `apps/desktop/src/reader.ts:659`
+Where: `crates/lumcroft-core/src/parsers/html.rs:227` to `:235`, `crates/lumcroft-core/src/parsers/markdown.rs:165`, `apps/desktop/src/text.ts:35`, `apps/desktop/src/reader.ts:659`
 
 `Style::Link` keeps any href, including `javascript:` and `data:`. `text.ts` assigns it to `anchor.href`. The only thing that stops execution is the click handler at `reader.ts:659`, which calls `preventDefault` and sends the href to `open_external`, and that rejects non `http` and `https`. This is one refactor away from script execution inside an app that can read any file.
 
@@ -137,7 +137,7 @@ Fix: validate at parse time in both parsers. Keep a link only when the scheme is
 
 ### M5. Deep nesting recurses on the stack
 
-Where: `crates/pagefold-core/src/parsers/html.rs:74` and `:215`, `crates/pagefold-web/src/extract.rs:320` and `:430`
+Where: `crates/lumcroft-core/src/parsers/html.rs:74` and `:215`, `crates/lumcroft-web/src/extract.rs:320` and `:430`
 
 `walk`, `collect`, and `collect_inline` are recursive and follow the DOM depth. A page or file with 50,000 nested elements overflows the stack. A Rust stack overflow aborts the process, so this is a crash, not an error.
 
@@ -145,7 +145,7 @@ Fix: add a depth counter with a limit of 512. Stop descending past the limit and
 
 ### L1. Plain HTTP is allowed and ignores iOS App Transport Security
 
-Where: `crates/pagefold-web/src/lib.rs:157`
+Where: `crates/lumcroft-web/src/lib.rs:157`
 
 `http` is accepted. iOS ATS applies to URLSession, not to rustls in reqwest, so the app fetches cleartext pages and images even with ATS on. This is a design choice for a reader, but it must never apply to accounts or connectors.
 
@@ -169,7 +169,7 @@ Fix: commit `Cargo.lock` and `package-lock.json`. Use `npm ci`. Pin each action 
 
 ### L4. Image media types are not allow listed
 
-Where: `crates/pagefold-core/src/model.rs` `ImageAsset`, `apps/desktop/src/render.ts:12`, `apps/desktop/src/start.ts:38`
+Where: `crates/lumcroft-core/src/model.rs` `ImageAsset`, `apps/desktop/src/render.ts:12`, `apps/desktop/src/start.ts:38`
 
 `media_type` comes from the document, for an EPUB from the OPF `media-type` attribute, and it is put straight into a `data:` URL. A value of `image/svg+xml` is accepted. Scripts do not run in an `<img>`, so this is not a vulnerability today, but the value is unvalidated.
 
@@ -177,7 +177,7 @@ Fix: allow only `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/bmp
 
 ### L5. Local state files have no protection class or permissions
 
-Where: `crates/pagefold-store/src/lib.rs:167` `write_json`, `:173` `fs::write`, `apps/desktop/src-tauri/Info.ios.plist:12`
+Where: `crates/lumcroft-store/src/lib.rs:167` `write_json`, `:173` `fs::write`, `apps/desktop/src-tauri/Info.ios.plist:12`
 
 `settings.json`, `library.json`, and `web-cache/*.json` hold book titles, file paths, reading history, page text, and base64 images. They are written with the default permissions, which is often 0644 on desktop. There is no iOS data protection class and no exclusion from iCloud backup. The cache is on disk in plain text.
 
@@ -186,8 +186,8 @@ Fix: write with mode 0600 on Unix, and set `NSFileProtectionComplete` for the st
 ### L6. Small hardening items
 
 - `apps/desktop/src-tauri/src/lib.rs:312` `open_external` checks only the string prefix. Parse with `Url`, require the `http` or `https` scheme and a host, and reject `http://user:pass@host` and `http://host` with control characters. Low.
-- `crates/pagefold-cli/src/main.rs:55` `pagefold-cli web` is a ready made SSRF tool for scripts. Share the URL policy from H1 with the CLI, and document that the CLI trusts its arguments.
-- `crates/pagefold-cli/src/main.rs:44` `dump` prints base64 images to stdout. Keep it, but note that it writes document content to a pipe or a file.
+- `crates/lumcroft-cli/src/main.rs:55` `lumcroft-cli web` is a ready made SSRF tool for scripts. Share the URL policy from H1 with the CLI, and document that the CLI trusts its arguments.
+- `crates/lumcroft-cli/src/main.rs:44` `dump` prints base64 images to stdout. Keep it, but note that it writes document content to a pipe or a file.
 - `apps/desktop/src-tauri/gen/apple/project.yml` sets `RUST_LOG: info` and `RUST_BACKTRACE: full` in the scheme. Keep these in debug only, and never enable a log target that prints request headers.
 - No privacy manifest (`PrivacyInfo.xcprivacy`) in the iOS project. Required for the store if the app uses required reason APIs. Add one before submission.
 - `UIFileSharingEnabled` is true at `Info.ios.plist:12`. This is intended, but it means any file can be placed in the reader's folder. It makes the parser limits in H2 and H3 more important, not less.
@@ -214,7 +214,7 @@ The local account must work with no server. A local account is a local profile. 
 ### Token storage
 
 1. iOS: Keychain only, `kSecClassGenericPassword`, one item per provider and account, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, `kSecAttrSynchronizable` false. Never `kSecAttrAccessibleAlways`.
-2. Android: Android Keystore only. Hold an AES-256-GCM key with alias `pagefold.tokens`, encrypt the token JSON, and store only the ciphertext in app private storage. Set `android:allowBackup="false"`, or exclude the file. StrongBox when the device has it, otherwise TEE.
+2. Android: Android Keystore only. Hold an AES-256-GCM key with alias `lumcroft.tokens`, encrypt the token JSON, and store only the ciphertext in app private storage. Set `android:allowBackup="false"`, or exclude the file. StrongBox when the device has it, otherwise TEE.
 3. Never store a token in `settings.json`, `library.json`, the web cache, `localStorage`, `sessionStorage`, `IndexedDB`, UserDefaults, SharedPreferences, a plist, a temp file, an environment variable, or a log.
 4. Never put a token in a URL, a query string, a fragment, a file name, or a deep link.
 5. Never send a token to the web view. The front end asks for a file; Rust uses the token.
@@ -345,8 +345,8 @@ High findings: 3. H1 web fetcher SSRF, H2 unbounded decompression and allocation
 
 Fix before Artem tests the app this evening:
 
-1. H1, the URL policy. It lives in `crates/pagefold-web`, not in `pagefold-core`, so it will not collide with the other chat. It is the change with the clearest attack and it is isolated.
-2. H2, at least the top level cap in `parsers::parse_path` and the zip entry cap. This touches `crates/pagefold-core`, so send it to the other chat or land it after their push. Without it, one large log or one zip bomb ends the test session.
+1. H1, the URL policy. It lives in `crates/lumcroft-web`, not in `lumcroft-core`, so it will not collide with the other chat. It is the change with the clearest attack and it is isolated.
+2. H2, at least the top level cap in `parsers::parse_path` and the zip entry cap. This touches `crates/lumcroft-core`, so send it to the other chat or land it after their push. Without it, one large log or one zip bomb ends the test session.
 3. H3, the path check in `resolve_href`. Small change, same file as H2, so land it with H2.
 4. M1, the pixel cap. A comic page with a large image kills the app on a phone even when the file is under 4 MB.
 5. M2, the CSP. One config line. Do it now, before the account and connector code adds more IPC surface.

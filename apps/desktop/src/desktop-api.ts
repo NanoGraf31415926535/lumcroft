@@ -446,10 +446,10 @@ export const desktopApi = {
     call<Appearance>("appearance", undefined, () => ({
       theme: "paper",
       name: "",
-      shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+      shelf_path: "~/Library/Application Support/Lumcroft/shelf.json",
       storage: {
         mode: "local_file",
-        place: "~/Library/Application Support/Pagefold/shelf.json",
+        place: "~/Library/Application Support/Lumcroft/shelf.json",
         reason: null,
       },
       storage_sentence: "Local file on this computer",
@@ -458,10 +458,10 @@ export const desktopApi = {
     call<Appearance>("set_appearance", { theme, name }, () => ({
       theme,
       name,
-      shelf_path: "~/Library/Application Support/Pagefold/shelf.json",
+      shelf_path: "~/Library/Application Support/Lumcroft/shelf.json",
       storage: {
         mode: "local_file",
-        place: "~/Library/Application Support/Pagefold/shelf.json",
+        place: "~/Library/Application Support/Lumcroft/shelf.json",
         reason: null,
       },
       storage_sentence: "Local file on this computer",

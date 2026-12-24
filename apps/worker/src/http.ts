@@ -1,4 +1,4 @@
-// The headers that let the Pagefold app read an answer.
+// The headers that let the Lumcroft app read an answer.
 //
 // One origin may be named, such as https://pagefold-23p.pages.dev. When it is,
 // only that exact origin gets the CORS grant. Any other origin, a missing

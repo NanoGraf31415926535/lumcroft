@@ -1,4 +1,4 @@
-# The Pagefold brand
+# The Lumcroft brand
 
 Two approved pictures. Every icon in the app and the web build comes from them.
 Nothing is redrawn, and there is no added text, glow, shadow or gradient.

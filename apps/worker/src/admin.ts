@@ -7,7 +7,7 @@
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
 
-const ADMIN_ONLY = "This part of Pagefold is for admins only.";
+const ADMIN_ONLY = "This part of Lumcroft is for admins only.";
 
 /// True only when the database row of the signed in account says admin.
 export async function isAdmin(db: Db, owner: string): Promise<boolean> {

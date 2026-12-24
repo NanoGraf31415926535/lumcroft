@@ -156,7 +156,7 @@ export function signInStatus(
   const top = el("header", "account-top");
   const brand = el("a", "account-brand");
   brand.href = "/";
-  brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
+  brand.append(brandMark(), el("span", "account-brand-name", "Lumcroft"));
   const help = el("a", "account-help", "Help");
   help.href = "/help.html";
   wireHelpLink(help);
@@ -164,7 +164,7 @@ export function signInStatus(
 
   const main = el("main", "account-main");
   const card = el("section", "account-card");
-  card.setAttribute("aria-label", "Sign in to Pagefold");
+  card.setAttribute("aria-label", "Sign in to Lumcroft");
   const head = el("div", "account-head");
   head.append(el("h1", "account-title", "Sign in"));
   card.append(head);
@@ -216,7 +216,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   const top = el("header", "account-top");
   const brand = el("a", "account-brand");
   brand.href = "/";
-  brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
+  brand.append(brandMark(), el("span", "account-brand-name", "Lumcroft"));
   const help = el("a", "account-help", "Help");
   help.href = "/help.html";
   wireHelpLink(help);
@@ -224,7 +224,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
 
   const main = el("main", "account-main");
   const card = el("section", "account-card");
-  card.setAttribute("aria-label", "Sign in to Pagefold");
+  card.setAttribute("aria-label", "Sign in to Lumcroft");
 
   const head = el("div", "account-head");
   const title = el("h1", "account-title", "Sign in");
@@ -295,7 +295,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   }
   roleField.append(roleChoices);
 
-  // Age check: Pagefold is for people aged 13 and over. The box is needed to
+  // Age check: Lumcroft is for people aged 13 and over. The box is needed to
   // create an account, and the Worker refuses a request without it.
   const ageField = el("label", "account-field account-age-field");
   ageField.hidden = true;
@@ -304,7 +304,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
   ageBox.name = "age_13";
   ageBox.id = "account-age-13";
   ageField.append(ageBox, el("span", "account-label", "I am 13 years old or older"));
-  const ageHint = el("span", "account-hint", "Pagefold is for people aged 13 and over. Read the Terms for the rules.");
+  const ageHint = el("span", "account-hint", "Lumcroft is for people aged 13 and over. Read the Terms for the rules.");
   ageField.append(ageHint);
 
   const codeField = el("label", "account-field");
@@ -569,7 +569,7 @@ export function signInScreen(root: HTMLElement, options: SignInOptions): void {
         return;
       }
       if (creating && !ageBox.checked) {
-        say("Pagefold is for people aged 13 and over. Confirm your age to create an account.");
+        say("Lumcroft is for people aged 13 and over. Confirm your age to create an account.");
         ageBox.focus();
         return;
       }
@@ -680,7 +680,7 @@ export function accountPage(
       el(
         "p",
         "subtle",
-        "No account is signed in, so the shelf is closed. Pagefold keeps no local shelf.",
+        "No account is signed in, so the shelf is closed. Lumcroft keeps no local shelf.",
       ),
     );
     return page;
@@ -750,7 +750,7 @@ export function accountPage(
       el(
         "p",
         "subtle",
-        "Change your password on the Pagefold website, in the browser where you signed in.",
+        "Change your password on the Lumcroft website, in the browser where you signed in.",
       ),
     );
   } else {
@@ -810,12 +810,12 @@ export function accountPage(
       el(
         "p",
         "subtle",
-        "Change email notifications on the Pagefold website, in the browser where you signed in.",
+        "Change email notifications on the Lumcroft website, in the browser where you signed in.",
       ),
     );
   } else {
     const mailField = el("label", "account-field");
-    mailField.append(el("span", "account-label", "Send my Pagefold notifications by email"));
+    mailField.append(el("span", "account-label", "Send my Lumcroft notifications by email"));
     const mailToggle = el("input", "account-input");
     mailToggle.type = "checkbox";
     mailToggle.checked = true;

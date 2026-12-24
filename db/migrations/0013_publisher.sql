@@ -9,7 +9,7 @@
 -- stored as base64. Paid books are sold once through Stripe Checkout; a paid
 -- purchase is only ever written after a signed Stripe webhook. The month
 -- report splits the net revenue (gross minus Stripe fees minus refunds) 50/50
--- between the publisher and Pagefold.
+-- between the publisher and Lumcroft.
 
 -- ---------------------------------------------------------------------------
 -- Roles
@@ -501,7 +501,7 @@ as $$
                 'publisher_name', coalesce(
                     nullif(u.display_name, ''),
                     nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-                    'Pagefold publisher'
+                    'Lumcroft publisher'
                 ),
                 'word_count', b.word_count,
                 'cover_url', '/api/v1/store/books/' || b.id || '/cover',
@@ -556,7 +556,7 @@ begin
     select coalesce(
         nullif(u.display_name, ''),
         nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-        'Pagefold publisher'
+        'Lumcroft publisher'
     ) into publisher_name
     from pagefold_users u
     left join auth_credentials c on c.user_id = u.id

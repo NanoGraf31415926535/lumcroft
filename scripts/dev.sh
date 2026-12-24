@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pagefold: set up and start the app from the repository root.
+# Lumcroft: set up and start the app from the repository root.
 # Usage: sh scripts/dev.sh [--dry-run]
 set -eu
 
@@ -155,4 +155,4 @@ else
 fi
 
 say ""
-say "Look at the Pagefold window. The frontend serves http://localhost:1420."
+say "Look at the Lumcroft window. The frontend serves http://localhost:1420."

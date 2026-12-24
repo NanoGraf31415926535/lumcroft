@@ -92,12 +92,12 @@ function shareDescription(book) {
   }
   const title = plainText(book.title, 120) || "A book";
   const author = plainText(book.author, 120);
-  return author ? `${title} by ${author} on Pagefold.` : `${title} on Pagefold.`;
+  return author ? `${title} by ${author} on Lumcroft.` : `${title} on Lumcroft.`;
 }
 
 function shareMeta(book, code, origin) {
   const title = plainText(book.title, 200) || "Book";
-  const author = plainText(book.author, 200) || "Pagefold publisher";
+  const author = plainText(book.author, 200) || "Lumcroft publisher";
   const description = shareDescription(book);
   const cover = book.cover_url
     ? absoluteUrl(book.cover_url, origin)
@@ -106,7 +106,7 @@ function shareMeta(book, code, origin) {
   const tags = [
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
-    `<meta property="og:site_name" content="Pagefold" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
     `<meta property="og:type" content="book" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
@@ -123,15 +123,15 @@ function shareMeta(book, code, origin) {
 }
 
 function notFoundMeta(url, code) {
-  const title = "Book not found - Pagefold";
+  const title = "Book not found - Lumcroft";
   const description =
-    "This share link does not point to a published book. Check the code or visit the Pagefold store.";
+    "This share link does not point to a published book. Check the code or visit the Lumcroft store.";
   const canonical = `${url.origin}/b/${code}`;
   const image = new URL("/social.png", url.origin).toString();
   const tags = [
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<meta name="robots" content="noindex" />`,
-    `<meta property="og:site_name" content="Pagefold" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
@@ -272,20 +272,20 @@ export default {
         raw.split("/").some((part) => part === "." || part === "..") ||
         (raw !== "/health" && !raw.startsWith("/v1/"))
       ) {
-        return refuse(404, "There is no such Pagefold service address.");
+        return refuse(404, "There is no such Lumcroft service address.");
       }
       const base = new URL(WORKER);
       let target;
       try {
         target = new URL(raw, base);
       } catch {
-        return refuse(404, "There is no such Pagefold service address.");
+        return refuse(404, "There is no such Lumcroft service address.");
       }
       if (
         target.origin !== base.origin ||
         (target.pathname !== "/health" && !target.pathname.startsWith("/v1/"))
       ) {
-        return refuse(404, "There is no such Pagefold service address.");
+        return refuse(404, "There is no such Lumcroft service address.");
       }
       target.search = url.search;
       const headers = new Headers(request.headers);
@@ -316,7 +316,7 @@ export default {
           redirect: "manual",
         });
       } catch {
-        return refuse(502, "Pagefold cannot be reached. Try again in a moment.");
+        return refuse(502, "Lumcroft cannot be reached. Try again in a moment.");
       }
     }
     return env.ASSETS.fetch(request);

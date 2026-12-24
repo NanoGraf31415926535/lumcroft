@@ -1,4 +1,4 @@
-// Types shared with the Rust side. The document model comes from pagefold-core.
+// Types shared with the Rust side. The document model comes from lumcroft-core.
 
 /// The old three kinds of face. The shelf keeps one of these for the terminal
 /// reader, which has faces of its own, so it follows the chosen face.
@@ -421,11 +421,11 @@ export interface CatalogBook {
   tags?: string[];
   average_rating?: number;
   rating_count?: number;
-  /// The short share code of a published Pagefold book.
+  /// The short share code of a published Lumcroft book.
   share_code?: string | null;
 }
 
-/// One book published by a Pagefold publisher as its store page shows it.
+/// One book published by a Lumcroft publisher as its store page shows it.
 export interface PublisherBookInfo {
   id: string;
   title: string;
@@ -470,7 +470,7 @@ export interface StoreBookDetails {
   entry: LibraryEntry | null;
   chosen_copy: BookCopy | null;
   copies_list: BookCopy[];
-  /// Set for a publisher book from the Pagefold store.
+  /// Set for a publisher book from the Lumcroft store.
   publisher?: PublisherBookInfo;
 }
 

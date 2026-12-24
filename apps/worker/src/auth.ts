@@ -1,4 +1,4 @@
-// Own sign in for Pagefold: email and password, a session cookie, and limits.
+// Own sign in for Lumcroft: email and password, a session cookie, and limits.
 //
 // The password is hashed with PBKDF2-SHA256, 210000 iterations and a random
 // 16 byte salt per user. The session token is 32 random bytes in an HttpOnly,
@@ -459,12 +459,12 @@ async function register(
   if (password.length > 512) {
     return json(400, { error: "That password is too long." }, cors);
   }
-  // Pagefold is for people aged 13 and over. The sign-up form asks the person
+  // Lumcroft is for people aged 13 and over. The sign-up form asks the person
   // to confirm their age, and the service refuses a request without it.
   if (body.age_13 !== true) {
     return json(
       400,
-      { error: "Pagefold is for people aged 13 and over. Confirm your age to create an account." },
+      { error: "Lumcroft is for people aged 13 and over. Confirm your age to create an account." },
       cors,
     );
   }
@@ -910,7 +910,7 @@ async function confirmPasswordReset(
   ]);
   if (mailReady(env)) {
     const notice = passwordChangedEmail(
-      "Your Pagefold password was reset by email. Every device is signed out. Sign in again with the new password.",
+      "Your Lumcroft password was reset by email. Every device is signed out. Sign in again with the new password.",
     );
     await sendMail(email, notice.subject, notice.text, notice.html, env).catch(() => null);
   }
@@ -994,7 +994,7 @@ async function changePassword(
       ]);
       if (mailReady(env)) {
         const notice = passwordChangedEmail(
-          "Your Pagefold password was changed. Every other device is signed out.",
+          "Your Lumcroft password was changed. Every other device is signed out.",
         );
         await sendMail(email, notice.subject, notice.text, notice.html, env).catch(() => null);
       }

@@ -1,6 +1,6 @@
 // The one door to the AI helper.
 //
-// The browser holds no key. It asks the Pagefold service, and the service asks
+// The browser holds no key. It asks the Lumcroft service, and the service asks
 // the AI service, so a reader never sees a key and no account is needed.
 // A call that fails answers with one plain sentence, so the reader can show it
 // as it is.

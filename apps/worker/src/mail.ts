@@ -16,7 +16,7 @@ export interface MailEnv {
   RESEND_API_KEY?: string;
   /// The old name for the same Resend key, kept so older configs still work.
   MAIL_API_KEY?: string;
-  /// The verified sender, such as "Pagefold <hello@example.com>" or a plain
+  /// The verified sender, such as "Lumcroft <hello@example.com>" or a plain
   /// address such as "pagefoldautomatedemail@gmail.com".
   MAIL_FROM?: string;
 }
@@ -89,7 +89,7 @@ export async function sendMail(
           accept: "application/json",
         },
         body: JSON.stringify({
-          sender: { name: "Pagefold", email: senderEmail(from) },
+          sender: { name: "Lumcroft", email: senderEmail(from) },
           to: [{ email: to }],
           subject,
           htmlContent: html ?? text,
@@ -202,7 +202,7 @@ ${preheader}
 <tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background-color:${paper};border-radius:12px;">
 <tr><td style="padding:26px 26px 6px 26px;">
-<div style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:bold;color:${leather};">Pagefold</div>
+<div style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:bold;color:${leather};">Lumcroft</div>
 <div style="width:44px;height:3px;background-color:${amber};margin-top:10px;"></div>
 </td></tr>
 <tr><td style="padding:20px 26px 26px 26px;">
@@ -213,7 +213,7 @@ ${action}
 ${note}
 </td></tr>
 </table>
-<p style="margin:16px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#D8C3A5;">You are receiving this email because you have a Pagefold account.</p>
+<p style="margin:16px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#D8C3A5;">You are receiving this email because you have a Lumcroft account.</p>
 </td></tr>
 </table>
 </body>
@@ -226,33 +226,33 @@ function plain(parts: string[]): string {
 
 /// A new account welcome email.
 export function welcomeEmail(email: string, origin = "https://pagefold-23p.pages.dev"): EmailContent {
-  const title = "Welcome to Pagefold";
+  const title = "Welcome to Lumcroft";
   const base = origin.replace(/\/+$/, "");
   const paragraphs = [
-    `Your Pagefold account is ready for ${email}.`,
+    `Your Lumcroft account is ready for ${email}.`,
     "Your shelf, reading place and settings now follow you to every device you sign in on.",
     "If you did not create this account, use the Contact page and Artem will remove it.",
   ];
   return {
-    subject: "Welcome to Pagefold",
+    subject: "Welcome to Lumcroft",
     text: plain([
-      "Welcome to Pagefold",
-      `Your Pagefold account is ready for ${email}.`,
+      "Welcome to Lumcroft",
+      `Your Lumcroft account is ready for ${email}.`,
       "Your shelf, reading place and settings now follow you to every device you sign in on.",
       "If you did not create this account, use the Contact page and Artem will remove it.",
     ]),
     html: layoutEmail({
-      preheader: "Your Pagefold account is ready.",
+      preheader: "Your Lumcroft account is ready.",
       title,
       paragraphs,
-      action: { label: "Open Pagefold", href: `${base}/` },
+      action: { label: "Open Lumcroft", href: `${base}/` },
     }),
   };
 }
 
 /// The six digit sign-in code.
 export function signInCodeEmail(code: string, minutes = 10): EmailContent {
-  const title = "Your Pagefold sign-in code";
+  const title = "Your Lumcroft sign-in code";
   const paragraphs = [
     `Enter this code on the sign-in page to sign in as this email address:`,
     "The code works once, for ten minutes. If you did not ask for it, ignore this email and your account stays as it is.",
@@ -276,7 +276,7 @@ export function signInCodeEmail(code: string, minutes = 10): EmailContent {
 
 /// A password reset link.
 export function passwordResetEmail(link: string, minutes = 60): EmailContent {
-  const title = "Reset your Pagefold password";
+  const title = "Reset your Lumcroft password";
   const paragraphs = [
     "Choose the button below to choose a new password. The link works once.",
     "If you did not ask for a reset, ignore this email. Your password does not change.",
@@ -290,7 +290,7 @@ export function passwordResetEmail(link: string, minutes = 60): EmailContent {
       "If you did not ask for a reset, ignore this email.",
     ]),
     html: layoutEmail({
-      preheader: "Use this one-time link to choose a new Pagefold password.",
+      preheader: "Use this one-time link to choose a new Lumcroft password.",
       title,
       paragraphs,
       action: { label: "Choose a new password", href: link },
@@ -301,7 +301,7 @@ export function passwordResetEmail(link: string, minutes = 60): EmailContent {
 
 /// A security notice that the password was changed or reset.
 export function passwordChangedEmail(message: string): EmailContent {
-  const title = "Your Pagefold password was changed";
+  const title = "Your Lumcroft password was changed";
   const paragraphs = [
     message,
     "If you did not make this change, ask for a password reset right away and write to Artem from the Contact page.",
@@ -313,7 +313,7 @@ export function passwordChangedEmail(message: string): EmailContent {
       ...paragraphs,
     ]),
     html: layoutEmail({
-      preheader: "Your Pagefold password was changed.",
+      preheader: "Your Lumcroft password was changed.",
       title,
       paragraphs,
     }),
@@ -322,7 +322,7 @@ export function passwordChangedEmail(message: string): EmailContent {
 
 /// A security notice for a new sign in.
 export function newSignInEmail(how: string): EmailContent {
-  const title = "New sign-in to Pagefold";
+  const title = "New sign-in to Lumcroft";
   const paragraphs = [
     how,
     "If this was not you, change your password and sign out on the Account page.",
@@ -332,7 +332,7 @@ export function newSignInEmail(how: string): EmailContent {
     subject: title,
     text: plain([title, ...paragraphs]),
     html: layoutEmail({
-      preheader: "A new sign-in to your Pagefold account.",
+      preheader: "A new sign-in to your Lumcroft account.",
       title,
       paragraphs,
     }),
@@ -347,9 +347,9 @@ export function notificationEmail(
   link: string,
   notificationsLink: string,
 ): EmailContent {
-  const paragraphs = body ? [body] : ["You have a new update in Pagefold."];
+  const paragraphs = body ? [body] : ["You have a new update in Lumcroft."];
   const action = {
-    label: "Open in Pagefold",
+    label: "Open in Lumcroft",
     href: link,
   };
   return {
@@ -357,7 +357,7 @@ export function notificationEmail(
     text: plain([
       title,
       body,
-      `Open this in Pagefold: ${link}`,
+      `Open this in Lumcroft: ${link}`,
       `All your notifications: ${notificationsLink}`,
     ]),
     html: layoutEmail({

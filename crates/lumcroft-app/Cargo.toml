@@ -1,0 +1,17 @@
+[package]
+name = "lumcroft-app"
+description = "The bridge between the Lumcroft app and the shared shelf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64.workspace = true
+lumcroft-core = { path = "../lumcroft-core" }
+lumcroft-shelf = { path = "../lumcroft-shelf" }
+lumcroft-store = { path = "../lumcroft-store" }
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true

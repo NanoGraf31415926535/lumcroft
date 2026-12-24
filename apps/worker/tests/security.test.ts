@@ -17,7 +17,7 @@ import { TOO_MANY, hashToken, sha256Hex } from "../src/auth.ts";
 import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;
@@ -498,7 +498,7 @@ test("C: changing the password keeps this session, ends every other one and swap
 
 // ---- D. Email codes ----
 
-const mailEnv: ApiEnv = { MAIL_API_KEY: "re_test_key_for_tests", MAIL_FROM: "Pagefold <no-reply@example.com>" };
+const mailEnv: ApiEnv = { MAIL_API_KEY: "re_test_key_for_tests", MAIL_FROM: "Lumcroft <no-reply@example.com>" };
 
 let sent: { to: string; text: string; code: string }[] = [];
 const realFetch = globalThis.fetch;

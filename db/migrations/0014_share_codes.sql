@@ -1,4 +1,4 @@
--- Share codes and share links for published Pagefold books.
+-- Share codes and share links for published Lumcroft books.
 --
 -- Every approved publisher book gets one short code, made once when the book
 -- is first approved and kept for the life of the book. A code is six uppercase
@@ -126,7 +126,7 @@ as $$
                 'publisher_name', coalesce(
                     nullif(u.display_name, ''),
                     nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-                    'Pagefold publisher'
+                    'Lumcroft publisher'
                 ),
                 'word_count', b.word_count,
                 'cover_url', '/api/v1/store/books/' || b.id || '/cover',
@@ -184,7 +184,7 @@ begin
     select coalesce(
         nullif(u.display_name, ''),
         nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-        'Pagefold publisher'
+        'Lumcroft publisher'
     ) into publisher_name
     from pagefold_users u
     left join auth_credentials c on c.user_id = u.id

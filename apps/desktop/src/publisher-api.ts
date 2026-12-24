@@ -1,5 +1,5 @@
 // Browser calls for the publisher page, the admin publisher panel and the
-// Pagefold publisher store. Every call sends the session cookie. The Worker
+// Lumcroft publisher store. Every call sends the session cookie. The Worker
 // checks the role and ownership on every request; the page never decides who
 // may do what.
 
@@ -33,7 +33,7 @@ async function request<T = Record<string, unknown>>(
       },
     });
   } catch {
-    throw new PublisherApiError(0, "Pagefold cannot be reached. Check your connection and try again.");
+    throw new PublisherApiError(0, "Lumcroft cannot be reached. Check your connection and try again.");
   }
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok) {
@@ -42,7 +42,7 @@ async function request<T = Record<string, unknown>>(
         ? body.error.trim()
         : response.status === 401
           ? "Sign in to continue."
-          : `Pagefold answered ${String(response.status)}. Try again in a moment.`;
+          : `Lumcroft answered ${String(response.status)}. Try again in a moment.`;
     throw new PublisherApiError(response.status, message, body ?? {});
   }
   return (body ?? {}) as T;
@@ -393,7 +393,7 @@ function catalogFromPublisher(server: ServerStoreBook | PublisherBookInfo): Cata
     title: server.title,
     authors: [server.author],
     language: server.language,
-    licence: "Published on Pagefold",
+    licence: "Published on Lumcroft",
     licence_url: "",
     source_url: `/publisher.html`,
     download_url: `${API_BASE}/v1/store/books/${encodeURIComponent(rawId)}/file`,
@@ -443,7 +443,7 @@ export async function publisherCatalogFromServer(rawId: string): Promise<Catalog
   return catalogFromPublisher(await serverStoreBook(rawId));
 }
 
-/// Resolve a share code to a published Pagefold book. Unknown or unpublished
+/// Resolve a share code to a published Lumcroft book. Unknown or unpublished
 /// codes answer 404 and throw PublisherApiError.
 export async function serverStoreBookByCode(code: string): Promise<PublisherBookInfo> {
   const answer = await request<{ book: PublisherBookInfo }>(
@@ -549,7 +549,7 @@ function checkSameOrigin(): void {
   // The Worker and the Pages proxy both check the origin; this is a fast guard
   // so a page on another site never starts a checkout here.
   if (typeof location !== "undefined" && !/^https?:$/.test(location.protocol)) {
-    throw new PublisherApiError(400, "Checkout is available on the Pagefold website.");
+    throw new PublisherApiError(400, "Checkout is available on the Lumcroft website.");
   }
 }
 

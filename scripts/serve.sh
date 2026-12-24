@@ -8,4 +8,4 @@ set -eu
 here=$(dirname -- "$0")
 root=$(cd "$here/.." && pwd -P)
 cd "$root"
-exec cargo run -p pagefold-cli -- read
+exec cargo run -p lumcroft-cli -- read

@@ -1,6 +1,6 @@
 // The one list of themes.
 //
-// The app, the reader and the terminal reader in `crates/pagefold-cli` all read
+// The app, the reader and the terminal reader in `crates/lumcroft-cli` all read
 // the same file, `themes.json`. To add a theme, add one entry there. No code
 // changes are needed in any of the three places.
 //

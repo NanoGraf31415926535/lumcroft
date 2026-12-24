@@ -24,7 +24,7 @@ import { element } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 
 const DEPTH_LINE =
-  "Pagefold reads up to 4 subfolders deep, adds the books to your shelf and never moves or changes your files.";
+  "Lumcroft reads up to 4 subfolders deep, adds the books to your shelf and never moves or changes your files.";
 
 /** The folder books screen. */
 export function foldersPage(state: PageState, handlers: PageHandlers): HTMLElement {

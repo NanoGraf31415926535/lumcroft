@@ -1,6 +1,6 @@
-# Pagefold
+# Lumcroft
 
-Pagefold is a universal reader. The target app opens any file type and any web
+Lumcroft is a universal reader. The target app opens any file type and any web
 page and shows it as a book: one page at a time, a real page turn, and layout
 settings for phone and desktop.
 
@@ -16,19 +16,19 @@ On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
 
 | Part | What it does |
 | --- | --- |
-| `crates/pagefold-core` | Turns a file into one document model |
-| `crates/pagefold-web` | Turns a web page into the same document |
-| `crates/pagefold-shelf` | One shelf: library, positions, marks, settings, saved pages |
-| `crates/pagefold-app` | The bridge from the window and the terminal to the shelf |
-| `crates/pagefold-store` | Reads the state files of the app before the shelf |
-| `crates/pagefold-cli` | Reads books and uses the shelf from the shell |
+| `crates/lumcroft-core` | Turns a file into one document model |
+| `crates/lumcroft-web` | Turns a web page into the same document |
+| `crates/lumcroft-shelf` | One shelf: library, positions, marks, settings, saved pages |
+| `crates/lumcroft-app` | The bridge from the window and the terminal to the shelf |
+| `crates/lumcroft-store` | Reads the state files of the app before the shelf |
+| `crates/lumcroft-cli` | Reads books and uses the shelf from the shell |
 | `apps/desktop` | Tauri 2 reader for desktop and iPhone |
 
 ## Formats
 
 EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF
 in the browser. The desktop app and the CLI also read other file types the Rust
-core understands; `cargo run -p pagefold-cli -- formats` prints the full list with
+core understands; `cargo run -p lumcroft-cli -- formats` prints the full list with
 endings. Old Office files (`.doc`, `.xls`, `.ppt`) and RAR comics are not
 supported yet and answer with what to do instead.
 
@@ -46,7 +46,7 @@ per image. A bigger image keeps only its source path and a note.
 
 ## Web pages
 
-`pagefold-web` downloads a page over rustls with a 30 second timeout and a 10 MB
+`lumcroft-web` downloads a page over rustls with a 30 second timeout and a 10 MB
 cap, removes scripts, styles, forms, navigation, headers, footers, cookie
 banners, share bars, comments, sidebars and ads, then scores the remaining
 containers by the text of their paragraphs against the text of their links. The
@@ -60,7 +60,7 @@ fails the page.
 ## Desktop reader
 
 The desktop app is a Tauri 2 window. Rust opens files and web pages, parses them
-with `pagefold-core`, keeps the library, the settings and the reading position
+with `lumcroft-core`, keeps the library, the settings and the reading position
 with the shelf, and sends the document to the web view. The web view only draws
 the book: pages, page turns, panels and the start screen.
 
@@ -87,7 +87,8 @@ npm run tauri dev
 Settings, the library, positions and saved pages are in the shelf: Neon
 Postgres, owned by an account (`docs/accounts.md`). With no database
 address or no account, the shelf falls back to a `shelf.json` file in the data
-folder of the platform, for example `~/.local/share/pagefold` on Linux. The
+folder of the platform, for example `~/.local/share/lumcroft` on Linux. An old
+Pagefold data folder is still found when the new folder does not exist yet. The
 first start reads the files of the older app, `library.json`, `settings.json`
 and `web-cache`, one time and then leaves them alone.
 
@@ -104,8 +105,8 @@ npm run build
 The same app builds for iOS. On a phone it shows one page at a time, turns the
 page with a swipe or a tap near the edge, hides the header while you read, and
 uses full screen sheets for the contents and the type panel. The app id is
-`dev.pagefold.app`. Books arrive through the Files app, through the system file
-picker, or with "Open in Pagefold".
+`dev.lumcroft.app`. Books arrive through the Files app, through the system file
+picker, or with "Open in Lumcroft".
 
 The build guide is written for a Mac with Xcode and no terminal habit:
 [docs/ios.md](docs/ios.md).
@@ -113,13 +114,13 @@ The build guide is written for a Mac with Xcode and no terminal habit:
 ## CLI
 
 ```sh
-cargo run -p pagefold-cli -- read book.epub
-cargo run -p pagefold-cli -- read
-cargo run -p pagefold-cli -- dump book.epub
-cargo run -p pagefold-cli -- text book.epub
-cargo run -p pagefold-cli -- formats
-cargo run -p pagefold-cli -- web https://example.com/article
-cargo run -p pagefold-cli -- web https://example.com/article --json
+cargo run -p lumcroft-cli -- read book.epub
+cargo run -p lumcroft-cli -- read
+cargo run -p lumcroft-cli -- dump book.epub
+cargo run -p lumcroft-cli -- text book.epub
+cargo run -p lumcroft-cli -- formats
+cargo run -p lumcroft-cli -- web https://example.com/article
+cargo run -p lumcroft-cli -- web https://example.com/article --json
 ```
 
 `read` opens the reading screen, `dump` prints the document model as JSON,
@@ -129,7 +130,7 @@ extraction can be checked on its own.
 
 ### Reading screen
 
-`pagefold read <file or book id>` opens the book on the terminal. With no
+`lumcroft read <file or book id>` opens the book on the terminal. With no
 argument it opens the shelf as a picker list. The text is centred with a
 readable line length, chapter headings are strong with a blank line above and
 below, and an image shows as one line with its alt text. A status line holds the

@@ -14,7 +14,7 @@ endpoint, states, scripts), `198c0f9` (CI secrets job and site checks),
 
 | Part | Check | Result |
 | --- | --- | --- |
-| A | Secrets in bundle, deployed assets, repo history, `.env.example` | Passed with one note: no Pagefold secret anywhere; repo history holds a saved public web page (test fixture) with third party `pk_live_` publishable keys, which are public by design. Cleaned out of the shipped files; CI job added. |
+| A | Secrets in bundle, deployed assets, repo history, `.env.example` | Passed with one note: no Lumcroft secret anywhere; repo history holds a saved public web page (test fixture) with third party `pk_live_` publishable keys, which are public by design. Cleaned out of the shipped files; CI job added. |
 | B | User isolation on every shelf endpoint | **Failed, fixed, re-proven live.** `GET /v1/books/:id` and `DELETE /v1/books/:id` did not name the owner in SQL and the Neon connection bypasses row level security: a second user read the first user's book and could delete it. Both queries now filter by `auth.user_id()`. Test runs with row level security bypassed so the SQL itself is checked. Live run now refuses both with 404. |
 | C | Cookie flags, rotation, sign out, `POST /v1/auth/password` | **Fixed.** Cookie already HttpOnly, Secure, SameSite=Lax (asserted). A new sign in now deletes every older session of the account. The password endpoint is new: it checks the current password, stores the new hash, keeps the session in use and deletes every other session. Proven by test and live. |
 | D | Email codes single use, ten minutes, throttled, hashed, no email oracle | **Fixed.** `sendEmail` now calls the mail provider (Resend) when keys are set; with mail off it still says so and sends nothing. An unknown email with a right code now gets the same sentence as a wrong code. All five properties proven by tests with a stubbed mail provider. Live: known and unknown email give the same 503 answer. |
@@ -53,13 +53,13 @@ $ git log --all -p | grep -nE "(^|[^A-Za-z0-9])(sk-[A-Za-z0-9_-]{20,}|gsk_[A-Za-
 229431:+        <script type="application/json" id="preloads-json" nonce="J6-A-E4H0Ljg4GW6G7Ogyw">{"cspNonce":"J6-A-E4H0Ljg4GW6G7Ogyw","isEU":false,
 254360:+        <script type="application/json" id="preloads-json" nonce="J6-A-E4H0Ljg4GW6G7Ogyw">{"cspNonce":"J6-A-E4H0Ljg4GW6G7Ogyw","isEU":false,
 $ git grep -l "pk_live_" HEAD -- | head -10
-HEAD:crates/pagefold-web/tests/corpus/09-substack-astral/page.html
+HEAD:crates/lumcroft-web/tests/corpus/09-substack-astral/page.html
 ```
 
 What those two history lines are: a saved public Substack page kept as a test
-fixture for the web reader (`crates/pagefold-web/tests/corpus/09-substack-astral/page.html`).
+fixture for the web reader (`crates/lumcroft-web/tests/corpus/09-substack-astral/page.html`).
 It contains Substack's own Stripe **publishable** key (`stripe_publishable_key`).
-That key is public by design and is not Pagefold's; Pagefold's own key names
+That key is public by design and is not Lumcroft's; Lumcroft's own key names
 (`sk-`, `gsk_`, `pk_live_` of ours) are nowhere in history, the bundle, the
 deployed assets or `.env.example`. No Groq or AI key is in any browser file:
 the AI call is made by the Worker only.

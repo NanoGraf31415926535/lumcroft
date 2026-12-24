@@ -1,6 +1,6 @@
-target 'Pagefold_iOS' do
+target 'Lumcroft_iOS' do
 platform :ios, '15.0'
-  # No pods: Pagefold uses only Tauri and Rust.
+  # No pods: Lumcroft uses only Tauri and Rust.
 end
 
 # Delete the deployment target, so it is inherited from the Podfile.

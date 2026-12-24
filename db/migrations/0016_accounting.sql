@@ -36,12 +36,12 @@ begin
                 select coalesce(
                     nullif(u.display_name, ''),
                     nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-                    'Pagefold publisher'
+                    'Lumcroft publisher'
                 ) into name_text
                 from pagefold_users u
                 left join auth_credentials c on c.user_id = u.id
                 where u.id = b.publisher_id;
-                new.publisher_name := coalesce(name_text, 'Pagefold publisher');
+                new.publisher_name := coalesce(name_text, 'Lumcroft publisher');
             end if;
         end if;
     end if;
@@ -64,7 +64,7 @@ set publisher_name = coalesce(
     nullif(p.publisher_name, ''),
     nullif(u.display_name, ''),
     nullif(split_part(coalesce(nullif(u.email, ''), c.email, ''), '@', 1), ''),
-    'Pagefold publisher'
+    'Lumcroft publisher'
 )
 from pagefold_users u
 left join auth_credentials c on c.user_id = u.id

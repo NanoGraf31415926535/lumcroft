@@ -41,7 +41,7 @@ function notFoundPage(): HTMLElement {
     ),
   );
   const actions = el("div", "hero-actions");
-  const home = el("a", "site-button site-button-large", "Open Pagefold");
+  const home = el("a", "site-button site-button-large", "Open Lumcroft");
   home.href = "/";
   const help = el("a", "site-button quiet", "Help");
   help.href = "/help.html";

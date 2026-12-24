@@ -19,7 +19,7 @@ export interface WebAccount {
 /// origin passes `/api/...` to the Worker, so the cookie is first party.
 export const API_BASE = "/api";
 
-const NOT_REACHED = "Pagefold cannot be reached. Check your connection and try again.";
+const NOT_REACHED = "Lumcroft cannot be reached. Check your connection and try again.";
 
 async function call(
   path: string,

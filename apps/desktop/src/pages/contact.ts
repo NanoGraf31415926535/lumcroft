@@ -65,7 +65,7 @@ export function contactPage(): HTMLElement {
     element(
       "p",
       "subtle",
-      "A question about Pagefold, a book that will not open, or a rights problem with the store: write and you will get an answer.",
+      "A question about Lumcroft, a book that will not open, or a rights problem with the store: write and you will get an answer.",
     ),
   );
   head.append(words);

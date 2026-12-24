@@ -232,7 +232,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       element(
         "p",
         "subtle",
-        "To copy this shelf into the database once, run pagefold shelf sync --to-database.",
+        "To copy this shelf into the database once, run lumcroft shelf sync --to-database.",
       ),
     );
   } else {
@@ -242,7 +242,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
         "subtle",
         live
           ? "The terminal reads the same shelf. The app keeps no library of its own. Sync between machines is not ready yet."
-          : "Your account keeps your shelf and your reading, and syncs them between your devices. Pagefold runs in your browser.",
+          : "Your account keeps your shelf and your reading, and syncs them between your devices. Lumcroft runs in your browser.",
       ),
     );
   }
@@ -253,7 +253,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   about.append(element("h2", undefined, "About"));
   const aboutLines = element("div", "about-lines");
   aboutLines.append(
-    element("p", "about-line", "Pagefold 0.1.0"),
+    element("p", "about-line", "Lumcroft 0.1.0"),
     element(
       "p",
       "about-line",

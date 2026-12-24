@@ -1,4 +1,4 @@
-# Pagefold desktop dev watcher.
+# Lumcroft desktop dev watcher.
 #
 # The app keeps its runtime data in the platform app-data and log folders,
 # outside the repository. These rules keep any shelf, settings, theme, cache or

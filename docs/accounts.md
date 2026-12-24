@@ -1,6 +1,6 @@
 # Accounts and sign in
 
-Pagefold signs readers in with our own sign in: an email address and a
+Lumcroft signs readers in with our own sign in: an email address and a
 password, handled by the Worker in `apps/worker` and stored in Neon Postgres.
 There is no sign in provider and no provider SDK.
 

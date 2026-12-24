@@ -1,4 +1,4 @@
-# The Pagefold look
+# The Lumcroft look
 
 One rail, one page, one grid. Every screen uses the numbers below, so a new
 screen looks like the others without new decisions.

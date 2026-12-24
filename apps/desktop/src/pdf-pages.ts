@@ -2,7 +2,7 @@
 //
 // This module is loaded only when the reader switches a PDF to its original
 // view, so PDF.js is not part of the first web load. Every control here is a
-// Pagefold control from the control kit, not a native browser control.
+// Lumcroft control from the control kit, not a native browser control.
 
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";

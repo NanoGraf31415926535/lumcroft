@@ -165,7 +165,7 @@ test("G15: the failed state is in the app's style, uses plain words and offers T
       const card = root.withClass("account-card")[0];
       assert.ok(card, "the failed state has the app card");
       assert.equal(card.getAttribute("role"), "alert");
-      assert.match(root.textContent, /Pagefold lost the page/);
+      assert.match(root.textContent, /Lumcroft lost the page/);
       assert.match(root.textContent, /Your books and shelf are safe/);
       assert.match(root.textContent, /Try again/);
       assert.doesNotMatch(root.textContent, /Error|stack|undefined|null|TypeError/);

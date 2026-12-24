@@ -1,4 +1,4 @@
-// The AI helper of Pagefold.
+// The AI helper of Lumcroft.
 //
 // The browser asks this Worker, and this Worker asks the AI service that the
 // account already has. No key ever reaches a browser: the key lives on the AI

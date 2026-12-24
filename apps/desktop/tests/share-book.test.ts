@@ -41,10 +41,10 @@ test("share paths and links", () => {
   );
   assert.equal(
     sharePasteText({ title: "The Book", author: "A. Writer" }, "https://x.test/b/PF7K2M"),
-    'Read "The Book" by A. Writer on Pagefold: https://x.test/b/PF7K2M',
+    'Read "The Book" by A. Writer on Lumcroft: https://x.test/b/PF7K2M',
   );
   assert.equal(
     sharePasteText({ title: "The Book", author: "" }, "https://x.test/b/PF7K2M"),
-    'Read "The Book" on Pagefold: https://x.test/b/PF7K2M',
+    'Read "The Book" on Lumcroft: https://x.test/b/PF7K2M',
   );
 });

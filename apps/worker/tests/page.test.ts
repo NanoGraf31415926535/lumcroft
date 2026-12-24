@@ -21,7 +21,7 @@ import worker, {
 import type { Env } from "../src/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corpus = join(here, "..", "..", "..", "crates", "pagefold-web", "tests", "corpus");
+const corpus = join(here, "..", "..", "..", "crates", "lumcroft-web", "tests", "corpus");
 const realFetch = globalThis.fetch;
 
 beforeEachFetch();
@@ -445,5 +445,5 @@ test("a humanity check, a JavaScript shell and a 419 refusal give clear answers"
     env(),
   );
   assert.equal(refused.status, 502);
-  assert.match(await refused.text(), /does not allow Pagefold/);
+  assert.match(await refused.text(), /does not allow Lumcroft/);
 });

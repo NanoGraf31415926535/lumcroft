@@ -6,7 +6,7 @@
 //
 // Reddit blocks many cloud addresses. When it refuses this Worker, the same
 // route asks Hacker News for real comments and says so in the answer. No review
-// is ever written by Pagefold.
+// is ever written by Lumcroft.
 
 import type { Db, Query } from "./db.ts";
 import {
@@ -56,7 +56,7 @@ const REDDIT_TIMEOUT_MS = 10_000;
 const HACKER_NEWS_TIMEOUT_MS = 10_000;
 const TALK_LIMIT = 5;
 const TALK_TTL_DAYS = 7;
-const REDDIT_UA = "Pagefold/1.0 (https://pagefold.app; reader talk; rights@pagefold.app)";
+const REDDIT_UA = "Lumcroft/1.0 (https://pagefold.app; reader talk; rights@pagefold.app)";
 
 /// The subreddits of each language, tried before the global search.
 const SUBREDDITS: Record<string, string[]> = {
@@ -153,7 +153,7 @@ async function openLibraryJson(url: string): Promise<unknown> {
         method: "GET",
         headers: {
           accept: "application/json",
-          "user-agent": "Pagefold/1.0 (https://pagefold.app; book page)",
+          "user-agent": "Lumcroft/1.0 (https://pagefold.app; book page)",
         },
       },
       OPEN_LIBRARY_TIMEOUT_MS,
@@ -853,7 +853,7 @@ export async function handleReaderTalk(
     if (error instanceof TranslateRefusal) {
       return json(error.status, { error: error.message }, cors);
     }
-    console.error("pagefold reader talk:", error instanceof Error ? error.message : String(error));
+    console.error("lumcroft reader talk:", error instanceof Error ? error.message : String(error));
     return json(502, { error: "Reader talk is not available right now." }, cors);
   }
 }

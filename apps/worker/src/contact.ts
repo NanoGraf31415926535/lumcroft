@@ -54,7 +54,7 @@ function json(status: number, body: unknown, cors: Record<string, string>): Resp
 /// and the message itself.
 export function telegramText(body: { name: string; email: string; message: string }): string {
   const lines = [
-    "New Pagefold contact message",
+    "New Lumcroft contact message",
     "",
     `Name: ${body.name}`,
     body.email ? `Reply email: ${body.email}` : "Reply email: not given",

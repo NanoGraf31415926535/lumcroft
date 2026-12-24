@@ -183,7 +183,7 @@ const signedOut: AccountView = {
   user_id: null,
   is_admin: false,
   storage: { mode: "none", place: "", reason: "No account is signed in." },
-  sentence: "Sign in to use Pagefold.",
+  sentence: "Sign in to use Lumcroft.",
   can_delete_user: null,
 };
 
@@ -309,7 +309,7 @@ test("the desktop sign in path has no deep link, outside browser, login token or
     "src-tauri/tauri.conf.json",
     "src-tauri/Cargo.toml",
     "src-tauri/Info.ios.plist",
-    "../../crates/pagefold-account/src/lib.rs",
+    "../../crates/lumcroft-account/src/lib.rs",
     "../worker/src/auth.ts",
     "../../docs/accounts.md",
   ];

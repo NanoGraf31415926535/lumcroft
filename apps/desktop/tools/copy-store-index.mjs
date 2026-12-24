@@ -8,7 +8,7 @@ import { copyFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const source = new URL("../../../crates/pagefold-catalog/data/seed.json", import.meta.url);
+const source = new URL("../../../crates/lumcroft-catalog/data/seed.json", import.meta.url);
 const target = new URL("../public/store-index.json", import.meta.url);
 
 copyFileSync(fileURLToPath(source), fileURLToPath(target));

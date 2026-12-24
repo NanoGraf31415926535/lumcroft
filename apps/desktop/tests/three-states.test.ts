@@ -186,13 +186,13 @@ test("E: a failed check shows the sentence and a Try again that runs again", () 
   const root = new FakeElement("div");
   let retried = 0;
   signInStatus(root, {
-    text: "Pagefold cannot be reached. Check your connection and try again.",
+    text: "Lumcroft cannot be reached. Check your connection and try again.",
     failed: true,
     onRetry: () => {
       retried += 1;
     },
   });
-  assert.match(root.textContent, /Pagefold cannot be reached/);
+  assert.match(root.textContent, /Lumcroft cannot be reached/);
   const button = root.byText("Try again");
   assert.ok(button, "the failed card has a Try again button");
   assert.equal(button.tagName, "BUTTON");

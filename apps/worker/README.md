@@ -1,8 +1,8 @@
-# Pagefold Worker
+# Lumcroft Worker
 
 This Worker does two things:
 
-- It fetches one web page and returns it as the document that Pagefold opens.
+- It fetches one web page and returns it as the document that Lumcroft opens.
   This is the browser side of the reader, with the same limits and the same
   blocks as the desktop app.
 - It serves the shelf: one account owns every row in Neon Postgres, and
@@ -52,7 +52,7 @@ From `apps/worker`:
 DATABASE_URL="postgres://..." npm run migrate
 ```
 
-It prints `12 Pagefold tables, 12 with row level security.` A second run changes
+It prints `12 Lumcroft tables, 12 with row level security.` A second run changes
 nothing.
 
 ### Test it
@@ -81,7 +81,7 @@ npm run check
   dividers. Menus, share bars, comment sections, related links, cookie banners
   and other furniture are left out. There are no images and no styling; the
   blocks carry plain words.
-- Returns JSON in the document model of `pagefold-core`: `schema_version`,
+- Returns JSON in the document model of `lumcroft-core`: `schema_version`,
   `metadata` and `chapters`.
 - Returns a short plain sentence with status 400, 403, 413, 502 or 504 when a
   page cannot be read. The app shows that sentence as it is.

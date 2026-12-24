@@ -23,7 +23,7 @@ const PAGE = 60;
 
 const RIGHTS_CONTACT = "rights@pagefold.app";
 
-/// The name and the rights note of each source, as `pagefold-catalog` has them.
+/// The name and the rights note of each source, as `lumcroft-catalog` has them.
 const SOURCES: Record<string, { name: string; rights: string }> = {
   standard: {
     name: "Standard Ebooks",
@@ -166,16 +166,16 @@ function cardOf(
     const rating =
       (book.rating_count ?? 0) > 0
         ? `★ ${(book.average_rating ?? 0).toFixed(1)} (${String(book.rating_count)} ${book.rating_count === 1 ? "rating" : "ratings"})`
-        : "No Pagefold ratings yet";
+        : "No Lumcroft ratings yet";
     const counts = element(
       "p",
       "store-counts",
-      `${book.publisher_name ?? "Pagefold publisher"} · ${rating}`,
+      `${book.publisher_name ?? "Lumcroft publisher"} · ${rating}`,
     );
     counts.dataset.book = book.id;
     body.append(counts);
     const source = element("p", "store-source");
-    source.append(element("span", "store-publisher-tag", "Published on Pagefold"));
+    source.append(element("span", "store-publisher-tag", "Published on Lumcroft"));
     body.append(source);
     body.append(
       element(
@@ -183,7 +183,7 @@ function cardOf(
         "store-rights",
         isFree
           ? "Free from the publisher. Add it straight to your shelf."
-          : "One-time card payment in GBP. Pagefold and the publisher split net revenue 50/50.",
+          : "One-time card payment in GBP. Lumcroft and the publisher split net revenue 50/50.",
       ),
     );
   } else {
@@ -318,7 +318,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     ),
   );
   const publishNote = element("p", "store-publish");
-  const publishLink = element("a", undefined, "Publish on Pagefold");
+  const publishLink = element("a", undefined, "Publish on Lumcroft");
   publishLink.href = SITE.publisher;
   publishNote.append(document.createTextNode("Are you a writer? "), publishLink, document.createTextNode("."));
   words.append(publishNote);
@@ -382,7 +382,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const writersHead = element("div", "section-head");
   writersHead.append(
     element("h2", "section-title", "New from writers"),
-    element("p", "toolbar-note", "Approved books from writers on Pagefold, free and priced."),
+    element("p", "toolbar-note", "Approved books from writers on Lumcroft, free and priced."),
   );
   const writersGrid = element("div", "store-grid");
   writers.append(writersHead, writersGrid);

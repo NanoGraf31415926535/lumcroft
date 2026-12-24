@@ -108,7 +108,7 @@ test("the .html address is served as the page itself", async () => {
   assert.equal(new URL(seen[0]!.url).pathname, "/signin");
 });
 
-const APP_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Pagefold</title><meta property="og:title" content="Old title" /><meta name="twitter:card" content="summary" /><meta name="description" content="Old description" /></head><body><div id="app"></div></body></html>`;
+const APP_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Lumcroft</title><meta property="og:title" content="Old title" /><meta name="twitter:card" content="summary" /><meta name="description" content="Old description" /></head><body><div id="app"></div></body></html>`;
 
 function htmlEnv(html = APP_HTML): StubEnv {
   return {
@@ -186,7 +186,7 @@ test("a share link without a cover uses the absolute default preview image", asy
       const html = await answer.text();
       assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
       assert.match(html, /name="twitter:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
-      assert.match(html, /property="og:description" content="No Cover Book by A\. Writer on Pagefold\."/);
+      assert.match(html, /property="og:description" content="No Cover Book by A\. Writer on Lumcroft\."/);
     },
   );
 });
@@ -208,7 +208,7 @@ test("an unknown or unpublished share code gets a 404 with noindex and no book t
       assert.equal(answer.headers.get("cache-control"), "no-store");
       assertSecurityHeaders(answer);
       const html = await answer.text();
-      assert.match(html, /<title>Book not found - Pagefold<\/title>/);
+      assert.match(html, /<title>Book not found - Lumcroft<\/title>/);
       assert.match(html, /name="robots" content="noindex"/);
       assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
       assert.doesNotMatch(html, /Old title|Old description/);
@@ -305,7 +305,7 @@ test("a malformed or empty share code is a 404 without asking the Worker", async
         assert.equal(answer.headers.get("x-robots-tag"), "noindex", path);
         const html = await answer.text();
         assert.match(html, /name="robots" content="noindex"/, path);
-        assert.match(html, /<title>Book not found - Pagefold<\/title>/, path);
+        assert.match(html, /<title>Book not found - Lumcroft<\/title>/, path);
       }
     },
   );

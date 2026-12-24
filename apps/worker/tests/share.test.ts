@@ -1,4 +1,4 @@
-// Share codes and share links for published Pagefold books: generation,
+// Share codes and share links for published Lumcroft books: generation,
 // uniqueness, resolution, unpublished behavior and paid gating. The database
 // is PGlite with every migration the deployed Worker runs.
 
@@ -14,7 +14,7 @@ import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 const migrations = [
   "0001_schema.sql",
   "0002_rls.sql",

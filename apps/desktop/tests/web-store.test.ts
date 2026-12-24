@@ -60,14 +60,14 @@ test("a real Gutenberg book and a real Internet Archive book add and open on the
   // The built WebAssembly parser lives in public/wasm after build:wasm. The
   // frontend test job does not build it, so a tiny parser stand-in keeps the
   // real fetch, add and open path running there.
-  const builtParser = join(root, "public", "wasm", "pagefold_wasm.js");
+  const builtParser = join(root, "public", "wasm", "lumcroft_wasm.js");
   let stubFolder: string | null = null;
   let baseURI = `${pathToFileURL(join(root, "public")).href}/`;
   if (!existsSync(builtParser)) {
-    stubFolder = mkdtempSync(join(tmpdir(), "pagefold-web-store-"));
+    stubFolder = mkdtempSync(join(tmpdir(), "lumcroft-web-store-"));
     mkdirSync(join(stubFolder, "wasm"));
     writeFileSync(
-      join(stubFolder, "wasm", "pagefold_wasm.js"),
+      join(stubFolder, "wasm", "lumcroft_wasm.js"),
       `export default async function () {}\nexport function parse_epub() {\n  return JSON.stringify({\n    schema_version: 1,\n    metadata: {\n      title: null,\n      author: null,\n      language: "en",\n      source: null,\n      cover: { src: "", alt: null, media_type: "image/png", data_base64: "iVBORw0KGgo=" },\n    },\n    chapters: [{ title: "Chapter 1", blocks: [{ type: "paragraph", content: { text: "Text from the book.", spans: [] } }] }],\n  });\n}\n`,
     );
     baseURI = `${pathToFileURL(stubFolder).href}/`;

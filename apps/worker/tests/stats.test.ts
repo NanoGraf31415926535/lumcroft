@@ -14,7 +14,7 @@ import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const env: ApiEnv = {};
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;

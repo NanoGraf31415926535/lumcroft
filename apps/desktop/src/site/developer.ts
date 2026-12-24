@@ -1,6 +1,6 @@
-// The Developer page: who builds Pagefold, and why it exists.
+// The Developer page: who builds Lumcroft, and why it exists.
 //
-// The portfolio keeps its own design. This page wears the look of Pagefold:
+// The portfolio keeps its own design. This page wears the look of Lumcroft:
 // the same frame, the same paper palette and the same type.
 
 import { FORMAT_SENTENCE, SYNC_SENTENCE } from "../sync-copy";
@@ -38,7 +38,7 @@ export function developerPage(): HTMLElement {
   const head = el("div", "page-intro");
   head.append(
     el("h1", "page-title", "About the developer"),
-    el("p", "page-lead", "Pagefold is built by one developer, in London."),
+    el("p", "page-lead", "Lumcroft is built by one developer, in London."),
   );
   page.append(head);
 
@@ -56,7 +56,7 @@ export function developerPage(): HTMLElement {
     el(
       "p",
       undefined,
-      "I build for the web, and I read a lot. Every reader I tried made the page busy: a shelf here, a sidebar there, a font that could not be changed. So Pagefold started as one document model for every format, and grew into a reader that keeps out of the way.",
+      "I build for the web, and I read a lot. Every reader I tried made the page busy: a shelf here, a sidebar there, a font that could not be changed. So Lumcroft started as one document model for every format, and grew into a reader that keeps out of the way.",
     ),
     el(
       "p",
@@ -66,13 +66,13 @@ export function developerPage(): HTMLElement {
     el(
       "p",
       undefined,
-      "Pagefold is free and open source under the MIT license. The reader and all its features are free, with no adverts, no tiers and no tracking. You can read the code, change it and keep it.",
+      "Lumcroft is free and open source under the MIT license. The reader and all its features are free, with no adverts, no tiers and no tracking. You can read the code, change it and keep it.",
     ),
   );
   card.append(prose);
 
   const updates = el("p", "page-note");
-  const updatesLink = el("a", undefined, "See what's new in Pagefold");
+  const updatesLink = el("a", undefined, "See what's new in Lumcroft");
   updatesLink.href = SITE.whatsNew;
   updates.append(updatesLink);
   card.append(updates);

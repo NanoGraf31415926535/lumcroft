@@ -27,10 +27,10 @@ import {
 } from "../src/mail.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 const mailEnv: ApiEnv = {
   RESEND_API_KEY: "re_test_key_for_tests",
-  MAIL_FROM: "Pagefold <no-reply@example.com>",
+  MAIL_FROM: "Lumcroft <no-reply@example.com>",
   PAGEFOLD_ALLOWED_ORIGIN: "https://pagefold-23p.pages.dev",
 };
 
@@ -209,20 +209,20 @@ test("mailReady needs a provider key and the from address", () => {
   assert.equal(mailReady({}), false);
   assert.equal(mailReady({ BREVO_API_KEY: "xkeysib_x" }), false);
   assert.equal(mailReady({ RESEND_API_KEY: "re_x" }), false);
-  assert.equal(mailReady({ MAIL_FROM: "Pagefold <a@example.com>" }), false);
+  assert.equal(mailReady({ MAIL_FROM: "Lumcroft <a@example.com>" }), false);
   assert.equal(mailReady({ BREVO_API_KEY: "xkeysib_x", MAIL_FROM: "a@example.com" }), true);
-  assert.equal(mailReady({ RESEND_API_KEY: "re_x", MAIL_FROM: "Pagefold <a@example.com>" }), true);
-  assert.equal(mailReady({ MAIL_API_KEY: "re_old", MAIL_FROM: "Pagefold <a@example.com>" }), true);
+  assert.equal(mailReady({ RESEND_API_KEY: "re_x", MAIL_FROM: "Lumcroft <a@example.com>" }), true);
+  assert.equal(mailReady({ MAIL_API_KEY: "re_old", MAIL_FROM: "Lumcroft <a@example.com>" }), true);
 });
 
 test("Brevo sends when BREVO_API_KEY is set and Resend stays the fallback", async () => {
   const brevoEnv: ApiEnv = {
     BREVO_API_KEY: "xkeysib_test_key",
-    MAIL_FROM: "Pagefold <pagefoldautomatedemail@gmail.com>",
+    MAIL_FROM: "Lumcroft <pagefoldautomatedemail@gmail.com>",
   };
   const resendEnv: ApiEnv = {
     RESEND_API_KEY: "re_test_key_for_tests",
-    MAIL_FROM: "Pagefold <no-reply@example.com>",
+    MAIL_FROM: "Lumcroft <no-reply@example.com>",
   };
 
   const brevoHealth = await call("/health", { env: brevoEnv });
@@ -244,7 +244,7 @@ test("Brevo sends when BREVO_API_KEY is set and Resend stays the fallback", asyn
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.provider, "brevo");
   assert.equal(sent[0]!.apiKey, "xkeysib_test_key");
-  assert.deepEqual(sent[0]!.sender, { name: "Pagefold", email: "pagefoldautomatedemail@gmail.com" });
+  assert.deepEqual(sent[0]!.sender, { name: "Lumcroft", email: "pagefoldautomatedemail@gmail.com" });
   assert.deepEqual(sent[0]!.to, ["reader@example.com"]);
   assert.equal(sent[0]!.subject, "Hello");
   assert.equal(sent[0]!.text, "Plain words");
@@ -256,7 +256,7 @@ test("Brevo sends when BREVO_API_KEY is set and Resend stays the fallback", asyn
     MAIL_FROM: "pagefoldautomatedemail@gmail.com",
   });
   assert.equal(sent[1]!.provider, "brevo");
-  assert.deepEqual(sent[1]!.sender, { name: "Pagefold", email: "pagefoldautomatedemail@gmail.com" });
+  assert.deepEqual(sent[1]!.sender, { name: "Lumcroft", email: "pagefoldautomatedemail@gmail.com" });
   assert.equal(sent[1]!.html, "Only text");
 
   // When both keys are set, Brevo wins.
@@ -305,7 +305,7 @@ test("templates escape user text and carry the leather desk palette", () => {
     assert.ok(item.subject.trim().length > 0);
     assert.ok(item.text.trim().length > 0);
     assert.ok(item.html.includes(MAIL_PALETTE.leather));
-    assert.ok(item.html.includes("Pagefold"));
+    assert.ok(item.html.includes("Lumcroft"));
   }
   assert.ok(signInCodeEmail("654321").html.includes("654321"));
   assert.ok(layoutEmail({ title: "Hi", paragraphs: ["One"] }).includes("Hi"));
@@ -330,7 +330,7 @@ test("password reset links are emailed, stored hashed, limited, single use and e
   );
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.to[0], email);
-  assert.equal(sent[0]!.subject, "Reset your Pagefold password");
+  assert.equal(sent[0]!.subject, "Reset your Lumcroft password");
   const token = /reset=([A-Za-z0-9_-]+)/.exec(sent[0]!.text)?.[1] ?? "";
   assert.ok(token.length > 20);
   assert.ok(sent[0]!.html.includes(`reset=${token}`));
@@ -361,7 +361,7 @@ test("password reset links are emailed, stored hashed, limited, single use and e
   assert.equal(saved.status, 200);
   assert.equal(saved.body.message, "Your password is changed. Sign in with your new password.");
   assert.equal(sent.length, 2, "a password changed security notice follows");
-  assert.equal(sent[1]!.subject, "Your Pagefold password was changed");
+  assert.equal(sent[1]!.subject, "Your Lumcroft password was changed");
 
   // The old password fails, the new one signs in, and the link cannot be used again.
   const oldLogin = await call("/v1/auth/login", {

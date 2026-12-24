@@ -1,4 +1,4 @@
-//! The account of the person using Pagefold on this computer.
+//! The account of the person using Lumcroft on this computer.
 //!
 //! Sign in happens inside the window, with the same own email and password
 //! sign in that the web uses. The Rust side calls the deployed Worker, receives
@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use pagefold_account::{
+use lumcroft_account::{
     api_url, forget_account, store_account, stored_account, AuthClient, SecretStore, SIGN_IN,
 };
 use serde::Serialize;
@@ -18,12 +18,13 @@ use tauri::Manager;
 
 use crate::AppState;
 
-/// The keychain entry: one service, one account name.
+/// The keychain entry: one service, one account name. The old service name is
+/// kept so an account saved by the earlier Pagefold build is still found.
 const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";
 const KEYCHAIN_USER: &str = "account";
 
 /// The account that is signed in on this computer.
-pub use pagefold_account::Account;
+pub use lumcroft_account::Account;
 
 /// What a page reads to draw the account screen.
 #[derive(Clone, Serialize)]
@@ -54,7 +55,7 @@ pub struct StorageView {
 
 /// The token one request needs, taken from the account at that moment.
 struct Tokens {
-    /// The Pagefold service, without a trailing slash.
+    /// The Lumcroft service, without a trailing slash.
     api: String,
     /// The session token kept by the account.
     token: String,
@@ -112,7 +113,7 @@ mod keychain {
     /// Keep the account and its session token in the keychain.
     pub fn write(account: &Account) -> Result<(), String> {
         store_account(&Keychain, account).map_err(|error| {
-            format!("Pagefold could not save your sign in on this computer: {error}")
+            format!("Lumcroft could not save your sign in on this computer: {error}")
         })
     }
 
@@ -708,8 +709,8 @@ fn offer(
 
 /// The path of the old local shelf, when it exists.
 fn old_shelf() -> Option<PathBuf> {
-    let folder = pagefold_shelf::data_dir()?;
-    let path = folder.join(pagefold_shelf::SHELF_FILE);
+    let folder = lumcroft_shelf::data_dir()?;
+    let path = folder.join(lumcroft_shelf::SHELF_FILE);
     if path.is_file() {
         Some(path)
     } else {
@@ -722,7 +723,7 @@ fn books_in_file(path: &PathBuf) -> Result<usize, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} is not a Pagefold shelf ({error})", path.display()))?;
+        .map_err(|error| format!("{} is not a Lumcroft shelf ({error})", path.display()))?;
     Ok(value
         .get("books")
         .and_then(|books| books.as_array())
@@ -828,7 +829,7 @@ async fn books_in_account(tokens: &Tokens) -> Result<usize, String> {
         .unwrap_or(0))
 }
 
-/// One answer of the Pagefold service.
+/// One answer of the Lumcroft service.
 struct Reply {
     status: u16,
     body: serde_json::Value,
@@ -842,13 +843,13 @@ async fn send(
 ) -> Result<Reply, String> {
     let client = reqwest::Client::builder()
         .build()
-        .map_err(|error| format!("cannot reach the Pagefold service ({error})"))?;
+        .map_err(|error| format!("cannot reach the Lumcroft service ({error})"))?;
     let mut request = match method {
         "GET" => client.get(url),
         "POST" => client.post(url),
         "PUT" => client.put(url),
         "DELETE" => client.delete(url),
-        other => return Err(format!("Pagefold does not send {other} requests")),
+        other => return Err(format!("Lumcroft does not send {other} requests")),
     };
     if let Some(token) = token {
         request = request.bearer_auth(token);
@@ -859,7 +860,7 @@ async fn send(
     let answer = request
         .send()
         .await
-        .map_err(|_| pagefold_account::NOT_REACHED.to_string())?;
+        .map_err(|_| lumcroft_account::NOT_REACHED.to_string())?;
     let status = answer.status().as_u16();
     let text = answer.text().await.unwrap_or_default();
     let body = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);

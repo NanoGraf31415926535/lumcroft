@@ -3,12 +3,12 @@
 #
 # The HTML is committed, so the tests never use the network. Run this from
 # the repo root when a page must be refreshed or a page is added.
-# Each line is a folder under crates/pagefold-web/tests/corpus and its URL.
+# Each line is a folder under crates/lumcroft-web/tests/corpus and its URL.
 # Add one line for a new page and one folder with page.html and expect.json.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-CORPUS="$ROOT/crates/pagefold-web/tests/corpus"
+CORPUS="$ROOT/crates/lumcroft-web/tests/corpus"
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 
 fetch() {
@@ -48,5 +48,5 @@ fetch 20-consent-thelocal https://www.thelocal.de/20240702/what-can-get-you-evic
 # The novel chapter was captured in a real browser, because the site answers a
 # plain HTTP client with a challenge page and no text. Open the address in a
 # browser, save the page, and copy the HTML into
-# crates/pagefold-web/tests/corpus/21-novel-chapter-novelphoenix/page.html.
+# crates/lumcroft-web/tests/corpus/21-novel-chapter-novelphoenix/page.html.
 # https://novelphoenix.com/novel/shadow-slave/chapter-2081

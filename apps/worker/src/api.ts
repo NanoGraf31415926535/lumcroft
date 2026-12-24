@@ -1,4 +1,4 @@
-// The Pagefold shelf service.
+// The Lumcroft shelf service.
 //
 // Every request here belongs to one account, and that account is the only
 // owner of every row it touches. The service never takes a user id from the
@@ -185,7 +185,7 @@ async function routeApi(
       }
       return await bookById(request, db, owner, id, cors);
     }
-    return json(404, { error: "There is no such Pagefold service address." }, cors);
+    return json(404, { error: "There is no such Lumcroft service address." }, cors);
   } catch (error) {
     if (error instanceof AuthError) {
       return json(error.status, { error: error.message }, cors);
@@ -213,7 +213,7 @@ async function health(
     200,
     {
       ok: true,
-      service: "pagefold",
+      service: "lumcroft",
       version: 1,
       database,
       sign_in: "set",
@@ -277,7 +277,7 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       409,
       {
         error:
-          "You have paid sales or an unsettled payout. Pagefold keeps those accounting records, so settle or refund them before erasing the account.",
+          "You have paid sales or an unsettled payout. Lumcroft keeps those accounting records, so settle or refund them before erasing the account.",
       },
       cors,
     );
@@ -556,7 +556,7 @@ function databaseError(error: unknown, cors: Record<string, string>): Response {
   if (failure.code === "42P01") {
     return json(
       503,
-      { error: "The database has no Pagefold tables yet. Run the migrations in db/migrations." },
+      { error: "The database has no Lumcroft tables yet. Run the migrations in db/migrations." },
       cors,
     );
   }
@@ -575,6 +575,6 @@ function databaseError(error: unknown, cors: Record<string, string>): Response {
   if (failure.code.startsWith("22") || failure.code === "P0001") {
     return json(400, { error: "That request has a value the database cannot keep." }, cors);
   }
-  console.error("pagefold shelf database error", failure.code, message);
+  console.error("lumcroft shelf database error", failure.code, message);
   return json(500, { error: "The shelf database answered with an error. Try again." }, cors);
 }

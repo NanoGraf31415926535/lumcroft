@@ -15,8 +15,8 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 
-const UA = "Pagefold/0.1 (+https://pagefold.app; rights@pagefold.app)";
-const OUT = "crates/pagefold-catalog/data/seed.json";
+const UA = "Lumcroft/0.1 (+https://pagefold.app; rights@pagefold.app)";
+const OUT = "crates/lumcroft-catalog/data/seed.json";
 const LIMITS = { standard: 480, gutenberg: 480, archive: 120, ebooksgratuits: 200 };
 const CONCURRENCY = 8;
 // A source answers slowly when many checks arrive at once, and Standard Ebooks

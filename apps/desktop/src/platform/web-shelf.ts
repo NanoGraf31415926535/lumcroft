@@ -211,7 +211,7 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
     response = await fetch(`${service}${path}`, { ...init, headers, credentials: "include" });
   } catch {
     throw new Error(
-      "The shelf service cannot be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes.",
+      "The shelf service cannot be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes.",
     );
   }
   if (response.status === 401) {

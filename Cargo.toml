@@ -1,15 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/pagefold-core",
-    "crates/pagefold-cli",
-    "crates/pagefold-account",
-    "crates/pagefold-app",
-    "crates/pagefold-store",
-    "crates/pagefold-catalog",
-    "crates/pagefold-shelf",
-    "crates/pagefold-web",
-    "crates/pagefold-wasm",
+    "crates/lumcroft-core",
+    "crates/lumcroft-cli",
+    "crates/lumcroft-account",
+    "crates/lumcroft-app",
+    "crates/lumcroft-store",
+    "crates/lumcroft-catalog",
+    "crates/lumcroft-shelf",
+    "crates/lumcroft-web",
+    "crates/lumcroft-wasm",
 ]
 exclude = ["apps/desktop/src-tauri"]
 
@@ -17,7 +17,7 @@ exclude = ["apps/desktop/src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-authors = ["Pagefold contributors"]
+authors = ["Lumcroft contributors"]
 repository = "https://github.com/NanoGraf31415926535/pagefold"
 
 # A small release binary. The dev profile is left at the default so a local

@@ -154,13 +154,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   const rail = document.createElement("nav");
   rail.id = "app-sidebar";
   rail.className = "rail";
-  rail.setAttribute("aria-label", "Pagefold");
+  rail.setAttribute("aria-label", "Lumcroft");
   const main = document.createElement("main");
   const railHead = document.createElement("div");
   railHead.className = "rail-head";
   const brand = document.createElement("p");
   brand.className = "rail-brand";
-  brand.textContent = "Pagefold";
+  brand.textContent = "Lumcroft";
   const closeButton = document.createElement("button");
   closeButton.className = "rail-close";
   closeButton.type = "button";
@@ -881,7 +881,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         item.button.removeAttribute("aria-current");
       }
     }
-    topTitle.textContent = routeTitles[route] ?? "Pagefold";
+    topTitle.textContent = routeTitles[route] ?? "Lumcroft";
     topAction.replaceChildren();
     if (route === "home") {
       const openTop = document.createElement("button");
@@ -904,13 +904,13 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       paintedReady = true;
     }
     if (shareCode !== null && shareState === "missing") {
-      document.title = "Book not found - Pagefold";
+      document.title = "Book not found - Lumcroft";
     } else if (shareCode !== null && shareState === "loading") {
       // Keep the server's book title while the book opens.
     } else if (shareCode !== null && route === "store-book" && selectedStore) {
       document.title = selectedStore.title;
     } else {
-      document.title = `Pagefold - ${routeTitles[route] ?? "Pagefold"}`;
+      document.title = `Lumcroft - ${routeTitles[route] ?? "Lumcroft"}`;
     }
     // Keep the address in step with the page that is open, so a reload returns
     // to the same place after a visit to the reader or another screen.

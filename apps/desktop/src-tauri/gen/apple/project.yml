@@ -1,6 +1,6 @@
-name: Pagefold
+name: Lumcroft
 options:
-  bundleIdPrefix: dev.pagefold.app
+  bundleIdPrefix: dev.lumcroft.app
   deploymentTarget:
     iOS: 15.0
 fileGroups: [../../src]
@@ -10,8 +10,8 @@ configs:
 settingGroups:
   app:
     base:
-      PRODUCT_NAME: Pagefold
-      PRODUCT_BUNDLE_IDENTIFIER: dev.pagefold.app
+      PRODUCT_NAME: Lumcroft
+      PRODUCT_BUNDLE_IDENTIFIER: dev.lumcroft.app
 targetTemplates:
   app:
     type: application
@@ -24,7 +24,7 @@ targetTemplates:
     settings:
       groups: [app]
 targets:
-  Pagefold_iOS:
+  Lumcroft_iOS:
     type: application
     platform: iOS
     sources:
@@ -33,13 +33,13 @@ targets:
       # The Rust library is linked, never bundled as a resource.
       - path: Externals
         excludes: ["**/*.a"]
-      - path: Pagefold_iOS
+      - path: Lumcroft_iOS
       - path: assets
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
     info:
-      path: Pagefold_iOS/Info.plist
+      path: Lumcroft_iOS/Info.plist
       properties:
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
@@ -53,11 +53,11 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleDisplayName: Pagefold
+        CFBundleDisplayName: Lumcroft
         CFBundleShortVersionString: 0.1.0
         CFBundleVersion: "1"
     entitlements:
-      path: Pagefold_iOS/Pagefold_iOS.entitlements
+      path: Lumcroft_iOS/Lumcroft_iOS.entitlements
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -73,7 +73,7 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
-      - framework: libpagefold_desktop.a
+      - framework: liblumcroft_desktop.a
         embed: false
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
@@ -87,5 +87,5 @@ targets:
         name: Build Rust Code
         basedOnDependencyAnalysis: false
         outputFiles:
-          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libpagefold_desktop.a
-          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libpagefold_desktop.a
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/liblumcroft_desktop.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/liblumcroft_desktop.a

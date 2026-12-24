@@ -346,7 +346,7 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
       if (suffix && !OPENABLE_EXTENSIONS.includes(suffix)) {
         void messageDialog(
           "Cannot open this file",
-          `Pagefold cannot open .${suffix} files. Open an EPUB or a PDF.`,
+          `Lumcroft cannot open .${suffix} files. Open an EPUB or a PDF.`,
         );
         return;
       }

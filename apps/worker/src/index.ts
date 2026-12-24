@@ -1,4 +1,4 @@
-// Pagefold page fetching, as a Cloudflare Worker.
+// Lumcroft page fetching, as a Cloudflare Worker.
 //
 // The app asks this Worker for a page, and gets the same document model that
 // the Rust reader makes: metadata and chapters of blocks. The Worker fetches
@@ -24,7 +24,7 @@ const TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
 /// Most results one search answer shows.
 const MAX_SEARCH_RESULTS = 10;
-/// The version of the document model. It is 2 in pagefold-core.
+/// The version of the document model. It is 2 in lumcroft-core.
 const SCHEMA_VERSION = 2;
 
 /** The values the Worker reads from its environment. */
@@ -145,7 +145,7 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
     if (request.method !== "GET") {
-      return text(405, "Pagefold fetches pages with GET only.", cors);
+      return text(405, "Lumcroft fetches pages with GET only.", cors);
     }
     if (!tokenIsRight(request, env)) {
       return text(403, "This fetch service did not accept the request token.", cors);
@@ -254,7 +254,7 @@ function parseAddress(value: string): URL {
     throw new Refusal(400, "That is not a web address. Use a full link, such as https://example.com/article.");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Refusal(400, "Pagefold fetches only http and https addresses.");
+    throw new Refusal(400, "Lumcroft fetches only http and https addresses.");
   }
   if (!url.hostname) {
     throw new Refusal(400, "That address has no site name.");
@@ -287,7 +287,7 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
         if ([401, 402, 403, 418, 419, 451].includes(response.status)) {
           throw new Refusal(
             502,
-            "This site does not allow Pagefold to read its pages. Try again later.",
+            "This site does not allow Lumcroft to read its pages. Try again later.",
           );
         }
         if (response.status === 429 || response.status === 503) {
@@ -300,7 +300,7 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL }> {
       }
       const kind = (response.headers.get("content-type") ?? "").toLowerCase();
       if (kind && !kind.includes("text/html") && !kind.includes("application/xhtml+xml")) {
-        throw new Refusal(400, "That address is not a web page. Pagefold opens web pages and books.");
+        throw new Refusal(400, "That address is not a web page. Lumcroft opens web pages and books.");
       }
       const stated = Number(response.headers.get("content-length") ?? "0");
       if (stated > MAX_BODY_BYTES) {
@@ -974,19 +974,19 @@ function checkPublic(url: URL): void {
   if (localName) {
     throw new Refusal(
       403,
-      "That is a name for the local machine or the local network, which Pagefold never opens.",
+      "That is a name for the local machine or the local network, which Lumcroft never opens.",
     );
   }
   if (isIpv4(host) && !publicIpv4(host)) {
     throw new Refusal(
       403,
-      "That is a local, private or link local address, which Pagefold never opens.",
+      "That is a local, private or link local address, which Lumcroft never opens.",
     );
   }
   if (host.includes(":") && !publicIpv6(host)) {
     throw new Refusal(
       403,
-      "That is a local, private or link local address, which Pagefold never opens.",
+      "That is a local, private or link local address, which Lumcroft never opens.",
     );
   }
 }

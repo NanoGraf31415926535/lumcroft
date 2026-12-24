@@ -4,9 +4,9 @@ A web page is not a book. It holds the article, and around it the menu, the
 sidebar, the ads, the cookie wall, the share bar, the related links, the
 comments and the footer. The reader keeps the article and drops the rest.
 
-The code lives in `crates/pagefold-web`: `score.rs` picks the blocks, `clean.rs`
+The code lives in `crates/lumcroft-web`: `score.rs` picks the blocks, `clean.rs`
 marks the furniture inside them, `furniture.rs` holds the word tables, and
-`extract.rs` turns what is left into the Pagefold blocks. The window and the
+`extract.rs` turns what is left into the Lumcroft blocks. The window and the
 terminal use the same code, so a page reads the same in both.
 
 ## The scorer
@@ -72,7 +72,7 @@ language, the site name, the next part finder, and the chapter split rule.
 
 ## The corpus
 
-`crates/pagefold-web/tests/corpus/` holds 20 real pages from 19 sites, saved as
+`crates/lumcroft-web/tests/corpus/` holds 20 real pages from 19 sites, saved as
 the HTML that the site served. One folder is one page:
 
 - `page.html`: the page as it was saved;
@@ -94,13 +94,13 @@ thread, a how-to page whose text sits in nested divs, a page behind a consent
 and member gate, and a novel chapter with a chapter list and prev and next
 links.
 
-`crates/pagefold-web/tests/corpus.rs` runs every folder with no network, checks
+`crates/lumcroft-web/tests/corpus.rs` runs every folder with no network, checks
 the title, the floor and the phrases, and prints the characters, the blocks and
 the number of dropped blocks for each page.
 
 ### Add a page
 
-1. Make a folder under `crates/pagefold-web/tests/corpus/`, named with a number
+1. Make a folder under `crates/lumcroft-web/tests/corpus/`, named with a number
    and a slug, for example `22-news-example`.
 2. Save the page as `page.html` in that folder. Do not edit the HTML.
 3. Write `expect.json` next to it:
@@ -115,7 +115,7 @@ the number of dropped blocks for each page.
    }
    ```
 4. Add one line to `scripts/fetch-corpus.sh`, so the page can be fetched again.
-5. Run `cargo test -p pagefold-web --test corpus`.
+5. Run `cargo test -p lumcroft-web --test corpus`.
 
 To refresh every page, run `sh scripts/fetch-corpus.sh` from the repo root. The
 tests never use the network, so CI stays offline. A page that refuses a plain
@@ -126,10 +126,10 @@ hand; the script says so.
 
 The terminal has the same report as the window:
 
-    pagefold-cli web inspect <url or file>
-    pagefold-cli web inspect <url or file> --why
-    pagefold-cli web read <url or file>
-    pagefold-cli web read <url or file> --json
+    lumcroft-cli web inspect <url or file>
+    lumcroft-cli web inspect <url or file> --why
+    lumcroft-cli web read <url or file>
+    lumcroft-cli web read <url or file> --json
 
 `inspect` prints the title, the address, the block count, the character count,
 where the text came from, the number of dropped blocks and the whole text.
@@ -147,7 +147,7 @@ or `og:url`, or from `--base`.
 
 Example:
 
-    pagefold-cli web inspect crates/pagefold-web/tests/corpus/18-forum-hacker-news --why
+    lumcroft-cli web inspect crates/lumcroft-web/tests/corpus/18-forum-hacker-news --why
 
 ## The reader service
 
@@ -178,7 +178,7 @@ Two ways, and either one is enough:
 - In the terminal, and for the app when it is started from a shell, set the
   environment variable `PAGEFOLD_READER_SERVICE` to `0`, `off` or `false`:
 
-      PAGEFOLD_READER_SERVICE=off pagefold-cli web read https://example.com/
+      PAGEFOLD_READER_SERVICE=off lumcroft-cli web read https://example.com/
 
 A user with no network, or a user who does not want a third party to see the
 address, turns it off and keeps the local extractor. The setting is in the

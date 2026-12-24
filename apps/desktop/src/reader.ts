@@ -530,7 +530,7 @@ export class BookView {
               <button class="chrome-button" type="button" data-action="paste">Paste</button>
             </div>
           </form>
-          <p class="url-note">Pagefold keeps a copy of the page, so it opens again without a connection. Refresh fetches it again.</p>
+          <p class="url-note">Lumcroft keeps a copy of the page, so it opens again without a connection. Refresh fetches it again.</p>
         </div>
       </aside>
     `;
@@ -4540,7 +4540,7 @@ export class BookView {
         button.addEventListener("click", () => {
           this.closeSelectionPopup();
           this.clearSelection();
-          void this.shareText(selection.anchor.text, this.bookTitle.textContent ?? "Pagefold");
+          void this.shareText(selection.anchor.text, this.bookTitle.textContent ?? "Lumcroft");
         });
       }
       actions.append(button);
@@ -4642,7 +4642,7 @@ export class BookView {
     const share = this.popupButton("Share");
     share.addEventListener("click", () => {
       this.closeHighlightPopup();
-      void this.shareText(highlight.text, this.bookTitle.textContent ?? "Pagefold");
+      void this.shareText(highlight.text, this.bookTitle.textContent ?? "Lumcroft");
     });
     const remove = this.popupButton("Delete", "is-danger");
     holdToConfirm(remove, { onConfirm: () => void this.deleteHighlight(highlight) });

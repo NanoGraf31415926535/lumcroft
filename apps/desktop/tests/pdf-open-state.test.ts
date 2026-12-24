@@ -84,9 +84,9 @@ test("the failed state shows the real cover and title when the shelf has them", 
 
 test("a broken PDF gives a designed failed state with a plain reason and its actions", () => {
   const reason = plainOpenReason(
-    "cannot parse PDF: This PDF is damaged or incomplete, so Pagefold cannot open it.",
+    "cannot parse PDF: This PDF is damaged or incomplete, so Lumcroft cannot open it.",
   );
-  assert.equal(reason, "This PDF is damaged or incomplete, so Pagefold cannot open it.");
+  assert.equal(reason, "This PDF is damaged or incomplete, so Lumcroft cannot open it.");
   assert.doesNotMatch(reason, /cannot parse PDF/);
 
   let back = 0;
@@ -116,10 +116,10 @@ test("a broken PDF gives a designed failed state with a plain reason and its act
 
 test("an encrypted PDF reason stays plain", () => {
   const reason = plainOpenReason(
-    "cannot parse PDF: This PDF is locked with a password or encryption, so Pagefold cannot open it.",
+    "cannot parse PDF: This PDF is locked with a password or encryption, so Lumcroft cannot open it.",
   );
   assert.equal(
     reason,
-    "This PDF is locked with a password or encryption, so Pagefold cannot open it.",
+    "This PDF is locked with a password or encryption, so Lumcroft cannot open it.",
   );
 });

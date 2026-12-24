@@ -159,7 +159,7 @@ export async function dispatchNotificationEmails(
       if (!email) {
         continue;
       }
-      const title = typeof row.title === "string" && row.title.trim() ? row.title : "Pagefold update";
+      const title = typeof row.title === "string" && row.title.trim() ? row.title : "Lumcroft update";
       const body = typeof row.body === "string" ? row.body : "";
       const rawLink = typeof row.link === "string" && row.link.startsWith("/") ? row.link : "";
       const link = rawLink ? `${base}${rawLink}` : notificationsUrl;

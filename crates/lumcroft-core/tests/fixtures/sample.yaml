@@ -1,0 +1,11 @@
+# Sample config
+service:
+	name: Lumcroft
+	one: 1
+	list:
+		- alpha
+		- beta
+
+
+
+	empty: ""

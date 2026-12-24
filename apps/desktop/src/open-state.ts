@@ -70,7 +70,7 @@ export function failedScreen(
   screen.setAttribute("role", "alert");
   const kicker = document.createElement("p");
   kicker.className = "open-failed-kicker";
-  kicker.textContent = "Pagefold";
+  kicker.textContent = "Lumcroft";
   const art = document.createElement("div");
   art.className = "cover open-failed-cover";
   const source = coverSource(cover);

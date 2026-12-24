@@ -1,6 +1,6 @@
 // Stripe Checkout, products, webhooks and refunds for publisher books.
 //
-// One paid book gets one Stripe product ("Pagefold: <title>") with metadata
+// One paid book gets one Stripe product ("Lumcroft: <title>") with metadata
 // bookId and publisherId, and one one-time GBP price. Creating again reuses the
 // existing product and price, so a retry never makes a duplicate.
 //
@@ -32,7 +32,7 @@ const STRIPE_TIMEOUT_MS = 15_000;
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 
 export const PAYMENTS_NOT_SET_UP =
-  "Card payments are not set up yet. Pagefold needs the Stripe secret key before a paid book can be sold.";
+  "Card payments are not set up yet. Lumcroft needs the Stripe secret key before a paid book can be sold.";
 
 /// True when a Stripe secret key is present. The value is never shown.
 export function stripeConfigured(env: StripeEnv): boolean {
@@ -195,7 +195,7 @@ export async function ensureStripeProduct(
       "/products",
       env,
       {
-        name: `Pagefold: ${book.title}`.slice(0, 250),
+        name: `Lumcroft: ${book.title}`.slice(0, 250),
         active: true,
         metadata: { bookId: book.id, publisherId: book.publisher_id },
       },

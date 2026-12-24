@@ -1,9 +1,9 @@
-//! Pagefold desktop and phone: the commands that read files and pages, keep
+//! Lumcroft desktop and phone: the commands that read files and pages, keep
 //! state, and the window that draws a book.
 //!
 //! The state lives in the shelf that the terminal uses too, so a position or a
 //! highlight made in one front end shows in the other. Every command below is a
-//! thin shell over `pagefold-app`: the words of the window in, shelf work, the
+//! thin shell over `lumcroft-app`: the words of the window in, shelf work, the
 //! words of the window out.
 
 use std::fs::OpenOptions;
@@ -17,12 +17,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 
-use pagefold_account::Account;
-use pagefold_app::{
+use lumcroft_account::Account;
+use lumcroft_app::{
     Collection, FolderBrowse, FolderScanResult, FolderState, Highlight, LibraryEntry, Note,
     ReadingPosition, Settings, Shelf,
 };
-use pagefold_core::Document;
+use lumcroft_core::Document;
 use serde::Serialize;
 #[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, SubmenuBuilder};
@@ -32,9 +32,9 @@ use tauri_plugin_opener::OpenerExt;
 
 /// Files the reader can open, the same list the frontend uses.
 ///
-/// This holds every ending that `pagefold-cli formats` prints, except `doc`,
-/// `xls`, `ppt` and `cbr`, which Pagefold refuses and explains instead. The
-/// test in `crates/pagefold-cli/tests/app_lists.rs` keeps both lists in step.
+/// This holds every ending that `lumcroft-cli formats` prints, except `doc`,
+/// `xls`, `ppt` and `cbr`, which Lumcroft refuses and explains instead. The
+/// test in `crates/lumcroft-cli/tests/app_lists.rs` keeps both lists in step.
 const OPENABLE: &[&str] = &[
     "txt", "text", "log", "out", "err", "md", "markdown", "mdown", "mkd", "html", "htm", "xhtml",
     "epub", "docx", "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg",
@@ -95,18 +95,18 @@ impl AppState {
         }
         let account = self
             .account()
-            .ok_or_else(|| pagefold_account::SIGN_IN.to_string())?;
+            .ok_or_else(|| lumcroft_account::SIGN_IN.to_string())?;
         let token = account.token()?;
-        let folder = pagefold_shelf::data_dir().ok_or_else(|| {
-            "Pagefold cannot find the folder for your shelf on this computer.".to_string()
+        let folder = lumcroft_shelf::data_dir().ok_or_else(|| {
+            "Lumcroft cannot find the folder for your shelf on this computer.".to_string()
         })?;
         // The shelf is the Neon account shelf, reached through the service
         // with the session token that is already in the keychain. The browser
         // reads the same rows after signing in with the same email and password.
         let shelf = Shelf::remote(
-            &pagefold_account::api_url(),
+            &lumcroft_account::api_url(),
             token,
-            folder.join(pagefold_shelf::SHELF_FILE),
+            folder.join(lumcroft_shelf::SHELF_FILE),
         )
         .map_err(|error| error.to_string())?;
         self.set_shelf(shelf.clone());
@@ -154,7 +154,7 @@ struct Appearance {
     name: String,
     shelf_path: String,
     /// Which place the shelf uses: the local file or the database.
-    storage: pagefold_shelf::StorageStatus,
+    storage: lumcroft_shelf::StorageStatus,
     /// The same place in one sentence for the Storage card.
     storage_sentence: String,
 }
@@ -189,7 +189,7 @@ pub fn run() {
             // items in the system bar.
             #[cfg(target_os = "macos")]
             {
-                let app_menu = SubmenuBuilder::new(app, "Pagefold")
+                let app_menu = SubmenuBuilder::new(app, "Lumcroft")
                     .hide()
                     .separator()
                     .quit()
@@ -220,7 +220,7 @@ pub fn run() {
                 if let Ok(shelf) = state.shelf() {
                     // A failed import leaves its mark unset, so the next start
                     // tries again. It must not stop the window.
-                    let _ = pagefold_app::prepare(&shelf, &folder);
+                    let _ = lumcroft_app::prepare(&shelf, &folder);
                 }
             }
             app.manage(state);
@@ -290,7 +290,7 @@ pub fn run() {
             account::account_import_dismiss
         ])
         .run(tauri::generate_context!())
-        .expect("cannot start the Pagefold window");
+        .expect("cannot start the Lumcroft window");
 }
 
 /// The failed state address: the app's own page with a mark that the frontend
@@ -311,7 +311,7 @@ fn webview_lost_line(label: &str, reason: &str, at: u64) -> String {
 
 /// Write the reason to `<platform log folder>/webview.log`.
 ///
-/// On macOS this is `~/Library/Logs/dev.pagefold.app/webview.log`. The write is
+/// On macOS this is `~/Library/Logs/dev.lumcroft.app/webview.log`. The write is
 /// best effort: a missing log folder must never stop the failed state.
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn log_webview_lost<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, reason: &str) {
@@ -548,10 +548,10 @@ fn stop_speech(state: tauri::State<'_, AppState>) -> Result<(), String> {
 /// never freezes the window.
 #[tauri::command]
 async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<OpenedBook, String> {
-    if pagefold_app::is_web(&path) {
+    if lumcroft_app::is_web(&path) {
         // The saved page holds its own text; the book holds every chapter of
         // the story, so the reader sees one book and not one book a chapter.
-        let page = pagefold_app::saved_page(&state.shelf()?, &path)?.ok_or_else(|| {
+        let page = lumcroft_app::saved_page(&state.shelf()?, &path)?.ok_or_else(|| {
             "this page is not saved yet, open its address again to fetch it".to_string()
         })?;
         if has_no_text(&page) {
@@ -561,11 +561,11 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         }
         // Read the way on before the page is saved again, or the saved copy
         // would lose it.
-        let next = pagefold_app::saved_page_next(&state.shelf()?, &path)?;
+        let next = lumcroft_app::saved_page_next(&state.shelf()?, &path)?;
         let entry =
-            pagefold_app::open_page_with_next(&state.shelf()?, &path, &page, next.as_deref())?;
-        let document = pagefold_app::book_document(&state.shelf()?, &path)?.unwrap_or(page);
-        let next = pagefold_app::book_next(&state.shelf()?, &path)?;
+            lumcroft_app::open_page_with_next(&state.shelf()?, &path, &page, next.as_deref())?;
+        let document = lumcroft_app::book_document(&state.shelf()?, &path)?.unwrap_or(page);
+        let next = lumcroft_app::book_next(&state.shelf()?, &path)?;
         return Ok(OpenedBook {
             path: entry.path,
             document,
@@ -577,7 +577,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
 
     let file = PathBuf::from(&path);
     let parsed = file.clone();
-    let document = tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&parsed))
+    let document = tauri::async_runtime::spawn_blocking(move || lumcroft_core::parse_path(&parsed))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
@@ -585,7 +585,7 @@ async fn open_book(state: tauri::State<'_, AppState>, path: String) -> Result<Op
         return Err("this book has no text to show".to_string());
     }
 
-    let entry = pagefold_app::open_file(&state.shelf()?, &file, &document)?;
+    let entry = lumcroft_app::open_file(&state.shelf()?, &file, &document)?;
     Ok(OpenedBook {
         path,
         document,
@@ -633,13 +633,13 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
     }
     // The type panel keeps the reader service switch, and the shelf keeps the
     // type panel. A shelf that cannot be read leaves the switch at its default.
-    let reader_service = pagefold_app::settings(&state.shelf()?)
+    let reader_service = lumcroft_app::settings(&state.shelf()?)
         .map(|settings| settings.reader_service)
         .unwrap_or(true);
-    let options = pagefold_web::Options::new(reader_service);
+    let options = lumcroft_web::Options::new(reader_service);
     let address = target.clone();
     let flow = tauri::async_runtime::spawn_blocking(move || {
-        pagefold_web::load_flow_with_choices(&address, options)
+        lumcroft_web::load_flow_with_choices(&address, options)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -650,7 +650,7 @@ async fn open_web(state: tauri::State<'_, AppState>, url: String) -> Result<Open
         return Err("the page has no text to read; the saved copy is unchanged".to_string());
     }
 
-    let opened = pagefold_app::open_web_page(
+    let opened = lumcroft_app::open_web_page(
         &state.shelf()?,
         &target,
         &flow.document,
@@ -695,7 +695,7 @@ async fn fetch_web_page(url: String) -> Result<serde_json::Value, String> {
         return Err("the address is empty".to_string());
     }
     let endpoint = reqwest::Url::parse_with_params(
-        &format!("{}/", pagefold_account::DEFAULT_API_URL),
+        &format!("{}/", lumcroft_account::DEFAULT_API_URL),
         &[("url", target.as_str())],
     )
     .map_err(|error| error.to_string())?;
@@ -748,7 +748,7 @@ fn save_web_page(
         .map_err(|error| error.to_string())?
         .iter()
         .any(|page| page.url == target);
-    let opened = pagefold_app::open_web_page(&state.shelf()?, &target, &document, None)?;
+    let opened = lumcroft_app::open_web_page(&state.shelf()?, &target, &document, None)?;
     Ok(SavedWebPage {
         entry: opened.entry,
         updated,
@@ -766,8 +766,8 @@ fn read_clipboard(app: tauri::AppHandle) -> Result<String, String> {
 
 /// Files that are already in the app folder on a phone.
 ///
-/// `Documents` is the folder the Files app shows for Pagefold, and `Inbox` is
-/// where iOS puts a file that is sent with "Open in Pagefold". No file dialog is
+/// `Documents` is the folder the Files app shows for Lumcroft, and `Inbox` is
+/// where iOS puts a file that is sent with "Open in Lumcroft". No file dialog is
 /// needed for either of them.
 #[tauri::command]
 fn phone_files(app: tauri::AppHandle) -> Result<Vec<PhoneFile>, String> {
@@ -818,7 +818,7 @@ fn phone_files(app: tauri::AppHandle) -> Result<Vec<PhoneFile>, String> {
 /// Books on the start screen, most recently opened first.
 #[tauri::command]
 fn recent_books(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::library(&state.shelf()?)
+    lumcroft_app::library(&state.shelf()?)
 }
 
 /// Remove one book from the start screen.
@@ -827,19 +827,19 @@ fn remove_book(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::remove_book(&state.shelf()?, &path)
+    lumcroft_app::remove_book(&state.shelf()?, &path)
 }
 
 /// Remove every book from the start screen.
 #[tauri::command]
 fn clear_library(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::clear_library(&state.shelf()?)
+    lumcroft_app::clear_library(&state.shelf()?)
 }
 
 /// Reader settings, with defaults on the first run.
 #[tauri::command]
 fn load_settings(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
-    pagefold_app::settings(&state.shelf()?)
+    lumcroft_app::settings(&state.shelf()?)
 }
 
 /// Save reader settings and return the values that were kept.
@@ -848,7 +848,7 @@ fn save_settings(
     state: tauri::State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    pagefold_app::save_settings(&state.shelf()?, settings)
+    lumcroft_app::save_settings(&state.shelf()?, settings)
 }
 
 /// Save the reading position of a book and return the new library.
@@ -858,15 +858,15 @@ fn save_position(
     path: String,
     position: ReadingPosition,
 ) -> Result<Vec<LibraryEntry>, String> {
-    pagefold_app::save_position(&state.shelf()?, &path, position)
+    lumcroft_app::save_position(&state.shelf()?, &path, position)
 }
 
 /// Every reading session, for the Reading page.
 #[tauri::command]
 fn reading_sessions(
     state: tauri::State<'_, AppState>,
-) -> Result<Vec<pagefold_app::ReadingSessionView>, String> {
-    pagefold_app::reading_sessions(&state.shelf()?)
+) -> Result<Vec<lumcroft_app::ReadingSessionView>, String> {
+    lumcroft_app::reading_sessions(&state.shelf()?)
 }
 
 /// Keep one stretch of reading and return it.
@@ -878,14 +878,14 @@ fn save_reading_session(
     end: u64,
     pages: u32,
     words: u32,
-) -> Result<pagefold_app::ReadingSessionView, String> {
-    pagefold_app::save_reading_session(&state.shelf()?, &path, start, end, pages, words)
+) -> Result<lumcroft_app::ReadingSessionView, String> {
+    lumcroft_app::save_reading_session(&state.shelf()?, &path, start, end, pages, words)
 }
 
 /// Highlights of one book.
 #[tauri::command]
 fn highlights(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Highlight>, String> {
-    pagefold_app::highlights(&state.shelf()?, &path)
+    lumcroft_app::highlights(&state.shelf()?, &path)
 }
 
 /// Add a highlight or replace the one with the same id.
@@ -901,7 +901,7 @@ fn save_highlight(
     text: String,
     colour: String,
 ) -> Result<Highlight, String> {
-    pagefold_app::save_highlight(
+    lumcroft_app::save_highlight(
         &state.shelf()?,
         &path,
         &id,
@@ -922,7 +922,7 @@ fn update_highlight(
     id: String,
     colour: String,
 ) -> Result<Highlight, String> {
-    pagefold_app::update_highlight(&state.shelf()?, &path, &id, &colour)
+    lumcroft_app::update_highlight(&state.shelf()?, &path, &id, &colour)
 }
 
 /// Remove one highlight.
@@ -932,7 +932,7 @@ fn remove_highlight(
     path: String,
     id: String,
 ) -> Result<bool, String> {
-    pagefold_app::remove_highlight(&state.shelf()?, &path, &id)
+    lumcroft_app::remove_highlight(&state.shelf()?, &path, &id)
 }
 
 /// Add a highlight to one book and return it.
@@ -945,13 +945,13 @@ fn add_highlight(
     text: String,
     colour: String,
 ) -> Result<Highlight, String> {
-    pagefold_app::add_highlight(&state.shelf()?, &path, chapter, block, &text, &colour)
+    lumcroft_app::add_highlight(&state.shelf()?, &path, chapter, block, &text, &colour)
 }
 
 /// Notes of one book.
 #[tauri::command]
 fn notes(state: tauri::State<'_, AppState>, path: String) -> Result<Vec<Note>, String> {
-    pagefold_app::notes(&state.shelf()?, &path)
+    lumcroft_app::notes(&state.shelf()?, &path)
 }
 
 /// Add a note or replace the one with the same id.
@@ -968,7 +968,7 @@ fn save_note(
     text: String,
     highlight: Option<String>,
 ) -> Result<Note, String> {
-    pagefold_app::save_note(
+    lumcroft_app::save_note(
         &state.shelf()?,
         &path,
         &id,
@@ -988,7 +988,7 @@ fn remove_note(
     path: String,
     id: String,
 ) -> Result<bool, String> {
-    pagefold_app::remove_note(&state.shelf()?, &path, &id)
+    lumcroft_app::remove_note(&state.shelf()?, &path, &id)
 }
 
 /// Add a note to one book and return it.
@@ -1000,7 +1000,7 @@ fn add_note(
     block: usize,
     text: String,
 ) -> Result<Note, String> {
-    pagefold_app::add_note(&state.shelf()?, &path, chapter, block, &text)
+    lumcroft_app::add_note(&state.shelf()?, &path, chapter, block, &text)
 }
 
 /// Put text on the system clipboard. The same clipboard the window reads.
@@ -1017,8 +1017,8 @@ fn write_clipboard(app: tauri::AppHandle, text: String) -> Result<bool, String> 
 fn bookmarks(
     state: tauri::State<'_, AppState>,
     path: String,
-) -> Result<Vec<pagefold_app::Bookmark>, String> {
-    pagefold_app::bookmarks(&state.shelf()?, &path)
+) -> Result<Vec<lumcroft_app::Bookmark>, String> {
+    lumcroft_app::bookmarks(&state.shelf()?, &path)
 }
 
 /// Add a bookmark to one page and return it.
@@ -1029,20 +1029,20 @@ fn add_bookmark(
     chapter: usize,
     block: usize,
     label: String,
-) -> Result<pagefold_app::Bookmark, String> {
-    pagefold_app::add_bookmark(&state.shelf()?, &path, chapter, block, &label)
+) -> Result<lumcroft_app::Bookmark, String> {
+    lumcroft_app::add_bookmark(&state.shelf()?, &path, chapter, block, &label)
 }
 
 /// Remove one bookmark.
 #[tauri::command]
 fn remove_bookmark(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    pagefold_app::remove_bookmark(&state.shelf()?, &id)
+    lumcroft_app::remove_bookmark(&state.shelf()?, &id)
 }
 
 /// Collections of the shelf, in their chosen order.
 #[tauri::command]
 fn collections(state: tauri::State<'_, AppState>) -> Result<Vec<Collection>, String> {
-    pagefold_app::collections(&state.shelf()?)
+    lumcroft_app::collections(&state.shelf()?)
 }
 
 /// Put one book in one collection of the shelf.
@@ -1081,10 +1081,10 @@ fn folders_supported() -> bool {
 #[tauri::command]
 async fn folder_state(state: tauri::State<'_, AppState>) -> Result<FolderState, String> {
     if !folders_supported() {
-        return Ok(pagefold_app::folders_unsupported_state());
+        return Ok(lumcroft_app::folders_unsupported_state());
     }
     let shelf = state.shelf()?;
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::folder_state(&shelf))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::folder_state(&shelf))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1093,9 +1093,9 @@ async fn folder_state(state: tauri::State<'_, AppState>) -> Result<FolderState, 
 #[tauri::command]
 async fn browse_folder(path: Option<String>) -> Result<FolderBrowse, String> {
     if !folders_supported() {
-        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+        return Err(lumcroft_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::browse_folder(path.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::browse_folder(path.as_deref()))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1107,10 +1107,10 @@ async fn add_folder(
     path: String,
 ) -> Result<FolderScanResult, String> {
     if !folders_supported() {
-        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+        return Err(lumcroft_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
     }
     let shelf = state.shelf()?;
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::add_watched_folder(&shelf, &path))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::add_watched_folder(&shelf, &path))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1122,10 +1122,10 @@ async fn remove_folder(
     path: String,
 ) -> Result<FolderScanResult, String> {
     if !folders_supported() {
-        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+        return Err(lumcroft_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
     }
     let shelf = state.shelf()?;
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::remove_watched_folder(&shelf, &path))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::remove_watched_folder(&shelf, &path))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1134,10 +1134,10 @@ async fn remove_folder(
 #[tauri::command]
 async fn refresh_folders(state: tauri::State<'_, AppState>) -> Result<FolderScanResult, String> {
     if !folders_supported() {
-        return Err(pagefold_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
+        return Err(lumcroft_app::FOLDER_UNSUPPORTED_MESSAGE.to_string());
     }
     let shelf = state.shelf()?;
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::refresh_folders(&shelf))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::refresh_folders(&shelf))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1151,8 +1151,8 @@ fn store_folder(shelf: &Shelf) -> PathBuf {
         .path()
         .parent()
         .map(|folder| folder.to_path_buf())
-        .or_else(pagefold_shelf::data_dir)
-        .unwrap_or_else(|| std::env::temp_dir().join("pagefold"))
+        .or_else(lumcroft_shelf::data_dir)
+        .unwrap_or_else(|| std::env::temp_dir().join("lumcroft"))
 }
 
 /// The public domain books for one word and one subject, from the bundled index
@@ -1162,10 +1162,10 @@ async fn store_search(
     state: tauri::State<'_, AppState>,
     query: String,
     subject: Option<String>,
-) -> Result<pagefold_catalog::Catalog, String> {
+) -> Result<lumcroft_catalog::Catalog, String> {
     let path = store_folder(&state.shelf()?).join("store-cache.json");
     let catalog = tauri::async_runtime::spawn_blocking(move || {
-        pagefold_catalog::search(&path, &query, subject.as_deref())
+        lumcroft_catalog::search(&path, &query, subject.as_deref())
     })
     .await
     .map_err(|error| error.to_string())?;
@@ -1181,7 +1181,7 @@ async fn store_search(
 async fn store_add(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
-    book: pagefold_catalog::CatalogBook,
+    book: lumcroft_catalog::CatalogBook,
 ) -> Result<LibraryEntry, String> {
     let folder = store_folder(&state.shelf()?).join("store");
     std::fs::create_dir_all(&folder)
@@ -1190,7 +1190,7 @@ async fn store_add(
     let path = folder.join(format!("{name}.epub"));
     let part = folder.join(format!("{name}.part"));
     let address = book.download_url.clone();
-    let from_store = pagefold_app::StoreSource {
+    let from_store = lumcroft_app::StoreSource {
         name: source_name(&book.source).to_string(),
         url: book.source_url.clone(),
         licence: book.licence.clone(),
@@ -1200,7 +1200,7 @@ async fn store_add(
     let id = book.id.clone();
     let progress = window.clone();
     let bytes = tauri::async_runtime::spawn_blocking(move || {
-        pagefold_catalog::download_with(&address, move |received, total| {
+        lumcroft_catalog::download_with(&address, move |received, total| {
             let _ = progress.emit(
                 "store-progress",
                 serde_json::json!({ "id": id, "received": received, "total": total }),
@@ -1214,7 +1214,7 @@ async fn store_add(
         .map_err(|error| format!("cannot keep the book {}: {error}", part.display()))?;
     let opened = part.clone();
     let parsed =
-        tauri::async_runtime::spawn_blocking(move || pagefold_core::parse_path(&opened)).await;
+        tauri::async_runtime::spawn_blocking(move || lumcroft_core::parse_path(&opened)).await;
     let document = match parsed {
         Ok(Ok(document)) => document,
         Ok(Err(error)) => {
@@ -1232,7 +1232,7 @@ async fn store_add(
     };
     std::fs::rename(&part, &path)
         .map_err(|error| format!("cannot keep the book {}: {error}", path.display()))?;
-    pagefold_app::open_file_from_store(&state.shelf()?, &path, &document, from_store)
+    lumcroft_app::open_file_from_store(&state.shelf()?, &path, &document, from_store)
 }
 
 /// The name of a store source, as the store page shows it.
@@ -1251,9 +1251,9 @@ fn source_name(source: &str) -> &'static str {
 async fn book_details(
     state: tauri::State<'_, AppState>,
     path: String,
-) -> Result<pagefold_app::BookDetails, String> {
+) -> Result<lumcroft_app::BookDetails, String> {
     let shelf = state.shelf()?.clone();
-    tauri::async_runtime::spawn_blocking(move || pagefold_app::book_details(&shelf, &path))
+    tauri::async_runtime::spawn_blocking(move || lumcroft_app::book_details(&shelf, &path))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1263,8 +1263,8 @@ async fn book_details(
 fn book_rating(
     state: tauri::State<'_, AppState>,
     path: String,
-) -> Result<Option<pagefold_app::Rating>, String> {
-    pagefold_app::rating(&state.shelf()?, &path)
+) -> Result<Option<lumcroft_app::Rating>, String> {
+    lumcroft_app::rating(&state.shelf()?, &path)
 }
 
 /// Keep a rating and a note for one book. A clear answer is `None`.
@@ -1274,8 +1274,8 @@ fn set_book_rating(
     path: String,
     stars: f32,
     note: String,
-) -> Result<Option<pagefold_app::Rating>, String> {
-    pagefold_app::set_rating(&state.shelf()?, &path, stars, &note)
+) -> Result<Option<lumcroft_app::Rating>, String> {
+    lumcroft_app::set_rating(&state.shelf()?, &path, stars, &note)
 }
 
 /// The theme name, the reader's name and the shelf path.
@@ -1320,7 +1320,7 @@ fn set_appearance(
 /// Open a web link in the system browser.
 #[tauri::command]
 fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    if !pagefold_app::is_web(&url) {
+    if !lumcroft_app::is_web(&url) {
         return Err("only http and https links open in the browser".to_string());
     }
     app.opener()

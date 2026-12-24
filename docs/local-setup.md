@@ -1,6 +1,6 @@
-# Pagefold on your MacBook
+# Lumcroft on your MacBook
 
-This guide sets up Pagefold on one MacBook for one person. It uses free tools.
+This guide sets up Lumcroft on one MacBook for one person. It uses free tools.
 The shelf lives in Neon Postgres, and an account with our own sign in owns it. `docs/accounts.md`
 has the account, database and Worker steps. The rest of this guide covers the
 build and the connectors.
@@ -200,7 +200,7 @@ npm install
 npm run tauri dev
 ```
 
-The first build takes a few minutes. The Pagefold window opens when it is
+The first build takes a few minutes. The Lumcroft window opens when it is
 ready. Press Control and C in the Terminal window to stop it.
 
 ## 6. Build the terminal reader
@@ -208,19 +208,19 @@ ready. Press Control and C in the Terminal window to stop it.
 From the repository root:
 
 ```sh
-cargo build -p pagefold-cli
+cargo build -p lumcroft-cli
 ```
 
 Read a book:
 
 ```sh
-cargo run -p pagefold-cli -- read book.epub
+cargo run -p lumcroft-cli -- read book.epub
 ```
 
 With no file, `read` shows the shelf as a list:
 
 ```sh
-cargo run -p pagefold-cli -- read
+cargo run -p lumcroft-cli -- read
 ```
 
 ## Where the shelf lives
@@ -260,7 +260,7 @@ without a second trip to the console.
 
 This is the default. A local folder needs no setup and no keys.
 
-Books are plain files: EPUB, PDF, Markdown, text and the other formats Pagefold
+Books are plain files: EPUB, PDF, Markdown, text and the other formats Lumcroft
 reads. Put them anywhere you like and open them with the window or the terminal.
 
 ### Google Drive
@@ -282,7 +282,7 @@ costs money. `drive.file` is not restricted, so this guide stays on it.
 **Steps.**
 
 1. Open <https://console.cloud.google.com> and sign in.
-2. Make a project. Name it Pagefold and click Create.
+2. Make a project. Name it Lumcroft and click Create.
 3. Open **APIs and services**, then **Library**, search for Google Drive API,
    and click Enable.
 4. Open **APIs and services**, then **OAuth consent screen**. Choose External,
@@ -321,7 +321,7 @@ its own folder in your OneDrive, not the whole drive.
 
 1. Open <https://entra.microsoft.com> and sign in.
 2. Open **App registrations** and click **New registration**.
-3. Name it Pagefold. Under supported account types, choose the personal
+3. Name it Lumcroft. Under supported account types, choose the personal
    Microsoft accounts option, with work accounts too if you need them.
 4. Click **Register**.
 5. Open **Authentication**, then **Add a platform**, and choose **Mobile and
@@ -338,7 +338,7 @@ its own folder in your OneDrive, not the whole drive.
 
 ### Dropbox
 
-**What it is for.** Open books from the Pagefold folder in your Dropbox.
+**What it is for.** Open books from the Lumcroft folder in your Dropbox.
 
 **What it needs on your machine.** A Dropbox account and a browser. The keys
 stay on this Mac.
@@ -354,7 +354,7 @@ makes for it. It asks for `files.content.read` and `files.content.write`.
 1. Open <https://www.dropbox.com/developers/apps> and sign in.
 2. Click **Create app**.
 3. Choose **Scoped access**.
-4. Choose **App folder**. Name the app Pagefold. Click Create app.
+4. Choose **App folder**. Name the app Lumcroft. Click Create app.
 5. Open the **Permissions** tab. Tick `files.content.read` and
    `files.content.write`. Click Submit.
 6. Open the **Settings** tab. Add `http://localhost:1420/callback` as a
@@ -380,8 +380,8 @@ Settings. No keys and no login: the folder belongs to your macOS account.
 2. Open the Go menu, choose **Go to Folder**, and paste
    `~/Library/Mobile Documents/com~apple~CloudDocs`.
 3. Put your books in that folder, or in a folder inside it.
-4. Open the book from Pagefold with the file dialog, or add it with
-   `cargo run -p pagefold-cli -- shelf add <path>`.
+4. Open the book from Lumcroft with the file dialog, or add it with
+   `cargo run -p lumcroft-cli -- shelf add <path>`.
 
 This connector is macOS only. A Windows or Linux build cannot use this path.
 
@@ -444,7 +444,7 @@ account and a database are the only way to use the app.
 ### Tables
 
 The database keeps the same document as `shelf.json`, under the same schema
-version (`pagefold-shelf` `SCHEMA_VERSION`), so a migration reaches both. It
+version (`lumcroft-shelf` `SCHEMA_VERSION`), so a migration reaches both. It
 keeps it as 12 tables, one owner per table:
 
 | Table | What it holds |
@@ -472,5 +472,5 @@ DATABASE_URL="postgres://..." npm run migrate
 
 ### Commands
 
-- `pagefold shelf status` prints the mode, where the data lives, and the reason
+- `lumcroft shelf status` prints the mode, where the data lives, and the reason
   when the local file is used.

@@ -1,6 +1,6 @@
 // Share codes, share links and the in-app share sheet.
 //
-// A published Pagefold book has one short code. The share link is
+// A published Lumcroft book has one short code. The share link is
 // `<origin>/b/<CODE>`; the same link works signed out and on a phone. The
 // share sheet stays inside the app: no browser prompt and no native popup.
 
@@ -57,11 +57,11 @@ export function sharePasteText(
   const title = book.title.trim() || "A book";
   const author = (book.author ?? "").trim();
   return author
-    ? `Read "${title}" by ${author} on Pagefold: ${url}`
-    : `Read "${title}" on Pagefold: ${url}`;
+    ? `Read "${title}" by ${author} on Lumcroft: ${url}`
+    : `Read "${title}" on Lumcroft: ${url}`;
 }
 
-/// Resolve a share code to a published Pagefold book. Unknown and unpublished
+/// Resolve a share code to a published Lumcroft book. Unknown and unpublished
 /// codes throw PublisherApiError with status 404.
 export async function resolveShareCode(code: string): Promise<CatalogBook> {
   const clean = normalizeShareCode(code);
@@ -321,7 +321,7 @@ export function shareCodeForm(options: {
       if (error instanceof PublisherApiError && error.status === 404) {
         setStatus("No published book has that code. Check the code and try again.", true);
       } else {
-        setStatus(messageOf(error, "Pagefold cannot check that code right now."), true);
+        setStatus(messageOf(error, "Lumcroft cannot check that code right now."), true);
       }
     } finally {
       busy = false;

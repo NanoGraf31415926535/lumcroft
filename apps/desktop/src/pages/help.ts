@@ -1,6 +1,6 @@
 // Help: the manual, in the app's own look.
 //
-// The text lives in `manual.json`, so the Help page and `pagefold help` cannot
+// The text lives in `manual.json`, so the Help page and `lumcroft help` cannot
 // drift. Search reads the heading, the why, the steps, the failure table and
 // the limit tables. This module is loaded only when Help opens.
 

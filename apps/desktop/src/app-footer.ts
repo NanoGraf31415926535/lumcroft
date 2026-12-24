@@ -63,12 +63,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 /// Build one app footer. The year is passed in so the test has no clock.
 export function createAppFooter(year: number = new Date().getFullYear()): HTMLElement {
   const footer = el("footer", "app-footer");
-  footer.setAttribute("aria-label", "Pagefold links");
+  footer.setAttribute("aria-label", "Lumcroft links");
 
   const top = el("div", "app-footer-top");
   const about = el("div", "app-footer-about");
   about.append(
-    el("p", "app-footer-name", "Pagefold"),
+    el("p", "app-footer-name", "Lumcroft"),
     el("p", "app-footer-line", "A calm reader for books, pages and every format."),
   );
   top.append(about);
@@ -95,7 +95,7 @@ export function createAppFooter(year: number = new Date().getFullYear()): HTMLEl
 
   const end = el("div", "app-footer-end");
   end.append(
-    el("p", "app-footer-note", `\u00a9 ${year} Pagefold, free and open source`),
+    el("p", "app-footer-note", `\u00a9 ${year} Lumcroft, free and open source`),
     el("p", "app-footer-note", "Made in London"),
   );
   footer.append(end);

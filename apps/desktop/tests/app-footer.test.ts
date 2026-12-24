@@ -66,7 +66,7 @@ test("the app footer carries the site footer page links once, in the same words"
     assert.equal(outside.getAttribute("rel"), "noreferrer");
   }
   assert.equal(links.find((link) => link.textContent === "Help")?.getAttribute("target"), null);
-  assert.ok(footer.textContent.includes("\u00a9 2026 Pagefold, free and open source"));
+  assert.ok(footer.textContent.includes("\u00a9 2026 Lumcroft, free and open source"));
   assert.ok(footer.textContent.includes("Made in London"));
 });
 

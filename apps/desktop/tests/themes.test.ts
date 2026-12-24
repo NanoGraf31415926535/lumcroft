@@ -198,7 +198,7 @@ test("the old reader names still find a theme", () => {
 
 test("no colour lives outside the theme file", () => {
   const appFiles = [...filesUnder(join(app, "src"), [".css", ".ts"]), join(app, "index.html")];
-  const cliFiles = filesUnder(join(repo, "crates", "pagefold-cli", "src"), [".rs"]);
+  const cliFiles = filesUnder(join(repo, "crates", "lumcroft-cli", "src"), [".rs"]);
   const offenders: string[] = [];
 
   for (const file of appFiles) {

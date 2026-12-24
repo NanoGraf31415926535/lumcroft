@@ -1,4 +1,4 @@
-// The reader's book translator, through the Pagefold Worker only.
+// The reader's book translator, through the Lumcroft Worker only.
 //
 // The page never calls the free Google endpoint: that would expose the
 // endpoint to CORS and to abuse. It asks the Worker, and the Worker keeps

@@ -3242,7 +3242,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-account"
+name = "lumcroft-account"
 version = "0.1.0"
 dependencies = [
  "reqwest 0.12.28",
@@ -3251,20 +3251,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-app"
+name = "lumcroft-app"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "pagefold-core",
- "pagefold-shelf",
- "pagefold-store",
+ "lumcroft-core",
+ "lumcroft-shelf",
+ "lumcroft-store",
  "serde",
  "serde_json",
  "zip",
 ]
 
 [[package]]
-name = "pagefold-catalog"
+name = "lumcroft-catalog"
 version = "0.1.0"
 dependencies = [
  "reqwest 0.12.28",
@@ -3275,7 +3275,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-core"
+name = "lumcroft-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
@@ -3293,16 +3293,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-desktop"
+name = "lumcroft-desktop"
 version = "0.1.0"
 dependencies = [
  "keyring",
- "pagefold-account",
- "pagefold-app",
- "pagefold-catalog",
- "pagefold-core",
- "pagefold-shelf",
- "pagefold-web",
+ "lumcroft-account",
+ "lumcroft-app",
+ "lumcroft-catalog",
+ "lumcroft-core",
+ "lumcroft-shelf",
+ "lumcroft-web",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -3314,10 +3314,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-shelf"
+name = "lumcroft-shelf"
 version = "0.1.0"
 dependencies = [
- "pagefold-core",
+ "lumcroft-core",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -3327,7 +3327,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-store"
+name = "lumcroft-store"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -3335,13 +3335,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "pagefold-web"
+name = "lumcroft-web"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "ego-tree",
  "encoding_rs",
- "pagefold-core",
+ "lumcroft-core",
  "reqwest 0.12.28",
  "scraper",
  "thiserror 2.0.21",

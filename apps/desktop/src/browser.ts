@@ -50,7 +50,7 @@ export function addressFor(raw: string): string {
     } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(trimmed)) {
       return normalizeAddress(`https://${trimmed}`);
     } else {
-      throw new Error("Pagefold opens only http and https addresses.");
+      throw new Error("Lumcroft opens only http and https addresses.");
     }
   }
   if (scheme === "http" || scheme === "https") {
@@ -74,7 +74,7 @@ function normalizeAddress(value: string): string {
     throw new Error("That is not a web address. Use a link such as https://example.com/article.");
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Pagefold opens only http and https addresses.");
+    throw new Error("Lumcroft opens only http and https addresses.");
   }
   if (!parsed.hostname) {
     throw new Error("That address has no site name.");

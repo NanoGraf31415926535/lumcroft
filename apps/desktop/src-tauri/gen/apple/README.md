@@ -1,12 +1,12 @@
 # iOS project files
 
-This folder holds the iOS part of Pagefold:
+This folder holds the iOS part of Lumcroft:
 
 | Path | What it is |
 | --- | --- |
 | `project.yml` | The XcodeGen description of the Xcode project |
-| `Pagefold_iOS/` | Info.plist and entitlements that XcodeGen writes and reads |
-| `Sources/Pagefold/main.mm` | The entry point that starts the Rust app |
+| `Lumcroft_iOS/` | Info.plist and entitlements that XcodeGen writes and reads |
+| `Sources/Lumcroft/main.mm` | The entry point that starts the Rust app |
 | `Assets.xcassets/` | The app icon |
 | `LaunchScreen.storyboard` | The screen shown while the app starts |
 | `Podfile`, `ExportOptions.plist` | Files that CocoaPods and the Tauri builder use |
@@ -17,6 +17,6 @@ Xcode and the iOS tools cannot run on Linux, so this folder was prepared by hand
 for the same layout that `cargo tauri ios init` makes. Running that command once
 on the Mac fills in anything that is missing and is the safe choice.
 
-The file types that Pagefold accepts, and the folder that the Files app shows,
+The file types that Lumcroft accepts, and the folder that the Files app shows,
 are set in `../Info.ios.plist`. Tauri merges that file into the Info.plist of
 the built app.

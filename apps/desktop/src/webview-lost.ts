@@ -49,23 +49,23 @@ export function showWebviewLost(
   const top = el("header", "account-top");
   const brand = el("a", "account-brand");
   brand.href = "/";
-  brand.append(brandMark(), el("span", "account-brand-name", "Pagefold"));
+  brand.append(brandMark(), el("span", "account-brand-name", "Lumcroft"));
   const help = el("a", "account-help", "Help");
   help.href = "/help.html";
   top.append(brand, help);
 
   const main = el("main", "account-main");
   const card = el("section", "account-card");
-  card.setAttribute("aria-label", "Pagefold lost the page");
+  card.setAttribute("aria-label", "Lumcroft lost the page");
   card.setAttribute("role", "alert");
   const head = el("div", "account-head");
-  head.append(el("h1", "account-title", "Pagefold lost the page"));
+  head.append(el("h1", "account-title", "Lumcroft lost the page"));
   card.append(head);
   card.append(
     el(
       "p",
       "account-line",
-      "The page inside this window stopped. Your books and shelf are safe. Try again to open Pagefold.",
+      "The page inside this window stopped. Your books and shelf are safe. Try again to open Lumcroft.",
     ),
   );
   const retry = el("button", "ctl-button account-button", "Try again");

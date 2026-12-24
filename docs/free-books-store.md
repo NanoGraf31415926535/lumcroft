@@ -1,6 +1,6 @@
-# Free Books Store for Pagefold
+# Free Books Store for Lumcroft
 
-Research note for a Store section in Pagefold, a reader app for iOS, Android, Windows and macOS.
+Research note for a Store section in Lumcroft, a reader app for iOS, Android, Windows and macOS.
 
 Checked on 12 December 2026. All links below point to the source used. Where a fact could not be checked on an official page, the text says "not confirmed".
 
@@ -303,7 +303,7 @@ Checked on 13 December 2026. This section describes the code, not a plan.
 
 ### Sources in the app
 
-Four public domain sources, each with a key in `pagefold-catalog`, a name that
+Four public domain sources, each with a key in `lumcroft-catalog`, a name that
 the page shows, a licence, a licence address and a rights note.
 
 | Source | Key | Catalogue | File | Licence | Rights note |
@@ -322,7 +322,7 @@ id to the next build, and reply to the person who wrote.
 
 ### The bundled index
 
-`crates/pagefold-catalog/data/seed.json` is the index that ships with the app.
+`crates/lumcroft-catalog/data/seed.json` is the index that ships with the app.
 The current one has 1,077 books: 480 from Standard Ebooks, 478 from Project
 Gutenberg and 119 from Internet Archive. The file is 624 KiB, because it holds
 cover addresses and no cover files or text.

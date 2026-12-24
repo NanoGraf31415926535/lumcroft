@@ -46,12 +46,12 @@ async function publicLimit(
 
 export const TERMS_VERSION = "2026-12-16";
 export const TERMS_SENTENCE =
-  "By publishing on Pagefold you confirm that you own the book or control the rights to sell it. You allow Pagefold to sell the book and deliver it to buyers. Pagefold and the publisher split net revenue 50/50 each month. Pagefold may remove a book or hold it from the store for rights or abuse problems.";
+  "By publishing on Lumcroft you confirm that you own the book or control the rights to sell it. You allow Lumcroft to sell the book and deliver it to buyers. Lumcroft and the publisher split net revenue 50/50 each month. Lumcroft may remove a book or hold it from the store for rights or abuse problems.";
 export const TERMS_POINTS = [
   "You own the book or have the right to sell it.",
-  "Pagefold may sell the book and deliver it to buyers.",
+  "Lumcroft may sell the book and deliver it to buyers.",
   "Net revenue after card fees and refunds is split 50/50 each month.",
-  "Pagefold may remove or hold a book for rights or abuse problems.",
+  "Lumcroft may remove or hold a book for rights or abuse problems.",
 ];
 export const MIN_PRICE_PENCE = 99;
 export const MAX_PRICE_PENCE = 9999;
@@ -60,8 +60,8 @@ export const MAX_COVER_BYTES = 1024 * 1024;
 export const MAX_DOCUMENT_BYTES = 3 * 1024 * 1024;
 export const MAX_UPLOADS_PER_HOUR = 10;
 
-const ADMIN_ONLY = "This part of Pagefold is for admins only.";
-const PUBLISHER_ONLY = "This part of Pagefold is for publishers only.";
+const ADMIN_ONLY = "This part of Lumcroft is for admins only.";
+const PUBLISHER_ONLY = "This part of Lumcroft is for publishers only.";
 
 const BOOK_META_COLUMNS = `id, publisher_id, title, author, description, language,
   categories, tags, format, file_name, file_size, file_sha256, word_count,
@@ -659,7 +659,7 @@ function databaseStatus(error: unknown, cors: Record<string, string>): Response 
   if (failure.code === "P0001") return json(409, { error: failure.message || "That action conflicts with the current state." }, cors);
   if (failure.code === "22007") return json(400, { error: "Give a real month or date." }, cors);
   if (failure.code === "22023" || failure.code.startsWith("22")) {
-    return json(400, { error: failure.message || "That request has a value Pagefold cannot keep." }, cors);
+    return json(400, { error: failure.message || "That request has a value Lumcroft cannot keep." }, cors);
   }
   console.error("pagefold publisher database error", failure.code, failure.message);
   return json(500, { error: "The publisher service answered with an error. Try again." }, cors);

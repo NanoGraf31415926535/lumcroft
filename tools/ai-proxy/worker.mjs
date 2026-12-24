@@ -1,6 +1,6 @@
-// The Chrome/Pagefold AI proxy.
+// The Chrome/Lumcroft AI proxy.
 //
-// Only the Pagefold Worker may call this Worker. Every request must carry the
+// Only the Lumcroft Worker may call this Worker. Every request must carry the
 // shared secret in `Authorization: Bearer ...`; any other caller gets 401.
 // Browser calls are accepted only from the real site origin. Limits are kept
 // in one Durable Object: per visitor/address per minute and hour, plus one

@@ -12,7 +12,7 @@ create table if not exists pagefold_reserved_emails (
 );
 
 insert into pagefold_reserved_emails (email, reason) values
-    ('artemsakhnyuk33@gmail.com', 'pagefold owner'),
+    ('artemsakhnyuk33@gmail.com', 'lumcroft owner'),
     ('artem.krvna@gmail.com', 'reserved')
 on conflict (email) do nothing;
 

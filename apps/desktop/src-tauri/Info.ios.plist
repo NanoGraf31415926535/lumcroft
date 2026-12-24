@@ -2,22 +2,22 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Pagefold is written in Rust and ships no encryption of its own, so the
+	<!-- Lumcroft is written in Rust and ships no encryption of its own, so the
 	     export compliance question is always answered the same way. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 
-	<!-- The Files app shows a "Pagefold" folder, so books can be dropped in
+	<!-- The Files app shows a "Lumcroft" folder, so books can be dropped in
 	     and opened from the start screen. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 
-	<!-- File types that can be sent to Pagefold with "Open in". iOS copies
+	<!-- File types that can be sent to Lumcroft with "Open in". iOS copies
 	     them into Documents/Inbox, which the app reads on the next launch.
-	     Every ending that `pagefold-cli formats` prints is here, except doc,
-	     xls and ppt (old Office) and cbr (RAR), which Pagefold refuses. -->
+	     Every ending that `lumcroft-cli formats` prints is here, except doc,
+	     xls and ppt (old Office) and cbr (RAR), which Lumcroft refuses. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -74,7 +74,7 @@
 		</dict>
 	</array>
 
-	<!-- Types that have no system name, so Pagefold declares them itself. -->
+	<!-- Types that have no system name, so Lumcroft declares them itself. -->
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

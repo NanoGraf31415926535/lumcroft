@@ -100,10 +100,10 @@ function accountView(me: {
     user_id: me.user_id,
     is_admin: me.signed_in === true && me.is_admin === true,
     role: me.signed_in === true ? me.role ?? (me.is_admin === true ? "admin" : "reader") : "reader",
-    storage: { mode: "database", place: "Your Pagefold account", reason: null },
+    storage: { mode: "database", place: "Your Lumcroft account", reason: null },
     sentence: me.signed_in
-      ? "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes."
-      : "Sign in to use Pagefold. Your shelf and your reading are kept in your account.",
+      ? "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes."
+      : "Sign in to use Lumcroft. Your shelf and your reading are kept in your account.",
     can_delete_user: true,
   };
 }
@@ -141,7 +141,7 @@ function normalizeUrl(raw: string): string {
   const full = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : `https://${trimmed}`;
   const parsed = new URL(full);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Pagefold can fetch only http and https addresses.");
+    throw new Error("Lumcroft can fetch only http and https addresses.");
   }
   return parsed.href;
 }
@@ -216,10 +216,10 @@ function appearanceOf(state: WebShelf): Appearance {
   return {
     theme: state.theme,
     name: state.name,
-    shelf_path: "Your Pagefold account",
+    shelf_path: "Your Lumcroft account",
     storage: {
       mode: "database",
-      place: "Your Pagefold account",
+      place: "Your Lumcroft account",
       reason: null,
     },
     storage_sentence: "Your account keeps your shelf and your reading, and syncs them between your devices.",
@@ -549,7 +549,7 @@ async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
     }
     if (error instanceof TypeError) {
       throw new Error(
-        "The fetch service could not be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes.",
+        "The fetch service could not be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes.",
       );
     }
     throw error;

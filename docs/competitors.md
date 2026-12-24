@@ -1,15 +1,15 @@
-# Pagefold competitor study
+# Lumcroft competitor study
 
-Feature parity study for Pagefold, a reader for documents and e-books.
+Feature parity study for Lumcroft, a reader for documents and e-books.
 Built with Rust and Tauri 2. Targets: iOS, Android, Windows, macOS and a command line tool.
 
 All pages were checked on 12 December 2026.
 Prices are the list prices on that day.
 "Not confirmed" means the maker's pages did not state it.
 
-Pagefold facts in this document come from the product brief, not from a shipped build.
-The brief says Pagefold opens 27 kinds of file, including EPUB, PDF, Kindle files, Office files, comics, subtitles and plain text.
-The brief also says Pagefold will get accounts, cloud storage connectors, an in-app browser with a reader mode, a home, settings and themes page, and a store of free open source books.
+Lumcroft facts in this document come from the product brief, not from a shipped build.
+The brief says Lumcroft opens 27 kinds of file, including EPUB, PDF, Kindle files, Office files, comics, subtitles and plain text.
+The brief also says Lumcroft will get accounts, cloud storage connectors, an in-app browser with a reader mode, a home, settings and themes page, and a store of free open source books.
 
 ## 1. iPhone and iPad
 
@@ -223,7 +223,7 @@ See the iPhone section. It is the same app on Android.
 Y means yes and the maker's page states it.
 P means partial, limited, or only in some formats or paid editions.
 N means no, or the maker's pages do not list it.
-PF is Pagefold. Pagefold marks come from the product brief. A "no" for Pagefold means the brief does not list the feature. It may still exist.
+PF is Lumcroft. Lumcroft marks come from the product brief. A "no" for Lumcroft means the brief does not list the feature. It may still exist.
 
 | Feature | PF | Apple | Kindle | Yomu | KyBook | PocketBook | Moon+ | ReadEra | KOReader | Calibre | Thorium | Koodo | Readwise | Instapaper | Zotero |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -250,20 +250,20 @@ PF is Pagefold. Pagefold marks come from the product brief. A "no" for Pagefold 
 Sources for the matrix are the maker and store pages linked in sections 1 to 3.
 Two examples: Koodo's comic right to left support is on its [format page](https://koodoreader.com/en/document/library/formats). Thorium's accessibility work is on the [EDRLab page](https://www.edrlab.org/software/thorium-reader).
 
-## 5. Where Pagefold stands
+## 5. Where Lumcroft stands
 
-### Where Pagefold already wins
+### Where Lumcroft already wins
 
 1. File types. The brief says 27 kinds of file. That is more than any app in this study except Calibre and Koodo. Several apps stop at EPUB and PDF, or at six formats.
 2. One code base on all four main platforms plus a command line tool. Most apps here cover one platform family. Yomu and MapleRead are Apple only. Moon+ and ReadEra are mobile first. SumatraPDF is Windows only. Foliate is Linux only.
 3. Subtitles and Office files in a reading app. Almost no competitor lists subtitles. ReadEra and Moon+ open Word files, and few others do.
 4. Rust and Tauri 2. This is a technical choice. It is not a user feature, and no competitor claim can be compared. Keep it out of marketing claims.
 
-### Where Pagefold is level
+### Where Lumcroft is level
 
-1. Fonts, themes and dark mode. Every competitor has this. Pagefold has a planned settings and themes page.
+1. Fonts, themes and dark mode. Every competitor has this. Lumcroft has a planned settings and themes page.
 2. Free book store. Six competitors already offer a free catalog or OPDS access (PocketBook, Moon+, KyBook, KOReader, Thorium, Yomu). A store is expected, not a differentiator.
-3. Web page to reader mode. Only Readwise Reader and Instapaper do it well, and Pagefold plans it. That puts Pagefold level with the two leaders, not ahead.
+3. Web page to reader mode. Only Readwise Reader and Instapaper do it well, and Lumcroft plans it. That puts Lumcroft level with the two leaders, not ahead.
 4. Cloud storage connectors. Planned. Four apps already import from cloud drives, and more read OPDS.
 
 ### The work list, ranked by how many competitors have the feature
@@ -279,16 +279,16 @@ The count is the number of the 14 competitor apps in the matrix with Y. Partial 
 7. Two page and scroll layout: 9. Apple, PocketBook, Readwise and Zotero are partial.
 8. Dictionary and translation: 7. Apple, Yomu, ReadEra and Thorium are partial.
 9. PDF reflow or crop: 7. Thorium is partial.
-10. Free open source book store: 6. Apple, Kindle and Calibre are partial. Pagefold marks this as planned.
+10. Free open source book store: 6. Apple, Kindle and Calibre are partial. Lumcroft marks this as planned.
 11. Keyboard and gamepad paging: 5. Apple, Yomu, Moon+, Koodo and Zotero are partial.
-12. Cloud storage import: 4. Six apps are partial. Pagefold marks this as planned.
+12. Cloud storage import: 4. Six apps are partial. Lumcroft marks this as planned.
 13. Accessibility: 3. Eleven apps are partial. This is a low count of full support, and a real risk on both stores.
 14. Comic and manga mode with right to left: 2. Six apps are partial.
-15. Web page to reader mode: 2. Zotero is partial. Pagefold marks this as planned.
+15. Web page to reader mode: 2. Zotero is partial. Lumcroft marks this as planned.
 16. Save a page for later: 2. Zotero is partial.
 17. Page turn animation: 2. Seven apps are partial.
 
-Library and collections is not in this list. Pagefold is marked partial, because it must have a library to show files, and the brief does not name collections.
+Library and collections is not in this list. Lumcroft is marked partial, because it must have a library to show files, and the brief does not name collections.
 
 ## 6. What reviewers reject or complain about
 
@@ -323,7 +323,7 @@ No reader specific rejection case was found in the sources checked. That is not 
 
 ## 7. The free book store
 
-Pagefold plans a store of free open source books. Four public catalogs are relevant.
+Lumcroft plans a store of free open source books. Four public catalogs are relevant.
 
 ### Project Gutenberg
 
@@ -333,7 +333,7 @@ Pagefold plans a store of free open source books. Four public catalogs are relev
 - Deep links: link to the book landing page, not to files. If you need a file link, host your own copy ([terms of use](https://gutenberg.org/policy/terms_of_use.html)).
 - Trademark: verbatim copies only. Commercial use of the name needs royalties ([license](https://www.gutenberg.org/policy/license), [permission how-to](https://gutenberg.org/policy/permission)).
 - Machine readable catalog: daily XML and CSV files, and the robot access policy ([offline catalogs](https://www.gutenberg.org/ebooks/offline_catalogs.html), [robot access](https://www.gutenberg.org/policy/robot_access.html)).
-- Fit for Pagefold: good, if Pagefold sends a contactable user agent, caches, and hosts its own feed. The trademark rules are the main risk for a commercial app.
+- Fit for Lumcroft: good, if Lumcroft sends a contactable user agent, caches, and hosts its own feed. The trademark rules are the main risk for a commercial app.
 
 ### Standard Ebooks
 
@@ -341,20 +341,20 @@ Pagefold plans a store of free open source books. Four public catalogs are relev
 - Terms: the maker says outright that its feeds are for ereading apps: "We offer several ebook feeds that you can use in your ereading app to browse, search, and download from our catalog" ([feeds](https://standardebooks.org/feeds)).
 - OPDS: a public OPDS 1.2 feed at https://standardebooks.org/feeds/opds, and OPDS 2.0 with the right Accept header. New release feeds are open to all. Other feeds need Patrons Circle membership ([feeds](https://standardebooks.org/feeds)).
 - License: CC0 for the ebook files ([about](https://standardebooks.org/about)).
-- Fit for Pagefold: the best fit. The files are free of copyright claims in the United States, the OPDS feed exists for apps, and the maker invites reader apps to use it.
+- Fit for Lumcroft: the best fit. The files are free of copyright claims in the United States, the OPDS feed exists for apps, and the maker invites reader apps to use it.
 
 ### Open Library
 
 - Catalog: book metadata for a very large catalog, with lending and reading through the Internet Archive.
 - Terms: the APIs are for human centered discovery, not as a data backend for third party services. Bulk data needs the monthly dumps ([APIs](https://openlibrary.org/developers/api)).
 - Limits: one request per second, or three with a user agent and email. Register the app. Do not use it as the backend of a high traffic commercial service ([APIs](https://openlibrary.org/developers/api)).
-- Fit for Pagefold: good for metadata and covers, not as a book file source. The service is run by the Internet Archive, whose terms allow access for scholarship and research and do not grant redistribution of the collections ([Internet Archive terms](https://archive.org/about/terms.php)).
+- Fit for Lumcroft: good for metadata and covers, not as a book file source. The service is run by the Internet Archive, whose terms allow access for scholarship and research and do not grant redistribution of the collections ([Internet Archive terms](https://archive.org/about/terms.php)).
 
 ### Internet Archive
 
 - Catalog: scanned books, many still in copyright, plus public domain texts.
 - Terms: access is at no cost, "granted for scholarship and research purposes only". Users must limit use to noninfringing or fair use ([Internet Archive terms](https://archive.org/about/terms.php)).
-- Fit for Pagefold: not a safe base for a store. Some items are free, but the terms do not support shipping the collection inside an app.
+- Fit for Lumcroft: not a safe base for a store. Some items are free, but the terms do not support shipping the collection inside an app.
 
 ### Safest first choice
 
@@ -370,7 +370,7 @@ Do not use the Project Gutenberg name in marketing without checking the trademar
 
 ## 8. Answer
 
-The five most common features that Pagefold is missing, counted from the matrix:
+The five most common features that Lumcroft is missing, counted from the matrix:
 
 1. Text selection and share (14 of 14 competitors).
 2. Search inside a book (13).

@@ -1,4 +1,4 @@
-// Fetch the fonts that Pagefold ships and write the one font list.
+// Fetch the fonts that Lumcroft ships and write the one font list.
 //
 // Run from the repo root:
 //
@@ -6,7 +6,7 @@
 //
 // Every face is free to ship under the SIL Open Font Licence 1.1, except where
 // the list says otherwise. The files are the Latin subset, because a book in
-// the languages Pagefold reads needs Latin letters, accents and punctuation.
+// the languages Lumcroft reads needs Latin letters, accents and punctuation.
 // The size of each file is printed, so a face that is too big is easy to see.
 //
 // The script writes:

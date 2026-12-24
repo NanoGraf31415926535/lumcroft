@@ -136,7 +136,7 @@ function setNotice(text: string, isError = false): void {
 
 function displayNotFound(): void {
   if (!root) return;
-  document.title = "Page not found - Pagefold";
+  document.title = "Page not found - Lumcroft";
   const main = el("main", "admin-denied pub-denied");
   const box = el("div", "admin-denied-box");
   box.append(el("p", "admin-denied-mark", "404"), el("h1", "admin-denied-title", "Not found"));
@@ -155,16 +155,16 @@ const EXAMPLE_ROWS: [string, string][] = [
   ["Refunds in the month", "£0.00"],
   ["Net revenue (price minus fee minus refunds)", "£9.64"],
   ["Writer's 50% share", "£4.82"],
-  ["Pagefold's 50% share", "£4.82"],
+  ["Lumcroft's 50% share", "£4.82"],
 ];
 
 const MONEY_POINTS = [
   "Non-exclusive. You can publish the same book elsewhere.",
-  "You keep your rights. Pagefold only gets the right to sell and deliver the book on Pagefold.",
+  "You keep your rights. Lumcroft only gets the right to sell and deliver the book on Lumcroft.",
   "You can unpublish at any time. Buyers keep access to what they already bought.",
-  "Payouts are manual, once a month, after the calendar month ends. The writer's share is sent by bank transfer, and the month is marked paid with a reference and date. Pagefold does not send automatic Stripe payouts.",
-  "Net revenue is the book price minus Stripe fees minus refunds. Pagefold and the writer split it 50/50.",
-  "Pagefold may remove a book or hold it from the store for rights or abuse problems.",
+  "Payouts are manual, once a month, after the calendar month ends. The writer's share is sent by bank transfer, and the month is marked paid with a reference and date. Lumcroft does not send automatic Stripe payouts.",
+  "Net revenue is the book price minus Stripe fees minus refunds. Lumcroft and the writer split it 50/50.",
+  "Lumcroft may remove a book or hold it from the store for rights or abuse problems.",
 ];
 
 function exampleList(): HTMLElement {
@@ -198,11 +198,11 @@ function publisherGuideCard(): HTMLElement {
   return card("Publishing and the money", "Non-exclusive, you keep your rights, payouts are manual each month", wrap);
 }
 
-/// The public Publish on Pagefold page. Signed-out visitors and readers see
+/// The public Publish on Lumcroft page. Signed-out visitors and readers see
 /// this page instead of a 404, so the writer path is visible from the site.
 function displayPublisherPublic(): void {
   if (!root) return;
-  document.title = "Publish on Pagefold";
+  document.title = "Publish on Lumcroft";
   document.body.classList.add("site-doc");
   mountFrame({});
   const page = el("main", "site-main site-narrow publisher-public");
@@ -211,11 +211,11 @@ function displayPublisherPublic(): void {
   const head = el("div", "page-intro");
   head.append(
     el("p", "hero-kicker", "For writers"),
-    el("h1", "page-title", "Publish on Pagefold"),
+    el("h1", "page-title", "Publish on Lumcroft"),
     el(
       "p",
       "page-lead",
-      "Sell an EPUB or PDF on Pagefold, or give it away free. Publishing is non-exclusive, you keep your rights, and you can unpublish at any time.",
+      "Sell an EPUB or PDF on Lumcroft, or give it away free. Publishing is non-exclusive, you keep your rights, and you can unpublish at any time.",
     ),
   );
   const actions = el("div", "hero-actions");
@@ -233,7 +233,7 @@ function displayPublisherPublic(): void {
   const stepData: [string, string, string][] = [
     ["1", "Make a publisher account", "Choose Publisher when you create your account, then accept the plain-English publisher terms."],
     ["2", "Upload your book", "An EPUB or PDF up to 16 MB, free or priced from £0.99 to £99.99 in GBP."],
-    ["3", "Review, then the store", "Pagefold reviews new books and changes. Approved books appear in the store, including the New from writers shelf."],
+    ["3", "Review, then the store", "Lumcroft reviews new books and changes. Approved books appear in the store, including the New from writers shelf."],
   ];
   for (const [number, title, line] of stepData) {
     const item = el("div", "step");
@@ -528,7 +528,7 @@ function termsCard(): HTMLElement {
       "pub-terms-note",
       changed
         ? `The publisher terms changed since version ${me?.terms.accepted_version ?? "you accepted"}. Read and accept version ${me?.terms.version ?? ""} to keep uploading.`
-        : `Plain-English publisher terms, version ${me?.terms.version ?? ""}. You accept them once before your first upload; Pagefold saves the time and version.`,
+        : `Plain-English publisher terms, version ${me?.terms.version ?? ""}. You accept them once before your first upload; Lumcroft saves the time and version.`,
     ),
     sentence,
     list,
@@ -551,7 +551,7 @@ function totalsCard(data: Dashboard): HTMLElement {
     metric(
       "Average rating",
       t.rating_count > 0 ? t.average_rating.toFixed(1) : "—",
-      t.rating_count > 0 ? `${numberText(t.rating_count)} ratings` : "No Pagefold ratings yet",
+      t.rating_count > 0 ? `${numberText(t.rating_count)} ratings` : "No Lumcroft ratings yet",
     ),
     metric("Preview reads", numberText(t.preview_reads), "Times a paid preview was opened"),
   );
@@ -967,7 +967,7 @@ function openBookForm(existing: DashboardBook | null): void {
   priceInput.value = existing && !existing.is_free ? (existing.price_pence / 100).toFixed(2) : "4.99";
   const priceWrap = el("label", "pub-field");
   priceWrap.append(el("span", "", "Price in pounds"));
-  priceWrap.append(priceInput, el("span", "pub-meta", "£0.99 to £99.99, one-time card payment in GBP. Pagefold and you split net revenue 50/50."));
+  priceWrap.append(priceInput, el("span", "pub-meta", "£0.99 to £99.99, one-time card payment in GBP. Lumcroft and you split net revenue 50/50."));
   const paintPrice = () => {
     freeBtn.setAttribute("aria-pressed", String(isFree));
     paidBtn.setAttribute("aria-pressed", String(!isFree));
@@ -994,8 +994,8 @@ function openBookForm(existing: DashboardBook | null): void {
   const checkBox = el("span", "pub-check-box", "");
   const checkText = el("span", "pub-check-text");
   checkText.append(
-    el("span", "pub-check-title", "Allow Pagefold to pull public feedback about this book from Reddit"),
-    el("span", "pub-check-note", "Off by default. When off, Pagefold skips Reddit for this book and shows readers that you did not allow it. You can change this any time."),
+    el("span", "pub-check-title", "Allow Lumcroft to pull public feedback about this book from Reddit"),
+    el("span", "pub-check-note", "Off by default. When off, Lumcroft skips Reddit for this book and shows readers that you did not allow it. You can change this any time."),
   );
   consentButton.append(checkBox, checkText);
   const paintConsent = () => {
@@ -1225,7 +1225,7 @@ function statementsCard(data: Dashboard): HTMLElement {
       el(
         "p",
         "admin-inline-note",
-        `Read-only statement for ${monthText(data.month)}. Pagefold marks a payout as paid after sending the publisher share. Net revenue is gross sales minus Stripe fees minus refunds, split 50/50.`,
+        `Read-only statement for ${monthText(data.month)}. Lumcroft marks a payout as paid after sending the publisher share. Net revenue is gross sales minus Stripe fees minus refunds, split 50/50.`,
       ),
     );
   }
@@ -1244,7 +1244,7 @@ function statementsCard(data: Dashboard): HTMLElement {
       el("span", "", "Refunds"),
       el("span", "", "Net"),
       el("span", "", "Publisher 50%"),
-      el("span", "", "Pagefold 50%"),
+      el("span", "", "Lumcroft 50%"),
     );
     table.append(head);
   }
@@ -1266,7 +1266,7 @@ function statementRow(statement: DashboardStatement): HTMLElement {
     tableCell("Refunds", money(statement.refunds_pence)),
     tableCell("Net", money(statement.net_pence)),
     tableCell("Publisher 50%", money(statement.publisher_share_pence), true),
-    tableCell("Pagefold 50%", money(statement.pagefold_share_pence)),
+    tableCell("Lumcroft 50%", money(statement.pagefold_share_pence)),
   );
   const actions = el("div", "pub-row-actions");
   const statusLine = el("p", "pub-action-status");
@@ -1555,7 +1555,7 @@ function auditCard(): HTMLElement {
 
 function mountShell(): void {
   if (!root) return;
-  document.title = "Publisher - Pagefold";
+  document.title = "Publisher - Lumcroft";
   const shell = el("div", "shell");
   const appTop = el("header", "app-top");
   const menuButton = el("button", "app-menu-button");
@@ -1575,9 +1575,9 @@ function mountShell(): void {
 
   const rail = el("nav", "rail");
   rail.id = "app-sidebar";
-  rail.setAttribute("aria-label", "Pagefold");
+  rail.setAttribute("aria-label", "Lumcroft");
   const railHead = el("div", "rail-head");
-  railHead.append(el("p", "rail-brand", "Pagefold"));
+  railHead.append(el("p", "rail-brand", "Lumcroft"));
   const closeButton = el("button", "rail-close");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Close menu");

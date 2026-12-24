@@ -1,7 +1,7 @@
 // The contents list and the page map of real books.
 //
 // Run with `npm test`. The books are the real EPUBs that the store downloads,
-// read by Pagefold and saved as JSON next to this test: Alice's Adventures in
+// read by Lumcroft and saved as JSON next to this test: Alice's Adventures in
 // Wonderland, The Time Machine and Pride and Prejudice, all from Project
 // Gutenberg. The sources are named in `fixtures/books/sources.md`.
 //

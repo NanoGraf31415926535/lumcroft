@@ -52,7 +52,7 @@ export function brand(): HTMLAnchorElement {
   mark.alt = "";
   mark.width = 28;
   mark.height = 28;
-  link.append(mark, el("span", "site-name", "Pagefold"));
+  link.append(mark, el("span", "site-name", "Lumcroft"));
   return link;
 }
 
@@ -118,14 +118,14 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
   const top = el("div", "site-foot-top");
 
   const about = el("div", "site-foot-about");
-  about.append(el("p", "site-foot-name", "Pagefold"), el("p", "site-foot-line", "A calm reader for books, pages and every format."));
+  about.append(el("p", "site-foot-name", "Lumcroft"), el("p", "site-foot-line", "A calm reader for books, pages and every format."));
   top.append(about);
 
   top.append(
     footColumn("Product", [
       { label: "Home", href: "/" },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
-      { label: "Publish on Pagefold", href: SITE.publisher },
+      { label: "Publish on Lumcroft", href: SITE.publisher },
       { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },
     ]),
@@ -145,7 +145,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
   const end = el("div", "site-foot-end");
   const year = new Date().getFullYear();
   end.append(
-    el("p", "site-foot-note", `\u00a9 ${year} Pagefold, free and open source`),
+    el("p", "site-foot-note", `\u00a9 ${year} Lumcroft, free and open source`),
     el("p", "site-foot-note", "Made in London"),
     languagePicker({ compact: true }),
   );

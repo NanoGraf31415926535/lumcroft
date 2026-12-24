@@ -91,7 +91,7 @@ begin
         auth.user_id(),
         'welcome',
         'positive',
-        'Welcome to Pagefold',
+        'Welcome to Lumcroft',
         'Your account is ready. Your shelf follows you to every device.',
         null
     );

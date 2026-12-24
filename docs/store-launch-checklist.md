@@ -1,6 +1,6 @@
-# Pagefold: App Store and Google Play launch checklist
+# Lumcroft: App Store and Google Play launch checklist
 
-Pagefold is a document and e-book reader built with Tauri 2. It ships on iOS, Android, Windows and macOS.
+Lumcroft is a document and e-book reader built with Tauri 2. It ships on iOS, Android, Windows and macOS.
 It will add accounts (email and password, Sign in with Apple, Google, Microsoft) and connectors to cloud storage (Google Drive, OneDrive, iCloud Drive, Dropbox). The connectors read the user's own files.
 
 All rules below were checked against the official pages on 12 December 2026. Each item has a link. Store rules change. Re-check the links before you submit.
@@ -15,7 +15,7 @@ This table has only money and accounts. No other work is in it.
 |---|---|---|---|---|
 | Apple Developer Program, individual or sole proprietor | 99 USD | Per year | App Store, TestFlight, iCloud, Sign in with Apple | https://developer.apple.com/programs/whats-included |
 | Apple Developer Program, organization | 99 USD | Per year | App Store under a company name. Also needs a D-U-N-S number | https://developer.apple.com/support/enrollment |
-| Apple Developer Enterprise Program | 299 USD | Per year | Private internal apps only. Not for Pagefold | https://developer.apple.com/programs/enterprise |
+| Apple Developer Enterprise Program | 299 USD | Per year | Private internal apps only. Not for Lumcroft | https://developer.apple.com/programs/enterprise |
 | Google Play Console registration | 25 USD | Once | Google Play | https://support.google.com/googleplay/android-developer/answer/6112435 |
 | Google Drive OAuth with restricted scopes, CASA security assessment | 499 to 6,000 USD | Per year, every year | Only if you use `drive.readonly` or `drive.metadata.readonly` | https://appdefensealliance.dev/casa/casa-start |
 | Google Drive with `drive.file` only | 0 | none | Drive access to files the user picks | https://developers.google.com/workspace/drive/api/guides/api-specific-auth |
@@ -68,7 +68,7 @@ Links:
 - EU trader requirements: https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements
 - App transfer: https://developer.apple.com/help/app-store-connect/transfer-an-app/app-transfer-criteria
 
-Practical choice for Pagefold: start as an individual. The 99 USD price is the same. Move to an organization before the seller name matters, and use app transfer, not a new app.
+Practical choice for Lumcroft: start as an individual. The 99 USD price is the same. Move to an organization before the seller name matters, and use app transfer, not a new app.
 
 EU fees: since 1 October 2026, Apple uses one set of EU business terms. The Core Technology Fee is gone. A free app with no digital sales pays no commission and no per-install fee. Only the 99 USD membership applies.
 Link: https://developer.apple.com/support/apps-in-the-eu
@@ -81,7 +81,7 @@ Link: https://developer.apple.com/support/apps-in-the-eu
 - 5.1.1(ii): ask permission before you collect. Write clear purpose strings. Let the user withdraw consent.
 - 5.1.1(v): "If your app doesn't include significant account-based features, let people use it without a login." And: "If your app supports account creation, you must also offer account deletion within the app."
 
-For Pagefold this means three things:
+For Lumcroft this means three things:
 
 1. A local library that works with no account. The account adds sync and connectors. It does not gate reading.
 2. A Delete Account button inside the app that deletes the whole account and its data, not just a deactivation.
@@ -98,7 +98,7 @@ The rule: an app that uses a third-party or social login to create or authentica
 - it lets users keep their email address private;
 - it does not collect interactions with your app for advertising without consent.
 
-So yes: if Pagefold offers Google or Microsoft login, it must also offer a login that meets those three points. Sign in with Apple is the standard answer.
+So yes: if Lumcroft offers Google or Microsoft login, it must also offer a login that meets those three points. Sign in with Apple is the standard answer.
 
 Three exceptions in the guideline:
 
@@ -106,7 +106,7 @@ Three exceptions in the guideline:
 - The app is an alternative app marketplace, or comes from one, and uses that marketplace's login.
 - The app uses a government or industry backed electronic ID.
 
-Consequences for Pagefold:
+Consequences for Lumcroft:
 
 - Email and password alone does not trigger 4.8. Your own account system is exempt.
 - Adding Google or Microsoft login triggers it. Add Sign in with Apple in the same release.
@@ -127,7 +127,7 @@ Related points:
 - 4.2.3(i): the app must work on its own without another app.
 - 4.2.7(e): "Thin clients for cloud-based apps are not appropriate for the App Store."
 
-This is the main risk for a Tauri app. A Tauri app is a web view with a native shell. Reviewers treat it as a web view. Pagefold must show native value: offline library, local files, annotations, search, reading position sync, share sheet, drag and drop, and platform keyboard and gesture support.
+This is the main risk for a Tauri app. A Tauri app is a web view with a native shell. Reviewers treat it as a web view. Lumcroft must show native value: offline library, local files, annotations, search, reading position sync, share sheet, drag and drop, and platform keyboard and gesture support.
 
 **Reader apps and external purchase links.** https://developer.apple.com/app-store/review/guidelines/#3.1.3
 
@@ -135,7 +135,7 @@ This is the main risk for a Tauri app. A Tauri app is a web view with a native s
 - 3.1.3(a): an app may let users open content or subscriptions they already bought, for magazines, newspapers, books, audio, music and video. Reader apps may offer free tier account creation and account management for existing customers. Developers "may apply for the External Link Account Entitlement" to put an informational link to their own website. The entitlement is not required for buttons and links on the United States storefront.
 - 3.1.3(b): a multi-platform app may let users use content bought on another platform or on your website, as long as the same items are also sold as in-app purchase inside the app.
 
-What this means for Pagefold:
+What this means for Lumcroft:
 
 - If you sell nothing, none of this applies. Ship free, or with no digital sales, and you skip the whole area.
 - If you sell a subscription for cloud sync or fonts, sell it with in-app purchase on iOS. Do not put a "subscribe on our site" button in the app outside the US storefront.
@@ -156,11 +156,11 @@ If the app uses, accesses or displays content from a third-party service, you mu
 
 Work through this list in order. Most of it blocks submission.
 
-- [ ] **Privacy policy URL.** Required for every app. It must be public, load with no login, and have no PDF. It must name Pagefold and the developer, give a privacy contact, list every data type, and describe retention and deletion.
+- [ ] **Privacy policy URL.** Required for every app. It must be public, load with no login, and have no PDF. It must name Lumcroft and the developer, give a privacy contact, list every data type, and describe retention and deletion.
   Link: https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy
 - [ ] **Support URL.** Required. It must resolve to a real page with a real contact method. Review rejects placeholder or dead pages under 2.1(a).
   Link: https://developer.apple.com/app-store/review/guidelines/#2.1
-- [ ] **App Privacy answers in App Store Connect.** Declare all data you or your partners collect, including through SDKs. For Pagefold the likely list is: email address, name, user ID, user content (the user's documents and annotations), and diagnostics if you add crash reporting. Most of it is "linked to you". Answer "no" for tracking unless you add advertising or cross-app tracking.
+- [ ] **App Privacy answers in App Store Connect.** Declare all data you or your partners collect, including through SDKs. For Lumcroft the likely list is: email address, name, user ID, user content (the user's documents and annotations), and diagnostics if you add crash reporting. Most of it is "linked to you". Answer "no" for tracking unless you add advertising or cross-app tracking.
   Link: https://developer.apple.com/app-store/app-privacy-details
 - [ ] **`PrivacyInfo.xcprivacy` privacy manifest.** Required in the app and in each bundled framework that uses a required reason API. App Store Connect refuses uploads that use a required reason API without a reason since 1 May 2024.
   Link: https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
@@ -241,13 +241,13 @@ Plan for four weeks of closed testing before the launch date. 12 testers for 14 
   Link: https://support.google.com/googleplay/android-developer/answer/18977446
 - [ ] **Target API level.** Since 31 August 2026, new apps and all updates must target Android 16, API level 36. The free extension ran to 1 November 2026 and has closed. An app already published needs API 35 to stay visible to new users on newer phones.
   Link: https://support.google.com/googleplay/android-developer/answer/11926878
-- [ ] **16 KB memory pages.** Apps with native code that target Android 15 or higher must support 16 KB pages. Tauri ships Rust native libraries, so this applies to Pagefold. Updates without support cannot be released from 1 February 2027.
+- [ ] **16 KB memory pages.** Apps with native code that target Android 15 or higher must support 16 KB pages. Tauri ships Rust native libraries, so this applies to Lumcroft. Updates without support cannot be released from 1 February 2027.
   Link: https://developer.android.com/guide/practices/page-sizes
 - [ ] **Android App Bundle and Play App Signing.** New apps must upload an `.aab`, not an `.apk`. Enroll in Play App Signing on the first release. Keep your upload key safe: RSA 2048 bits or more, in a Java keystore. Google holds the app signing key.
   Links: https://support.google.com/googleplay/android-developer/answer/9844279 and https://support.google.com/googleplay/android-developer/answer/9842756
 - [ ] **Content rating.** The IARC questionnaire is mandatory. No rating means no listing. Answer the questions about user interaction, sharing of personal information and digital purchases. Then keep the answers current.
   Link: https://support.google.com/googleplay/android-developer/answer/9859655
-- [ ] **Target audience and content.** Mandatory for every app. Declare the age groups. For Pagefold, declare 13+ or 16+ and do not include children. If you include children, the full Families policy applies, with certified ads SDKs, a neutral age screen and data limits.
+- [ ] **Target audience and content.** Mandatory for every app. Declare the age groups. For Lumcroft, declare 13+ or 16+ and do not include children. If you include children, the full Families policy applies, with certified ads SDKs, a neutral age screen and data limits.
   Link: https://support.google.com/googleplay/android-developer/answer/9867159
 - [ ] **App access declaration.** If content sits behind a login, give the reviewers working test credentials. Without them the review fails.
   Link: https://support.google.com/googleplay/android-developer/answer/15748846
@@ -300,7 +300,7 @@ Cost and time, in practice:
 - The assurance level is assigned by Google from your user count and scopes. You cannot pick it.
 - Unverified apps are limited to 100 new users. There is a personal use exception for apps used only by people you know, and a Personal mode in Google Cloud that skips verification. Neither works for a public app.
 
-Cheapest correct path for Pagefold: use Google Picker with `drive.file`. The user picks a folder or file once, and Pagefold keeps access to that file. You get no CASA bill, no yearly review, and a 2 to 3 day brand check. The cost is one worse screen: the user must pick files instead of browsing the whole Drive inside Pagefold.
+Cheapest correct path for Lumcroft: use Google Picker with `drive.file`. The user picks a folder or file once, and Lumcroft keeps access to that file. You get no CASA bill, no yearly review, and a 2 to 3 day brand check. The cost is one worse screen: the user must pick files instead of browsing the whole Drive inside Lumcroft.
 
 Only ask for `drive.readonly` if browsing the whole Drive is a core feature. Then budget 3,000 to 6,000 USD a year, every year, and several weeks before launch.
 
@@ -357,7 +357,7 @@ Four connectors plus four login methods is a lot of consent screens. Two things 
 
 ```json
 {
-  "identifier": "com.yourteam.pagefold",
+  "identifier": "com.yourteam.lumcroft",
   "version": "1.0.0",
   "bundle": {
     "category": "Productivity",
@@ -375,7 +375,7 @@ Four connectors plus four login methods is a lot of consent screens. Two things 
       "entitlements": "./Entitlements.plist",
       "hardenedRuntime": true,
       "files": {
-        "embedded.provisionprofile": "./Pagefold.provisionprofile"
+        "embedded.provisionprofile": "./Lumcroft.provisionprofile"
       }
     }
   }
@@ -440,7 +440,7 @@ What you need:
 Create the keystore:
 
 ```bash
-keytool -genkey -v -keystore ~/pagefold-upload.jks \
+keytool -genkey -v -keystore ~/lumcroft-upload.jks \
   -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 ```
 
@@ -449,7 +449,7 @@ Add `src-tauri/gen/android/keystore.properties`, and keep it out of git:
 ```
 password=<password>
 keyAlias=upload
-storeFile=/absolute/path/pagefold-upload.jks
+storeFile=/absolute/path/lumcroft-upload.jks
 ```
 
 Wire it in `src-tauri/gen/android/app/build.gradle.kts`: read the properties file in `signingConfigs`, then set `signingConfig = signingConfigs.getByName("release")` in the release build type.
@@ -474,8 +474,8 @@ Links:
 npm run tauri build -- --no-bundle
 npm run tauri bundle -- --bundles app --config src-tauri/tauri.appstore.conf.json
 xcrun productbuild --sign "Mac Installer Distribution: Your Name (TEAMID)" \
-  --component "target/release/bundle/macos/Pagefold.app" /Applications Pagefold.pkg
-xcrun altool --upload-app --type macos --file Pagefold.pkg \
+  --component "target/release/bundle/macos/Lumcroft.app" /Applications Lumcroft.pkg
+xcrun altool --upload-app --type macos --file Lumcroft.pkg \
   --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
 ```
 

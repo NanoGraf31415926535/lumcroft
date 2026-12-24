@@ -1,4 +1,4 @@
-// Pagefold web: the app shell and the default faces, ready for a second visit
+// Lumcroft web: the app shell and the default faces, ready for a second visit
 // with no network.
 //
 // The store index is not part of the install. It is fetched when the Store
@@ -147,7 +147,7 @@ async function cacheFirst(request) {
     }
     return answer;
   } catch {
-    return new Response("This part of Pagefold is not kept yet.", {
+    return new Response("This part of Lumcroft is not kept yet.", {
       status: 503,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
@@ -178,7 +178,7 @@ async function networkFirst(request, fallback) {
   if (answer) {
     return answer;
   }
-  return new Response("Pagefold is offline, and this page is not kept yet.", {
+  return new Response("Lumcroft is offline, and this page is not kept yet.", {
     status: 503,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });

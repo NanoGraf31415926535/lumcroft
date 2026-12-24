@@ -1,12 +1,12 @@
 {
   "version": 1,
   "title": "Help",
-  "intro": "A short manual for Pagefold, written for a reader. Pick a topic, read a few steps, then try it. Library borrowing is not connected yet.",
+  "intro": "A short manual for Lumcroft, written for a reader. Pick a topic, read a few steps, then try it. Library borrowing is not connected yet.",
   "topics": [
     {
       "id": "signing-in-out",
       "title": "Signing in and out",
-      "why": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes.",
+      "why": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes.",
       "go": {
         "label": "Open Account",
         "page": "account"
@@ -21,7 +21,7 @@
     {
       "id": "add-file",
       "title": "Add a book from a file",
-      "why": "Your own EPUB or PDF stays on the device where you opened it; Pagefold reads the file where it is.",
+      "why": "Your own EPUB or PDF stays on the device where you opened it; Lumcroft reads the file where it is.",
       "go": {
         "label": "Open Library",
         "page": "library"
@@ -29,14 +29,14 @@
       "steps": [
         "Choose Open a file on Home or in Library.",
         "Pick an EPUB or a PDF file from the file picker.",
-        "Wait while Pagefold sets the type. The book opens at its first page.",
+        "Wait while Lumcroft sets the type. The book opens at its first page.",
         "To read it again, choose its card in Library or Continue on Home."
       ]
     },
     {
       "id": "folders",
       "title": "Folder books",
-      "why": "Desktop only. Watch a folder on your Mac and Pagefold adds the books inside it, without moving your files.",
+      "why": "Desktop only. Watch a folder on your Mac and Lumcroft adds the books inside it, without moving your files.",
       "go": {
         "label": "Open Folder books",
         "page": "folders"
@@ -45,7 +45,7 @@
         "Open Folder books from Library in the desktop or Mac app, then choose Add a folder.",
         "In Choose a folder, pick a place chip or open folder rows. Use Up one folder to go back, then choose Use this folder.",
         "Wait for Scan result: X added, Y updated, Z missing. Choose Refresh to scan again, Remove to stop watching the folder, or Cancel to close the picker.",
-        "Pagefold reads up to 4 subfolders deep and never moves or changes your files."
+        "Lumcroft reads up to 4 subfolders deep and never moves or changes your files."
       ]
     },
     {
@@ -348,7 +348,7 @@
         "If a book or a page will not open, check its size and format first.",
         "Save a smaller copy, or split a large book into parts. The table shows the largest file and the largest part inside a zip.",
         "If XML is broken or too deep, or a picture is too large, open a repaired copy or save a smaller picture.",
-        "If Pagefold refuses the format, save it as an EPUB or PDF. A long table or text file is cut short at its limit, and the book still opens."
+        "If Lumcroft refuses the format, save it as an EPUB or PDF. A long table or text file is cut short at its limit, and the book still opens."
       ],
       "limits": [
         {
@@ -466,7 +466,7 @@
   ],
   "failures": [
     {
-      "state": "Sign in failed or Pagefold cannot be reached",
+      "state": "Sign in failed or Lumcroft cannot be reached",
       "fix": "Check your email, password and connection, then choose Sign in again."
     },
     {
@@ -474,8 +474,8 @@
       "fix": "Choose Try again on the shelf card."
     },
     {
-      "state": "Pagefold lost the page",
-      "fix": "Choose Try again to open Pagefold again."
+      "state": "Lumcroft lost the page",
+      "fix": "Choose Try again to open Lumcroft again."
     },
     {
       "state": "The account could not be read",
@@ -609,7 +609,7 @@
     },
     {
       "label": "Sync and offline",
-      "value": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Pagefold needs a connection to open your shelf and save notes."
+      "value": "Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes."
     },
     {
       "label": "Folder books",

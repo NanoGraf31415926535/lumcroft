@@ -2,7 +2,7 @@
 //
 // There is no chat box. Each feature is one button, and the answer appears
 // under the buttons with a label that says the AI wrote it. Every call goes to
-// the Pagefold service, so no key is in this file or in the browser.
+// the Lumcroft service, so no key is in this file or in the browser.
 //
 // The panel only asks. The reader gives it the words, the place and the way to
 // turn to a found page, so the same panel works in the desktop window and on

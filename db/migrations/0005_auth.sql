@@ -1,4 +1,4 @@
--- Pagefold accounts and sessions.
+-- Lumcroft accounts and sessions.
 --
 -- Own sign in: an email, a password hashed with PBKDF2, and a session token
 -- whose hash alone is kept. These tables are reached by the Worker only, with

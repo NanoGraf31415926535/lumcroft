@@ -13,7 +13,7 @@ import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
-const appRole = "pagefold_app";
+const appRole = "lumcroft_app";
 
 let pg: PGlite;
 let db: Db;
@@ -353,7 +353,7 @@ test("erasure: a publisher book file and cover are removed, accounting keeps onl
   assert.equal(purchase.rows.length, 1);
   assert.equal(Number(purchase.rows[0]?.amount_pence), 499);
   assert.equal(purchase.rows[0]?.status, "refunded");
-  assert.equal(purchase.rows[0]?.publisher_name, "Pagefold publisher");
+  assert.equal(purchase.rows[0]?.publisher_name, "Lumcroft publisher");
 
   const payout = await pg.query<{ count: number }>(
     "select count(*)::int as count from pagefold_publisher_payouts where publisher_id = $1",

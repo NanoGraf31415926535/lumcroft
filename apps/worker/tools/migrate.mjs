@@ -1,4 +1,4 @@
-// Run the Pagefold migrations against one Postgres database.
+// Run the Lumcroft migrations against one Postgres database.
 //
 //     DATABASE_URL="postgres://..." npm run migrate
 //
@@ -51,7 +51,7 @@ try {
     `select count(*)::int as count from pg_tables
      where schemaname = 'public' and tablename like 'pagefold_%' and rowsecurity`,
   );
-  console.log(`${tables.rows[0].count} Pagefold tables, ${guarded.rows[0].count} with row level security.`);
+  console.log(`${tables.rows[0].count} Lumcroft tables, ${guarded.rows[0].count} with row level security.`);
 } catch (error) {
   console.error(`Migration stopped: ${error.message}`);
   if (error.code) {

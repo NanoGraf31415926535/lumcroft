@@ -57,7 +57,7 @@ function frame(email: string | null): { main: HTMLElement; openButton: HTMLAncho
   mark.alt = "";
   mark.width = 24;
   mark.height = 24;
-  brand.append(mark, el("span", "account-brand-name", "Pagefold"));
+  brand.append(mark, el("span", "account-brand-name", "Lumcroft"));
   top.append(brand);
 
   if (email !== null) {

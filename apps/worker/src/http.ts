@@ -1,6 +1,6 @@
 // The headers that let the Lumcroft app read an answer.
 //
-// One origin may be named, such as https://pagefold-23p.pages.dev. When it is,
+// One origin may be named, such as https://lumcroft.pages.dev. When it is,
 // only that exact origin gets the CORS grant. Any other origin, a missing
 // origin, or the opaque `null` origin gets no Access-Control-Allow-Origin and
 // no Access-Control-Allow-Credentials at all, so the browser refuses the

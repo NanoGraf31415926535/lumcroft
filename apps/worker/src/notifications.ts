@@ -126,7 +126,7 @@ export function notificationSiteOrigin(
   try {
     return new URL(requestUrl).origin;
   } catch {
-    return "https://pagefold-23p.pages.dev";
+    return "https://lumcroft.pages.dev";
   }
 }
 

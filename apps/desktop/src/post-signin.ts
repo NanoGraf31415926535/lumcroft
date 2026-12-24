@@ -8,7 +8,7 @@
 /// The app page a reader sees after signing in.
 export const APP_LIBRARY_PATH = "/?page=library";
 
-const APP_ORIGIN = "https://pagefold-23p.pages.dev";
+const APP_ORIGIN = "https://lumcroft.pages.dev";
 
 /// A same site path that is safe to return to, or null.
 export function safeNextPath(raw: string | null | undefined): string | null {

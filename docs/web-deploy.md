@@ -4,7 +4,7 @@ This page is the plan for putting the Lumcroft web build online for free. The de
 
 The web app is one static folder. A free Cloudflare Pages project serves it. The app signs in with our own email and password sign in on the Worker, and Neon Postgres keeps one shelf for every account. `docs/accounts.md` has the account, the database and the Worker names.
 
-The Neon database is made and migrated. The Cloudflare account is made, and the deploy has run: the Worker is live, and the site is at `https://pagefold-23p.pages.dev`. Section 5 lists the three values the workflow reads from GitHub.
+The Neon database is made and migrated. The Cloudflare account is made, and the deploy has run: the Worker is live, and the site is at `https://lumcroft.pages.dev`. Section 5 lists the three values the workflow reads from GitHub.
 
 ## 1. What is built
 
@@ -82,14 +82,15 @@ CI runs `npm run build:web`, so the same check runs on every push.
 | Check the token | Stops with a notice when `CLOUDFLARE_API_TOKEN` is missing. Nothing is deployed and the run is green. |
 | Tools | Node 22, Rust stable, the `wasm32-unknown-unknown` target, and the Rust cache |
 | Worker packages | `npm ci` in `apps/worker` |
-| Worker variables | Writes `https://pagefold-23p.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` in `apps/worker/wrangler.toml` |
+| Worker variables | Writes `https://lumcroft.pages.dev` into `PAGEFOLD_ALLOWED_ORIGIN` in `apps/worker/wrangler.toml` |
 | Worker deploy | `npx wrangler deploy`. The step reads the `workers.dev` address from the deploy output and keeps it. |
 | Worker secrets | `DATABASE_URL`, `BREVO_API_KEY`, `RESEND_API_KEY`, `MAIL_FROM` and the optional keys, from the repository secrets, through `npx wrangler secret put` |
 | Web packages | `npm ci` in `apps/desktop` |
 | Web build | `npm run build:web`, with `VITE_PAGEFOLD_API_URL` and `VITE_PAGEFOLD_FETCH_URL` in the environment |
 | Pages project | Makes the `lumcroft` project when it is missing |
-| Pages deploy | `npx wrangler pages deploy apps/desktop/dist-web --project-name pagefold --branch main` |
-| Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://pagefold-23p.pages.dev/` must answer the Lumcroft page |
+| Pages deploy | `npx wrangler pages deploy apps/desktop/dist-web --project-name lumcroft --branch main` |
+| Old address | Deploys a redirect page to the old `pagefold` project when it still exists, so old links go to `https://lumcroft.pages.dev/` |
+| Checks | `/health` must answer ok, with the database up and sign in set; `/v1/shelf` with no token must answer 401; `https://lumcroft.pages.dev/` must answer the Lumcroft page |
 
 No address is written in the workflow. The Worker address is read from the
 deploy output on every run, so a guessed subdomain cannot go wrong, and the
@@ -106,11 +107,11 @@ The static upload sends the whole folder, including `fonts`, `icons`, `wasm`,
 A run with no token is green on purpose, so a push on a repository with no
 secrets yet does not show red. The run summary says that nothing was deployed.
 
-### Why the address ends in -23p
+### The site address
 
-`pagefold.pages.dev` belongs to another owner, and it serves a different product today. Cloudflare does not give that name to a second project, so the project `lumcroft` answers at `https://pagefold-23p.pages.dev`.
+The site answers at `https://lumcroft.pages.dev`, from the Cloudflare Pages project `lumcroft`. The project was moved from the old `pagefold` project, which answered at `https://pagefold-23p.pages.dev`. Cloudflare fixes a project's `pages.dev` address at creation and does not rename it, so the workflow makes the `lumcroft` project and deploys there. The old `pagefold` project, when it still exists, gets a small redirect deployment that sends every path to `https://lumcroft.pages.dev/` with a 301 status. A plain `pages.dev` host cannot be redirected with Cloudflare Bulk Redirects without a custom domain zone, but the old Pages project itself can serve `_redirects` to the new host.
 
-`SITE_ORIGIN` in the workflow is the one place the site address is written. The Worker variables and the last check both read it from there, so there is no second copy to forget.
+`SITE_ORIGIN` in the workflow is the site address for the Worker variables and the last check. The app pages, `site-info.ts`, the Worker code and the docs carry the same address.
 
 ### The repository secrets and variables
 
@@ -134,7 +135,7 @@ It fails, and the job shows red, in these cases:
 - the built page does not carry the Worker address
 - `/health` is not ok, the database is down, or sign in is not set
 - `/v1/shelf` answers anything but 401 with no token
-- `https://pagefold-23p.pages.dev` does not answer the Lumcroft page
+- `https://lumcroft.pages.dev` does not answer the Lumcroft page
 
 ## 3. Cloudflare Worker for page fetching
 
@@ -216,14 +217,14 @@ The shelf does not keep a copy in the browser. It comes from Neon on every open,
 2. Open the repository in GitHub, then Settings, then Secrets and variables,
    then Actions. Add the three secrets from the table in section 2.
 3. Push to `main`, or open Actions, choose Deploy and click Run workflow.
-4. Open `https://pagefold-23p.pages.dev` and sign in.
+4. Open `https://lumcroft.pages.dev` and sign in.
 
 Steps 1 and 2 need a browser. After them the deploy repeats on every push, and
 the token stays in GitHub.
 
 ## 6. Custom domain
 
-The site works on `https://pagefold-23p.pages.dev` today. A shorter address needs a domain that Artem owns, added to this project. Nothing about that is set up.
+The site works on `https://lumcroft.pages.dev` today. Old `https://pagefold-23p.pages.dev` links go to the new address with a 301 redirect while the old Pages project exists. A shorter address needs a domain that Artem owns, added to this project. Nothing about that is set up.
 
 A custom domain is optional. The free `pages.dev` address works on a phone and installs to the home screen.
 

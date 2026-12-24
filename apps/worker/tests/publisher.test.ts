@@ -872,7 +872,7 @@ test("Stripe product and price are created once, reused, and Checkout uses them"
   const env: ApiEnv = {
     STRIPE_SECRET_KEY: "test-dummy-stripe-secret-not-a-real-key",
     STRIPE_WEBHOOK_SECRET: "webhook-test-secret-for-pglite",
-    PAGEFOLD_ALLOWED_ORIGIN: "https://pagefold-23p.pages.dev",
+    PAGEFOLD_ALLOWED_ORIGIN: "https://lumcroft.pages.dev",
   };
   const calls: { method: string; path: string; body: string }[] = [];
   const originalFetch = globalThis.fetch;
@@ -968,7 +968,7 @@ test("Stripe product and price are created once, reused, and Checkout uses them"
     assert.equal(sessionCalls.length, 1);
     assert.match(sessionCalls[0]!.body, /mode=payment/);
     assert.match(sessionCalls[0]!.body, /line_items%5B0%5D%5Bprice%5D=price_pagefold_test/);
-    assert.match(sessionCalls[0]!.body, /success_url=https%3A%2F%2Fpagefold-23p\.pages\.dev%2F%3Fpage%3Dstore%26book%3Dpub-/);
+    assert.match(sessionCalls[0]!.body, /success_url=https%3A%2F%2Flumcroft\.pages\.dev%2F%3Fpage%3Dstore%26book%3Dpub-/);
     const pending = await pg.query<{ status: string; amount_pence: number }>(
       "select status, amount_pence from pagefold_purchases where stripe_checkout_session_id = 'cs_live_test'",
     );

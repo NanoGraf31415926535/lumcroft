@@ -136,7 +136,7 @@ every `pagefold_*` table still has it.
 
 ## The web
 
-The site is served from `https://pagefold-23p.pages.dev`, and the Worker lives
+The site is served from `https://lumcroft.pages.dev`, and the Worker lives
 on another site. `apps/desktop/public/_worker.js` (Pages advanced mode) passes
 `/api/...` to the Worker on the same origin, so the cookie is first party and
 travels with every call.

@@ -31,7 +31,7 @@ const appRole = "lumcroft_app";
 const mailEnv: ApiEnv = {
   RESEND_API_KEY: "re_test_key_for_tests",
   MAIL_FROM: "Lumcroft <no-reply@example.com>",
-  PAGEFOLD_ALLOWED_ORIGIN: "https://pagefold-23p.pages.dev",
+  PAGEFOLD_ALLOWED_ORIGIN: "https://lumcroft.pages.dev",
 };
 
 let pg: PGlite;
@@ -277,11 +277,11 @@ test("Brevo sends when BREVO_API_KEY is set and Resend stays the fallback", asyn
 test("templates escape user text and carry the leather desk palette", () => {
   const title = `<b>Sale</b> "Book" & <script>alert(1)</script>`;
   const body = `<img src=x onerror=alert(1)> & more`;
-  const link = "https://pagefold-23p.pages.dev/publisher.html?x=1&y=2";
-  const mail = notificationEmail(title, body, link, "https://pagefold-23p.pages.dev/?page=notifications");
+  const link = "https://lumcroft.pages.dev/publisher.html?x=1&y=2";
+  const mail = notificationEmail(title, body, link, "https://lumcroft.pages.dev/?page=notifications");
   assert.equal(mail.subject, title);
   assert.match(mail.text, /<script>alert\(1\)<\/script>/);
-  assert.match(mail.text, /https:\/\/pagefold-23p\.pages\.dev\/publisher\.html\?x=1&y=2/);
+  assert.match(mail.text, /https:\/\/lumcroft\.pages\.dev\/publisher\.html\?x=1&y=2/);
   assert.ok(mail.html.includes("&lt;b&gt;Sale&lt;/b&gt; &quot;Book&quot; &amp; &lt;script&gt;alert(1)&lt;/script&gt;"));
   assert.ok(mail.html.includes("&lt;img src=x onerror=alert(1)&gt; &amp; more"));
   assert.ok(mail.html.includes("publisher.html?x=1&amp;y=2"));
@@ -296,10 +296,10 @@ test("templates escape user text and carry the leather desk palette", () => {
   const all = [
     welcomeEmail("reader@example.com"),
     signInCodeEmail("123456"),
-    passwordResetEmail("https://pagefold-23p.pages.dev/signin.html?reset=tok&x=1"),
+    passwordResetEmail("https://lumcroft.pages.dev/signin.html?reset=tok&x=1"),
     passwordChangedEmail("Your password was changed."),
     newSignInEmail("You signed in."),
-    notificationEmail("New sale", "Your book sold.", link, "https://pagefold-23p.pages.dev/?page=notifications"),
+    notificationEmail("New sale", "Your book sold.", link, "https://lumcroft.pages.dev/?page=notifications"),
   ];
   for (const item of all) {
     assert.ok(item.subject.trim().length > 0);
@@ -463,9 +463,9 @@ test("a notification email is sent once with the same title, body and link", asy
   assert.equal(sent[0]!.to[0], email);
   assert.equal(sent[0]!.subject, "Book approved");
   assert.match(sent[0]!.text, /Your book "A <Test> & Book" is approved\./);
-  assert.match(sent[0]!.text, /https:\/\/pagefold-23p\.pages\.dev\/b\/ABCDEF/);
+  assert.match(sent[0]!.text, /https:\/\/lumcroft\.pages\.dev\/b\/ABCDEF/);
   assert.ok(sent[0]!.html.includes("A &lt;Test&gt; &amp; Book"));
-  assert.ok(sent[0]!.html.includes("https://pagefold-23p.pages.dev/b/ABCDEF"));
+  assert.ok(sent[0]!.html.includes("https://lumcroft.pages.dev/b/ABCDEF"));
 
   // A second call, or a retry, sends nothing more.
   await call("/v1/notifications", { cookie: account.cookie, env: mailEnv });

@@ -225,7 +225,7 @@ function plain(parts: string[]): string {
 }
 
 /// A new account welcome email.
-export function welcomeEmail(email: string, origin = "https://pagefold-23p.pages.dev"): EmailContent {
+export function welcomeEmail(email: string, origin = "https://lumcroft.pages.dev"): EmailContent {
   const title = "Welcome to Lumcroft";
   const base = origin.replace(/\/+$/, "");
   const paragraphs = [

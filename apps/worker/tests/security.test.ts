@@ -351,7 +351,7 @@ test("H1: the proxy client IP keeps a separate rate-limit bucket per visitor", a
 });
 
 test("L2: CORS grants credentials only to the allowlisted origin, and HSTS is set", async () => {
-  const corsEnv: ApiEnv = { PAGEFOLD_ALLOWED_ORIGIN: "https://pagefold-23p.pages.dev" };
+  const corsEnv: ApiEnv = { PAGEFOLD_ALLOWED_ORIGIN: "https://lumcroft.pages.dev" };
   const ask = async (origin?: string) => {
     const headers: Record<string, string> = origin === undefined ? {} : { origin };
     const response = await handleApi(
@@ -372,8 +372,8 @@ test("L2: CORS grants credentials only to the allowlisted origin, and HSTS is se
   const none = await ask();
   assert.equal(none.headers.get("access-control-allow-origin"), null);
   assert.equal(none.headers.get("access-control-allow-credentials"), null);
-  const good = await ask("https://pagefold-23p.pages.dev");
-  assert.equal(good.headers.get("access-control-allow-origin"), "https://pagefold-23p.pages.dev");
+  const good = await ask("https://lumcroft.pages.dev");
+  assert.equal(good.headers.get("access-control-allow-origin"), "https://lumcroft.pages.dev");
   assert.equal(good.headers.get("access-control-allow-credentials"), "true");
 });
 

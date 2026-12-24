@@ -30,7 +30,7 @@ const PARTS: Part[] = [
   {
     title: "What Lumcroft stores",
     lines: [
-      "Your account: your email address, a slow hash of your password with a salt, your account type (reader or publisher), a publisher display name if you set one, your email notification switch, and the times of your account creation and last sign in. The live site is https://pagefold-23p.pages.dev.",
+      "Your account: your email address, a slow hash of your password with a salt, your account type (reader or publisher), a publisher display name if you set one, your email notification switch, and the times of your account creation and last sign in. The live site is https://lumcroft.pages.dev.",
       "Your sign in: a hash of your session token, hashes of any six digit sign in code, and hashes of any password reset link. Lumcroft never keeps the raw token or code.",
       "Your shelf: the books you add (id, title, author, format, location, source, dates, cover address, collections and store data), collections, reading positions, highlights and notes (including their text and character range), bookmarks, ratings and rating notes, reading sessions, saved web pages (address, title and text), reader settings, chosen copies, and daily reading stats (day, seconds, pages and books finished).",
       "If you publish books: the book details, the EPUB or PDF file, the cover image, the extracted text and preview, the word count, the price in pence, your Reddit feedback consent, and the date you accepted the publisher terms.",

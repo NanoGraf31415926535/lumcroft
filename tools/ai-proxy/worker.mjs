@@ -6,7 +6,7 @@
 // in one Durable Object: per visitor/address per minute and hour, plus one
 // daily cap for everyone.
 
-const DEFAULT_ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev";
+const DEFAULT_ALLOWED_ORIGIN = "https://lumcroft.pages.dev";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-20b";
 const MAX_BODY_BYTES = 512 * 1024;

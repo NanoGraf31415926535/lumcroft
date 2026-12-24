@@ -6,7 +6,7 @@ import test from "node:test";
 
 import pagesWorker from "../public/_worker.js";
 
-const site = "https://pagefold-23p.pages.dev";
+const site = "https://lumcroft.pages.dev";
 
 interface StubEnv {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -151,14 +151,14 @@ test("a published share link gets the book title, Open Graph and Twitter tags", 
       assert.equal((html.match(/property="og:title"/g) ?? []).length, 1, "the old og:title is replaced");
       assert.match(html, /property="og:title" content="A &lt;Book&gt; &amp; &quot;More&quot;"/);
       assert.match(html, /property="og:description" content="A short description for previews\."/);
-      assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/api\/v1\/store\/books\/pb_1\/cover"/);
-      assert.match(html, /property="og:url" content="https:\/\/pagefold-23p\.pages\.dev\/b\/PF7K2M"/);
+      assert.match(html, /property="og:image" content="https:\/\/lumcroft\.pages\.dev\/api\/v1\/store\/books\/pb_1\/cover"/);
+      assert.match(html, /property="og:url" content="https:\/\/lumcroft\.pages\.dev\/b\/PF7K2M"/);
       assert.match(html, /property="book:author" content="Ada Writer"/);
       assert.match(html, /name="twitter:card" content="summary_large_image"/);
       assert.match(html, /name="twitter:title" content="A &lt;Book&gt; &amp; &quot;More&quot;"/);
       assert.match(html, /name="twitter:description" content="A short description for previews\."/);
-      assert.match(html, /name="twitter:image" content="https:\/\/pagefold-23p\.pages\.dev\/api\/v1\/store\/books\/pb_1\/cover"/);
-      assert.match(html, /rel="canonical" href="https:\/\/pagefold-23p\.pages\.dev\/b\/PF7K2M"/);
+      assert.match(html, /name="twitter:image" content="https:\/\/lumcroft\.pages\.dev\/api\/v1\/store\/books\/pb_1\/cover"/);
+      assert.match(html, /rel="canonical" href="https:\/\/lumcroft\.pages\.dev\/b\/PF7K2M"/);
       assert.doesNotMatch(html, /name="robots" content="noindex"/);
       assert.doesNotMatch(html, /Old title|Old description/);
     },
@@ -184,8 +184,8 @@ test("a share link without a cover uses the absolute default preview image", asy
       const answer = await pagesWorker.fetch(new Request(`${site}/b/PF7K2N`), htmlEnv());
       assert.equal(answer.status, 200);
       const html = await answer.text();
-      assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
-      assert.match(html, /name="twitter:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
+      assert.match(html, /property="og:image" content="https:\/\/lumcroft\.pages\.dev\/social\.png"/);
+      assert.match(html, /name="twitter:image" content="https:\/\/lumcroft\.pages\.dev\/social\.png"/);
       assert.match(html, /property="og:description" content="No Cover Book by A\. Writer on Lumcroft\."/);
     },
   );
@@ -210,7 +210,7 @@ test("an unknown or unpublished share code gets a 404 with noindex and no book t
       const html = await answer.text();
       assert.match(html, /<title>Book not found - Lumcroft<\/title>/);
       assert.match(html, /name="robots" content="noindex"/);
-      assert.match(html, /property="og:image" content="https:\/\/pagefold-23p\.pages\.dev\/social\.png"/);
+      assert.match(html, /property="og:image" content="https:\/\/lumcroft\.pages\.dev\/social\.png"/);
       assert.doesNotMatch(html, /Old title|Old description/);
       assert.equal(called, 1);
     },

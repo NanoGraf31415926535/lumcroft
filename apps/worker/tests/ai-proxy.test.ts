@@ -7,7 +7,7 @@ import { test } from "node:test";
 // @ts-expect-error the proxy source is plain JavaScript in tools/.
 import proxyWorker, { AiRateLimiter } from "../../../tools/ai-proxy/worker.mjs";
 
-const ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev";
+const ALLOWED_ORIGIN = "https://lumcroft.pages.dev";
 const proxySecret = "test-shared-secret-for-ai-proxy";
 const groqKey = "test-groq-key";
 

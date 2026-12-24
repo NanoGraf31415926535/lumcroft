@@ -1,7 +1,7 @@
 # Security and behaviour audit (G13)
 
 Every check below was run on the repository and against the deployed site
-`https://pagefold-23p.pages.dev` on 2026-12-15 (UTC). Commands are shown with
+`https://lumcroft.pages.dev` on 2026-12-15 (UTC). Commands are shown with
 their real output. Failures found while checking were fixed; the fixes and
 their commits are listed in the table and in each part.
 
@@ -156,7 +156,7 @@ live proof run the new password sign in answered 429 (`Too many tries. Wait a
 few minutes and try again.`) because the per-email login limit had been reached
 by the proof calls. After the hour window reset the same request answered 200:
 ```
-$ curl -s -w "\nnew password login HTTP %{http_code}\n" -H "content-type: application/json" -d '{"email":"audit-a-1797304568@example.com","password":"the final long password"}' https://pagefold-23p.pages.dev/api/v1/auth/login
+$ curl -s -w "\nnew password login HTTP %{http_code}\n" -H "content-type: application/json" -d '{"email":"audit-a-1797304568@example.com","password":"the final long password"}' https://lumcroft.pages.dev/api/v1/auth/login
 {"ok":true,"user":{"id":"u_28ab6f3d72fb41d58c934f2e","email":"audit-a-1797304568@example.com"},"message":"You are signed in."}
 new password login HTTP 200
 ```
@@ -228,14 +228,14 @@ footer are all there, checks the failed sentence is on the card, clicks
 Live pages and deployed bundle words:
 
 ```
-/ -> 200 https://pagefold-23p.pages.dev/ root=<div id="app"
-/signin.html -> 200 https://pagefold-23p.pages.dev/signin.html root=<div id="app"
-/shelf.html -> 200 https://pagefold-23p.pages.dev/shelf.html root=<div id="app"
-/help.html -> 200 https://pagefold-23p.pages.dev/help.html root=<div id="help"
-/contact.html -> 200 https://pagefold-23p.pages.dev/contact.html root=<div id="site"
-/privacy.html -> 200 https://pagefold-23p.pages.dev/privacy.html root=<div id="site"
-/developer.html -> 200 https://pagefold-23p.pages.dev/developer.html root=<div id="site"
-/404.html -> 200 https://pagefold-23p.pages.dev/404 root=<div id="site"
+/ -> 200 https://lumcroft.pages.dev/ root=<div id="app"
+/signin.html -> 200 https://lumcroft.pages.dev/signin.html root=<div id="app"
+/shelf.html -> 200 https://lumcroft.pages.dev/shelf.html root=<div id="app"
+/help.html -> 200 https://lumcroft.pages.dev/help.html root=<div id="help"
+/contact.html -> 200 https://lumcroft.pages.dev/contact.html root=<div id="site"
+/privacy.html -> 200 https://lumcroft.pages.dev/privacy.html root=<div id="site"
+/developer.html -> 200 https://lumcroft.pages.dev/developer.html root=<div id="site"
+/404.html -> 200 https://lumcroft.pages.dev/404 root=<div id="site"
 
 == E/F: words in the deployed bundle
   found: Reset by email is not set up yet

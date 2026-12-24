@@ -918,7 +918,7 @@ export async function handleStorePublic(
       const origin =
         (env.PAGEFOLD_ALLOWED_ORIGIN ?? "").trim() ||
         request.headers.get("origin") ||
-        "https://pagefold-23p.pages.dev";
+        "https://lumcroft.pages.dev";
       let stripe;
       try {
         stripe = await ensureStripeProduct(db, owner, book, env);

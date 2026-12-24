@@ -16,7 +16,7 @@ On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
 
 Free desktop apps for macOS, Windows and Linux are built in CI on a `v*` tag
 and attached to the GitHub Release. The download page is
-[/download.html](https://pagefold-23p.pages.dev/download.html) and the latest
+[/download.html](https://lumcroft.pages.dev/download.html) and the latest
 release is
 [GitHub Releases](https://github.com/NanoGraf31415926535/pagefold/releases/latest).
 

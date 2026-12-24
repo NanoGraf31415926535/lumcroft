@@ -8,7 +8,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-const origin = "https://pagefold-23p.pages.dev";
+const origin = "https://lumcroft.pages.dev";
 
 type FetchEventLike = {
   request: Request;

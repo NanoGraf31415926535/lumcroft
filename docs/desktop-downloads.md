@@ -7,7 +7,7 @@ phone, open the site in a browser.
 
 ## Where the files are
 
-- Download page: <https://pagefold-23p.pages.dev/download.html>
+- Download page: <https://lumcroft.pages.dev/download.html>
 - Latest release: <https://github.com/NanoGraf31415926535/pagefold/releases/latest>
 
 | Platform | File | Bundle |

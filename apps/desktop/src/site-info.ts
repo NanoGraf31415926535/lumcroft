@@ -3,7 +3,7 @@
 // The public site, the contact form and the desktop window all read this file.
 
 export const SITE = {
-  origin: "https://pagefold-23p.pages.dev",
+  origin: "https://lumcroft.pages.dev",
   github: "https://github.com/NanoGraf31415926535/pagefold",
   profile: "https://github.com/NanoGraf31415926535",
   licence: "https://github.com/NanoGraf31415926535/pagefold/blob/main/LICENSE",

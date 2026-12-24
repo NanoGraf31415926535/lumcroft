@@ -36,8 +36,8 @@ test("share paths and links", () => {
   assert.equal(shareCodeFromPath("/b"), "");
   assert.equal(shareCodeFromPath("/store"), null);
   assert.equal(
-    shareUrlForCode("pf7k2m", "https://pagefold-23p.pages.dev/"),
-    "https://pagefold-23p.pages.dev/b/PF7K2M",
+    shareUrlForCode("pf7k2m", "https://lumcroft.pages.dev/"),
+    "https://lumcroft.pages.dev/b/PF7K2M",
   );
   assert.equal(
     sharePasteText({ title: "The Book", author: "A. Writer" }, "https://x.test/b/PF7K2M"),

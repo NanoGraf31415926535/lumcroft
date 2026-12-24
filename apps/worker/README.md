@@ -182,7 +182,7 @@ To allow only the app origin to call the Worker, set a plain value in
 
 ```toml
 [vars]
-PAGEFOLD_ALLOWED_ORIGIN = "https://pagefold-23p.pages.dev"
+PAGEFOLD_ALLOWED_ORIGIN = "https://lumcroft.pages.dev"
 ```
 
 Without it, any origin may call the Worker.

@@ -1,6 +1,6 @@
 # Lumcroft security review — 17 December 2026
 
-**Scope.** Live site `https://pagefold-23p.pages.dev`, Worker `https://pagefold-fetch.artemsakhnyuk33.workers.dev`, the code on `main` at `4de30e9` (Pages worker, shelf Worker, desktop web app, migrations; the three store-copy commits after `568eb7f` do not touch the Worker, Pages worker or migrations) and Lumcroft's own Neon data reached through the API. No Cloudflare, Neon, Stripe, GitHub or third-party platforms were attacked. No product code was changed.
+**Scope.** Live site `https://lumcroft.pages.dev`, Worker `https://pagefold-fetch.artemsakhnyuk33.workers.dev`, the code on `main` at `4de30e9` (Pages worker, shelf Worker, desktop web app, migrations; the three store-copy commits after `568eb7f` do not touch the Worker, Pages worker or migrations) and Lumcroft's own Neon data reached through the API. No Cloudflare, Neon, Stripe, GitHub or third-party platforms were attacked. No product code was changed.
 
 **Method.** Black-box probing of the live service with `curl`, plus source review to confirm causes. Test accounts were created under `buffy.sec.*@example.com`, two test books were uploaded, and all test accounts and books were erased at the end (see the last section). Only my own accounts and the existing free live book were touched. No real payment was made and no large floods, uploads or emails were sent.
 
@@ -28,7 +28,7 @@
 
   ```http
   GET /api//httpbin.org/headers HTTP/2
-  Host: pagefold-23p.pages.dev
+  Host: lumcroft.pages.dev
   Cookie: pagefold_session=PROOF-NOT-A-REAL-SESSION
   Authorization: Bearer PROOF-NOT-REAL-TOKEN
   ```
@@ -41,19 +41,19 @@
       "Authorization": "Bearer PROOF-NOT-REAL-TOKEN",
       "Cookie": "pagefold_session=PROOF-NOT-A-REAL-SESSION",
       "Host": "httpbin.org",
-      "Origin": "https://pagefold-23p.pages.dev"
+      "Origin": "https://lumcroft.pages.dev"
     }
   }
   ```
 
   Other probes:
-  - `GET https://pagefold-23p.pages.dev/api//pagefold-23p.pages.dev/robots.txt` → 200, robots file returned.
-  - `GET https://pagefold-23p.pages.dev/api//pagefold-fetch.artemsakhnyuk33.workers.dev/health` → 200, the Worker's health JSON returned.
-  - `GET https://pagefold-23p.pages.dev/api//169.254.169.254/latest/meta-data/` → 403 (`error code: 1003`, Cloudflare refused the internal target). Internal metadata was not reached.
+  - `GET https://lumcroft.pages.dev/api//lumcroft.pages.dev/robots.txt` → 200, robots file returned.
+  - `GET https://lumcroft.pages.dev/api//pagefold-fetch.artemsakhnyuk33.workers.dev/health` → 200, the Worker's health JSON returned.
+  - `GET https://lumcroft.pages.dev/api//169.254.169.254/latest/meta-data/` → 403 (`error code: 1003`, Cloudflare refused the internal target). Internal metadata was not reached.
   - `GET /api//example.invalid/x` → 530.
 
 - **Cause:** At lines 249–250, `url.pathname.slice(4)` for `/api//httpbin.org/headers` is `//httpbin.org/headers`. `new URL("//httpbin.org/headers", "https://pagefold-fetch...")` treats `//…` as a protocol-relative host, so the target becomes `https://httpbin.org/headers`. Lines 252–256 copy all request headers with `new Headers(request.headers)`, delete only `host`, and overwrite `Origin`; `Cookie` and `Authorization` are forwarded verbatim. The `Origin` check at lines 236–247 passes for top-level navigations because they send no `Origin` header.
-- **Attacker gain:** Send a victim `https://pagefold-23p.pages.dev/api//attacker.example/`. A top-level GET navigation sends the `SameSite=Lax` session cookie, the Lumcroft Pages worker forwards it to the attacker's host, and the attacker gets a valid 30-day `pagefold_session` token. The same path leaks a bearer token from API clients that send `Authorization` to the site proxy. It is also a general open proxy that returns arbitrary third-party content under the Lumcroft domain (phishing, abuse of Cloudflare's egress IPs) for any method or body.
+- **Attacker gain:** Send a victim `https://lumcroft.pages.dev/api//attacker.example/`. A top-level GET navigation sends the `SameSite=Lax` session cookie, the Lumcroft Pages worker forwards it to the attacker's host, and the attacker gets a valid 30-day `pagefold_session` token. The same path leaks a bearer token from API clients that send `Authorization` to the site proxy. It is also a general open proxy that returns arbitrary third-party content under the Lumcroft domain (phishing, abuse of Cloudflare's egress IPs) for any method or body.
 - **Suggested fix:** Never resolve a user-controlled path against `WORKER`. Allowlist exact API path prefixes (for example `/v1/...` routes the Worker actually serves) and build the target by appending the validated path to the fixed Worker origin; reject `//`, backslashes, encoded slashes and anything else; assert `target.origin === new URL(WORKER).origin` before fetching. Add a test that `/api//evil.example/x` is refused.
 
 ### High
@@ -65,7 +65,7 @@
 - **Evidence:**
 
   **Registration lockout** (fresh UTC hour, 01:08):
-  - Five `POST https://pagefold-23p.pages.dev/api/v1/auth/register` requests with an existing own email and a valid password format → `200 {"ok":true,"message":"If that email is new, the account is ready. Sign in with your password."}` each.
+  - Five `POST https://lumcroft.pages.dev/api/v1/auth/register` requests with an existing own email and a valid password format → `200 {"ok":true,"message":"If that email is new, the account is ready. Sign in with your password."}` each.
   - Sixth request → `429 {"error":"Too many tries. Wait a few minutes and try again."}`
   - A request with `X-Forwarded-For: 203.0.113.99` → also `429`.
   - Direct `POST https://pagefold-fetch.artemsakhnyuk33.workers.dev/v1/auth/register` in the same minute → `200 {"ok":true,...}`.
@@ -78,12 +78,12 @@
   - Limits: 10/hour per email and 30/hour per IP (`auth.ts` lines 480–484).
 
   **AI lockout** (01:07:02 UTC):
-  - Six `POST https://pagefold-23p.pages.dev/api/v1/ai` with `{"task":"explain","text":""}` → `400 {"error":"Select some words first."}`; the seventh → `429 {"error":"You have asked the AI a lot in a short time. Try again in a few minutes."}`.
+  - Six `POST https://lumcroft.pages.dev/api/v1/ai` with `{"task":"explain","text":""}` → `400 {"error":"Select some words first."}`; the seventh → `429 {"error":"You have asked the AI a lot in a short time. Try again in a few minutes."}`.
   - Requests with `X-Forwarded-For: 203.0.113.7` and `203.0.113.8` → still `429`.
   - Direct `POST https://pagefold-fetch.artemsakhnyuk33.workers.dev/v1/ai` in the same minute → `400` (fresh bucket).
   - The empty-text requests still count because `withinLimit` runs at `ai.ts` line 123 before the task text is checked.
 
-  **Why it is shared:** When the Pages worker fetches the Worker, the Worker does not receive the client's IP headers. `auth.ts` `visitorOf` falls back to the literal `"unknown"` (lines 200–205), and `ai.ts`/`translate.ts` fall back to `site:<Origin>` (ai.ts 296–305, translate.ts 142–151). `_worker.js` overwrites `Origin` to `https://pagefold-23p.pages.dev` at line 256. So every request through the website uses `register:ip:unknown`, `login:ip:unknown`, and `site:https://pagefold-23p.pages.dev` (and `translate:…site:…`, etc.), while direct Worker callers get `ip:<client>`. The comment at `_worker.js` lines 254–255 says "keeps one rate limit bucket per site", which matches this behaviour.
+  **Why it is shared:** When the Pages worker fetches the Worker, the Worker does not receive the client's IP headers. `auth.ts` `visitorOf` falls back to the literal `"unknown"` (lines 200–205), and `ai.ts`/`translate.ts` fall back to `site:<Origin>` (ai.ts 296–305, translate.ts 142–151). `_worker.js` overwrites `Origin` to `https://lumcroft.pages.dev` at line 256. So every request through the website uses `register:ip:unknown`, `login:ip:unknown`, and `site:https://lumcroft.pages.dev` (and `translate:…site:…`, etc.), while direct Worker callers get `ip:<client>`. The comment at `_worker.js` lines 254–255 says "keeps one rate limit bucket per site", which matches this behaviour.
 
 - **Attacker gain:** No account is needed.
   - 5 signup attempts through the site block **all** website signups until the hour changes.
@@ -102,8 +102,8 @@
 - **Where:** `apps/desktop/public/_worker.js` lines 163–212 (`serveShare`; response headers at 193–200 and 205–211 contain only `content-type`, `cache-control`, `x-content-type-options`). The main pages get headers from `apps/desktop/public/_headers` lines 13–16.
 - **How found:** Compared response headers of `/b/DNJPCS` and `/` with `curl -sSI`.
 - **Evidence:**
-  - `HEAD https://pagefold-23p.pages.dev/b/DNJPCS` → `200`, headers: `content-type: text/html; charset=utf-8`, `cache-control: public, max-age=0, must-revalidate`, `x-content-type-options: nosniff`. No CSP, no `X-Frame-Options`, no `Referrer-Policy`, no `Permissions-Policy`, no HSTS. The 404 share response is the same (plus `x-robots-tag`).
-  - `HEAD https://pagefold-23p.pages.dev/` → CSP with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`.
+  - `HEAD https://lumcroft.pages.dev/b/DNJPCS` → `200`, headers: `content-type: text/html; charset=utf-8`, `cache-control: public, max-age=0, must-revalidate`, `x-content-type-options: nosniff`. No CSP, no `X-Frame-Options`, no `Referrer-Policy`, no `Permissions-Policy`, no HSTS. The 404 share response is the same (plus `x-robots-tag`).
+  - `HEAD https://lumcroft.pages.dev/` → CSP with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`.
 - **Attacker gain:** The full app HTML at the share link can be framed by any site (clickjacking of reader/sign-in UI). Missing CSP removes defence-in-depth for any future HTML injection. No XSS was found now: the share metadata is escaped with `escapeHtml`, and the app renders book titles with `textContent`.
 - **Suggested fix:** Send the same headers as `_headers` on both share responses in `_worker.js` (CSP with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`), or route share pages through a place where Pages applies `_headers`.
 
@@ -135,7 +135,7 @@
 #### L1. No HSTS header on the site or the Worker
 
 - **Where:** `apps/desktop/public/_headers` (no `Strict-Transport-Security`) and Worker responses.
-- **Evidence:** `HEAD https://pagefold-23p.pages.dev/` and `HEAD https://pagefold-fetch.artemsakhnyuk33.workers.dev/health` return no `Strict-Transport-Security` header.
+- **Evidence:** `HEAD https://lumcroft.pages.dev/` and `HEAD https://pagefold-fetch.artemsakhnyuk33.workers.dev/health` return no `Strict-Transport-Security` header.
 - **Gain:** Low for the current `pages.dev`/`workers.dev` names, which may already be HSTS-preloaded; it matters for future custom domains. Fix: add `Strict-Transport-Security: max-age=31536000; includeSubDomains` to both.
 
 #### L2. CORS returns `*` or `null` together with credentials
@@ -153,13 +153,13 @@
 #### L4. Page fetch `/` has no rate limit or account requirement
 
 - **Where:** `apps/worker/src/index.ts` lines 84–121 (route), 177–235 (`parseAddress`, `fetchPage`), 302+ (`checkPublic`). It is unauthenticated when `PAGEFOLD_FETCH_TOKEN` is unset (it returned 200 without a token), and there is no `allowVisitor`-style limit on this route.
-- **Evidence:** `GET https://pagefold-fetch.artemsakhnyuk33.workers.dev/?url=https://pagefold-23p.pages.dev/help` → 200 parsed document. SSRF checks held: `127.0.0.1`, `localhost`, `169.254.169.254`, `[::1]`, `0x7f000001`, `2130706433`, `10.0.0.1`, `0`, `0177.0.0.1`, `file://` were refused (400/403); `127.0.0.1.nip.io`, `localtest.me` and `127.0.0.1.sslip.io` failed upstream (502/530); `[::ffff:127.0.0.1]` and `[::ffff:169.254.169.254]` failed upstream (502/403). `/v1/fetch` refused private/file URLs and `gutenberg.org.evil.example` (400) and allowed `https://www.gutenberg.org/` (200).
+- **Evidence:** `GET https://pagefold-fetch.artemsakhnyuk33.workers.dev/?url=https://lumcroft.pages.dev/help` → 200 parsed document. SSRF checks held: `127.0.0.1`, `localhost`, `169.254.169.254`, `[::1]`, `0x7f000001`, `2130706433`, `10.0.0.1`, `0`, `0177.0.0.1`, `file://` were refused (400/403); `127.0.0.1.nip.io`, `localtest.me` and `127.0.0.1.sslip.io` failed upstream (502/530); `[::ffff:127.0.0.1]` and `[::ffff:169.254.169.254]` failed upstream (502/403). `/v1/fetch` refused private/file URLs and `gutenberg.org.evil.example` (400) and allowed `https://www.gutenberg.org/` (200).
 - **Gain:** Anonymous use of the Worker as an HTML fetch and text-extraction service (CPU, fetch time, Cloudflare egress), bounded to HTML, 20 s timeout, 64 MB response and 8 MB text. Fix: add a per-visitor and global limit on `/`, and consider requiring the app's token or site Origin for web calls.
 
 #### L5. Malformed percent-encoding in a store book id returns 500
 
 - **Where:** `apps/worker/src/publisher.ts` line 713 (`decodeURIComponent` on the matched id); the `URIError` is caught by the generic database error handler in `api.ts`.
-- **Evidence:** `GET https://pagefold-23p.pages.dev/api/v1/store/books/%E0%A4%A` → `500 {"error":"The shelf database answered with an error. Try again."}`. A SQL-injection-style id (`%27%20OR%201%3D1--`) → 404.
+- **Evidence:** `GET https://lumcroft.pages.dev/api/v1/store/books/%E0%A4%A` → `500 {"error":"The shelf database answered with an error. Try again."}`. A SQL-injection-style id (`%27%20OR%201%3D1--`) → 404.
 - **Gain:** None beyond log noise and a confusing status. Fix: catch decoding errors and return 400 or 404.
 
 ---

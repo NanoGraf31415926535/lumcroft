@@ -39,7 +39,7 @@ export function shareUrlForCode(code: string, origin?: string): string {
     origin ??
     (typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
-      : "https://pagefold-23p.pages.dev");
+      : "https://lumcroft.pages.dev");
   return `${base.replace(/\/+$/, "")}/b/${normalizeShareCode(code)}`;
 }
 

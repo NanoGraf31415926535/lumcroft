@@ -19,7 +19,7 @@ Nothing is redrawn, and there is no added text, glow, shadow or gradient.
 
 ## The share picture
 
-`apps/desktop/public/social.png` is served at `https://pagefold-23p.pages.dev/social.png`. `apps/desktop/web.html` sets it twice, as `og:image` and as `twitter:image`, and both are that full address, because a share card needs a full address and not a path.
+`apps/desktop/public/social.png` is served at `https://lumcroft.pages.dev/social.png`. `apps/desktop/web.html` sets it twice, as `og:image` and as `twitter:image`, and both are that full address, because a share card needs a full address and not a path.
 
 ## The brown
 

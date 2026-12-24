@@ -1,0 +1,195 @@
+name: Temporary rename workflow
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    if: github.event.head_commit.message == 'Prepare Lumcroft rename'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply the rename and push
+        run: |
+          git config user.name 'Artem Sakhniuk'
+          git config user.email '99098358+NanoGraf31415926535@users.noreply.github.com'
+          git rm -q .github/workflows/lumcroft-rename.yml
+          cat > /tmp/apply.mjs <<'SCRIPT'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+
+          const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+          const binExt = /\.(png|ico|icns|woff2|woff|ttf|epub|pdf|jpg|jpeg|gif|webp|wasm|zip)$/i;
+          for (const file of files) {
+            if (file.startsWith('db/')) continue;
+            if (binExt.test(file)) continue;
+            let text;
+            try { text = readFileSync(file, 'utf8'); } catch { continue; }
+            if (text.includes('\u0000')) continue;
+            let next = text;
+            next = next.replace(/Pagefold/g, 'Lumcroft');
+            next = next.replace(/dev\.pagefold\.app/g, 'dev.lumcroft.app');
+            if (file.endsWith('account.rs')) {
+              next = next.replace(/const KEYCHAIN_SERVICE: &str = "dev\.lumcroft\.app";/, 'const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";');
+            }
+            next = next.replace(/\bpagefold_(core|web|shelf|app|cli|store|catalog|account|wasm|desktop)\b/g, 'lumcroft_$1');
+            next = next.replace(/\bpagefold_wasm_bg\b/g, 'lumcroft_wasm_bg');
+            next = next.replace(/\bpagefold-(core|web|shelf|app|cli|store|catalog|account|wasm|desktop|worker)\b/g, 'lumcroft-$1');
+            next = next.replace(/CARGO_BIN_EXE_pagefold-cli/g, 'CARGO_BIN_EXE_lumcroft-cli');
+            next = next.replace(/CARGO_BIN_EXE_pagefold(?![-\w])/g, 'CARGO_BIN_EXE_lumcroft');
+            next = next.replace(/`pagefold`/g, '`lumcroft`');
+            next = next.replace(/`pagefold /g, '`lumcroft ');
+            next = next.replace(/pagefold shelf/g, 'lumcroft shelf');
+            next = next.replace(/pagefold help/g, 'lumcroft help');
+            next = next.replace(/pagefold read/g, 'lumcroft read');
+            if (file.startsWith('locales/') && next.includes('--to-database')) {
+              next = next.split('\n').map((line) => line.includes('--to-database') ? line.replace(/pagefold/gi, 'lumcroft').replace(/lumcroft shelf sync/gi, 'lumcroft shelf sync') : line).join('\n');
+            }
+            if (file === 'crates/pagefold-cli/src/cli.rs') next = next.replace(/name = "pagefold",/, 'name = "lumcroft",');
+            if (file === 'crates/pagefold-cli/src/main.rs') next = next.replace(/The `pagefold-cli` binary\. It runs the same command line as `lumcroft`\./, 'The `lumcroft-cli` binary. It runs the same command line as `lumcroft`.');
+            if (next !== text) writeFileSync(file, next);
+          }
+
+          for (const c of ['account','app','catalog','cli','core','shelf','store','wasm','web']) {
+            renameSync(`crates/pagefold-${c}`, `crates/lumcroft-${c}`);
+          }
+          renameSync('crates/lumcroft-cli/src/bin/pagefold.rs', 'crates/lumcroft-cli/src/bin/lumcroft.rs');
+
+          for (const lock of ['Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock']) {
+            const text = readFileSync(lock, 'utf8');
+            writeFileSync(lock, text.replace(/\bpagefold-(core|web|shelf|app|cli|store|catalog|account|wasm|desktop|worker)\b/g, 'lumcroft-$1'));
+          }
+          for (const [f, oldN, newN] of [['apps/desktop/package-lock.json','pagefold-desktop','lumcroft-desktop'], ['apps/worker/package-lock.json','pagefold-worker','lumcroft-worker']]) {
+            writeFileSync(f, readFileSync(f, 'utf8').split(oldN).join(newN));
+          }
+
+          function replaceOnce(file, from, to) {
+            const text = readFileSync(file, 'utf8');
+            if (!text.includes(from)) throw new Error(`missing text in ${file}`);
+            writeFileSync(file, text.replace(from, to));
+          }
+
+          replaceOnce('crates/lumcroft-cli/Cargo.toml', '[[bin]]\nname = "pagefold"\npath = "src/bin/pagefold.rs"', '[[bin]]\nname = "lumcroft"\npath = "src/bin/lumcroft.rs"');
+
+          {
+            const fs = await import('node:fs');
+            const path = await import('node:path');
+            for (const f of fs.readdirSync('locales')) {
+              const p = path.join('locales', f);
+              const lines = readFileSync(p, 'utf8').split('\n').map((l) => l.includes('shelf database error') ? l.replace(/pagefold/gi, 'Lumcroft') : l);
+              writeFileSync(p, lines.join('\n'));
+            }
+          }
+
+          replaceOnce('crates/lumcroft-shelf/src/store.rs', `/// Folder that holds Lumcroft state on this system.
+pub fn data_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME")?;
+        return Some(PathBuf::from(home).join("Library/Application Support/Lumcroft"));
+    }
+    if cfg!(target_os = "windows") {
+        let roaming = std::env::var_os("APPDATA")?;
+        return Some(PathBuf::from(roaming).join("Lumcroft"));
+    }
+    if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+        return Some(PathBuf::from(base).join("pagefold"));
+    }
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join(".local/share/pagefold"))
+}`, `/// Folder that holds Lumcroft state on this system. An old Pagefold folder is
+/// still found when the new folder does not exist yet.
+pub fn data_dir() -> Option<PathBuf> {
+    let (current, legacy) = if cfg!(target_os = "macos") {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        (
+            home.join("Library/Application Support/Lumcroft"),
+            home.join("Library/Application Support/Pagefold"),
+        )
+    } else if cfg!(target_os = "windows") {
+        let roaming = PathBuf::from(std::env::var_os("APPDATA")?);
+        (roaming.join("Lumcroft"), roaming.join("Pagefold"))
+    } else if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+        let base = PathBuf::from(base);
+        (base.join("lumcroft"), base.join("pagefold"))
+    } else {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        (
+            home.join(".local/share/lumcroft"),
+            home.join(".local/share/pagefold"),
+        )
+    };
+    if current.exists() || !legacy.exists() {
+        Some(current)
+    } else {
+        Some(legacy)
+    }
+}`);
+
+          replaceOnce('README.md', `folder of the platform, for example \`~/.local/share/pagefold\` on Linux. The
+first start reads the files of the older app, \`library.json\`, \`settings.json\`
+and \`web-cache\`, one time and then leaves them alone.`, `folder of the platform, for example \`~/.local/share/lumcroft\` on Linux. An old
+Pagefold data folder is still found when the new folder does not exist yet. The
+first start reads the files of the older app, \`library.json\`, \`settings.json\`
+and \`web-cache\`, one time and then leaves them alone.`);
+
+          replaceOnce('apps/desktop/src-tauri/src/account.rs', `/// The keychain entry: one service, one account name.
+const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";`, `/// The keychain entry: one service, one account name. The old service name is
+/// kept so an account saved by the earlier Pagefold build is still found.
+const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";`);
+
+          writeFileSync('apps/desktop/src-tauri/gen/apple/project.yml', readFileSync('apps/desktop/src-tauri/gen/apple/project.yml', 'utf8').split('libpagefold_desktop').join('liblumcroft_desktop'));
+          writeFileSync('crates/lumcroft-cli/tests/help.rs', readFileSync('crates/lumcroft-cli/tests/help.rs', 'utf8').replace('the pagefold binary runs', 'the lumcroft binary runs'));
+          for (const f of ['crates/lumcroft-core/tests/fixtures/sample.log', 'crates/lumcroft-core/tests/parse.rs']) {
+            writeFileSync(f, readFileSync(f, 'utf8').replace(/pagefold: start/g, 'lumcroft: start'));
+          }
+          for (const f of ['crates/lumcroft-app/src/lib.rs', 'apps/desktop/src-tauri/src/lib.rs']) {
+            writeFileSync(f, readFileSync(f, 'utf8').replace(/\.join\("pagefold"\)/g, '.join("lumcroft")'));
+          }
+          replaceOnce('apps/worker/src/api.ts', 'service: "pagefold",', 'service: "lumcroft",');
+          replaceOnce('docs/store-launch-checklist.md', 'com.yourteam.pagefold', 'com.yourteam.lumcroft');
+          writeFileSync('docs/store-launch-checklist.md', readFileSync('docs/store-launch-checklist.md', 'utf8').replace(/pagefold-upload/g, 'lumcroft-upload'));
+          replaceOnce('docs/security.md', 'alias `pagefold.tokens`', 'alias `lumcroft.tokens`');
+
+          renameSync('apps/desktop/src-tauri/gen/apple/Pagefold_iOS', 'apps/desktop/src-tauri/gen/apple/Lumcroft_iOS');
+          renameSync('apps/desktop/src-tauri/gen/apple/Lumcroft_iOS/Pagefold_iOS.entitlements', 'apps/desktop/src-tauri/gen/apple/Lumcroft_iOS/Lumcroft_iOS.entitlements');
+          renameSync('apps/desktop/src-tauri/gen/apple/Sources/Pagefold', 'apps/desktop/src-tauri/gen/apple/Sources/Lumcroft');
+
+          writeFileSync('db/migrations/0018_security_hardening.sql', readFileSync('db/migrations/0018_security_hardening.sql', 'utf8').replace("'pagefold owner'", "'lumcroft owner'"));
+          writeFileSync('db/migrations/0020_brand_name.sql', `-- Replace the old app name in rows that were written before the rename.
+-- Table and column names stay as they are. Only display text changes.
+
+update pagefold_notifications
+set title = 'Welcome to Lumcroft'
+where kind = 'welcome' and title = 'Welcome to Pagefold';
+
+update pagefold_purchases
+set publisher_name = 'Lumcroft publisher'
+where publisher_name = 'Pagefold publisher';
+
+update pagefold_reserved_emails
+set reason = 'lumcroft owner'
+where email = 'artemsakhnyuk33@gmail.com' and reason = 'pagefold owner';
+`);
+          {
+            const fs = await import('node:fs');
+            for (const f of fs.readdirSync('db/migrations')) {
+              if (!f.endsWith('.sql') || f === '0020_brand_name.sql') continue;
+              const p = `db/migrations/${f}`;
+              writeFileSync(p, readFileSync(p, 'utf8').replace(/Pagefold/g, 'Lumcroft'));
+            }
+          }
+          console.log('rename applied');
+SCRIPT
+          node /tmp/apply.mjs
+          git add -A
+          git -c user.name='Artem Sakhniuk' -c user.email='99098358+NanoGraf31415926535@users.noreply.github.com' commit -q -m 'Rename the app to Lumcroft'
+          git push origin HEAD:main

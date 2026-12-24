@@ -395,64 +395,6 @@ fn bmp_size(bytes: &[u8]) -> Option<(u32, u32)> {
     Some((width.unsigned_abs(), height.unsigned_abs()))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn png_with_size(width: u32, height: u32) -> Vec<u8> {
-        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-        png.extend_from_slice(&[0, 0, 0, 13]);
-        png.extend_from_slice(b"IHDR");
-        png.extend_from_slice(&width.to_be_bytes());
-        png.extend_from_slice(&height.to_be_bytes());
-        png.extend_from_slice(&[8, 2, 0, 0, 0]);
-        png
-    }
-
-    #[test]
-    fn reads_png_size() {
-        assert_eq!(image_size(&png_with_size(16, 8)), Some((16, 8)));
-    }
-
-    #[test]
-    fn reads_gif_size() {
-        let mut gif = b"GIF89a".to_vec();
-        gif.extend_from_slice(&[0x20, 0x00, 0x10, 0x00, 0, 0]);
-        assert_eq!(image_size(&gif), Some((32, 16)));
-    }
-
-    #[test]
-    fn a_huge_picture_is_not_embedded() {
-        let asset = ImageAsset::from_bytes(
-            &png_with_size(30_000, 30_000),
-            "big.png",
-            None,
-            Some("image/png".to_string()),
-        );
-        assert!(asset.data_base64.is_none());
-        assert!(asset.note.unwrap().contains("pixels"));
-    }
-
-    #[test]
-    fn a_broken_raster_header_is_not_embedded() {
-        let asset = ImageAsset::from_bytes(
-            &[0x89, b'P', b'N', b'G'],
-            "broken.png",
-            None,
-            Some("image/png".to_string()),
-        );
-        assert!(asset.data_base64.is_none());
-        assert!(asset.note.unwrap().contains("could not be read"));
-    }
-
-    #[test]
-    fn a_small_picture_is_embedded() {
-        let asset =
-            ImageAsset::from_bytes(&[1, 2, 3], "a.svg", None, Some("image/svg+xml".to_string()));
-        assert!(asset.data_base64.is_some());
-    }
-}
-
 /// Text with optional inline styling.
 ///
 /// `text` is always the full plain text. Each span points into `text` with byte
@@ -620,5 +562,63 @@ impl StyledTextBuilder {
             text: self.text,
             spans: self.spans,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png_with_size(width: u32, height: u32) -> Vec<u8> {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&width.to_be_bytes());
+        png.extend_from_slice(&height.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0]);
+        png
+    }
+
+    #[test]
+    fn reads_png_size() {
+        assert_eq!(image_size(&png_with_size(16, 8)), Some((16, 8)));
+    }
+
+    #[test]
+    fn reads_gif_size() {
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend_from_slice(&[0x20, 0x00, 0x10, 0x00, 0, 0]);
+        assert_eq!(image_size(&gif), Some((32, 16)));
+    }
+
+    #[test]
+    fn a_huge_picture_is_not_embedded() {
+        let asset = ImageAsset::from_bytes(
+            &png_with_size(30_000, 30_000),
+            "big.png",
+            None,
+            Some("image/png".to_string()),
+        );
+        assert!(asset.data_base64.is_none());
+        assert!(asset.note.unwrap().contains("pixels"));
+    }
+
+    #[test]
+    fn a_broken_raster_header_is_not_embedded() {
+        let asset = ImageAsset::from_bytes(
+            &[0x89, b'P', b'N', b'G'],
+            "broken.png",
+            None,
+            Some("image/png".to_string()),
+        );
+        assert!(asset.data_base64.is_none());
+        assert!(asset.note.unwrap().contains("could not be read"));
+    }
+
+    #[test]
+    fn a_small_picture_is_embedded() {
+        let asset =
+            ImageAsset::from_bytes(&[1, 2, 3], "a.svg", None, Some("image/svg+xml".to_string()));
+        assert!(asset.data_base64.is_some());
     }
 }

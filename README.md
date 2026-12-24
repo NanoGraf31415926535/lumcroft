@@ -12,6 +12,35 @@ has the setup.
 On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
 `sh scripts/dev.sh`.
 
+## Download the desktop app
+
+Free desktop apps for macOS, Windows and Linux are built in CI on a `v*` tag
+and attached to the GitHub Release. The download page is
+[/download.html](https://pagefold-23p.pages.dev/download.html) and the latest
+release is
+[GitHub Releases](https://github.com/NanoGraf31415926535/pagefold/releases/latest).
+
+The apps are unsigned free downloads. No Apple, Microsoft or Google developer
+certificate is used, and there is no App Store or Play Store listing. There is
+no phone app to download; on a phone, open the site in a browser. Your system
+shows a warning the first time you open the app.
+
+- **macOS** (`Lumcroft-macOS-universal.dmg`, universal, app id
+  `dev.lumcroft.app`): open the .dmg, drag Lumcroft to Applications, then
+  right-click the app and choose Open the first time. If the dialog has no Open
+  button, open System Settings, then Privacy & Security, and choose Open Anyway.
+- **Windows** (`Lumcroft-Windows-x64-setup.exe`): run the .exe. If SmartScreen
+  appears, click More info, then Run anyway.
+- **Linux** (`Lumcroft-Linux-x86_64.AppImage` or
+  `Lumcroft-Linux-amd64.deb`): make the AppImage executable and run it, or
+  install the .deb with `sudo apt install ./Lumcroft-Linux-amd64.deb`.
+
+The desktop app uses the same live Worker, Neon shelf and sign in as the
+website. The release workflow is `.github/workflows/release.yml`, and
+[docs/desktop-downloads.md](docs/desktop-downloads.md) has the file names,
+release steps and install steps. Self-hosting from source is unchanged: see
+[docs/local-setup.md](docs/local-setup.md).
+
 ## Current state
 
 | Part | What it does |

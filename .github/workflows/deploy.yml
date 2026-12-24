@@ -368,17 +368,17 @@ jobs:
 
           site_ok=0
           for attempt in $(seq 1 12); do
-            if curl -fsS "$SITE_ORIGIN/" -o /tmp/pagefold.html 2>/dev/null && grep -q '<title>Pagefold' /tmp/pagefold.html; then
+            if curl -fsS "$SITE_ORIGIN/" -o /tmp/pagefold.html 2>/dev/null && grep -q '<title>Lumcroft' /tmp/pagefold.html; then
               site_ok=1
               break
             fi
             sleep 5
           done
           if [ "$site_ok" != "1" ]; then
-            echo "::error title=Site down::$SITE_ORIGIN did not answer the Pagefold page.";
+            echo "::error title=Site down::$SITE_ORIGIN did not answer the Lumcroft page.";
             exit 1
           fi
-          echo "$SITE_ORIGIN answered the Pagefold page."
+          echo "$SITE_ORIGIN answered the Lumcroft page."
 
           api_ok=0
           for attempt in $(seq 1 10); do
@@ -422,7 +422,7 @@ jobs:
         if: steps.preflight.outputs.ready == '1'
         run: |
           {
-            echo "## Pagefold deploy"
+            echo "## Lumcroft deploy"
             echo ""
             echo "- Worker: $WORKER_URL"
             echo "- Site: $SITE_ORIGIN"

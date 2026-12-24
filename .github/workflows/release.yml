@@ -143,8 +143,9 @@ jobs:
           The app uses the same Lumcroft account, Worker and shelf as the website.
           EOF
           )
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+          repo="$GITHUB_REPOSITORY"
+          if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "$repo"
           else
-            gh release create "$TAG" --title "Lumcroft $TAG" --notes "$notes" release-assets/*
+            gh release create "$TAG" --repo "$repo" --title "Lumcroft $TAG" --notes "$notes" release-assets/*
           fi

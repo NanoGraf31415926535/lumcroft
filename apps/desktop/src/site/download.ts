@@ -1,0 +1,221 @@
+// The Download page: the three unsigned desktop apps, their file sizes and
+// the install steps for each system.
+//
+// The apps are free downloads from GitHub Releases. There is no App Store or
+// Play Store listing and no phone app. The page sends each download link to
+// /releases/latest/download/<stable name>, and asks the GitHub API for the
+// live file sizes. When the request fails, the baked sizes stay on the page.
+
+import { SITE } from "./frame";
+import { RELEASES, assetUrl, formatBytes } from "./releases";
+import type { ReleaseAssetKey } from "./releases";
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function downloadLink(key: ReleaseAssetKey, label: string, quiet = false): HTMLAnchorElement {
+  const link = el("a", `site-button download-link${quiet ? " quiet" : " site-button-large"}`, label);
+  link.href = assetUrl(key);
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  return link;
+}
+
+function sizeLine(key: ReleaseAssetKey, detail: string): HTMLElement {
+  const asset = RELEASES.assets[key];
+  const line = el("p", "download-meta");
+  const size = el("span", "download-size", asset.size);
+  size.setAttribute("data-asset-size", asset.file);
+  line.append(document.createTextNode(`${detail} · ${asset.file} · `), size);
+  return line;
+}
+
+function stepList(steps: string[], tip?: string): HTMLElement {
+  const details = el("details", "download-steps");
+  details.append(el("summary", "download-steps-title", "Install steps"));
+  const list = el("ol", "download-steps-list");
+  for (const step of steps) {
+    list.append(el("li", undefined, step));
+  }
+  details.append(list);
+  if (tip) {
+    details.append(el("p", "download-tip", tip));
+  }
+  return details;
+}
+
+function card(
+  platform: string,
+  summary: string,
+  links: HTMLElement[],
+  meta: HTMLElement[],
+  steps: string[],
+  tip?: string,
+): HTMLElement {
+  const box = el("article", "site-card download-card");
+  box.append(el("h2", "download-platform", platform), el("p", "download-summary", summary));
+  for (const line of meta) {
+    box.append(line);
+  }
+  const actions = el("div", "download-actions");
+  for (const link of links) {
+    actions.append(link);
+  }
+  box.append(actions, stepList(steps, tip));
+  return box;
+}
+
+/// The Download page.
+export function downloadPage(): HTMLElement {
+  const page = el("main", "site-main download-main");
+  page.id = "main";
+
+  const head = el("div", "page-intro");
+  head.append(
+    el("p", "hero-kicker", "Desktop apps"),
+    el("h1", "page-title", "Download Lumcroft"),
+    el(
+      "p",
+      "page-lead",
+      "Read your books on the desktop. Free apps for macOS, Windows and Linux, with the same account, Worker and shelf as the website.",
+    ),
+  );
+  page.append(head);
+
+  const warning = el("div", "site-card download-warning");
+  warning.append(
+    el(
+      "p",
+      "download-warning-title",
+      "These apps are unsigned free downloads, not app store installs.",
+    ),
+    el(
+      "p",
+      "download-warning-line",
+      "They are not signed by Apple or Microsoft, so the system shows a warning the first time you open one. The install steps below show how to open the app safely. There is no App Store or Play Store listing, and there is no phone app to download: on a phone, open Lumcroft in the browser.",
+    ),
+  );
+  page.append(warning);
+
+  const grid = el("div", "download-grid");
+
+  grid.append(
+    card(
+      "macOS",
+      "For Mac with Apple silicon or Intel.",
+      [downloadLink("macos", "Download for macOS")],
+      [sizeLine("macos", "Universal · Apple silicon and Intel · .dmg")],
+      [
+        "Open the .dmg file.",
+        "Drag Lumcroft to the Applications folder.",
+        "In Applications, press and hold the Control key and click Lumcroft (or right-click it), then choose Open.",
+        "Click Open in the dialog. macOS remembers this choice for the next time.",
+      ],
+      "The app is unsigned. If the dialog has no Open button, open System Settings, then Privacy & Security, and choose Open Anyway for Lumcroft.",
+    ),
+  );
+
+  grid.append(
+    card(
+      "Windows",
+      "For Windows 10 and Windows 11, 64-bit.",
+      [downloadLink("windows", "Download for Windows")],
+      [sizeLine("windows", "64-bit · .exe")],
+      [
+        "Run the .exe file you downloaded.",
+        "If Microsoft Defender SmartScreen appears, click More info.",
+        "Click Run anyway.",
+      ],
+      "The installer adds Lumcroft to your Start menu and your desktop.",
+    ),
+  );
+
+  const linuxMeta = el("div", "download-meta-group");
+  linuxMeta.append(
+    sizeLine("linuxAppImage", "AppImage · x86_64 · .AppImage"),
+    sizeLine("linuxDeb", "Debian package · amd64 · .deb"),
+  );
+  grid.append(
+    card(
+      "Linux",
+      "For Linux desktops, as a portable AppImage or a .deb package.",
+      [
+        downloadLink("linuxAppImage", "Download AppImage"),
+        downloadLink("linuxDeb", "Download .deb", true),
+      ],
+      [linuxMeta],
+      [
+        "AppImage: make the file executable. In a terminal, run chmod +x Lumcroft-Linux-x86_64.AppImage. Or open Files, then Properties, then Permissions, and turn on Allow executing file as a program.",
+        "Double-click the AppImage to run it.",
+        "Or install the .deb package: in a terminal, run sudo apt install ./Lumcroft-Linux-amd64.deb, or open the file with your package manager.",
+        "Open Lumcroft from your applications menu.",
+      ],
+    ),
+  );
+
+  page.append(grid);
+
+  const more = el("p", "download-more");
+  const releaseLink = el("a", undefined, "All releases, file sizes and older versions on GitHub");
+  releaseLink.href = RELEASES.latestPage;
+  releaseLink.target = "_blank";
+  releaseLink.rel = "noreferrer";
+  more.append(releaseLink, document.createTextNode("."));
+  page.append(more);
+
+  const account = el("p", "download-more");
+  const helpLink = el("a", undefined, "Read the Help page");
+  helpLink.href = SITE.help;
+  account.append(
+    document.createTextNode(
+      "The desktop app signs in to the same Lumcroft account as the website. Your shelf, reading positions, notes and settings are the same on the web and on the desktop. ",
+    ),
+    helpLink,
+    document.createTextNode(" for the keys."),
+  );
+  page.append(account);
+
+  return page;
+}
+
+/// Replace the first paint sizes with the live sizes from the latest release.
+export async function refreshDownloadSizes(): Promise<void> {
+  if (typeof fetch !== "function") {
+    return;
+  }
+  try {
+    const answer = await fetch(RELEASES.latestApi, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!answer.ok) {
+      return;
+    }
+    const release = (await answer.json()) as {
+      assets?: { name?: string; size?: number }[];
+    };
+    for (const asset of release.assets ?? []) {
+      if (!asset.name || typeof asset.size !== "number") {
+        continue;
+      }
+      for (const node of document.querySelectorAll<HTMLElement>("[data-asset-size]")) {
+        if (node.dataset.assetSize === asset.name) {
+          node.textContent = formatBytes(asset.size);
+        }
+      }
+    }
+  } catch {
+    // The baked sizes stay when GitHub cannot be reached.
+  }
+}

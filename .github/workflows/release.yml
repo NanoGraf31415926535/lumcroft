@@ -1,0 +1,150 @@
+name: Release
+
+# Build the desktop apps for one tag and attach them to a GitHub Release.
+#
+# The trigger is a tag that starts with v, for example v0.1.0. The workflow
+# uses the built-in GITHUB_TOKEN only. No Apple, Microsoft or other secret is
+# needed: the apps are unsigned free downloads.
+#
+# Each platform builds its own installer:
+#  - macOS: one universal .dmg (Apple silicon and Intel), ad-hoc signed so
+#    macOS on Apple silicon can start it. It is not Developer ID signed and
+#    not notarized.
+#  - Windows: one NSIS .exe.
+#  - Linux: one AppImage and one .deb.
+#
+# The files are uploaded as workflow artifacts, renamed to stable names, and
+# attached to the release for the tag. The site links to
+# /releases/latest/download/<stable name>.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+            apple_signing: "-"
+          - name: Windows
+            os: windows-latest
+            args: --bundles nsis
+            apple_signing: ""
+          - name: Linux
+            os: ubuntu-latest
+            args: --bundles appimage,deb
+            apple_signing: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux packages
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libayatana-appindicator3-dev \
+            patchelf \
+            libxdo-dev \
+            file
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2 || true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install the web view packages
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the installer
+        working-directory: apps/desktop
+        env:
+          CI: "true"
+          # An empty value leaves the platform default. On macOS "-" is the
+          # ad-hoc identity: the app has no Apple certificate.
+          APPLE_SIGNING_IDENTITY: ${{ matrix.apple_signing }}
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Collect the installer under a stable name
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            cp apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg release-assets/Lumcroft-macOS-universal.dmg
+          elif [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/Lumcroft-Windows-x64-setup.exe
+          else
+            cp apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage release-assets/Lumcroft-Linux-x86_64.AppImage
+            cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb release-assets/Lumcroft-Linux-amd64.deb
+          fi
+          ls -l release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumcroft-${{ matrix.name }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    name: attach the installers to the release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create the release and upload the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -l release-assets
+          notes=$(cat <<'EOF'
+          Lumcroft desktop apps for macOS, Windows and Linux.
+
+          These installers are unsigned free downloads. No Apple, Microsoft or Google developer certificate was used, and there is no app store listing.
+
+          - macOS: open the .dmg, drag Lumcroft to Applications, then right-click the app and choose Open the first time.
+          - Windows: run the .exe. If SmartScreen appears, click More info, then Run anyway.
+          - Linux: make the AppImage executable and run it, or install the .deb with your package manager.
+
+          The app uses the same Lumcroft account, Worker and shelf as the website.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" --title "Lumcroft $TAG" --notes "$notes" release-assets/*
+          fi

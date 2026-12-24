@@ -14,19 +14,19 @@ export const RELEASES = {
   assets: {
     macos: {
       file: "Lumcroft-macOS-universal.dmg",
-      size: "See GitHub",
+      size: "18.6 MB",
     },
     windows: {
       file: "Lumcroft-Windows-x64-setup.exe",
-      size: "See GitHub",
+      size: "7.0 MB",
     },
     linuxAppImage: {
       file: "Lumcroft-Linux-x86_64.AppImage",
-      size: "See GitHub",
+      size: "90.5 MB",
     },
     linuxDeb: {
       file: "Lumcroft-Linux-amd64.deb",
-      size: "See GitHub",
+      size: "11.7 MB",
     },
   },
 } as const;

@@ -16,7 +16,16 @@ import { themeVariables } from "../theme";
 
 export { SITE };
 
-export type SitePage = "home" | "store" | "help" | "contact" | "privacy" | "terms" | "developer" | "whats-new";
+export type SitePage =
+  | "home"
+  | "store"
+  | "help"
+  | "contact"
+  | "privacy"
+  | "terms"
+  | "developer"
+  | "whats-new"
+  | "download";
 
 interface FrameOptions {
   /// The link that is where the visitor is now.
@@ -124,6 +133,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
   top.append(
     footColumn("Product", [
       { label: "Home", href: "/" },
+      { label: "Download", href: SITE.download },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
       { label: "Publish on Lumcroft", href: SITE.publisher },
       { label: "What's new", href: SITE.whatsNew },

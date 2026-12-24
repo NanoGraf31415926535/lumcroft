@@ -16,6 +16,8 @@ export const SITE = {
   terms: "/terms.html",
   developer: "/developer.html",
   whatsNew: "/whats-new.html",
+  download: "/download.html",
+  releases: "https://github.com/NanoGraf31415926535/pagefold/releases/latest",
   publisher: "/publisher.html",
   signIn: "/signin.html",
   create: "/signin.html?create=1",

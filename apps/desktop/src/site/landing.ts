@@ -233,6 +233,7 @@ export function landingPage(): HTMLElement {
   heroActions.append(
     action("Create a free account to read", SITE.create),
     action("Sign in", SITE.signIn, "quiet"),
+    action("Get the app", SITE.download, "quiet"),
     action("See books in the store", "#store", "quiet"),
   );
   const accountReason = el("p", "hero-about", ACCOUNT_REASON);

@@ -64,6 +64,7 @@ jobs:
           B64
           gunzip -c /tmp/apply.mjs.gz > /tmp/apply.mjs
           node /tmp/apply.mjs
+          git checkout HEAD -- .github/workflows
           git add -A
           git -c user.name='Artem Sakhniuk' -c user.email='99098358+NanoGraf31415926535@users.noreply.github.com' commit -q -m 'Rename the app to Lumcroft'
           git push origin HEAD:main

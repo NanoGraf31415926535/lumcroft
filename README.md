@@ -25,6 +25,28 @@ certificate is used, and there is no App Store or Play Store listing. There is
 no phone app to download; on a phone, open the site in a browser. Your system
 shows a warning the first time you open the app.
 
+Each installer also brings the terminal app, `lumcroft`, with no second
+download. It reads the same Lumcroft account and shelf as the desktop app and
+the web reader: sign in once in the app, then use it in a terminal. The plain
+CLI binaries (`Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
+`Lumcroft-CLI-Linux-x86_64`) are attached to the same release for people who
+want only the tool.
+
+- **macOS**: the tool is inside `Lumcroft.app/Contents/Resources/lumcroft`.
+  Run `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft`
+  to put it on your PATH. Then run `lumcroft read book.epub` or
+  `lumcroft shelf list`. The app and the tool are unsigned: Control-click
+  Lumcroft in Applications and choose Open the first time. If macOS blocks
+  `lumcroft`, open System Settings, then Privacy & Security, and choose Open
+  Anyway for lumcroft.
+- **Windows**: the installer puts `lumcroft.exe` next to Lumcroft and adds its
+  folder to your PATH. Open a new terminal and run `lumcroft read book.epub` or
+  `lumcroft shelf list`.
+- **Linux**: the `.deb` installs `/usr/bin/lumcroft`, so run
+  `lumcroft read book.epub` or `lumcroft shelf list`. The AppImage carries it
+  too: run `./Lumcroft-Linux-x86_64.AppImage --appimage-extract`, then
+  `./squashfs-root/usr/bin/lumcroft read book.epub`.
+
 - **macOS** (`Lumcroft-macOS-universal.dmg`, universal, app id
   `dev.lumcroft.app`): open the .dmg, drag Lumcroft to Applications, then
   right-click the app and choose Open the first time. If the dialog has no Open
@@ -142,6 +164,8 @@ The build guide is written for a Mac with Xcode and no terminal habit:
 
 ## CLI
 
+The installed app brings `lumcroft` with it. To run the CLI from source:
+
 ```sh
 cargo run -p lumcroft-cli -- read book.epub
 cargo run -p lumcroft-cli -- read
@@ -167,7 +191,11 @@ title, the chapter, the share read and the time, and a line under it lists a few
 keys.
 
 The place, the highlights, the notes and the settings live on the shelf, so a
-mark or a position made here shows in the app too. The place is saved on every
+mark or a position made here shows in the app too. The installed `lumcroft`
+reads the account that the desktop app keeps in the system keychain and talks
+to the same Worker shelf as the app and the web reader. From source, sign in
+in the desktop app first, or use `--shelf <path>` for a shelf file, or set
+`DATABASE_URL` and `PAGEFOLD_USER_ID` for a development database. The place is saved on every
 chapter change, when the window loses focus and on quit. When the output is not
 a terminal, the text is printed plainly and the command exits.
 

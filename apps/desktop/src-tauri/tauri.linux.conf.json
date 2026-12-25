@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/lumcroft": "cli/lumcroft"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/bin/lumcroft": "cli/lumcroft"
+        }
+      }
+    }
+  }
+}

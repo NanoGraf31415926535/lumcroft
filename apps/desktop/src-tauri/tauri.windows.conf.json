@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "resources": {
+      "cli/lumcroft.exe": "lumcroft.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows-hooks.nsh"
+      }
+    }
+  }
+}

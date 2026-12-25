@@ -24,6 +24,12 @@ pub const NOT_REACHED: &str = "Lumcroft cannot be reached. Check your connection
 /// The name of the session cookie the Worker sets on sign in.
 pub const SESSION_COOKIE: &str = "pagefold_session";
 
+/// The keychain entry that the desktop app uses: one service, one account name.
+/// The old service name is kept so an account saved by the earlier Pagefold
+/// build is still found.
+pub const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";
+pub const KEYCHAIN_USER: &str = "account";
+
 /// The account that is signed in on this computer.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Account {
@@ -62,6 +68,28 @@ pub trait SecretStore {
     fn read(&self) -> Option<String>;
     fn write(&self, text: &str) -> Result<(), String>;
     fn clear(&self);
+}
+
+/// Read the account that the desktop app keeps in the system keychain.
+///
+/// The terminal reads the same entry, so both front ends act for the same
+/// account and reach the same shelf through the Lumcroft service.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+pub fn keychain_account() -> Option<Account> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?;
+    let text = entry.get_password().ok()?;
+    let account: Account = serde_json::from_str(&text).ok()?;
+    if account.has_session() {
+        Some(account)
+    } else {
+        None
+    }
+}
+
+/// Phones and other systems have no shared keychain entry for the desktop app.
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+pub fn keychain_account() -> Option<Account> {
+    None
 }
 
 /// Read the account kept from the last run, when it has a session token.

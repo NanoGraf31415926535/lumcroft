@@ -25,6 +25,14 @@ const footer = [
   "",
   "The app uses the same Lumcroft account, Worker and shelf as the website.",
   "",
+  "The terminal app comes with the desktop app. Installing Lumcroft also installs the `lumcroft` command line tool, and the plain binaries are attached here too (Lumcroft-CLI-macOS-universal, Lumcroft-CLI-Windows-x64.exe, Lumcroft-CLI-Linux-x86_64).",
+  "",
+  "- macOS: the tool is inside Lumcroft.app at Contents/Resources/lumcroft. Run `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft` to put it on your PATH. Then run `lumcroft read book.epub` or `lumcroft shelf list`.",
+  "- Windows: the installer puts lumcroft.exe next to Lumcroft and adds its folder to your PATH. Open a new terminal and run `lumcroft read book.epub` or `lumcroft shelf list`.",
+  "- Linux: the .deb installs /usr/bin/lumcroft, so run `lumcroft read book.epub` or `lumcroft shelf list`. The AppImage carries it too: run the AppImage with --appimage-extract, then squashfs-root/usr/bin/lumcroft.",
+  "",
+  "The terminal uses the same signed in Lumcroft account and shelf as the app and the web reader. Sign in in the desktop app once before you use lumcroft.",
+  "",
   "The app can update itself from inside the window. The update packages are signed and checked before install.",
 ].join("\n");
 writeFileSync(out, `${meta.notes.trim()}\n\n${footer}\n`);

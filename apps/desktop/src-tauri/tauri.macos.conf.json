@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "cli/lumcroft": "lumcroft"
+    }
+  }
+}

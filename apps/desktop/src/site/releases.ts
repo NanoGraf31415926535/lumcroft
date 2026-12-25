@@ -28,6 +28,18 @@ export const RELEASES = {
       file: "Lumcroft-Linux-amd64.deb",
       size: "11.7 MB",
     },
+    cliMacos: {
+      file: "Lumcroft-CLI-macOS-universal",
+      size: "See GitHub",
+    },
+    cliWindows: {
+      file: "Lumcroft-CLI-Windows-x64.exe",
+      size: "See GitHub",
+    },
+    cliLinux: {
+      file: "Lumcroft-CLI-Linux-x86_64",
+      size: "See GitHub",
+    },
   },
 } as const;
 

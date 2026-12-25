@@ -5,9 +5,9 @@
 //   node tools/release-version.mjs next v0.1.0
 //   node tools/release-version.mjs set 0.1.1
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
@@ -56,30 +56,51 @@ function setVersion(version, root = process.cwd()) {
   });
   replaceOne(
     resolve(desktop, "src-tauri/Cargo.toml"),
-    /(\[package\][\s\S]*?\nversion\s*=\s*")[^"]+(")/,
+    /(\[package\][\s\S]*?\r?\nversion\s*=\s*")[^"]+(")/,
     `$1${version}$2`,
   );
   replaceOne(
     resolve(desktop, "src-tauri/Cargo.lock"),
-    /(\[\[package\]\]\nname = "lumcroft-desktop"\nversion = ")[^"]+(")/,
+    /(\[\[package\]\]\r?\nname = "lumcroft-desktop"\r?\nversion = ")[^"]+(")/,
     `$1${version}$2`,
   );
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const command = process.argv[2];
-  if (command === "next") {
-    if (!process.argv[3]) {
-      throw new Error("Usage: release-version.mjs next <version>");
+function isMainModule() {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(entry));
+  } catch {
+    return resolve(fileURLToPath(import.meta.url)) === resolve(entry);
+  }
+}
+
+if (isMainModule()) {
+  try {
+    const command = process.argv[2];
+    if (command === "next") {
+      if (!process.argv[3]) {
+        throw new Error("Usage: release-version.mjs next <version>");
+      }
+      console.log(nextPatch(process.argv[3]));
+    } else if (command === "set") {
+      if (!process.argv[3]) {
+        throw new Error("Usage: release-version.mjs set <version>");
+      }
+      setVersion(normalizeVersion(process.argv[3]));
+      console.log(`Set the desktop version to ${normalizeVersion(process.argv[3])}.`);
+    } else {
+      throw new Error("Usage: release-version.mjs next <version> | set <version>");
     }
-    console.log(nextPatch(process.argv[3]));
-  } else if (command === "set") {
-    if (!process.argv[3]) {
-      throw new Error("Usage: release-version.mjs set <version>");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    if (process.env.GITHUB_ACTIONS === "true") {
+      console.log(`::error title=Version update failed::${message}`);
     }
-    setVersion(normalizeVersion(process.argv[3]));
-    console.log(`Set the desktop version to ${normalizeVersion(process.argv[3])}.`);
-  } else {
-    throw new Error("Usage: release-version.mjs next <version> | set <version>");
+    process.exitCode = 1;
   }
 }

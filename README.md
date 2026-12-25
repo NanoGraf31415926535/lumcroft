@@ -93,7 +93,7 @@ tool: `Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
 lumcroft read book.epub     # open a book in the terminal reader
 lumcroft read               # open the shelf as a picker list
 lumcroft shelf list         # list the books on your shelf
-lumcroft formats           # list every format with its endings
+lumcroft formats            # list every format with its endings
 lumcroft help               # list the manual topics
 ```
 

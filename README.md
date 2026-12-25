@@ -90,11 +90,11 @@ tool: `Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
   `./squashfs-root/usr/bin/lumcroft read book.epub`.
 
 ```sh
-lumcroft read book.epub
-glumcroft read
-lumcroft shelf list
-lumcroft formats
-lumcroft help
+lumcroft read book.epub     # open a book in the terminal reader
+lumcroft read               # open the shelf as a picker list
+lumcroft shelf list         # list the books on your shelf
+lumcroft aformats           # list every format with its endings
+lumcroft help               # list the manual topics
 ```
 
 The Help page inside the app has a `Command line tool` topic with the same

@@ -23,10 +23,6 @@ jobs:
           git apply --whitespace=nowarn patch.diff
           python3 - <<'PY2'
           from pathlib import Path
-          p = Path(".github/workflows/release.yml")
-          s = p.read_text()
-          s = s.replace("TrimEnd('" + "\\" * 4 + "')", "TrimEnd('" + "\\" * 2 + "')")
-          p.write_text(s)
           r = Path("tools/release-notes.mjs")
           t = r.read_text()
           old = "- macOS: the tool is inside Lumcroft.app at Contents/Resources/lumcroft. Choose Install lumcroft Command from the Library menu, or run `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft`. Then run `lumcroft read book.epub` or `lumcroft shelf list`."
@@ -35,6 +31,7 @@ jobs:
               raise SystemExit("release note line not found")
           r.write_text(t.replace(old, new))
           PY2
+          git checkout HEAD -- .github/workflows/release.yml
           rm patch.diff .github/workflows/apply-cli-patch.yml
           git diff --stat
           git config user.name "Artem Sakhniuk"

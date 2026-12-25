@@ -62,6 +62,8 @@ export interface PageHandlers {
   goHelp: () => void;
   /// Open the Admin page from the Library menu when the live account is admin.
   goAdmin?: () => void;
+  /// Check for a desktop app update from the Library menu.
+  checkForUpdates?: () => void;
   /// Show the first five minutes card again from Help.
   replayGuide: () => void;
   /// A book that came from the store is now on the shelf.

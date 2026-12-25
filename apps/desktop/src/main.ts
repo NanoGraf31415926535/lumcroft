@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { bootApp } from "./boot";
 import { initLanguage } from "./i18n";
 import { applyTheme, storedTheme } from "./theme";
+import { startUpdater } from "./updater";
 import { isWebviewLost, showWebviewLost } from "./webview-lost";
 
 await initLanguage();
@@ -20,6 +21,7 @@ const app = document.querySelector<HTMLElement>("#app");
 if (app && isWebviewLost(window.location.search)) {
   showWebviewLost(app);
 } else {
+  void startUpdater();
   void bootApp({
     onDrop: async (open) => {
       await getCurrentWebview().onDragDropEvent((event) => {

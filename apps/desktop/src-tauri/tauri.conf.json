@@ -23,11 +23,12 @@
       }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.dictionaryapi.dev https://formspree.io https://pagefold-fetch.artemsakhnyuk33.workers.dev https://clients5.google.com; object-src 'none'; base-uri 'none'; form-action 'self' https://formspree.io; frame-ancestors 'none'"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.dictionaryapi.dev https://formspree.io https://pagefold-fetch.artemsakhnyuk33.workers.dev https://clients5.google.com https://api.github.com https://github.com https://objects.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self' https://formspree.io; frame-ancestors 'none'"
     }
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "category": "Education",
     "shortDescription": "A calm reader for files and web pages",
@@ -42,6 +43,17 @@
     ],
     "iOS": {
       "minimumSystemVersion": "15.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJBMkM4Nzg1OUI2NDlBNzQKUldSMG1tU2JoWWNzS2hBd1N1dzBabmk5b0VLZFkrNUlLZGhpbUdsOVZxdGtLQ0lSdGJtbnpBNEwK",
+      "endpoints": [
+        "https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

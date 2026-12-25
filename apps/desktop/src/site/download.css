@@ -4,6 +4,22 @@
   padding-bottom: var(--space-2xl);
 }
 
+.download-release {
+  margin: var(--space-sm) 0 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--text-label-lh);
+}
+
+.download-version {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.download-date {
+  color: var(--ink);
+}
+
 .download-warning {
   display: flex;
   flex-direction: column;

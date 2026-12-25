@@ -135,6 +135,8 @@ export function libraryPage(state: PageState, handlers: PageHandlers): HTMLEleme
         action: () => {
           if (item.id === "admin") {
             handlers.goAdmin?.();
+          } else if (item.id === "check") {
+            handlers.checkForUpdates?.();
           } else {
             handlers.replayGuide();
           }

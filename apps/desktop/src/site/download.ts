@@ -77,6 +77,23 @@ function card(
   return box;
 }
 
+/// A readable UTC date for the latest release.
+export function formatReleaseDate(value: string | undefined): string {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
 /// The Download page.
 export function downloadPage(): HTMLElement {
   const page = el("main", "site-main download-main");
@@ -92,6 +109,18 @@ export function downloadPage(): HTMLElement {
       "Read your books on the desktop. Free apps for macOS, Windows and Linux, with the same account, Worker and shelf as the website.",
     ),
   );
+  const release = el("p", "download-release");
+  const releaseVersion = el("span", "download-version", "Latest release");
+  releaseVersion.setAttribute("data-release-version", "");
+  const releaseDate = el("time", "download-date", "date on GitHub");
+  releaseDate.setAttribute("data-release-date", "");
+  release.append(
+    document.createTextNode("Current version: "),
+    releaseVersion,
+    document.createTextNode(" · Released "),
+    releaseDate,
+  );
+  head.append(release);
   page.append(head);
 
   const warning = el("div", "site-card download-warning");
@@ -203,8 +232,22 @@ export async function refreshDownloadSizes(): Promise<void> {
       return;
     }
     const release = (await answer.json()) as {
+      tag_name?: string;
+      published_at?: string;
       assets?: { name?: string; size?: number }[];
     };
+    if (release.tag_name) {
+      for (const node of document.querySelectorAll<HTMLElement>("[data-release-version]")) {
+        node.textContent = release.tag_name;
+      }
+    }
+    if (release.published_at) {
+      const readable = formatReleaseDate(release.published_at);
+      for (const node of document.querySelectorAll<HTMLTimeElement>("[data-release-date]")) {
+        node.dateTime = release.published_at;
+        node.textContent = readable || release.published_at;
+      }
+    }
     for (const asset of release.assets ?? []) {
       if (!asset.name || typeof asset.size !== "number") {
         continue;

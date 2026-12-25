@@ -25,7 +25,7 @@ use lumcroft_app::{
 use lumcroft_core::Document;
 use serde::Serialize;
 #[cfg(target_os = "macos")]
-use tauri::menu::{MenuBuilder, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -173,6 +173,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init());
+    // The updater and the restart command are desktop only. The menu item and
+    // the launch check both open the app's own update notice.
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == "lumcroft-check-updates" {
+                let _ = app.emit("lumcroft:check-updates", ());
+            }
+        });
     // Without this hook Tauri's default on macOS and iOS is to reload the
     // webview at once when the system ends its web process
     // (tauri-runtime-wry/src/lib.rs, the web content process termination
@@ -189,7 +200,12 @@ pub fn run() {
             // items in the system bar.
             #[cfg(target_os = "macos")]
             {
+                let check_updates =
+                    MenuItemBuilder::with_id("lumcroft-check-updates", "Check for Updates…")
+                        .build(app)?;
                 let app_menu = SubmenuBuilder::new(app, "Lumcroft")
+                    .item(&check_updates)
+                    .separator()
                     .hide()
                     .separator()
                     .quit()

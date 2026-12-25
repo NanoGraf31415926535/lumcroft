@@ -36,3 +36,5 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # memory for the run, because this crate has no phone keychain.
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+tauri-plugin-process = "=2.4.0"
+tauri-plugin-updater = "=2.14.1"

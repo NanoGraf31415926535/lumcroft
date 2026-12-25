@@ -19,24 +19,37 @@ phone, open the site in a browser.
 
 Each direct link has the form
 `https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/<file>`.
-The download page asks the GitHub API for the live file sizes and falls back to
-the sizes written in `apps/desktop/src/site/releases.ts`.
+The download page asks the GitHub API for the live file sizes, the current
+version and the release date, and falls back to the sizes written in
+`apps/desktop/src/site/releases.ts` when GitHub cannot be reached.
 
 ## Build and release
 
-The workflow is `.github/workflows/release.yml`. It runs when a tag that starts
-with `v` is pushed, for example:
+The workflow is `.github/workflows/release.yml`. It runs automatically after
+CI succeeds on a push to `main`, and it still accepts a manual tag push that
+starts with `v`.
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
+On an automatic run, the workflow releases only when commits since the last
+`v*` tag touch desktop app inputs: `apps/desktop/src-tauri`, `apps/desktop/src`
+(except `src/site`), the desktop entry and build files, `crates`, `locales`, or
+`docs/themes.csv`. Website-only pages, docs, tests, the Worker, workflows and
+helper tools do not bump the app version. When an app change is present, the
+patch version is bumped from the latest tag (`v0.1.0` becomes `v0.1.1`).
 
-It builds on `macos-latest`, `windows-latest` and `ubuntu-latest`, uploads the
-files as workflow artifacts, and then attaches them to the GitHub Release for
-the tag. It uses the repository's built-in `GITHUB_TOKEN` only. No secret is
-needed. The Tauri v2 config stays at `apps/desktop/src-tauri/tauri.conf.json`
-with the bundle id `dev.lumcroft.app`.
+The workflow builds macOS, Windows and Linux installers first, then bumps the
+version files, commits and tags the release, and publishes the GitHub Release
+with the four installers plus the signed updater files and `latest.json`. A
+failed build publishes nothing. A shared concurrency group and a tag-exists
+check stop two runs from publishing the same version. Release notes come from
+the commit subjects since the last tag.
+
+Updater signing uses the `TAURI_SIGNING_PRIVATE_KEY` repository secret. The
+matching public key is in `apps/desktop/src-tauri/tauri.conf.json` and the
+private key is only in GitHub Actions secrets. The updater endpoint is
+`https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/latest.json`.
+It uses the repository's built-in `GITHUB_TOKEN` for the release. The Tauri v2
+config stays at `apps/desktop/src-tauri/tauri.conf.json` with the bundle id
+`dev.lumcroft.app`.
 
 The macOS build uses the ad-hoc signing identity `-`, because Apple silicon
 needs at least an ad-hoc signature to start an app. It is not signed with an
@@ -45,6 +58,15 @@ signed. Every system shows a warning the first time the app opens.
 
 Builds are cached with `Swatinem/rust-cache` for the Rust target folder and the
 npm cache of `actions/setup-node`.
+
+## In-app updates
+
+The desktop app checks the updater endpoint on launch and from the Library menu
+(`Check for updates`) and the macOS app menu (`Check for Updates…`). A newer
+version opens a calm in-app notice in the leather style with the version,
+changes and an Update button. The notice shows download progress and offers a
+restart after install; it never restarts while the person is reading. A check
+while offline fails quietly and tries again later.
 
 ## Install steps
 

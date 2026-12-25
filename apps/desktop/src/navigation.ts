@@ -155,7 +155,7 @@ export const RAIL_READ = {
 
 /// The rows of the Library menu in the header of the Library page.
 export interface LibraryMenuItem {
-  id: "guide" | "admin";
+  id: "guide" | "check" | "admin";
   label: string;
 }
 
@@ -164,6 +164,7 @@ export const LIBRARY_MENU_LABEL = "Library menu";
 // Stats and Reading are one page now; the rail holds Reading.
 export const LIBRARY_MENU_ITEMS: LibraryMenuItem[] = [
   { id: "guide", label: "See the guide again" },
+  { id: "check", label: "Check for updates" },
 ];
 
 /// The Library menu rows for the signed-in account. Only a live admin gets

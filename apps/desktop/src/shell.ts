@@ -38,6 +38,7 @@ import { publisherCatalogFromServer } from "./publisher-api";
 import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
 import { resetFirstFive } from "./first-five";
 import { desktopFolderBooks } from "./platform";
+import { checkForUpdates } from "./updater";
 
 export type Route =
   | "home"
@@ -524,6 +525,9 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     openReaderPanel,
     goHelp: () => go("help"),
     goAdmin: () => window.location.assign(ADMIN_NAV_ITEM.href),
+    checkForUpdates: () => {
+      void checkForUpdates({ interactive: true });
+    },
     replayGuide: () => {
       resetFirstFive();
       go("home");

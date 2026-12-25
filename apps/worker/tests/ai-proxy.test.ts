@@ -9,6 +9,7 @@ import { test } from "node:test";
 import proxyWorker, { AiRateLimiter } from "../../../tools/ai-proxy/worker.mjs";
 
 const ALLOWED_ORIGIN = "https://lumcroft.pages.dev";
+const PORTFOLIO_ORIGIN = "https://nanograf31415926535.github.io";
 const proxySecret = "test-shared-secret-for-ai-proxy";
 const groqKey = "test-groq-key";
 
@@ -164,7 +165,7 @@ test("the AI proxy rejects callers without the shared secret with 401", async ()
   assert.equal(store.map.size, 0, "a rejected caller never reaches the limiter or model");
 });
 
-test("the AI proxy allows only the real site origin, and CORS names that origin", async () => {
+test("the AI proxy rejects an unknown origin and keeps the site origin working", async () => {
   const store = makeStore();
   const { env } = makeEnv(store);
   const { calls } = groqStub();
@@ -188,6 +189,94 @@ test("the AI proxy allows only the real site origin, and CORS names that origin"
     assert.equal(calls[0]?.url, "https://api.groq.com/openai/v1/chat/completions");
     assert.equal(calls[0]?.headers.authorization, `Bearer ${groqKey}`);
     assert.equal(calls[0]?.body.model, "openai/gpt-oss-20b");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the portfolio origin may call without the shared secret, while other origins still need it", async () => {
+  const store = makeStore();
+  const { env } = makeEnv(store);
+  const { calls } = groqStub();
+  try {
+    const portfolio = await proxyWorker.fetch(
+      proxyRequest({ origin: PORTFOLIO_ORIGIN }),
+      env,
+    );
+    assert.equal(portfolio.status, 200);
+    assert.equal(portfolio.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
+    assert.equal(portfolio.headers.get("x-ai-provider"), "groq");
+    assert.equal(((await portfolio.json()) as { text: string }).text, "One answer.");
+    assert.equal(calls.length, 1);
+
+    const lumcroftNoKey = await proxyWorker.fetch(
+      proxyRequest({ origin: ALLOWED_ORIGIN }),
+      env,
+    );
+    assert.equal(lumcroftNoKey.status, 401);
+    assert.equal(lumcroftNoKey.headers.get("access-control-allow-origin"), ALLOWED_ORIGIN);
+
+    const unknown = await proxyWorker.fetch(
+      proxyRequest({ origin: "https://evil.example" }),
+      env,
+    );
+    assert.equal(unknown.status, 403);
+    assert.equal(calls.length, 1, "a rejected caller never reaches the model");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the portfolio origin gets a CORS preflight without a secret", async () => {
+  const store = makeStore();
+  const { env } = makeEnv(store);
+  const response = await proxyWorker.fetch(
+    new Request("https://artem-ai-proxy.test/", {
+      method: "OPTIONS",
+      headers: {
+        origin: PORTFOLIO_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    }),
+    env,
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
+  assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/);
+  assert.match(response.headers.get("access-control-allow-headers") ?? "", /content-type/);
+  assert.equal(response.headers.get("access-control-expose-headers"), "x-ai-provider");
+});
+
+test("the portfolio origin keeps the per-IP limit and Workers AI fallback without a secret", async () => {
+  const store = makeStore();
+  const ai = aiStub("Portfolio fallback.");
+  const { env } = makeEnv(
+    store,
+    {
+      AI_PROXY_RATE_PER_MINUTE: "2",
+      AI_PROXY_RATE_PER_HOUR: "100",
+      AI_PROXY_DAILY_CAP: "100",
+    },
+    ai.run,
+  );
+  groqStatusStub(429);
+  try {
+    const ask = () =>
+      proxyWorker.fetch(
+        proxyRequest({
+          origin: PORTFOLIO_ORIGIN,
+          "x-pagefold-client-ip": "ip:198.51.100.9",
+        }),
+        env,
+      );
+    const first = await ask();
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
+    assert.equal(first.headers.get("x-ai-provider"), "workers-ai");
+    assert.equal(((await first.json()) as { text: string }).text, "Portfolio fallback.");
+    assert.equal((await ask()).status, 200);
+    assert.equal((await ask()).status, 429);
   } finally {
     globalThis.fetch = realFetch;
   }

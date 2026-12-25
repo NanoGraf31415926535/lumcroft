@@ -7,6 +7,7 @@
 // daily cap for everyone.
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lumcroft.pages.dev";
+const PORTFOLIO_ORIGIN = "https://nanograf31415926535.github.io";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-20b";
 // Workers AI is the free fallback when Groq is rate limited, out of quota or
@@ -37,16 +38,21 @@ async function sameText(first, second) {
   return gap === 0;
 }
 
-function allowedOriginOf(env) {
-  return String(env.ALLOWED_ORIGIN ?? DEFAULT_ALLOWED_ORIGIN).trim().replace(/\/+$/, "");
+function allowedOriginsOf(env) {
+  const configured = String(env.ALLOWED_ORIGIN ?? DEFAULT_ALLOWED_ORIGIN).trim().replace(/\/+$/, "");
+  const origins = new Set([PORTFOLIO_ORIGIN]);
+  if (configured) {
+    origins.add(configured);
+  }
+  return origins;
 }
 
-function corsFor(origin, allowedOrigin) {
-  if (!origin || origin !== allowedOrigin) {
+function corsFor(origin, allowedOrigins) {
+  if (!origin || !allowedOrigins.has(origin)) {
     return {};
   }
   return {
-    "access-control-allow-origin": allowedOrigin,
+    "access-control-allow-origin": origin,
     "access-control-allow-methods": "POST, OPTIONS",
     "access-control-allow-headers": "authorization, content-type, x-pagefold-client-ip",
     "access-control-max-age": "86400",
@@ -200,16 +206,17 @@ function limiterStub(env) {
 
 export default {
   async fetch(request, env) {
-    const allowedOrigin = allowedOriginOf(env);
+    const allowedOrigins = allowedOriginsOf(env);
     const origin = (request.headers.get("origin") ?? "").trim();
-    if (origin && origin !== allowedOrigin) {
+    if (origin && !allowedOrigins.has(origin)) {
       return json(403, { error: "Origin not allowed." });
     }
-    const cors = corsFor(origin, allowedOrigin);
+    const cors = corsFor(origin, allowedOrigins);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }
-    if (!(await authorized(request, env))) {
+    const fromPortfolio = origin === PORTFOLIO_ORIGIN;
+    if (!fromPortfolio && !(await authorized(request, env))) {
       return json(401, { error: "Unauthorized." }, cors);
     }
     if (request.method !== "POST") {

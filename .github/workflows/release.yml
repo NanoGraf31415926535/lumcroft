@@ -307,7 +307,7 @@ jobs:
             "$cli" --help >/dev/null
           else
             deb_listing=$(dpkg-deb -c release-assets/Lumcroft-Linux-amd64.deb)
-            if ! grep -F "./usr/bin/lumcroft" <<<"$deb_listing" >/dev/null; then
+            if ! grep -F "usr/bin/lumcroft" <<<"$deb_listing" >/dev/null; then
               echo "::error title=Missing CLI in Linux deb::The .deb does not contain /usr/bin/lumcroft."
               grep -E 'usr/bin|lumcroft' <<<"$deb_listing" | head -n 20 || true
               exit 1

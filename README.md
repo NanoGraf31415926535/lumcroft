@@ -1,133 +1,178 @@
 # Lumcroft
 
-Lumcroft is a universal reader. The target app opens any file type and any web
-page and shows it as a book: one page at a time, a real page turn, and layout
-settings for phone and desktop.
+Lumcroft is a free, open-source reading app by Artem Sakhniuk, released under
+the [MIT licence](LICENSE). It opens your files and web pages and sets them on
+a quiet page.
 
-This repository holds the Rust core, the web extractor, the shelf, and one Tauri
-2 app that runs on the desktop and on the iPhone. The shelf lives in Neon
-Postgres and belongs to an account with our own sign in; [docs/accounts.md](docs/accounts.md)
-has the setup.
+The app was called Pagefold before. Some old links, environment names and
+database tables still use the old name.
 
-On a Mac, start here: [docs/local-setup.md](docs/local-setup.md), then run
-`sh scripts/dev.sh`.
+## What it does
 
-## Download the desktop app
+- Reads plain text, Markdown, HTML, EPUB, DOCX, PDF and image files, plus web
+  pages you paste in. The Rust core also reads MOBI, AZW3, FB2, RTF, ODT, ODS,
+  XLSX, PPTX, CSV, subtitles and CBZ comics; `lumcroft formats` prints the full
+  list.
+- Uses a leather desk look with cream paper, two-page spreads on a wide
+  window, 16 fonts, 24 themes and your own choice of size, margins and
+  alignment.
+- Reads aloud with the voice of your computer.
+- Keeps one shelf across the web, desktop and terminal: library, reading
+  position, highlights, notes, bookmarks, collections, saved pages and
+  settings.
+- Has a store with free public-domain books from Standard Ebooks, Project
+  Gutenberg and Internet Archive, and paid books from publishers. Publishers
+  can upload an EPUB or PDF, and each book is reviewed before it appears.
+- Uses an account with email sign in. Your shelf lives in Neon Postgres under
+  your account.
+- Has Ask AI, a reading helper that answers questions about the book you have
+  open. The panel sends only the passage or question you give it.
+- Translates a book into 16 languages, including English, Ukrainian and German,
+  and translates the interface too.
+- Shows reading stats: minutes read, pages turned, books finished, your current
+  streak, a 30-day chart and your pace.
 
-Free desktop apps for macOS, Windows and Linux are built in CI on a `v*` tag
-and attached to the GitHub Release. The download page is
-[/download.html](https://lumcroft.pages.dev/download.html) and the latest
-release is
-[GitHub Releases](https://github.com/NanoGraf31415926535/lumcroft/releases/latest).
+## Try it
 
-The apps are unsigned free downloads. No Apple, Microsoft or Google developer
-certificate is used, and there is no App Store or Play Store listing. There is
-no phone app to download; on a phone, open the site in a browser. Your system
-shows a warning the first time you open the app.
+- **Web reader**: open <https://lumcroft.pages.dev>. No install is needed. The
+  browser reads EPUB and PDF; the desktop app reads every format above.
+- **Desktop app**: for macOS, Windows and Linux. Download it from
+  <https://lumcroft.pages.dev/download.html> or from the latest
+  [GitHub Release](https://github.com/NanoGraf31415926535/lumcroft/releases/latest).
+- **Terminal app**: the `lumcroft` command line tool comes inside every
+  installer and is also attached to each release as a separate download for
+  macOS, Windows and Linux.
+- **iPhone**: the same app builds for iOS from source. There is no App Store
+  listing and no phone app to download; on a phone, use the web reader. The
+  build guide is in [docs/ios.md](docs/ios.md).
 
-Each installer also brings the terminal app, `lumcroft`, with no second
-download. It reads the same Lumcroft account and shelf as the desktop app and
-the web reader: sign in once in the app, then use it in a terminal. The plain
-CLI binaries (`Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
-`Lumcroft-CLI-Linux-x86_64`) are attached to the same release for people who
-want only the tool.
+## Download and install
 
-- **macOS**: the tool is inside `Lumcroft.app/Contents/Resources/lumcroft`.
-  Run `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft`
+The apps are free and unsigned. There is no App Store or Play Store listing, so
+your system shows a warning the first time you open one. That is expected, and
+the steps below show how to open the app safely.
+
+| System | File | Steps |
+| --- | --- | --- |
+| macOS | `Lumcroft-macOS-universal.dmg` | Open the .dmg, drag Lumcroft to Applications, then Control-click Lumcroft in Applications and choose Open. If the dialog has no Open button, open System Settings, then Privacy & Security, and choose Open Anyway. The app is universal: Apple silicon and Intel. |
+| Windows | `Lumcroft-Windows-x64-setup.exe` | Run the installer. If Microsoft Defender SmartScreen appears, click More info, then Run anyway. It is for 64-bit Windows 10 and 11. |
+| Linux | `Lumcroft-Linux-x86_64.AppImage` | Make it executable with `chmod +x Lumcroft-Linux-x86_64.AppImage`, then run it. |
+| Linux | `Lumcroft-Linux-amd64.deb` | Run `sudo apt install ./Lumcroft-Linux-amd64.deb`, or open the file with your package manager. |
+
+The download page follows the newest release on its own. [docs/desktop-downloads.md](docs/desktop-downloads.md)
+has the file names, release steps and the same install steps.
+
+## The terminal app
+
+Every installer brings the `lumcroft` command. Sign in once in the desktop app,
+then use it in a terminal. It reads the account that the app keeps in the system
+keychain and talks to the same Worker shelf as the app and the web reader. A
+reading position or a mark made in one front end shows in the other. No second
+shelf is made.
+
+The release page also carries three plain binaries for people who want only the
+tool: `Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
+`Lumcroft-CLI-Linux-x86_64`.
+
+- **macOS**: the tool is inside the app at
+  `/Applications/Lumcroft.app/Contents/Resources/lumcroft`. Run
+  `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft`
   to put it on your PATH. Then run `lumcroft read book.epub` or
-  `lumcroft shelf list`. The app and the tool are unsigned: Control-click
-  Lumcroft in Applications and choose Open the first time. If macOS blocks
-  `lumcroft`, open System Settings, then Privacy & Security, and choose Open
-  Anyway for lumcroft.
-- **Windows**: the installer puts `lumcroft.exe` next to Lumcroft and adds its
-  folder to your PATH. Open a new terminal and run `lumcroft read book.epub` or
-  `lumcroft shelf list`.
-- **Linux**: the `.deb` installs `/usr/bin/lumcroft`, so run
-  `lumcroft read book.epub` or `lumcroft shelf list`. The AppImage carries it
-  too: run `./Lumcroft-Linux-x86_64.AppImage --appimage-extract`, then
+  `lumcroft shelf list`. The app and the tool are unsigned: if macOS blocks
+  `lumcroft`, allow Lumcroft first, then open System Settings, then Privacy &
+  Security, and choose Open Anyway for lumcroft.
+- **Windows**: the installer puts `lumcroft.exe` next to Lumcroft and adds that
+  folder to your user PATH. Open a new terminal and run `lumcroft read book.epub`
+  or `lumcroft shelf list`.
+- **Linux**: the `.deb` installs `/usr/bin/lumcroft`, so it is on your PATH. The
+  AppImage carries it too: run
+  `./Lumcroft-Linux-x86_64.AppImage --appimage-extract`, then
   `./squashfs-root/usr/bin/lumcroft read book.epub`.
 
-- **macOS** (`Lumcroft-macOS-universal.dmg`, universal, app id
-  `dev.lumcroft.app`): open the .dmg, drag Lumcroft to Applications, then
-  right-click the app and choose Open the first time. If the dialog has no Open
-  button, open System Settings, then Privacy & Security, and choose Open Anyway.
-- **Windows** (`Lumcroft-Windows-x64-setup.exe`): run the .exe. If SmartScreen
-  appears, click More info, then Run anyway.
-- **Linux** (`Lumcroft-Linux-x86_64.AppImage` or
-  `Lumcroft-Linux-amd64.deb`): make the AppImage executable and run it, or
-  install the .deb with `sudo apt install ./Lumcroft-Linux-amd64.deb`.
+```sh
+lumcroft read book.epub     # open a book in the terminal reader
+lumcroft read               # open the shelf as a picker list
+lumcroft shelf list         # list the books on your shelf
+lumcroft aformats            # list every format with its endings
+lumcroft help               # list the manual topics
+```
 
-The desktop app uses the same live Worker, Neon shelf and sign in as the
-website. The release workflow is `.github/workflows/release.yml`, and
-[docs/desktop-downloads.md](docs/desktop-downloads.md) has the file names,
-release steps and install steps. Self-hosting from source is unchanged: see
-[docs/local-setup.md](docs/local-setup.md).
+The Help page inside the app has a `Command line tool` topic with the same
+commands and the macOS Gatekeeper step. To run the CLI from source, use
+`cargo run -p lumcroft-cli -- read book.epub`. For a shelf file on its own, pass
+`--shelf <path>`. Without a signed-in app, a development database works with
+`DATABASE_URL` and `PAGEFOLD_USER_ID`.
 
-## Current state
+## One shelf
+
+The web reader, desktop app and terminal share one account and one shelf. The
+web app and the desktop app sign in through the same Cloudflare Worker, and the
+shelf lives in Neon Postgres. Sign in with an email address and a password; the
+Worker also supports a six-digit email sign-in code and password reset through
+email. [docs/accounts.md](docs/accounts.md) has the account and database setup.
+
+## Releases
+
+Releases are automatic. A push to `main` runs CI. When a push changes desktop
+app inputs, the Release workflow runs after CI is green and builds a new patch
+version: a macOS universal disk image, a Windows installer, a Linux AppImage and
+`.deb`, the `lumcroft` CLI inside every installer, and the three plain CLI
+binaries. It then commits the version bump, tags the release and publishes the
+GitHub Release with the signed updater files and `latest.json`.
+
+Changes to docs, the website, the Worker or helper tools do not bump the app
+version. The desktop app checks for updates on launch and from its menu, shows
+a notice with the version and changes, and installs the update when you choose
+to restart.
+
+The workflow is [.github/workflows/release.yml](.github/workflows/release.yml).
+The apps themselves stay unsigned; only the updater packages are signed with the
+repository's Tauri signing key. [docs/desktop-downloads.md](docs/desktop-downloads.md)
+covers the release details.
+
+## Project layout
 
 | Part | What it does |
 | --- | --- |
-| `crates/lumcroft-core` | Turns a file into one document model |
+| `crates/lumcroft-core` | Document model and parsers for every file format |
 | `crates/lumcroft-web` | Turns a web page into the same document |
-| `crates/lumcroft-shelf` | One shelf: library, positions, marks, settings, saved pages |
-| `crates/lumcroft-app` | The bridge from the window and the terminal to the shelf |
-| `crates/lumcroft-store` | Reads the state files of the app before the shelf |
-| `crates/lumcroft-cli` | Reads books and uses the shelf from the shell |
-| `apps/desktop` | Tauri 2 reader for desktop and iPhone |
+| `crates/lumcroft-shelf` | One shelf: library, positions, marks, collections and settings |
+| `crates/lumcroft-store` | Reads the state files of the older app once |
+| `crates/lumcroft-account` | Account sign in and the keychain session shared with the CLI |
+| `crates/lumcroft-app` | Bridge from the window and the terminal to the shelf |
+| `crates/lumcroft-catalog` | The bundled store index and public-domain sources |
+| `crates/lumcroft-wasm` | EPUB parser for the web build, compiled to WebAssembly |
+| `crates/lumcroft-cli` | The `lumcroft` terminal reader and shelf tool |
+| `apps/desktop` | Tauri 2 desktop app and the web reader frontend |
+| `apps/worker` | Cloudflare Worker for the shelf, accounts, store, AI calls and translation |
+| `tools/ai-proxy` | Cloudflare Worker AI proxy: Groq first, free Cloudflare Workers AI as fallback |
+| `db/migrations` | Neon Postgres tables and row level security |
 
-## Formats
+The stack is Rust, Tauri 2, TypeScript and Vite. Cloudflare Workers and Pages
+run the site and API, Neon Postgres holds the shelf, Brevo sends account and
+notification email, and Stripe handles one-time payments for paid books.
 
-EPUB, PDF, DOCX, Markdown, HTML, plain text and comics in the core; EPUB and PDF
-in the browser. The desktop app and the CLI also read other file types the Rust
-core understands; `cargo run -p lumcroft-cli -- formats` prints the full list with
-endings. Old Office files (`.doc`, `.xls`, `.ppt`) and RAR comics are not
-supported yet and answer with what to do instead.
+## Local setup
 
-## Document model
+You need Rust stable, Node 20 or newer (CI uses Node 22) and the Tauri 2 system
+packages for your platform. On Linux install `libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev` and `patchelf`.
+On macOS install the Xcode command line tools first.
 
-`Document` has a `schema_version`, metadata, and chapters. Metadata holds the
-title, author, language, source path or URL, an optional cover image, and for
-web pages the time the page was fetched. A chapter holds blocks: heading,
-paragraph, list, quote, code, image, table, footnote and divider. Each text
-block keeps plain text and optional inline spans for bold, italic, code and
-links.
+From the repository root, this script checks your tools, installs the frontend
+packages, copies `.env.example` to `.env` if it is missing, and starts the
+frontend at <http://localhost:1420> plus the terminal shelf picker:
 
-The model is serializable with serde. Images are embedded as base64 up to 4 MB
-per image. A bigger image keeps only its source path and a note.
+```sh
+sh scripts/dev.sh
+```
 
-## Web pages
+To see what it would do without changing anything, run
+`sh scripts/dev.sh --dry-run`. The full guide, including connectors, is in
+[docs/local-setup.md](docs/local-setup.md). Deployment is in
+[docs/web-deploy.md](docs/web-deploy.md).
 
-`lumcroft-web` downloads a page over rustls with a 30 second timeout and a 10 MB
-cap, removes scripts, styles, forms, navigation, headers, footers, cookie
-banners, share bars, comments, sidebars and ads, then scores the remaining
-containers by the text of their paragraphs against the text of their links. The
-best container becomes the book. Chapters start at h1 to h3, relative links and
-images are made absolute, images up to 4 MB are embedded, and a clear
-`rel="next"` link on the same article joins up to five pages into one book.
-
-A failed image keeps a placeholder with its alt text, so a broken picture never
-fails the page.
-
-## Desktop reader
-
-The desktop app is a Tauri 2 window. Rust opens files and web pages, parses them
-with `lumcroft-core`, keeps the library, the settings and the reading position
-with the shelf, and sends the document to the web view. The web view only draws
-the book: pages, page turns, panels and the start screen.
-
-A web page is typed or pasted into the start screen or the Website panel of the
-reader. The page is kept in the shelf as saved blocks, so a saved web book opens
-again without a connection. Refresh fetches the page again.
-
-Features: native open dialog, drag and drop, website field with paste, chapter
-list, page turns with CSS 3D, typography panel, themes, two page spread, reading
-position per book, and a start screen with recent books.
-
-### Run it
-
-Needs Rust, Node 20 or newer, and the Tauri 2 system packages for your platform.
-On Linux install `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev` and
-`libayatana-appindicator3-dev`.
+Run the desktop app from source:
 
 ```sh
 cd apps/desktop
@@ -135,135 +180,75 @@ npm install
 npm run tauri dev
 ```
 
-Settings, the library, positions and saved pages are in the shelf: Neon
-Postgres, owned by an account (`docs/accounts.md`). With no database
-address or no account, the shelf falls back to a `shelf.json` file in the data
-folder of the platform, for example `~/.local/share/lumcroft` on Linux. An old
-Pagefold data folder is still found when the new folder does not exist yet. The
-first start reads the files of the older app, `library.json`, `settings.json`
-and `web-cache`, one time and then leaves them alone.
-
-### Frontend checks
-
-```sh
-cd apps/desktop
-npm run check
-npm run build
-```
-
-## iPhone
-
-The same app builds for iOS. On a phone it shows one page at a time, turns the
-page with a swipe or a tap near the edge, hides the header while you read, and
-uses full screen sheets for the contents and the type panel. The app id is
-`dev.lumcroft.app`. Books arrive through the Files app, through the system file
-picker, or with "Open in Lumcroft".
-
-The build guide is written for a Mac with Xcode and no terminal habit:
-[docs/ios.md](docs/ios.md).
-
-## CLI
-
-The installed app brings `lumcroft` with it. To run the CLI from source:
+Run the CLI from source:
 
 ```sh
 cargo run -p lumcroft-cli -- read book.epub
-cargo run -p lumcroft-cli -- read
-cargo run -p lumcroft-cli -- dump book.epub
-cargo run -p lumcroft-cli -- text book.epub
-cargo run -p lumcroft-cli -- formats
-cargo run -p lumcroft-cli -- web https://example.com/article
-cargo run -p lumcroft-cli -- web https://example.com/article --json
 ```
 
-`read` opens the reading screen, `dump` prints the document model as JSON,
-`text` prints plain text, `formats` lists every format with its endings, and
-`web` fetches a page before printing. The `web` command needs no window, so the
-extraction can be checked on its own.
+These sizes come from a Linux test machine in [docs/local-setup.md](docs/local-setup.md).
+A checkout from git is small; the build output is what takes space.
 
-### Reading screen
-
-`lumcroft read <file or book id>` opens the book on the terminal. With no
-argument it opens the shelf as a picker list. The text is centred with a
-readable line length, chapter headings are strong with a blank line above and
-below, and an image shows as one line with its alt text. A status line holds the
-title, the chapter, the share read and the time, and a line under it lists a few
-keys.
-
-The place, the highlights, the notes and the settings live on the shelf, so a
-mark or a position made here shows in the app too. The installed `lumcroft`
-reads the account that the desktop app keeps in the system keychain and talks
-to the same Worker shelf as the app and the web reader. From source, sign in
-in the desktop app first, or use `--shelf <path>` for a shelf file, or set
-`DATABASE_URL` and `PAGEFOLD_USER_ID` for a development database. The place is saved on every
-chapter change, when the window loses focus and on quit. When the output is not
-a terminal, the text is printed plainly and the command exits.
-
-| Key | What it does |
+| What | Size |
 | --- | --- |
-| `space`, `j`, `down`, `pagedown` | Forward |
-| `k`, `up`, `pageup` | Back |
-| `h`, `l` | One line back or forward |
-| `g` | Go to a percent |
-| `G` | Go to the end |
-| `n`, `p` | Next or previous chapter |
-| `/` | Search in the book |
-| `n`, `N` | Next or previous hit, while a search is on |
-| `m` | Highlight the current block |
-| `M` | Highlight the chosen range |
-| `v` | Start or end a selection |
-| `2` to `5` | Pick the highlight colour |
-| `H` | List the highlights |
-| `a` | Add a note |
-| `N` | List the notes, when no search is on |
-| `b`, `B` | Bookmark this spot, or list the bookmarks |
-| `Tab` | Cycle the sidebar: contents, highlights, notes, bookmarks |
-| `c` | Chapter list |
-| `t`, `f` | Theme and font pickers |
-| `+`, `-` | Bigger or smaller text |
-| `w`, `o`, `i`, `s` | Open an address, back, forward, save the page |
-| `F1`, `?` | Show or hide the key line |
-| `q`, `Esc` | Quit |
-| `Ctrl-C` | Quit |
+| Shallow clone, no build output | 19 MB |
+| `apps/desktop/node_modules` after `npm install` | 65 MB |
+| Built frontend in `apps/desktop/dist` | 984 KB, 24 files |
+| Fresh debug `target` | 1.6 GB |
+| Release `target` with the small profile | 584 MB |
+| `apps/desktop/src-tauri/target` after `cargo check` | 238 MB |
+| Release command line binary | 7.3 MB |
 
-The sidebar hides itself below 80 columns, and the text takes the full width.
-Below 40 columns the layout narrows to one column with a small margin.
+## Tests and checks
 
-### Shelf
-
-The shelf holds the library, the reading position, highlights, notes, bookmarks,
-settings and saved pages. Every subcommand takes `--json` and prints one JSON
-value, so a script can pipe it to `jq`. The global `--shelf <path>` flag points
-at another shelf file.
-
-| Command | What it does |
-| --- | --- |
-| `shelf list [--collection NAME] [--sort added\|title\|last-read]` | List the books |
-| `shelf add <path or URL> [--collection NAME]` | Add a file or a web page |
-| `shelf search <words>` | Find a title, an author, a highlight or a note |
-| `shelf show <id>` | Show one book with its position and mark counts |
-| `shelf remove <id> [--yes]` | Remove a book and its marks |
-| `shelf position <id> [--chapter N] [--block N] [--percent N]` | Read or set the position |
-| `shelf highlight <id> --chapter N --block N --text "..." [--colour NAME]` | Add a highlight |
-| `shelf highlight <id> --list` or `--remove <id>` | List or remove highlights |
-| `shelf note <id> --chapter N --block N --text "..."` or `--list` | Add or list notes |
-| `shelf settings [--set key=value]` | Read or change the settings |
-| `shelf collections` | List the collections |
-| `collection add <name>` or `collection remove <name>` | Make or remove a collection |
-
-## Build and test
+Rust checks, from the repository root:
 
 ```sh
-cargo build --workspace
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-CI runs these checks on Linux and macOS, builds the web view on Linux, and runs
-`cargo check` on the desktop app on both systems. The multi page and image tests
-use local fixtures, and the one test that needs the internet is marked ignored.
+One test in `lumcroft-web` needs the internet and is marked ignored. The other
+tests use local fixtures.
 
-## License
+Desktop frontend, from `apps/desktop`:
 
-MIT. See `LICENSE`.
+```sh
+npm run check
+npm test
+npm run build
+npm run build:web
+```
+
+`npm run build:web` builds the web reader, including the WebAssembly parser
+and the site checks. Worker checks, from `apps/worker`:
+
+```sh
+npm ci
+npm run check
+npm test
+```
+
+The Worker tests use PGlite, a Postgres in WebAssembly, so they need no
+database. `npm run migrate` applies the files in `db/migrations` to a database
+named by `DATABASE_URL`.
+
+CI runs on Linux for every push to `main` and for pull requests. It checks Rust
+formatting, clippy and tests; the desktop frontend check, tests and build; the
+Worker check and tests; the theme CSV and contrast; a secret scan; the web
+build with its first-load budget and site link check; and a desktop `cargo
+check`. The macOS Rust and desktop checks also run when CI is started by hand.
+
+## How to help
+
+Pull requests are welcome. Feedback is welcome too. For a bug or a small
+annoyance, open an issue at
+<https://github.com/NanoGraf31415926535/lumcroft/issues>.
+
+Join the community on Reddit at <https://www.reddit.com/r/Lumcroft>, and try the
+live site at <https://lumcroft.pages.dev>.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

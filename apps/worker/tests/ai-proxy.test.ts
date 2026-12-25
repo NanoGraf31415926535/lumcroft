@@ -1,5 +1,6 @@
-// The AI proxy Worker, tested in-process with a fake Durable Object storage
-// and a mocked Groq endpoint. No network and no real key are used.
+// The AI proxy Worker, tested in-process with a fake Durable Object storage,
+// a mocked Groq endpoint and a mocked Workers AI binding. No network and no
+// real key are used.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -55,6 +56,7 @@ function makeStore(): Store {
 function makeEnv(
   store: Store,
   limits: Record<string, string> = {},
+  aiRun?: (model: string, input: Record<string, unknown>) => Promise<unknown>,
 ): {
   env: Record<string, unknown>;
   limiterCalls: number;
@@ -70,6 +72,7 @@ function makeEnv(
     AI_PROXY_SECRET: proxySecret,
     GROQ_API_KEY: groqKey,
     ALLOWED_ORIGIN,
+    ...(aiRun ? { AI: { run: aiRun } } : {}),
     AI_LIMITER: {
       idFromName: () => "global",
       get: () => ({
@@ -119,6 +122,35 @@ function groqStub(): { calls: { url: string; headers: Record<string, string>; bo
   return { calls };
 }
 
+function groqStatusStub(
+  status: number,
+  body: Record<string, unknown> = { error: { message: "rate limit reached" } },
+): { calls: number } {
+  const counter = { calls: 0 };
+  globalThis.fetch = (async () => {
+    counter.calls += 1;
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  return counter;
+}
+
+function aiStub(answer = "Fallback answer."): {
+  calls: { model: string; input: Record<string, unknown> }[];
+  run: (model: string, input: Record<string, unknown>) => Promise<unknown>;
+} {
+  const calls: { model: string; input: Record<string, unknown> }[] = [];
+  return {
+    calls,
+    async run(model, input) {
+      calls.push({ model, input });
+      return { response: answer };
+    },
+  };
+}
+
 test("the AI proxy rejects callers without the shared secret with 401", async () => {
   const store = makeStore();
   const { env } = makeEnv(store);
@@ -150,6 +182,7 @@ test("the AI proxy allows only the real site origin, and CORS names that origin"
     );
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), ALLOWED_ORIGIN);
+    assert.equal(allowed.headers.get("x-ai-provider"), "groq");
     assert.equal((await allowed.json()).text, "One answer.");
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.url, "https://api.groq.com/openai/v1/chat/completions");
@@ -203,6 +236,71 @@ test("the AI proxy enforces a per-IP limit and a separate daily cap", async () =
     const capped = await askDaily("ip:203.0.113.12");
     assert.equal(capped.status, 429);
     assert.match(String(((await capped.json()) as { error: string }).error), /today/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the AI proxy uses Workers AI when Groq returns 429, a quota error or a 5xx", async () => {
+  const cases: [number, Record<string, unknown>][] = [
+    [429, { error: { message: "rate limit reached" } }],
+    [503, { error: { message: "service unavailable" } }],
+    [403, { error: { message: "quota exceeded" } }],
+  ];
+  for (const [status, body] of cases) {
+    const store = makeStore();
+    const ai = aiStub();
+    const { env } = makeEnv(store, {}, ai.run);
+    groqStatusStub(status, body);
+    try {
+      const response = await proxyWorker.fetch(
+        proxyRequest({ authorization: `Bearer ${proxySecret}` }),
+        env,
+      );
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("x-ai-provider"), "workers-ai");
+      assert.equal(((await response.json()) as { text: string }).text, "Fallback answer.");
+      assert.equal(ai.calls.length, 1);
+      assert.equal(ai.calls[0]?.model, "@cf/meta/llama-3.1-8b-instruct-fast");
+      assert.deepEqual(ai.calls[0]?.input.messages, chatBody().messages);
+      assert.equal(ai.calls[0]?.input.max_tokens, 1000);
+      assert.equal(ai.calls[0]?.input.temperature, 0.7);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+});
+
+test("the AI proxy uses Workers AI when there is no Groq key", async () => {
+  const store = makeStore();
+  const ai = aiStub("Free answer.");
+  const { env } = makeEnv(store, {}, ai.run);
+  delete env.GROQ_API_KEY;
+  const response = await proxyWorker.fetch(
+    proxyRequest({ authorization: `Bearer ${proxySecret}` }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-ai-provider"), "workers-ai");
+  assert.equal(((await response.json()) as { text: string }).text, "Free answer.");
+  assert.equal(ai.calls.length, 1);
+});
+
+test("the AI proxy answers a calm JSON error when both providers fail and exposes no key", async () => {
+  const store = makeStore();
+  const ai = aiStub("");
+  const { env } = makeEnv(store, {}, ai.run);
+  groqStatusStub(429);
+  try {
+    const response = await proxyWorker.fetch(
+      proxyRequest({ authorization: `Bearer ${proxySecret}` }),
+      env,
+    );
+    assert.equal(response.status, 502);
+    const raw = await response.text();
+    assert.match(raw, /taking a short break/i);
+    assert.ok(!raw.includes(groqKey), "the Groq key must not leak");
+    assert.ok(!raw.includes(proxySecret), "the shared secret must not leak");
   } finally {
     globalThis.fetch = realFetch;
   }

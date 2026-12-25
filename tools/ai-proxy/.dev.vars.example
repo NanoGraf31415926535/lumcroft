@@ -1,0 +1,7 @@
+# Copy this file to .dev.vars for local `wrangler dev` in this folder.
+# .dev.vars is local and stays out of git. The names here are empty on purpose.
+#
+# The Workers AI fallback uses the native [ai] binding `AI` in wrangler.toml.
+# It needs no key and has a free daily allocation on the Workers Free plan.
+GROQ_API_KEY=
+AI_PROXY_SECRET=

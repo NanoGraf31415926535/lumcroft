@@ -26,6 +26,8 @@ apps/desktop/public/wasm/
 .env
 .env.*
 !.env.example
+.dev.vars
+!.dev.vars.example
 
 # Logs from a local run. The sample log is a test fixture, so keep it.
 *.log

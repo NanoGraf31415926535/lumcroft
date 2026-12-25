@@ -9,6 +9,9 @@
 const DEFAULT_ALLOWED_ORIGIN = "https://lumcroft.pages.dev";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-20b";
+// Workers AI is the free fallback when Groq is rate limited, out of quota or
+// returns a server error. The native AI binding needs no key.
+const WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_MESSAGE_CHARS = 500_000;
 const MAX_MESSAGES = 40;
@@ -47,6 +50,7 @@ function corsFor(origin, allowedOrigin) {
     "access-control-allow-methods": "POST, OPTIONS",
     "access-control-allow-headers": "authorization, content-type, x-pagefold-client-ip",
     "access-control-max-age": "86400",
+    "access-control-expose-headers": "x-ai-provider",
     vary: "Origin",
   };
 }
@@ -60,6 +64,38 @@ function json(status, body, headers = {}) {
       "cache-control": "no-store",
     },
   });
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function textFrom(data) {
+  if (typeof data?.response === "string" && data.response.trim()) {
+    return data.response.trim();
+  }
+  if (typeof data?.text === "string" && data.text.trim()) {
+    return data.text.trim();
+  }
+  const first = data?.choices?.[0]?.message?.content;
+  return typeof first === "string" ? first.trim() : "";
+}
+
+function isQuotaError(text) {
+  return /quota|insufficient|rate.?limit|too many requests|exceeded/i.test(text);
+}
+
+async function askWorkersAi(ai, input) {
+  try {
+    const data = await ai.run(WORKERS_AI_MODEL, input);
+    return textFrom(data);
+  } catch {
+    return "";
+  }
 }
 
 async function authorized(request, env) {
@@ -223,7 +259,8 @@ export default {
     }
 
     const groqKey = String(env.GROQ_API_KEY ?? "").trim();
-    if (!groqKey) {
+    const ai = env.AI && typeof env.AI.run === "function" ? env.AI : null;
+    if (!groqKey && !ai) {
       return json(503, { error: "The AI service is not set up." }, cors);
     }
 
@@ -267,39 +304,51 @@ export default {
     const temperature = Number.isFinite(Number(body.temperature))
       ? Math.min(2, Math.max(0, Number(body.temperature)))
       : 0.7;
-    let upstream;
-    try {
-      upstream = await fetch(GROQ_URL, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${groqKey}`,
-          "content-type": "application/json",
-          accept: "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages,
-          max_tokens: maxTokens,
-          temperature,
-        }),
-        signal: AbortSignal.timeout(25_000),
-      });
-    } catch {
-      return json(502, { error: "The AI service could not be reached. Try again in a moment." }, cors);
+    const forceFallback = String(env.AI_PROXY_FORCE_FALLBACK ?? "").trim() === "1";
+    const input = { messages, max_tokens: maxTokens, temperature };
+    let fallback = forceFallback || !groqKey;
+    if (!forceFallback && groqKey) {
+      try {
+        const upstream = await fetch(GROQ_URL, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${groqKey}`,
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ model: MODEL, ...input }),
+          signal: AbortSignal.timeout(25_000),
+        });
+        const raw = await upstream.text().catch(() => "");
+        if (upstream.ok) {
+          const text = textFrom(parseJson(raw));
+          if (text) {
+            return json(200, { text }, { ...cors, "x-ai-provider": "groq" });
+          }
+          fallback = true;
+        } else if (upstream.status === 429 || upstream.status >= 500 || isQuotaError(raw)) {
+          fallback = true;
+        } else {
+          return json(
+            upstream.status === 429 ? 429 : 502,
+            { error: "The AI service answered with an error. Try again in a moment." },
+            cors,
+          );
+        }
+      } catch {
+        fallback = true;
+      }
     }
-    if (!upstream.ok) {
-      const status = upstream.status === 429 ? 429 : 502;
-      return json(status, { error: "The AI service answered with an error. Try again in a moment." }, cors);
+    if (fallback && ai) {
+      const text = await askWorkersAi(ai, input);
+      if (text) {
+        return json(200, { text }, { ...cors, "x-ai-provider": "workers-ai" });
+      }
     }
-    const data = await upstream.json().catch(() => null);
-    const text =
-      (typeof data?.text === "string" ? data.text.trim() : "") ||
-      (typeof data?.choices?.[0]?.message?.content === "string"
-        ? data.choices[0].message.content.trim()
-        : "");
-    if (!text) {
-      return json(502, { error: "The AI service answered with no words. Try again in a moment." }, cors);
-    }
-    return json(200, { text }, cors);
+    return json(
+      502,
+      { error: "The AI helper is taking a short break. Try again in a moment." },
+      cors,
+    );
   },
 };

@@ -113,6 +113,10 @@ The site answers at `https://lumcroft.pages.dev`, from the Cloudflare Pages proj
 
 `SITE_ORIGIN` in the workflow is the site address for the Worker variables and the last check. The app pages, `site-info.ts`, the Worker code and the docs carry the same address.
 
+### The reading AI proxy
+
+The reading AI helper calls the AI proxy Worker `artem-ai-proxy`, kept in `tools/ai-proxy`. It tries Groq first with the `GROQ_API_KEY` secret. When Groq is rate limited, out of quota or returns a server error, it falls back to Cloudflare Workers AI with the same prompt and the same JSON answer. The fallback uses the native `[ai]` binding `AI` in `tools/ai-proxy/wrangler.toml`. It needs no key, no card and no new secret; the Workers Free plan gives 10,000 Neurons a day. The model is `@cf/meta/llama-3.1-8b-instruct-fast`. The response header `X-AI-Provider` says which provider answered: `groq` or `workers-ai`. The per-IP limits and the `AI_PROXY_SECRET` check stay as they are. For local work, copy `tools/ai-proxy/.dev.vars.example` to `.dev.vars` and fill it in.
+
 ### The repository secrets and variables
 
 Set these in GitHub: Settings, Secrets and variables, Actions.

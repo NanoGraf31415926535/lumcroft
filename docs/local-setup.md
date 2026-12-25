@@ -5,11 +5,11 @@ The shelf lives in Neon Postgres, and an account with our own sign in owns it. `
 has the account, database and Worker steps. The rest of this guide covers the
 build and the connectors.
 
-The examples use the folder `~/pagefold`. Change the path if your copy lives
+The examples use the folder `~/lumcroft`. Change the path if your copy lives
 somewhere else.
 
 ```sh
-cd ~/pagefold
+cd ~/lumcroft
 ```
 
 ## One command
@@ -71,7 +71,7 @@ output, is under 100 MB.
 From the repository root:
 
 ```sh
-cd ~/Desktop/Work/pagefold
+cd ~/Desktop/Work/lumcroft
 cargo clean
 rm -rf apps/desktop/node_modules
 rm -rf apps/desktop/src-tauri/target
@@ -86,7 +86,7 @@ packages back when you need them.
 A shallow clone has the files and one commit, without the full history:
 
 ```sh
-git clone --depth 1 https://github.com/NanoGraf31415926535/pagefold.git pagefold-small
+git clone --depth 1 https://github.com/NanoGraf31415926535/lumcroft.git lumcroft-small
 ```
 
 The measured shallow clone is 19 MB. Build output is not in git. The
@@ -98,13 +98,13 @@ so a clone never brings them.
 On the Mac, start at your home folder:
 
 ```sh
-du -sh ~/Desktop/Work/pagefold
+du -sh ~/Desktop/Work/lumcroft
 ```
 
 Then look inside the folder:
 
 ```sh
-cd ~/Desktop/Work/pagefold
+cd ~/Desktop/Work/lumcroft
 du -sh *
 du -sh apps/desktop/*
 du -sh apps/desktop/node_modules/*
@@ -117,7 +117,7 @@ same sizes in a window.
 ### Start after a clean
 
 ```sh
-cd ~/Desktop/Work/pagefold/apps/desktop
+cd ~/Desktop/Work/lumcroft/apps/desktop
 npm install
 npm run tauri dev
 ```

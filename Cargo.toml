@@ -18,7 +18,7 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 authors = ["Lumcroft contributors"]
-repository = "https://github.com/NanoGraf31415926535/pagefold"
+repository = "https://github.com/NanoGraf31415926535/lumcroft"
 
 # A small release binary. The dev profile is left at the default so a local
 # build stays fast. This profile is for `cargo build --release` only.

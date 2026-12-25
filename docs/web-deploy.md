@@ -23,8 +23,8 @@ Everything is in `apps/desktop`. The web build shares the same source as the des
 From a fresh clone:
 
 ```sh
-git clone https://github.com/NanoGraf31415926535/pagefold
-cd pagefold/apps/desktop
+git clone https://github.com/NanoGraf31415926535/lumcroft
+cd lumcroft/apps/desktop
 npm ci
 rustup target add wasm32-unknown-unknown
 npm run build:web

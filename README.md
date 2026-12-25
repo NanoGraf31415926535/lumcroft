@@ -18,7 +18,7 @@ Free desktop apps for macOS, Windows and Linux are built in CI on a `v*` tag
 and attached to the GitHub Release. The download page is
 [/download.html](https://lumcroft.pages.dev/download.html) and the latest
 release is
-[GitHub Releases](https://github.com/NanoGraf31415926535/pagefold/releases/latest).
+[GitHub Releases](https://github.com/NanoGraf31415926535/lumcroft/releases/latest).
 
 The apps are unsigned free downloads. No Apple, Microsoft or Google developer
 certificate is used, and there is no App Store or Play Store listing. There is

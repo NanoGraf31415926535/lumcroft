@@ -3,6 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NanoGraf31415926535/lumcroft.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NanoGraf31415926535/lumcroft/issues"
+  },
   "scripts": {
     "dev": "vite",
     "dev:web": "npm run build:wasm && node tools/copy-store-index.mjs && vite --config vite.web.config.ts",

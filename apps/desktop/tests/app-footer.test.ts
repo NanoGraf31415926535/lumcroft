@@ -48,8 +48,8 @@ test("the app footer carries the site footer page links once, in the same words"
       ["About the developer", "/developer.html"],
       ["Contact", "/contact.html"],
       ["Privacy", "/privacy.html"],
-      ["GitHub repository", "https://github.com/NanoGraf31415926535/pagefold"],
-      ["MIT license", "https://github.com/NanoGraf31415926535/pagefold/blob/main/LICENSE"],
+      ["GitHub repository", "https://github.com/NanoGraf31415926535/lumcroft"],
+      ["MIT license", "https://github.com/NanoGraf31415926535/lumcroft/blob/main/LICENSE"],
     ],
   );
   const hrefs = links.map((link) => link.getAttribute("href"));

@@ -4,9 +4,9 @@
 
 export const SITE = {
   origin: "https://lumcroft.pages.dev",
-  github: "https://github.com/NanoGraf31415926535/pagefold",
+  github: "https://github.com/NanoGraf31415926535/lumcroft",
   profile: "https://github.com/NanoGraf31415926535",
-  licence: "https://github.com/NanoGraf31415926535/pagefold/blob/main/LICENSE",
+  licence: "https://github.com/NanoGraf31415926535/lumcroft/blob/main/LICENSE",
   email: "artemsakhnyuk33@gmail.com",
   linkedin: "https://www.linkedin.com/in/artem-sakhniuk-0851b4231/",
   portfolio: "https://nanograf31415926535.github.io/artem-sakhniuk.github.io/",
@@ -17,7 +17,7 @@ export const SITE = {
   developer: "/developer.html",
   whatsNew: "/whats-new.html",
   download: "/download.html",
-  releases: "https://github.com/NanoGraf31415926535/pagefold/releases/latest",
+  releases: "https://github.com/NanoGraf31415926535/lumcroft/releases/latest",
   publisher: "/publisher.html",
   signIn: "/signin.html",
   create: "/signin.html?create=1",

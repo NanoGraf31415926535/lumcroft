@@ -1,7 +1,7 @@
 # Lumcroft security review
 
 Date: 12 December 2026
-Reviewed commit: fb1cd56 (branch main, public repo NanoGraf31415926535/pagefold)
+Reviewed commit: fb1cd56 (branch main, public repo NanoGraf31415926535/lumcroft)
 Scope: crates/lumcroft-core, crates/lumcroft-store, crates/lumcroft-web, crates/lumcroft-cli, apps/desktop (Tauri 2 + iOS).
 Not reviewed: Android. The repo has no Android project. Android rules below are requirements, not findings.
 

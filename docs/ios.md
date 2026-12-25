@@ -62,8 +62,8 @@ brew install cocoapods xcodegen
 
 ```sh
 cd ~
-git clone https://github.com/NanoGraf31415926535/pagefold.git
-cd pagefold/apps/desktop
+git clone https://github.com/NanoGraf31415926535/lumcroft.git
+cd lumcroft/apps/desktop
 npm install
 ```
 
@@ -108,7 +108,7 @@ You do this in Xcode, once.
 
 1. Open Xcode.
 2. Choose **File → Open** and open
-   `pagefold/apps/desktop/src-tauri/gen/apple/Lumcroft.xcodeproj`.
+   `lumcroft/apps/desktop/src-tauri/gen/apple/Lumcroft.xcodeproj`.
 3. Click the **Lumcroft** project in the left column, then the **Lumcroft_iOS**
    target.
 4. Open **Signing & Capabilities**.
@@ -153,7 +153,7 @@ screen.
 From the same folder:
 
 ```sh
-cd ~/pagefold/apps/desktop
+cd ~/lumcroft/apps/desktop
 ```
 
 To develop with live reload:
@@ -180,7 +180,7 @@ The built app is in `src-tauri/target/release/bundle/macos/Lumcroft.app`.
   `cargo tauri icon src-tauri/icons/icon.png`.
 * Xcode says the app icon is missing — run
   `cargo tauri icon src-tauri/icons/icon.png` from
-  `~/pagefold/apps/desktop`.
+  `~/lumcroft/apps/desktop`.
 * A file does not show under **In Lumcroft's folder** — check the ending. The
   reader opens `.txt`, `.md`, `.markdown`, `.html`, `.htm`, `.epub`, `.docx`,
   `.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` and `.bmp`.

@@ -8,9 +8,9 @@
 // them when the request succeeds.
 
 export const RELEASES = {
-  latestPage: "https://github.com/NanoGraf31415926535/pagefold/releases/latest",
-  latestApi: "https://api.github.com/repos/NanoGraf31415926535/pagefold/releases/latest",
-  downloadBase: "https://github.com/NanoGraf31415926535/pagefold/releases/latest/download",
+  latestPage: "https://github.com/NanoGraf31415926535/lumcroft/releases/latest",
+  latestApi: "https://api.github.com/repos/NanoGraf31415926535/lumcroft/releases/latest",
+  downloadBase: "https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download",
   assets: {
     macos: {
       file: "Lumcroft-macOS-universal.dmg",

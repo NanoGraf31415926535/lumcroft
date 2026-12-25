@@ -8,7 +8,7 @@ phone, open the site in a browser.
 ## Where the files are
 
 - Download page: <https://lumcroft.pages.dev/download.html>
-- Latest release: <https://github.com/NanoGraf31415926535/pagefold/releases/latest>
+- Latest release: <https://github.com/NanoGraf31415926535/lumcroft/releases/latest>
 
 | Platform | File | Bundle |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ phone, open the site in a browser.
 | Linux | `Lumcroft-Linux-amd64.deb` | Debian package for amd64 |
 
 Each direct link has the form
-`https://github.com/NanoGraf31415926535/pagefold/releases/latest/download/<file>`.
+`https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/<file>`.
 The download page asks the GitHub API for the live file sizes and falls back to
 the sizes written in `apps/desktop/src/site/releases.ts`.
 

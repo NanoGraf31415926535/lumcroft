@@ -12,12 +12,15 @@ name: Release
 # is created, so a failed build publishes nothing. A shared concurrency group
 # and a tag-exists guard keep two runs from publishing the same version.
 #
-# Each platform builds its own installer:
+# Each platform also builds the lumcroft command line tool, checks that it
+# runs and reads a small test book, and bundles it inside the installer:
 #  - macOS: one universal .dmg (Apple silicon and Intel), ad-hoc signed so
 #    macOS on Apple silicon can start it. It is not Developer ID signed and
-#    not notarized.
-#  - Windows: one NSIS .exe.
-#  - Linux: one AppImage and one .deb.
+#    not notarized. The CLI sits at Lumcroft.app/Contents/Resources/lumcroft.
+#  - Windows: one NSIS .exe. lumcroft.exe sits next to the app and the
+#    installer adds its folder to the user PATH.
+#  - Linux: one AppImage and one .deb. Both carry the CLI at /usr/bin/lumcroft.
+# The three plain CLI binaries are attached to the release as well.
 #
 # The workflow also creates the Tauri updater files and latest.json. Signing
 # uses the TAURI_SIGNING_PRIVATE_KEY repository secret; the matching public key
@@ -174,6 +177,57 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: node tools/release-version.mjs set "$VERSION"
 
+      - name: Build the lumcroft command line tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets apps/desktop/src-tauri/cli
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            cargo build --release -p lumcroft-cli --bin lumcroft --target aarch64-apple-darwin
+            cargo build --release -p lumcroft-cli --bin lumcroft --target x86_64-apple-darwin
+            lipo -create -output apps/desktop/src-tauri/cli/lumcroft \
+              target/aarch64-apple-darwin/release/lumcroft \
+              target/x86_64-apple-darwin/release/lumcroft
+            codesign --force --sign - --timestamp=none apps/desktop/src-tauri/cli/lumcroft
+            chmod +x apps/desktop/src-tauri/cli/lumcroft
+            cp apps/desktop/src-tauri/cli/lumcroft release-assets/Lumcroft-CLI-macOS-universal
+          elif [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cargo build --release -p lumcroft-cli --bin lumcroft
+            cp target/release/lumcroft.exe apps/desktop/src-tauri/cli/lumcroft.exe
+            cp target/release/lumcroft.exe release-assets/Lumcroft-CLI-Windows-x64.exe
+          else
+            cargo build --release -p lumcroft-cli --bin lumcroft
+            chmod +x target/release/lumcroft
+            cp target/release/lumcroft apps/desktop/src-tauri/cli/lumcroft
+            cp target/release/lumcroft release-assets/Lumcroft-CLI-Linux-x86_64
+          fi
+          ls -l release-assets apps/desktop/src-tauri/cli
+
+      - name: Check the lumcroft binary runs and reads a small test book
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.version }}"
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            bin="$PWD/release-assets/Lumcroft-CLI-macOS-universal"
+            archs=$(lipo -archs "$bin")
+            echo "macOS CLI architectures: $archs"
+            case "$archs" in *arm64*) ;; *) echo "::error title=Missing macOS architecture::The CLI has no arm64 slice."; exit 1;; esac
+            case "$archs" in *x86_64*) ;; *) echo "::error title=Missing macOS architecture::The CLI has no x86_64 slice."; exit 1;; esac
+          elif [ "${{ matrix.os }}" = "windows-latest" ]; then
+            bin="$PWD/release-assets/Lumcroft-CLI-Windows-x64.exe"
+          else
+            bin="$PWD/release-assets/Lumcroft-CLI-Linux-x86_64"
+          fi
+          "$bin" --version | grep -F "$version"
+          "$bin" --help >/dev/null
+          tmp=$(mktemp -d)
+          printf 'Lumcroft command line test book.\n\nThis small book proves that the terminal reader starts.\n' > "$tmp/book.txt"
+          out=$("$bin" --shelf "$tmp/shelf.json" read "$tmp/book.txt")
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -F "Lumcroft command line test book" >/dev/null
+          echo "The lumcroft $version binary runs and reads a small test book."
+
       - name: Install the web view packages
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund
@@ -230,6 +284,58 @@ jobs:
           fi
           ls -l release-assets
 
+      - name: Check the installers carry the lumcroft command
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            mountpoint="$tmp/mount"
+            mkdir -p "$mountpoint"
+            hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" release-assets/Lumcroft-macOS-universal.dmg >/dev/null
+            trap 'hdiutil detach "$mountpoint" >/dev/null 2>&1 || true' EXIT
+            cli="$mountpoint/Lumcroft.app/Contents/Resources/lumcroft"
+            if [ ! -x "$cli" ]; then
+              echo "::error title=Missing CLI in macOS app::Lumcroft.app/Contents/Resources/lumcroft was not found or is not executable."
+              exit 1
+            fi
+            archs=$(lipo -archs "$cli")
+            echo "Bundled macOS CLI architectures: $archs"
+            case "$archs" in *arm64*) ;; *) echo "::error title=Missing macOS architecture::The bundled CLI has no arm64 slice."; exit 1;; esac
+            case "$archs" in *x86_64*) ;; *) echo "::error title=Missing macOS architecture::The bundled CLI has no x86_64 slice."; exit 1;; esac
+            "$cli" --help >/dev/null
+          else
+            dpkg-deb -c release-assets/Lumcroft-Linux-amd64.deb | grep -F "./usr/bin/lumcroft" >/dev/null
+            dpkg-deb -x release-assets/Lumcroft-Linux-amd64.deb "$tmp/deb"
+            test -x "$tmp/deb/usr/bin/lumcroft"
+            "$tmp/deb/usr/bin/lumcroft" --help >/dev/null
+            chmod +x release-assets/Lumcroft-Linux-x86_64.AppImage
+            (cd "$tmp" && "$OLDPWD/release-assets/Lumcroft-Linux-x86_64.AppImage" --appimage-extract usr/bin/lumcroft >/dev/null)
+            test -x "$tmp/squashfs-root/usr/bin/lumcroft"
+            "$tmp/squashfs-root/usr/bin/lumcroft" --help >/dev/null
+            echo "The .deb and the AppImage both carry an executable lumcroft."
+          fi
+
+      - name: Check the Windows installer puts lumcroft next to the app and on PATH
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "release-assets/Lumcroft-Windows-x64-setup.exe"
+          $target = Join-Path $env:RUNNER_TEMP "lumcroft-install-test"
+          if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          $p = Start-Process -FilePath $installer -ArgumentList "/S", "/NS", "/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Error "The installer exited with $($p.ExitCode)."; exit 1 }
+          $cli = Join-Path $target "lumcroft.exe"
+          if (-not (Test-Path $cli)) { Write-Error "lumcroft.exe is not next to the app after install."; exit 1 }
+          & $cli --help | Out-Null
+          $appExe = Get-ChildItem $target -Filter *.exe | Where-Object { $_.Name -notin @("lumcroft.exe", "uninstall.exe") } | Select-Object -First 1
+          if (-not $appExe) { Write-Error "The Lumcroft app is not in the install folder."; exit 1 }
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          $found = $userPath -split ';' | Where-Object { $_.TrimEnd('\') -ieq $target.TrimEnd('\') }
+          if (-not $found) { Write-Error "The installer did not add $target to the user PATH."; exit 1 }
+          Write-Host "The Windows installer put lumcroft.exe in $target and added that folder to the user PATH."
+
       - uses: actions/upload-artifact@v4
         with:
           name: lumcroft-${{ matrix.name }}
@@ -264,6 +370,8 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: Check every expected file is present
         shell: bash
         run: |
@@ -276,7 +384,10 @@ jobs:
             Lumcroft-Windows-x64-setup.exe.sig \
             Lumcroft-Linux-x86_64.AppImage \
             Lumcroft-Linux-x86_64.AppImage.sig \
-            Lumcroft-Linux-amd64.deb; do
+            Lumcroft-Linux-amd64.deb \
+            Lumcroft-CLI-macOS-universal \
+            Lumcroft-CLI-Windows-x64.exe \
+            Lumcroft-CLI-Linux-x86_64; do
             if [ ! -s "release-assets/$file" ]; then
               echo "::error title=Incomplete build::Missing release-assets/$file. Nothing was published."
               exit 1
@@ -309,12 +420,19 @@ jobs:
           git config user.name "Artem Sakhniuk"
           git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
           node tools/release-version.mjs set "$VERSION"
+          # Refresh the lock files for the CLI and desktop workspaces, including
+          # the new keyring dependencies, before the release commit.
+          cargo metadata --format-version 1 >/dev/null
+          cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --format-version 1 >/dev/null
           git add \
             apps/desktop/package.json \
             apps/desktop/package-lock.json \
             apps/desktop/src-tauri/tauri.conf.json \
             apps/desktop/src-tauri/Cargo.toml \
-            apps/desktop/src-tauri/Cargo.lock
+            apps/desktop/src-tauri/Cargo.lock \
+            Cargo.toml \
+            Cargo.lock \
+            crates
           if git diff --cached --quiet; then
             echo "::error title=Version not bumped::The version files already say $VERSION. Nothing was published."
             exit 1
@@ -344,7 +462,10 @@ jobs:
               Lumcroft-Windows-x64-setup.exe.sig \
               Lumcroft-Linux-x86_64.AppImage \
               Lumcroft-Linux-x86_64.AppImage.sig \
-              Lumcroft-Linux-amd64.deb; do
+              Lumcroft-Linux-amd64.deb \
+              Lumcroft-CLI-macOS-universal \
+              Lumcroft-CLI-Windows-x64.exe \
+              Lumcroft-CLI-Linux-x86_64; do
               if ! printf '%s\n' "$assets" | grep -Fx "$file" >/dev/null; then
                 echo "::error title=Draft is incomplete::The draft release is missing $file. It stays hidden."
                 exit 1
@@ -363,5 +484,6 @@ jobs:
             echo "- Version: $VERSION"
             echo "- Source commit: ${{ needs.prepare.outputs.source_sha }}"
             echo "- Installers: macOS dmg, Windows exe, Linux AppImage, Linux deb"
+            echo "- Terminal app: bundled in every installer, plus Lumcroft-CLI-macOS-universal, Lumcroft-CLI-Windows-x64.exe and Lumcroft-CLI-Linux-x86_64"
             echo "- Updater: signed packages and latest.json"
           } >> "$GITHUB_STEP_SUMMARY"

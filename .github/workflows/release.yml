@@ -124,7 +124,7 @@ jobs:
         include:
           - name: macOS
             os: macos-latest
-            args: --target universal-apple-darwin --bundles dmg
+            args: --target universal-apple-darwin --bundles app,dmg
             apple_signing: "-"
           - name: Windows
             os: windows-latest
@@ -191,32 +191,42 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          pick() {
-            local found
-            found=$(find "$1" -maxdepth 1 -type f -name "$2" | sort | head -n 1)
-            if [ -z "$found" ]; then
-              echo "::error title=Missing build output::No $2 in $1"
-              exit 1
-            fi
-            printf '%s' "$found"
+          target=apps/desktop/src-tauri/target
+          base=$target/release/bundle
+          find_one() {
+            find "$1" -maxdepth 4 -type f -name "$2" 2>/dev/null | sort | head -n 1 || true
+          }
+          fail() {
+            echo "::error title=Missing build output::$1"
+            find "$target" -maxdepth 6 -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) 2>/dev/null | sort | tr '\n' ' '
+            echo
+            exit 1
           }
           if [ "${{ matrix.os }}" = "macos-latest" ]; then
-            base=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
-            cp "$(pick "$base/dmg" '*.dmg')" release-assets/Lumcroft-macOS-universal.dmg
-            tarball=$(pick "$base/macos" '*.app.tar.gz')
+            mac=$target/universal-apple-darwin
+            dmg=$(find_one "$mac" '*.dmg')
+            tarball=$(find_one "$mac" '*.app.tar.gz')
+            if [ -z "$dmg" ]; then fail "No macOS dmg file was found."; fi
+            if [ -z "$tarball" ]; then fail "No macOS updater archive was found."; fi
+            if [ ! -f "$tarball.sig" ]; then fail "No signature was found for $tarball."; fi
+            cp "$dmg" release-assets/Lumcroft-macOS-universal.dmg
             cp "$tarball" release-assets/Lumcroft-macOS-universal.app.tar.gz
             cp "$tarball.sig" release-assets/Lumcroft-macOS-universal.app.tar.gz.sig
           elif [ "${{ matrix.os }}" = "windows-latest" ]; then
-            base=apps/desktop/src-tauri/target/release/bundle
-            exe=$(pick "$base/nsis" '*-setup.exe')
+            exe=$(find_one "$base/nsis" '*-setup.exe')
+            if [ -z "$exe" ]; then fail "No Windows installer was found."; fi
+            if [ ! -f "$exe.sig" ]; then fail "No signature was found for $exe."; fi
             cp "$exe" release-assets/Lumcroft-Windows-x64-setup.exe
             cp "$exe.sig" release-assets/Lumcroft-Windows-x64-setup.exe.sig
           else
-            base=apps/desktop/src-tauri/target/release/bundle
-            appimage=$(pick "$base/appimage" '*.AppImage')
+            appimage=$(find_one "$base/appimage" '*.AppImage')
+            deb=$(find_one "$base/deb" '*.deb')
+            if [ -z "$appimage" ]; then fail "No Linux AppImage was found."; fi
+            if [ -z "$deb" ]; then fail "No Linux deb package was found."; fi
+            if [ ! -f "$appimage.sig" ]; then fail "No signature was found for $appimage."; fi
             cp "$appimage" release-assets/Lumcroft-Linux-x86_64.AppImage
             cp "$appimage.sig" release-assets/Lumcroft-Linux-x86_64.AppImage.sig
-            cp "$(pick "$base/deb" '*.deb')" release-assets/Lumcroft-Linux-amd64.deb
+            cp "$deb" release-assets/Lumcroft-Linux-amd64.deb
           fi
           ls -l release-assets
 

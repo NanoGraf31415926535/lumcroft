@@ -56,6 +56,7 @@ the steps below show how to open the app safely.
 | --- | --- | --- |
 | macOS | `Lumcroft-macOS-universal.dmg` | Open the .dmg, drag Lumcroft to Applications, then Control-click Lumcroft in Applications and choose Open. If the dialog has no Open button, open System Settings, then Privacy & Security, and choose Open Anyway. The app is universal: Apple silicon and Intel. |
 | Windows | `Lumcroft-Windows-x64-setup.exe` | Run the installer. If Microsoft Defender SmartScreen appears, click More info, then Run anyway. It is for 64-bit Windows 10 and 11. |
+| Windows | `Lumcroft-Windows-X64-portable.zip` | No install needed: unzip it and run `Lumcroft.exe`. |
 | Linux | `Lumcroft-Linux-x86_64.AppImage` | Make it executable with `chmod +x Lumcroft-Linux-x86_64.AppImage`, then run it. |
 | Linux | `Lumcroft-Linux-amd64.deb` | Run `sudo apt install ./Lumcroft-Linux-amd64.deb`, or open the file with your package manager. |
 
@@ -115,10 +116,11 @@ email. [docs/accounts.md](docs/accounts.md) has the account and database setup.
 
 Releases are automatic. A push to `main` runs CI. When a push changes desktop
 app inputs, the Release workflow runs after CI is green and builds a new patch
-version: a macOS universal disk image, a Windows installer, a Linux AppImage and
-`.deb`, the `lumcroft` CLI inside every installer, and the three plain CLI
-binaries. It then commits the version bump, tags the release and publishes the
-GitHub Release with the signed updater files and `latest.json`.
+version: a macOS universal disk image, a Windows installer and a portable
+Windows zip, a Linux AppImage and `.deb`, the `lumcroft` CLI inside every
+installer, and the three plain CLI binaries. It then commits the version bump,
+tags the release and publishes the GitHub Release with the signed updater files
+and `latest.json`.
 
 Changes to docs, the website, the Worker or helper tools do not bump the app
 version. The desktop app checks for updates on launch and from its menu, shows

@@ -20,7 +20,7 @@ const footer = [
   "These installers are unsigned free downloads. No Apple, Microsoft or Google developer certificate was used, and there is no app store listing.",
   "",
   "- macOS: open the .dmg, drag Lumcroft to Applications, then right-click the app and choose Open the first time.",
-  "- Windows: run the .exe. If SmartScreen appears, click More info, then Run anyway.",
+  "- Windows: run the .exe installer. If SmartScreen appears, click More info, then Run anyway. Or download Lumcroft-Windows-X64-portable.zip, unzip it and run Lumcroft.exe without installing.",
   "- Linux: make the AppImage executable and run it, or install the .deb with your package manager.",
   "",
   "The app uses the same Lumcroft account, Worker and shelf as the website.",

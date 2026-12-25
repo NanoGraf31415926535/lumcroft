@@ -14,6 +14,7 @@ phone, open the site in a browser.
 | --- | --- | --- |
 | macOS | `Lumcroft-macOS-universal.dmg` | Universal .dmg for Apple silicon and Intel, app id `dev.lumcroft.app` |
 | Windows | `Lumcroft-Windows-x64-setup.exe` | NSIS .exe installer for 64-bit Windows 10 and 11 |
+| Windows | `Lumcroft-Windows-X64-portable.zip` | Portable zip with the bare `Lumcroft.exe`; no installation, unzip and run |
 | Linux | `Lumcroft-Linux-x86_64.AppImage` | Portable AppImage for x86_64 |
 | Linux | `Lumcroft-Linux-amd64.deb` | Debian package for amd64 |
 | macOS | `Lumcroft-CLI-macOS-universal` | Plain CLI binary for Apple silicon and Intel |
@@ -49,8 +50,8 @@ checking `lumcroft.exe` next to the app and its folder on the user PATH.
 
 The workflow builds macOS, Windows and Linux installers first, then bumps the
 version files, commits and tags the release, and publishes the GitHub Release
-with the four installers, the three plain CLI binaries, the signed updater
-files and `latest.json`. A failed build or a missing CLI publishes nothing. A shared concurrency group and a tag-exists
+with the four installers, the Windows portable zip, the three plain CLI binaries,
+the signed updater files and `latest.json`. A failed build or a missing CLI publishes nothing. A shared concurrency group and a tag-exists
 check stop two runs from publishing the same version. Release notes come from
 the commit subjects since the last tag.
 
@@ -128,6 +129,9 @@ then Privacy & Security, and choose Open Anyway for Lumcroft.
 1. Run the .exe file you downloaded.
 2. If Microsoft Defender SmartScreen appears, click More info.
 3. Click Run anyway.
+
+Or use the portable zip: unzip `Lumcroft-Windows-X64-portable.zip` and run
+`Lumcroft.exe`. No installation is needed.
 
 ### Linux
 

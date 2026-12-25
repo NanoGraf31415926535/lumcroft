@@ -160,8 +160,15 @@ export function downloadPage(): HTMLElement {
     card(
       "Windows",
       "For Windows 10 and Windows 11, 64-bit.",
-      [downloadLink("windows", "Download for Windows")],
-      [sizeLine("windows", "64-bit · .exe")],
+      [
+        downloadLink("windows", "Download for Windows"),
+        downloadLink("windowsPortable", "Download portable zip", true),
+      ],
+      [
+        sizeLine("windows", "64-bit · .exe"),
+        sizeLine("windowsPortable", "Portable · .zip"),
+        el("p", "download-meta", "The portable zip needs no installation: unzip it and run Lumcroft.exe."),
+      ],
       [
         "Run the .exe file you downloaded.",
         "If Microsoft Defender SmartScreen appears, click More info.",

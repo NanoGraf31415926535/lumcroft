@@ -1,10 +1,16 @@
 name: Release
 
-# Build the desktop apps for one tag and attach them to a GitHub Release.
+# Build the desktop apps and publish a GitHub Release with signed updater
+# packages. It runs after CI is green on a push to main, and it still accepts a
+# manual v* tag push.
 #
-# The trigger is a tag that starts with v, for example v0.1.0. The workflow
-# uses the built-in GITHUB_TOKEN only. No Apple, Microsoft or other secret is
-# needed: the apps are unsigned free downloads.
+# On an automatic run, commits since the last v* tag are checked first. Only
+# changes to desktop app inputs bump the patch version and release; website-only
+# pages, docs, tests, the Worker and helper tools leave the app version alone.
+#
+# Builds for all three systems finish before the version commit, tag or release
+# is created, so a failed build publishes nothing. A shared concurrency group
+# and a tag-exists guard keep two runs from publishing the same version.
 #
 # Each platform builds its own installer:
 #  - macOS: one universal .dmg (Apple silicon and Intel), ad-hoc signed so
@@ -13,11 +19,16 @@ name: Release
 #  - Windows: one NSIS .exe.
 #  - Linux: one AppImage and one .deb.
 #
-# The files are uploaded as workflow artifacts, renamed to stable names, and
-# attached to the release for the tag. The site links to
-# /releases/latest/download/<stable name>.
+# The workflow also creates the Tauri updater files and latest.json. Signing
+# uses the TAURI_SIGNING_PRIVATE_KEY repository secret; the matching public key
+# is in apps/desktop/src-tauri/tauri.conf.json. The release itself uses the
+# built-in GITHUB_TOKEN.
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   push:
     tags:
       - "v*"
@@ -26,12 +37,86 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: prepare the release
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      base_tag: ${{ steps.plan.outputs.base_tag }}
+      source_sha: ${{ steps.plan.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Fetch the release tags
+        run: git fetch --tags --force origin
+
+      - name: Plan the release
+        id: plan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          TAG_REF: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          args=(--source "$SOURCE_SHA" --out release-meta.json --github-output "$GITHUB_OUTPUT")
+          if [ "$EVENT_NAME" = "push" ]; then
+            args+=(--tag "$TAG_REF")
+          fi
+          node tools/release-plan.mjs "${args[@]}"
+
+      - name: Write the release plan summary
+        shell: bash
+        env:
+          SHOULD_RELEASE: ${{ steps.plan.outputs.should_release }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          BASE_TAG: ${{ steps.plan.outputs.base_tag }}
+          SOURCE_SHA: ${{ steps.plan.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$SHOULD_RELEASE" = "true" ]; then
+            {
+              echo "## Release plan"
+              echo ""
+              echo "- Tag: $TAG"
+              echo "- Version: $VERSION"
+              echo "- Based on: ${BASE_TAG:-the first release}"
+              echo "- Source commit: $SOURCE_SHA"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Release skipped"
+              echo ""
+              echo "No desktop app inputs changed since ${BASE_TAG:-the first release}."
+              echo "Website-only, docs, tests, Worker and workflow changes do not bump the app version."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-meta
+          path: release-meta.json
+          if-no-files-found: error
+
   build:
     name: build (${{ matrix.name }})
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -51,6 +136,8 @@ jobs:
             apple_signing: ""
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
 
       - name: Install Linux packages
         if: matrix.os == 'ubuntu-latest'
@@ -80,6 +167,11 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
+      - name: Set the release version in this build
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node tools/release-version.mjs set "$VERSION"
+
       - name: Install the web view packages
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund
@@ -91,20 +183,40 @@ jobs:
           # An empty value leaves the platform default. On macOS "-" is the
           # ad-hoc identity: the app has no Apple certificate.
           APPLE_SIGNING_IDENTITY: ${{ matrix.apple_signing }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npx tauri build ${{ matrix.args }}
 
-      - name: Collect the installer under a stable name
+      - name: Collect the installer and updater files under stable names
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-assets
+          pick() {
+            local found
+            found=$(find "$1" -maxdepth 1 -type f -name "$2" | sort | head -n 1)
+            if [ -z "$found" ]; then
+              echo "::error title=Missing build output::No $2 in $1"
+              exit 1
+            fi
+            printf '%s' "$found"
+          }
           if [ "${{ matrix.os }}" = "macos-latest" ]; then
-            cp apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg release-assets/Lumcroft-macOS-universal.dmg
+            base=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+            cp "$(pick "$base/dmg" '*.dmg')" release-assets/Lumcroft-macOS-universal.dmg
+            tarball=$(pick "$base/macos" '*.app.tar.gz')
+            cp "$tarball" release-assets/Lumcroft-macOS-universal.app.tar.gz
+            cp "$tarball.sig" release-assets/Lumcroft-macOS-universal.app.tar.gz.sig
           elif [ "${{ matrix.os }}" = "windows-latest" ]; then
-            cp apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/Lumcroft-Windows-x64-setup.exe
+            base=apps/desktop/src-tauri/target/release/bundle
+            exe=$(pick "$base/nsis" '*-setup.exe')
+            cp "$exe" release-assets/Lumcroft-Windows-x64-setup.exe
+            cp "$exe.sig" release-assets/Lumcroft-Windows-x64-setup.exe.sig
           else
-            cp apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage release-assets/Lumcroft-Linux-x86_64.AppImage
-            cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb release-assets/Lumcroft-Linux-amd64.deb
+            base=apps/desktop/src-tauri/target/release/bundle
+            appimage=$(pick "$base/appimage" '*.AppImage')
+            cp "$appimage" release-assets/Lumcroft-Linux-x86_64.AppImage
+            cp "$appimage.sig" release-assets/Lumcroft-Linux-x86_64.AppImage.sig
+            cp "$(pick "$base/deb" '*.deb')" release-assets/Lumcroft-Linux-amd64.deb
           fi
           ls -l release-assets
 
@@ -115,37 +227,133 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: attach the installers to the release
-    needs: build
+    name: publish the signed release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+          fetch-depth: 0
+
+      - name: Fetch the release tags
+        run: git fetch --tags --force origin
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-meta
+          path: meta
+
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Create the release and upload the files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+      - name: Check every expected file is present
+        shell: bash
         run: |
           set -euo pipefail
+          for file in \
+            Lumcroft-macOS-universal.dmg \
+            Lumcroft-macOS-universal.app.tar.gz \
+            Lumcroft-macOS-universal.app.tar.gz.sig \
+            Lumcroft-Windows-x64-setup.exe \
+            Lumcroft-Windows-x64-setup.exe.sig \
+            Lumcroft-Linux-x86_64.AppImage \
+            Lumcroft-Linux-x86_64.AppImage.sig \
+            Lumcroft-Linux-amd64.deb; do
+            if [ ! -s "release-assets/$file" ]; then
+              echo "::error title=Incomplete build::Missing release-assets/$file. Nothing was published."
+              exit 1
+            fi
+          done
           ls -l release-assets
-          notes=$(cat <<'EOF'
-          Lumcroft desktop apps for macOS, Windows and Linux.
 
-          These installers are unsigned free downloads. No Apple, Microsoft or Google developer certificate was used, and there is no app store listing.
+      - name: Write the updater manifest and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/latest-json.mjs \
+            --meta meta/release-meta.json \
+            --assets release-assets \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
+            --out release-assets/latest.json
+          node tools/release-notes.mjs --meta meta/release-meta.json --out release-notes.md
+          node -e "const m=require('./release-assets/latest.json'); if(!m.version||!m.platforms['darwin-aarch64']||!m.platforms['windows-x86_64']||!m.platforms['linux-x86_64']) process.exit(1)"
+          cat release-notes.md
 
-          - macOS: open the .dmg, drag Lumcroft to Applications, then right-click the app and choose Open the first time.
-          - Windows: run the .exe. If SmartScreen appears, click More info, then Run anyway.
-          - Linux: make the AppImage executable and run it, or install the .deb with your package manager.
+      - name: Bump, commit and tag the automatic release
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error title=Version already published::Tag $TAG already exists. Nothing was published."
+            exit 1
+          fi
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          node tools/release-version.mjs set "$VERSION"
+          git add \
+            apps/desktop/package.json \
+            apps/desktop/package-lock.json \
+            apps/desktop/src-tauri/tauri.conf.json \
+            apps/desktop/src-tauri/Cargo.toml \
+            apps/desktop/src-tauri/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "::error title=Version not bumped::The version files already say $VERSION. Nothing was published."
+            exit 1
+          fi
+          git commit -m "Release $TAG"
+          # Fast-forward only: if main moved while the builds ran, stop before
+          # any tag or release is created.
+          git push origin HEAD:main
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
 
-          The app uses the same Lumcroft account, Worker and shelf as the website.
-          EOF
-          )
+      - name: Publish the release only after every asset is attached
+        shell: bash
+        run: |
+          set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber --repo "$repo"
+            gh release edit "$TAG" --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft=false
           else
-            gh release create "$TAG" --repo "$repo" --title "Lumcroft $TAG" --notes "$notes" release-assets/*
+            gh release create "$TAG" release-assets/* --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft
+            assets=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
+            for file in \
+              latest.json \
+              Lumcroft-macOS-universal.dmg \
+              Lumcroft-macOS-universal.app.tar.gz \
+              Lumcroft-macOS-universal.app.tar.gz.sig \
+              Lumcroft-Windows-x64-setup.exe \
+              Lumcroft-Windows-x64-setup.exe.sig \
+              Lumcroft-Linux-x86_64.AppImage \
+              Lumcroft-Linux-x86_64.AppImage.sig \
+              Lumcroft-Linux-amd64.deb; do
+              if ! printf '%s\n' "$assets" | grep -Fx "$file" >/dev/null; then
+                echo "::error title=Draft is incomplete::The draft release is missing $file. It stays hidden."
+                exit 1
+              fi
+            done
+            gh release edit "$TAG" --repo "$repo" --draft=false
           fi
+          echo "Published $TAG with all installers, signatures and latest.json."
+
+      - name: Say what was released
+        if: success()
+        run: |
+          {
+            echo "## Lumcroft release $TAG"
+            echo ""
+            echo "- Version: $VERSION"
+            echo "- Source commit: ${{ needs.prepare.outputs.source_sha }}"
+            echo "- Installers: macOS dmg, Windows exe, Linux AppImage, Linux deb"
+            echo "- Updater: signed packages and latest.json"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -141,6 +141,7 @@ jobs:
 
       - name: Install Linux packages
         if: matrix.os == 'ubuntu-latest'
+        shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -168,6 +169,7 @@ jobs:
           cache-dependency-path: apps/desktop/package-lock.json
 
       - name: Set the release version in this build
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: node tools/release-version.mjs set "$VERSION"
@@ -180,8 +182,6 @@ jobs:
         working-directory: apps/desktop
         env:
           CI: "true"
-          # An empty value leaves the platform default. On macOS "-" is the
-          # ad-hoc identity: the app has no Apple certificate.
           APPLE_SIGNING_IDENTITY: ${{ matrix.apple_signing }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npx tauri build ${{ matrix.args }}
@@ -310,8 +310,6 @@ jobs:
             exit 1
           fi
           git commit -m "Release $TAG"
-          # Fast-forward only: if main moved while the builds ran, stop before
-          # any tag or release is created.
           git push origin HEAD:main
           git tag "$TAG"
           git push origin "refs/tags/$TAG"

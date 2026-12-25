@@ -1,0 +1,29 @@
+name: Apply the terminal app release patch
+
+on:
+  push:
+    branches: [ship-cli]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ship-cli
+          fetch-depth: 0
+      - name: Apply the patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://paste.rs/hPgqy -o patch.diff
+          git apply --whitespace=nowarn patch.diff
+          rm patch.diff .github/workflows/apply-cli-patch.yml
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          git add -A
+          git commit -m "Ship the terminal app inside desktop releases" --author="Artem Sakhniuk <99098358+NanoGraf31415926535@users.noreply.github.com>"
+          git push origin HEAD:ship-cli

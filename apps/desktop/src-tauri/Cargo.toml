@@ -1,7 +1,7 @@
 [package]
 name = "lumcroft-desktop"
 description = "Lumcroft desktop reader"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/NanoGraf31415926535/lumcroft"

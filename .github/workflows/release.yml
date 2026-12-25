@@ -306,13 +306,28 @@ jobs:
             case "$archs" in *x86_64*) ;; *) echo "::error title=Missing macOS architecture::The bundled CLI has no x86_64 slice."; exit 1;; esac
             "$cli" --help >/dev/null
           else
-            dpkg-deb -c release-assets/Lumcroft-Linux-amd64.deb | grep -F "./usr/bin/lumcroft" >/dev/null
+            deb_listing=$(dpkg-deb -c release-assets/Lumcroft-Linux-amd64.deb)
+            if ! grep -F "./usr/bin/lumcroft" <<<"$deb_listing" >/dev/null; then
+              echo "::error title=Missing CLI in Linux deb::The .deb does not contain /usr/bin/lumcroft."
+              grep -E 'usr/bin|lumcroft' <<<"$deb_listing" | head -n 20 || true
+              exit 1
+            fi
             dpkg-deb -x release-assets/Lumcroft-Linux-amd64.deb "$tmp/deb"
-            test -x "$tmp/deb/usr/bin/lumcroft"
+            if [ ! -x "$tmp/deb/usr/bin/lumcroft" ]; then
+              echo "::error title=Linux deb CLI is not executable::/usr/bin/lumcroft in the .deb is missing or has no executable bit."
+              ls -l "$tmp/deb/usr/bin/lumcroft" 2>&1 || true
+              exit 1
+            fi
             "$tmp/deb/usr/bin/lumcroft" --help >/dev/null
+            echo "The .deb carries an executable lumcroft."
             chmod +x release-assets/Lumcroft-Linux-x86_64.AppImage
-            (cd "$tmp" && "$OLDPWD/release-assets/Lumcroft-Linux-x86_64.AppImage" --appimage-extract usr/bin/lumcroft >/dev/null)
-            test -x "$tmp/squashfs-root/usr/bin/lumcroft"
+            (cd "$tmp" && "$OLDPWD/release-assets/Lumcroft-Linux-x86_64.AppImage" --appimage-extract >/dev/null)
+            if [ ! -x "$tmp/squashfs-root/usr/bin/lumcroft" ]; then
+              echo "::error title=Missing or non-executable CLI in AppImage::The AppImage does not carry an executable /usr/bin/lumcroft."
+              find "$tmp/squashfs-root" -maxdepth 5 \( -name lumcroft -o -path '*usr/bin*' \) 2>/dev/null | head -n 30 || true
+              ls -l "$tmp/squashfs-root/usr/bin/lumcroft" 2>&1 || true
+              exit 1
+            fi
             "$tmp/squashfs-root/usr/bin/lumcroft" --help >/dev/null
             echo "The .deb and the AppImage both carry an executable lumcroft."
           fi

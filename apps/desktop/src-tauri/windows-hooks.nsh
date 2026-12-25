@@ -3,7 +3,7 @@
 ; The uninstaller removes the folder again unless this is an in-place update.
 
 ${StrStr}
-${StrRep}
+${UnStrRep}
 
 !macro NSIS_HOOK_POSTINSTALL
   ReadRegStr $0 HKCU "Environment" "Path"
@@ -21,8 +21,8 @@ ${StrRep}
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
     ReadRegStr $0 HKCU "Environment" "Path"
-    ${StrRep} $1 "$0" ";$INSTDIR" ""
-    ${StrRep} $2 "$1" "$INSTDIR;" ""
+    ${UnStrRep} $1 "$0" ";$INSTDIR" ""
+    ${UnStrRep} $2 "$1" "$INSTDIR;" ""
     ${If} $2 == "$INSTDIR"
       StrCpy $2 ""
     ${EndIf}

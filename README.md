@@ -26,7 +26,7 @@ database tables still use the old name.
 - Uses an account with email sign in. Your shelf lives in Neon Postgres under
   your account.
 - Has Ask AI, a reading helper that answers questions about the book you have
-  open. The panel sends only the passage or question you give it.
+  open. It never sees your whole library.
 - Translates a book into 16 languages, including English, Ukrainian and German,
   and translates the interface too.
 - Shows reading stats: minutes read, pages turned, books finished, your current

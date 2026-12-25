@@ -196,6 +196,64 @@ export function downloadPage(): HTMLElement {
 
   page.append(grid);
 
+  const cli = el("section", "site-card download-cli");
+  cli.append(
+    el("h2", "download-platform", "The terminal app comes with the app"),
+    el(
+      "p",
+      "download-summary",
+      "Installing Lumcroft also installs the lumcroft command line tool. It uses the same Lumcroft account and shelf as the desktop app and the web reader: sign in once in the app, then run lumcroft in a terminal. A reading position or a mark made in one shows in the other.",
+    ),
+  );
+  const cliGrid = el("div", "download-cli-grid");
+
+  const macCli = el("div", "download-cli-item");
+  macCli.append(
+    el("h3", "download-cli-name", "macOS"),
+    el("pre", "download-command", "lumcroft read book.epub\nlumcroft shelf list"),
+    el(
+      "p",
+      "download-meta",
+      "The tool is inside the app at /Applications/Lumcroft.app/Contents/Resources/lumcroft. To put it on your PATH, run ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft in Terminal. The app and the tool are unsigned: press and hold Control, click Lumcroft in Applications, and choose Open. If macOS blocks lumcroft, open System Settings, then Privacy and Security, and choose Open Anyway for lumcroft.",
+    ),
+    downloadLink("cliMacos", "Download the macOS CLI", true),
+  );
+
+  const winCli = el("div", "download-cli-item");
+  winCli.append(
+    el("h3", "download-cli-name", "Windows"),
+    el("pre", "download-command", "lumcroft read book.epub\nlumcroft shelf list"),
+    el(
+      "p",
+      "download-meta",
+      "The installer puts lumcroft.exe next to Lumcroft and adds that folder to your PATH. Open a new terminal, then run the command.",
+    ),
+    downloadLink("cliWindows", "Download the Windows CLI", true),
+  );
+
+  const linuxCli = el("div", "download-cli-item");
+  linuxCli.append(
+    el("h3", "download-cli-name", "Linux"),
+    el("pre", "download-command", "lumcroft read book.epub\nlumcroft shelf list"),
+    el(
+      "p",
+      "download-meta",
+      "The .deb installs lumcroft at /usr/bin/lumcroft, so it is on your PATH. The AppImage carries it too: run ./Lumcroft-Linux-x86_64.AppImage --appimage-extract, then ./squashfs-root/usr/bin/lumcroft read book.epub.",
+    ),
+    downloadLink("cliLinux", "Download the Linux CLI", true),
+  );
+
+  cliGrid.append(macCli, winCli, linuxCli);
+  cli.append(
+    cliGrid,
+    el(
+      "p",
+      "download-tip",
+      "The Help page inside the app has a Command line tool topic with the same commands and the Gatekeeper step.",
+    ),
+  );
+  page.append(cli);
+
   const more = el("p", "download-more");
   const releaseLink = el("a", undefined, "All releases, file sizes and older versions on GitHub");
   releaseLink.href = RELEASES.latestPage;

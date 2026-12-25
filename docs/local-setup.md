@@ -223,6 +223,12 @@ With no file, `read` shows the shelf as a list:
 cargo run -p lumcroft-cli -- read
 ```
 
+The installed desktop app also brings a `lumcroft` command. On macOS it sits
+at `/Applications/Lumcroft.app/Contents/Resources/lumcroft`; run
+`ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft`
+to put it on your PATH. On Windows the installer adds the app folder to your
+PATH, and the Linux `.deb` installs `/usr/bin/lumcroft`.
+
 ## Where the shelf lives
 
 The shelf lives in Neon Postgres, in one account. One user id owns every
@@ -231,9 +237,12 @@ ratings, reading sessions, saved pages and settings. The measures are in
 `docs/accounts.md`.
 
 The web app signs in with an email and a password, and from then on the account
-is the user id of the session cookie. The desktop window still opens the old
-sign in link until its own piece lands. The terminal has no sign in of its own: it acts for the
-account named in `PAGEFOLD_USER_ID`.
+is the user id of the session cookie. The desktop window signs in with the same
+email and password and keeps the session token in the system keychain. The
+installed `lumcroft` reads the same keychain entry and calls the same Worker
+shelf, so the app, the terminal and the web reader share one shelf. From a
+source checkout without a signed in app, the terminal acts for the account
+named in `PAGEFOLD_USER_ID` (with `DATABASE_URL`) or for `--shelf <path>`.
 
 There is no local fallback any more. With no account the app shows the sign in
 screen and nothing else; with no `DATABASE_URL`, or a database that does not

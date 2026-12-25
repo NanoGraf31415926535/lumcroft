@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use lumcroft_core::detect::{self, Format};
 use lumcroft_core::parse_path;
-use lumcroft_shelf::Shelf;
+use lumcroft_shelf::{Shelf, ShelfError};
 
 use crate::{manual_cmd, read_cmd, shelf_cmd, web_cmd};
 
@@ -131,11 +131,36 @@ fn run(cli: Cli) -> Result<(), String> {
     Ok(())
 }
 
-/// Open the shelf file that the flags name, or the one in the data folder.
+/// Open the shelf file that the flags name, or the shelf of the signed in
+/// account.
+///
+/// The installed app keeps its account in the system keychain. The terminal
+/// reads the same entry and reaches the same Worker shelf as the desktop app
+/// and the web reader. Without a signed in account, the development database
+/// (`DATABASE_URL` and `PAGEFOLD_USER_ID`) still works. `--shelf <path>`
+/// always opens one shelf file on purpose.
 fn open_shelf(path: Option<&Path>) -> Result<Shelf, String> {
-    match path {
-        Some(path) => Shelf::open(path).map_err(|error| error.to_string()),
-        None => Shelf::open_default().map_err(|error| error.to_string()),
+    if let Some(path) = path {
+        return Shelf::open(path).map_err(|error| error.to_string());
+    }
+    let folder = Shelf::data_dir().ok_or_else(|| {
+        "Lumcroft cannot find the folder for your shelf on this computer".to_string()
+    })?;
+    if let Some(account) = lumcroft_account::keychain_account() {
+        let token = account.token()?;
+        return Shelf::remote(
+            &lumcroft_account::api_url(),
+            token,
+            folder.join(lumcroft_shelf::SHELF_FILE),
+        )
+        .map_err(|error| format!("cannot open your Lumcroft account shelf: {error}"));
+    }
+    match Shelf::open_default() {
+        Ok(shelf) => Ok(shelf),
+        Err(ShelfError::NotSignedIn) | Err(ShelfError::NoDatabase) => Err(
+            "no Lumcroft account is signed in on this computer; sign in in the Lumcroft desktop app to share its shelf, set DATABASE_URL and PAGEFOLD_USER_ID for a database, or pass --shelf <path> for a shelf file".to_string(),
+        ),
+        Err(error) => Err(error.to_string()),
     }
 }
 

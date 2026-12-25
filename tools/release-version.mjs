@@ -5,7 +5,7 @@
 //   node tools/release-version.mjs next v0.1.0
 //   node tools/release-version.mjs set 0.1.1
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,6 +64,45 @@ function setVersion(version, root = process.cwd()) {
     /(\[\[package\]\]\r?\nname = "lumcroft-desktop"\r?\nversion = ")[^"]+(")/,
     `$1${version}$2`,
   );
+
+  // The command line tool shares the workspace version with the app. Keep the
+  // root workspace, the local crate dependencies and the root lock in step, so
+  // `lumcroft --version` names the same release as the installer.
+  replaceOne(
+    resolve(root, "Cargo.toml"),
+    /(\[workspace\.package\][\s\S]*?\r?\nversion\s*=\s*")[^"]+(")/,
+    `$1${version}$2`,
+  );
+  replaceEvery(
+    resolve(root, "Cargo.lock"),
+    /(\[\[package\]\]\r?\nname = "lumcroft-[a-z-]+"\r?\nversion = ")[^"]+(")/g,
+    `$1${version}$2`,
+  );
+  const crates = resolve(root, "crates");
+  if (existsSync(crates)) {
+    for (const name of readdirSync(crates)) {
+      const manifest = resolve(crates, name, "Cargo.toml");
+      if (!existsSync(manifest)) {
+        continue;
+      }
+      const before = readFileSync(manifest, "utf8");
+      const after = before.replace(
+        /^((?:lumcroft-[a-z-]+)\s*=\s*\{[^\n]*?version\s*=\s*")[^"]+(")/gm,
+        `$1${version}$2`,
+      );
+      if (after !== before) {
+        writeFileSync(manifest, after);
+      }
+    }
+  }
+}
+
+function replaceEvery(file, pattern, replacement) {
+  const before = readFileSync(file, "utf8");
+  if (!before.match(pattern)) {
+    throw new Error(`Could not find the version in ${file}`);
+  }
+  writeFileSync(file, before.replace(pattern, replacement));
 }
 
 function isMainModule() {

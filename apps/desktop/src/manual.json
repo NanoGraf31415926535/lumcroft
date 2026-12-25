@@ -462,6 +462,21 @@
         "If a book cannot open, choose Back to the library or Open another file, then pick an EPUB or PDF that opens.",
         "If a browser page has no main text, choose Show plain page; choose Hide plain page to go back. For a folder book, check the folder is still on this Mac and choose Refresh."
       ]
+    },
+    {
+      "id": "command-line",
+      "title": "Command line tool",
+      "why": "The desktop app comes with the terminal reader. It uses the same Lumcroft account and shelf as the app and the web reader, so a position or a mark made in one shows in the other. Sign in in the app once before you use lumcroft.",
+      "go": {
+        "label": "Open Library",
+        "page": "library"
+      },
+      "steps": [
+        "macOS: the tool is inside the app at /Applications/Lumcroft.app/Contents/Resources/lumcroft. To put lumcroft on your PATH, run ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft. The app and the tool are unsigned: press and hold Control, click Lumcroft in Applications, and choose Open. If macOS blocks lumcroft, open System Settings, then Privacy and Security, and choose Open Anyway for lumcroft.",
+        "Windows: the installer puts lumcroft.exe next to Lumcroft and adds that folder to your PATH. Open a new terminal and run lumcroft read book.epub, or run lumcroft shelf list to see your shelf.",
+        "Linux: the .deb installs lumcroft at /usr/bin/lumcroft, so run lumcroft read book.epub in a terminal. The AppImage carries it too: run ./Lumcroft-Linux-x86_64.AppImage --appimage-extract, then ./squashfs-root/usr/bin/lumcroft read book.epub.",
+        "Run lumcroft --help for every command, or lumcroft help for the manual topics. The terminal uses the same signed in account and shelf as the app and the web reader."
+      ]
     }
   ],
   "failures": [

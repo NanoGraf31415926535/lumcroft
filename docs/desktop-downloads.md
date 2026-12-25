@@ -16,6 +16,9 @@ phone, open the site in a browser.
 | Windows | `Lumcroft-Windows-x64-setup.exe` | NSIS .exe installer for 64-bit Windows 10 and 11 |
 | Linux | `Lumcroft-Linux-x86_64.AppImage` | Portable AppImage for x86_64 |
 | Linux | `Lumcroft-Linux-amd64.deb` | Debian package for amd64 |
+| macOS | `Lumcroft-CLI-macOS-universal` | Plain CLI binary for Apple silicon and Intel |
+| Windows | `Lumcroft-CLI-Windows-x64.exe` | Plain CLI binary for 64-bit Windows |
+| Linux | `Lumcroft-CLI-Linux-x86_64` | Plain CLI binary for x86_64 |
 
 Each direct link has the form
 `https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/<file>`.
@@ -36,10 +39,18 @@ On an automatic run, the workflow releases only when commits since the last
 helper tools do not bump the app version. When an app change is present, the
 patch version is bumped from the latest tag (`v0.1.0` becomes `v0.1.1`).
 
+Each platform job builds the `lumcroft` command line tool first, checks that
+`lumcroft --version` names the release version and that `lumcroft read` reads a
+small test book, and bundles the binary in the installer. It then checks the
+installer really carries the tool: the macOS dmg at
+`Lumcroft.app/Contents/Resources/lumcroft` (universal), the `.deb` and AppImage
+at `/usr/bin/lumcroft`, and the Windows installer by installing silently and
+checking `lumcroft.exe` next to the app and its folder on the user PATH.
+
 The workflow builds macOS, Windows and Linux installers first, then bumps the
 version files, commits and tags the release, and publishes the GitHub Release
-with the four installers plus the signed updater files and `latest.json`. A
-failed build publishes nothing. A shared concurrency group and a tag-exists
+with the four installers, the three plain CLI binaries, the signed updater
+files and `latest.json`. A failed build or a missing CLI publishes nothing. A shared concurrency group and a tag-exists
 check stop two runs from publishing the same version. Release notes come from
 the commit subjects since the last tag.
 
@@ -67,6 +78,35 @@ version opens a calm in-app notice in the leather style with the version,
 changes and an Update button. The notice shows download progress and offers a
 restart after install; it never restarts while the person is reading. A check
 while offline fails quietly and tries again later.
+
+## Command line tool
+
+Every installer includes the terminal reader, `lumcroft`, so installing the app
+gives the tool with no second download. The release also attaches the three
+plain binaries for people who want only the CLI.
+
+| Platform | Inside the installer | How to run it |
+| --- | --- | --- |
+| macOS | `Lumcroft.app/Contents/Resources/lumcroft` (universal, ad-hoc signed) | Run `ln -sf /Applications/Lumcroft.app/Contents/Resources/lumcroft ~/.local/bin/lumcroft` to put it on your PATH. Then `lumcroft read book.epub` or `lumcroft shelf list`. |
+| Windows | `lumcroft.exe` next to the app; the installer adds the folder to the user PATH | Open a new terminal and run `lumcroft read book.epub` or `lumcroft shelf list`. |
+| Linux `.deb` | `/usr/bin/lumcroft` | Run `lumcroft read book.epub` or `lumcroft shelf list`. |
+| Linux AppImage | `/usr/bin/lumcroft` inside the image | Run `./Lumcroft-Linux-x86_64.AppImage --appimage-extract`, then `./squashfs-root/usr/bin/lumcroft read book.epub`. |
+
+The Help page inside the app has a `Command line tool` topic with the same
+commands and the macOS Gatekeeper step.
+
+The terminal uses the same signed in account and shelf as the desktop app and
+the web reader. It reads the account that the app keeps in the system keychain
+and reaches the same Neon shelf through the Worker, so a position, highlight,
+note or setting made in one front end shows in the other. No second shelf is
+made. Sign in once in the desktop app, then use `lumcroft` from a terminal. For
+a test shelf file, pass `--shelf <path>`. For a development database set
+`DATABASE_URL` and `PAGEFOLD_USER_ID` as before.
+
+macOS Gatekeeper applies to unsigned tools. If macOS blocks `lumcroft`, allow
+the app first with Control-click on Lumcroft in Applications and Open, then
+open System Settings, Privacy & Security, and choose Open Anyway for lumcroft.
+The app reports the same step in its Help page and on the download page.
 
 ## Install steps
 
@@ -107,8 +147,11 @@ address is the deployed Worker
 `https://pagefold-fetch.artemsakhnyuk33.workers.dev`, set in
 `crates/lumcroft-account/src/lib.rs`. Sign in uses the same Worker routes and
 the same Neon Postgres shelf. The session token is kept in the system keychain.
-`PAGEFOLD_API_URL` can point a test or a local build at another service; a
-release build leaves it unset and uses the live Worker.
+The installed `lumcroft` reads that same keychain entry (`dev.pagefold.app`,
+account `account`) and opens the remote shelf with the same token, so the
+app, the terminal and the web reader share one shelf. `PAGEFOLD_API_URL` can
+point a test or a local build at another service; a release build leaves it
+unset and uses the live Worker.
 
 ## Self-hosting
 

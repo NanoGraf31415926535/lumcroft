@@ -18,7 +18,8 @@ name: Release
 #    macOS on Apple silicon can start it. It is not Developer ID signed and
 #    not notarized. The CLI sits at Lumcroft.app/Contents/Resources/lumcroft.
 #  - Windows: one NSIS .exe. lumcroft.exe sits next to the app and the
-#    installer adds its folder to the user PATH.
+#    installer adds its folder to the user PATH. A portable zip with the bare
+#    app .exe is attached too, for people who do not want to install.
 #  - Linux: one AppImage and one .deb. Both carry the CLI at /usr/bin/lumcroft.
 # The three plain CLI binaries are attached to the release as well.
 #
@@ -284,6 +285,41 @@ jobs:
           fi
           ls -l release-assets
 
+      - name: Pack the portable Windows app
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD "apps/desktop/src-tauri/target/release"
+          $exes = Get-ChildItem $release -File -Filter *.exe | Where-Object { $_.Name -notin @("uninstall.exe") }
+          if ($exes.Count -ne 1) {
+            Write-Error "Expected one built Lumcroft app .exe in $release, found $($exes.Count)."
+            exit 1
+          }
+          $exe = $exes[0]
+          if ($exe.Length -lt 1MB) {
+            Write-Error "The built app $($exe.Name) is too small to be the Lumcroft app ($($exe.Length) bytes)."
+            exit 1
+          }
+          $stage = Join-Path $env:RUNNER_TEMP "lumcroft-portable"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $portable = Join-Path $stage "Lumcroft.exe"
+          Copy-Item $exe.FullName $portable
+          $zipPath = Join-Path $PWD "release-assets/Lumcroft-Windows-X64-portable.zip"
+          Compress-Archive -Path $portable -DestinationPath $zipPath -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -eq "Lumcroft.exe" }
+            if (-not $entry -or $entry.Length -le 0) {
+              Write-Error "The portable zip does not contain a non-empty Lumcroft.exe."
+              exit 1
+            }
+            Write-Host "Packed $($exe.Name) as Lumcroft.exe in Lumcroft-Windows-X64-portable.zip ($($entry.Length) bytes)."
+          } finally {
+            $zip.Dispose()
+          }
+
       - name: Check the installers carry the lumcroft command
         if: matrix.os != 'windows-latest'
         shell: bash
@@ -397,6 +433,7 @@ jobs:
             Lumcroft-macOS-universal.app.tar.gz.sig \
             Lumcroft-Windows-x64-setup.exe \
             Lumcroft-Windows-x64-setup.exe.sig \
+            Lumcroft-Windows-X64-portable.zip \
             Lumcroft-Linux-x86_64.AppImage \
             Lumcroft-Linux-x86_64.AppImage.sig \
             Lumcroft-Linux-amd64.deb \
@@ -475,6 +512,7 @@ jobs:
               Lumcroft-macOS-universal.app.tar.gz.sig \
               Lumcroft-Windows-x64-setup.exe \
               Lumcroft-Windows-x64-setup.exe.sig \
+              Lumcroft-Windows-X64-portable.zip \
               Lumcroft-Linux-x86_64.AppImage \
               Lumcroft-Linux-x86_64.AppImage.sig \
               Lumcroft-Linux-amd64.deb \
@@ -499,6 +537,7 @@ jobs:
             echo "- Version: $VERSION"
             echo "- Source commit: ${{ needs.prepare.outputs.source_sha }}"
             echo "- Installers: macOS dmg, Windows exe, Linux AppImage, Linux deb"
+            echo "- Portable: Lumcroft-Windows-X64-portable.zip (no installation, unzip and run Lumcroft.exe)"
             echo "- Terminal app: bundled in every installer, plus Lumcroft-CLI-macOS-universal, Lumcroft-CLI-Windows-x64.exe and Lumcroft-CLI-Linux-x86_64"
             echo "- Updater: signed packages and latest.json"
           } >> "$GITHUB_STEP_SUMMARY"

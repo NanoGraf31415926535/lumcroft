@@ -20,6 +20,10 @@ export const RELEASES = {
       file: "Lumcroft-Windows-x64-setup.exe",
       size: "7.0 MB",
     },
+    windowsPortable: {
+      file: "Lumcroft-Windows-X64-portable.zip",
+      size: "See GitHub",
+    },
     linuxAppImage: {
       file: "Lumcroft-Linux-x86_64.AppImage",
       size: "90.5 MB",

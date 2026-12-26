@@ -2,7 +2,7 @@
 //
 // The rules match the code and the published behaviour: accounts are for
 // people aged 13 and over, paid books are one-time Stripe payments, there are
-// no subscriptions, and there are no adverts or trackers.
+// no subscriptions, no adverts, and Google Analytics 4 only after consent.
 
 import { SITE } from "./frame";
 
@@ -32,7 +32,7 @@ const PARTS: Part[] = [
     lines: [
       "Lumcroft accounts are for people aged 13 and over. You must confirm this when you create an account. Do not create an account if you are under 13.",
       "If you are under 18 and want to publish a book, sell a book or receive a payout, a parent or guardian must agree to these terms and to the publisher terms for you.",
-      "Lumcroft keeps no adverts and no tracking for anyone. It has no Meta pixel, no Google Analytics and no tag manager.",
+      "Lumcroft shows no adverts and has no ad tracking. It uses Google Analytics 4 to count visits and clicks only after you choose Allow analytics in the cookie notice. It has no Meta pixel and no tag manager. The Privacy page explains what Google Analytics collects and how to change your choice.",
     ],
   },
   {

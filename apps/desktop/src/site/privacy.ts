@@ -2,8 +2,10 @@
 //
 // Every sentence here matches what the code does: the shelf and sign in live
 // in Neon Postgres behind the Cloudflare Worker, the site is served by
-// Cloudflare Pages, and there are no adverts and no tracking scripts.
+// Cloudflare Pages, there are no adverts, and Google Analytics 4 runs only
+// after the visitor allows analytics cookies.
 
+import { analyticsChoiceControl } from "../analytics";
 import { SITE } from "./frame";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -37,7 +39,7 @@ const PARTS: Part[] = [
       "Purchases and payouts: for a paid book, the Stripe Checkout session and payment ids, amount, currency, card fee, refund id, status and dates, with a snapshot of the book title and publisher name. For a publisher payout, the month, status, reference and paid date.",
       "Notifications: your notices, their read state, and the time they were emailed.",
       "Rate limit counters: your IP address and a counter, kept in Postgres for at most two days. Lumcroft does not store your user agent. The IP address is used only to stop abuse and to keep the free services inside their limits.",
-      "On your device only: your theme choice and language choice in browser storage. Your own EPUB or PDF files stay on the device where you opened them.",
+      "On your device only: your theme choice, your language choice and your analytics choice in browser storage. Your own EPUB or PDF files stay on the device where you opened them.",
     ],
   },
   {
@@ -71,9 +73,9 @@ const PARTS: Part[] = [
   {
     title: "What Lumcroft does not do",
     lines: [
-      "There are no adverts and no trackers. Lumcroft has no Meta pixel, no Google Analytics, no tag manager and no other third party tracking script. No data is sold or shared for marketing.",
-      "The only cookie Lumcroft sets is the sign in cookie, pagefold_session. It is HttpOnly, Secure and SameSite=Lax, and scripts on the page cannot read it. The site uses no advertising or analytics cookies.",
-      "Lumcroft accounts are for people aged 13 and over. Lumcroft keeps no ads and no tracking for anyone, including adults.",
+      "There are no adverts, and no data is sold or shared for marketing. Lumcroft has no Meta pixel and no tag manager. It uses Google Analytics 4 for site analytics only after you allow it, as the section below explains.",
+      "Apart from the Google Analytics cookies that are set only after you allow them, the only cookie Lumcroft sets is the sign in cookie, pagefold_session. It is HttpOnly, Secure and SameSite=Lax, and scripts on the page cannot read it. Your analytics choice is kept in your browser storage, not in a cookie.",
+      "Lumcroft accounts are for people aged 13 and over. Lumcroft shows no ads to anyone, including adults.",
       "If a publisher is under 18, a parent or guardian must agree to the publisher terms and the paid book sales on their behalf.",
     ],
   },
@@ -109,7 +111,7 @@ export function privacyPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "Plain words about the data Lumcroft keeps, who receives it, and how to remove it. Last changed 23 December 2026.",
+      "Plain words about the data Lumcroft keeps, who receives it, and how to remove it. Last changed 26 December 2026.",
     ),
   );
   page.append(head);
@@ -123,6 +125,38 @@ export function privacyPage(): HTMLElement {
     }
     body.append(section);
   }
+
+  const analytics = el("section", "prose-part");
+  analytics.id = "analytics";
+  analytics.append(
+    el("h2", undefined, "Analytics and cookies"),
+    el(
+      "p",
+      undefined,
+      "Lumcroft uses Google Analytics 4 (measurement ID G-TZNCH80HQ) to understand real traffic and see which buttons people click. It collects the pages you view, the buttons and links you click (the event name and simple details such as a book title or a platform), an approximate location taken from your IP address, and details of your device and browser.",
+    ),
+    el(
+      "p",
+      undefined,
+      "Google Analytics sets first-party cookies such as _ga and _ga_TZNCH80HQ to tell visits apart. The Google tag does not load and these cookies are not set until you choose Allow analytics in the cookie notice. If you choose Only essential, or do not choose, Google Analytics never loads. The tag loads only on the live site, never on localhost or a preview.",
+    ),
+  );
+  const googleLine = el("p");
+  const googleLink = el("a", undefined, "Google's privacy policy");
+  googleLink.href = "https://policies.google.com/privacy";
+  googleLink.target = "_blank";
+  googleLink.rel = "noreferrer";
+  googleLine.append(
+    document.createTextNode("Google processes this analytics data as a service provider for Lumcroft. Read "),
+    googleLink,
+    document.createTextNode("."),
+  );
+  analytics.append(
+    googleLine,
+    el("p", undefined, "Lumcroft sends no email address, password, book contents or contact message to Google Analytics. You can change your choice at any time:"),
+    analyticsChoiceControl(),
+  );
+  body.append(analytics);
 
   const contact = el("section", "prose-part");
   contact.append(el("h2", undefined, "Who to ask"));

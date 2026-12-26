@@ -66,7 +66,7 @@ export function developerPage(): HTMLElement {
     el(
       "p",
       undefined,
-      "Lumcroft is free and open source under the MIT license. The reader and all its features are free, with no adverts, no tiers and no tracking. You can read the code, change it and keep it.",
+      "Lumcroft is free and open source under the MIT license. The reader and all its features are free, with no adverts and no paid tiers. You can read the code, change it and keep it.",
     ),
   );
   card.append(prose);

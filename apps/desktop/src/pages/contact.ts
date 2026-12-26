@@ -5,6 +5,7 @@
 // two pages cannot drift apart.
 
 import "../contact.css";
+import { trackEvent } from "../analytics";
 import {
   CONTACT_FIELDS,
   CONTACT_FORMSPREE,
@@ -133,6 +134,7 @@ export function contactPage(): HTMLElement {
     status.classList.remove("is-error", "is-done");
     void sendContactMessage(body)
       .then(() => {
+        trackEvent("contact_form_submit");
         form.reset();
         status.classList.add("is-done");
         status.textContent = "Thanks, your message is on its way.";

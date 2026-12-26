@@ -7,6 +7,7 @@
 // email keeps working.
 
 import "./contact-methods.css";
+import { trackEvent } from "../analytics";
 import {
   CONTACT_FIELDS,
   CONTACT_FORMSPREE,
@@ -193,6 +194,7 @@ export function contactPage(): HTMLElement {
     const chosen = method;
     void sendContactMessage(body, chosen)
       .then(() => {
+        trackEvent("contact_form_submit");
         form.reset();
         status.classList.add("is-done");
         status.textContent =

@@ -153,7 +153,7 @@ const FAQ: { ask: string; answer: string }[] = [
   },
   {
     ask: "What leaves Lumcroft?",
-    answer: "Lumcroft has no adverts and no trackers. Translated text goes to a translation service. Dictionary words go to dictionaryapi.dev. Reddit comments load only when you allow them. The Ask AI panel sends only the passage or question you give it. A pasted web page is fetched by Lumcroft's fetch service.",
+    answer: "Lumcroft has no adverts. Google Analytics 4 counts visits and clicks only after you choose Allow analytics in the cookie notice; if you decline or ignore the notice, it never loads. Translated text goes to a translation service. Dictionary words go to dictionaryapi.dev. Reddit comments load only when you allow them. The Ask AI panel sends only the passage or question you give it. A pasted web page is fetched by Lumcroft's fetch service.",
   },
   {
     ask: "Can I borrow books from a library?",
@@ -245,6 +245,9 @@ export function landingPage(): HTMLElement {
 
   const stage = el("div", "hero-stage");
   stage.append(readerDemo());
+  const startReading = el("a", "site-button site-button-large demo-start", "Start reading");
+  startReading.href = SITE.create;
+  stage.append(startReading);
   hero.append(words, stage);
   page.append(hero);
 
@@ -253,7 +256,7 @@ export function landingPage(): HTMLElement {
   metrics.append(
     metric("24", "themes, from paper to night"),
     metric("2", "formats in the browser: EPUB and PDF"),
-    metric("0", "adverts, trackers or tiers"),
+    metric("0", "adverts or paid tiers"),
     metric("£0", "for the reader, for good"),
   );
   page.append(metrics);

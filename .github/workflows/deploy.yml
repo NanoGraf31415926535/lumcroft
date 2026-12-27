@@ -8,7 +8,8 @@ name: Deploy
 # Optional: BREVO_API_KEY and MAIL_FROM turn on account and notification emails.
 # RESEND_API_KEY also works as a fallback provider when BREVO_API_KEY is absent.
 # Optional: TELEGRAM_BOT_TOKEN turns on the Telegram option of the Contact page
-# (contact bot @artems_ai_assistent_bot). Optional: TELEGRAM_SHELF_BOT_TOKEN
+# (contact bot @artems_ai_assistent_bot) and resets that bot's menu button to
+# the normal chat menu button. Optional: TELEGRAM_SHELF_BOT_TOKEN
 # turns on the Telegram mini app sign in, menu button and commands (shelf bot
 # @lumcroft_shelf_bot). Without the shelf token the deploy still succeeds and
 # warns; only the shelf bot steps are skipped.
@@ -369,6 +370,26 @@ jobs:
           fi
           if ! node tools/set-telegram-menu.mjs "$MINI_APP_URL"; then
             echo "::warning title=Telegram shelf bot menu button not set::The Bot API did not accept the menu button or commands for @lumcroft_shelf_bot. Set them in BotFather with /setmenubutton and /setcommands."
+          fi
+
+      # The contact bot @artems_ai_assistent_bot once had an old mini app and
+      # menu button. Its mini app is gone, so this puts the menu button back to
+      # the normal chat menu button and it opens no web app. Only the contact
+      # bot token is used here; the shelf bot is set by the step above. Without
+      # the token the step notes it and changes nothing.
+      - name: Reset the Telegram contact bot menu button
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "::notice title=Telegram token missing::TELEGRAM_BOT_TOKEN is not a repository secret, so the @artems_ai_assistent_bot menu button was not reset."
+            exit 0
+          fi
+          if ! node tools/reset-telegram-menu.mjs; then
+            echo "::warning title=Telegram contact bot menu button not reset::The Bot API did not accept the reset for @artems_ai_assistent_bot. Reset it in BotFather with /setmenubutton."
           fi
 
       # Cloudflare keeps the pages.dev address of a project for good, so the new

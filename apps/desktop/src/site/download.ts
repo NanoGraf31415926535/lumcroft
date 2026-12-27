@@ -1,5 +1,5 @@
 // The Download page: the three unsigned desktop apps, their file sizes and
-// the install steps for each system.
+// the install steps for each system, and the Telegram mini app next to them.
 //
 // The apps are free downloads from GitHub Releases. There is no App Store or
 // Play Store listing and no phone app. The page sends each download link to
@@ -33,6 +33,14 @@ function downloadLink(key: ReleaseAssetKey, label: string, quiet = false): HTMLA
   return link;
 }
 
+function telegramLink(label: string, quiet = false): HTMLAnchorElement {
+  const link = el("a", `site-button download-link${quiet ? " quiet" : " site-button-large"}`, label);
+  link.href = SITE.telegram;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  return link;
+}
+
 function sizeLine(key: ReleaseAssetKey, detail: string): HTMLElement {
   const asset = RELEASES.assets[key];
   const line = el("p", "download-meta");
@@ -61,7 +69,7 @@ function card(
   summary: string,
   links: HTMLElement[],
   meta: HTMLElement[],
-  steps: string[],
+  steps: string[] = [],
   tip?: string,
 ): HTMLElement {
   const box = el("article", "site-card download-card");
@@ -73,7 +81,10 @@ function card(
   for (const link of links) {
     actions.append(link);
   }
-  box.append(actions, stepList(steps, tip));
+  box.append(actions);
+  if (steps.length > 0) {
+    box.append(stepList(steps, tip));
+  }
   return box;
 }
 
@@ -106,7 +117,7 @@ export function downloadPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "Read your books on the desktop. Free apps for macOS, Windows and Linux, with the same account, Worker and shelf as the website.",
+      "Read your books on the desktop. Free apps for macOS, Windows and Linux, with the same account, Worker and shelf as the website. On Telegram, @lumcroft_shelf_bot opens the same shelf with no install.",
     ),
   );
   const release = el("p", "download-release");
@@ -198,6 +209,15 @@ export function downloadPage(): HTMLElement {
         "Or install the .deb package: in a terminal, run sudo apt install ./Lumcroft-Linux-amd64.deb, or open the file with your package manager.",
         "Open Lumcroft from your applications menu.",
       ],
+    ),
+  );
+
+  grid.append(
+    card(
+      "Telegram mini app",
+      "Read your shelf inside Telegram with @lumcroft_shelf_bot. It needs no install.",
+      [telegramLink("Open @lumcroft_shelf_bot")],
+      [],
     ),
   );
 

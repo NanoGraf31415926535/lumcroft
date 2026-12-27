@@ -21,4 +21,5 @@ export const SITE = {
   publisher: "/publisher.html",
   signIn: "/signin.html",
   create: "/signin.html?create=1",
+  telegram: "https://t.me/lumcroft_shelf_bot",
 } as const;

@@ -1,0 +1,5 @@
+/* The "Read in Telegram" button under the short line of its section. */
+
+.telegram-actions {
+  margin-top: var(--space-lg);
+}

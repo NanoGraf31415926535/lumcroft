@@ -209,6 +209,58 @@ export async function authSetNotificationEmailPref(on: boolean): Promise<boolean
   return answer.body?.email !== false;
 }
 
+/// The Telegram link of the signed in account, as the Worker keeps it.
+export interface TelegramLinkStatus {
+  linked: boolean;
+  username: string | null;
+  name: string | null;
+  linked_at: string | null;
+  bot: string;
+}
+
+/// Read the Telegram link of this account.
+export async function telegramLinkStatus(): Promise<TelegramLinkStatus> {
+  const answer = await call("/v1/telegram/link", { cache: "no-store" });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return {
+    linked: answer.body?.linked === true,
+    username: typeof answer.body?.username === "string" ? answer.body.username : null,
+    name: typeof answer.body?.name === "string" ? answer.body.name : null,
+    linked_at: typeof answer.body?.linked_at === "string" ? answer.body.linked_at : null,
+    bot: typeof answer.body?.bot === "string" ? answer.body.bot : "artems_ai_assistent_bot",
+  };
+}
+
+/// Make a one-time link code and the bot link that carries it.
+export async function telegramLinkCode(): Promise<{
+  code: string;
+  expires_in_seconds: number;
+  start_url: string;
+  bot_url: string;
+}> {
+  const answer = await call("/v1/telegram/link-code", { method: "POST", body: "{}" });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return {
+    code: String(answer.body?.code ?? ""),
+    expires_in_seconds: Number(answer.body?.expires_in_seconds ?? 600),
+    start_url: String(answer.body?.start_url ?? ""),
+    bot_url: String(answer.body?.bot_url ?? ""),
+  };
+}
+
+/// Remove the Telegram link from this account. True when a link was removed.
+export async function telegramUnlink(): Promise<boolean> {
+  const answer = await call("/v1/telegram/link", { method: "DELETE" });
+  if (answer.status !== 200) {
+    throw new Error(sentenceOf(answer.body, answer.status));
+  }
+  return answer.body?.unlinked === true;
+}
+
 /// True when the Worker has a mail provider, so the code and reset options can show.
 export async function mailReady(): Promise<boolean> {
   try {

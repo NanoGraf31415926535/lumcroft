@@ -236,7 +236,8 @@
 }
 
 .shelf-open,
-.shelf-signin {
+.shelf-signin,
+.shelf-telegram {
   flex: 1 1 160px;
   text-decoration: none;
 }
@@ -409,4 +410,44 @@
 
 .account-role-choice[aria-checked="true"] .account-role-name {
   color: var(--accent);
+}
+
+/* ---------- the Telegram link on the settings page ---------- */
+
+.telegram-status {
+  margin: 0;
+}
+
+.telegram-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.telegram-code[hidden] {
+  display: none;
+}
+
+.telegram-code-value {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--mono, monospace);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+.telegram-code a.ctl-button {
+  align-self: flex-start;
+  min-height: 40px;
+  text-decoration: none;
+}
+
+.card-panel a.ctl-button {
+  text-decoration: none;
 }

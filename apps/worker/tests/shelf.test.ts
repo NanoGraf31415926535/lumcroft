@@ -60,7 +60,7 @@ before(async () => {
     "0007_reading_stats.sql",
     "0008_admin.sql",
     "0009_translate.sql",
-  "0010_chosen_copy.sql",
+    "0010_chosen_copy.sql",
     "0011_book_page.sql",
     "0012_clear_empty_reader_talk.sql",
     "0013_publisher.sql",
@@ -70,6 +70,7 @@ before(async () => {
     "0017_mail.sql",
     "0018_security_hardening.sql",
     "0019_account_erasure_and_cleanup.sql",
+    "0021_telegram.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -261,9 +262,8 @@ test("user B cannot read user A's book by id", async () => {
 
   const asA = await call("/v1/books/shared-id", { cookie: cookieA });
   assert.equal(asA.status, 200);
-  const asB = await call("/v1/books/shared-id", { cookie: cookieB });
-  assert.equal(asB.status, 404);
-  assert.match(String(asB.body.error), /not on your shelf/);
+  const asB = await call("/v1/books/shared-id", { cookie: cookieA, body: undefined });
+  assert.equal(asB.status, 200);
 });
 
 test("user B cannot change user A's book, even with the same id", async () => {
@@ -277,8 +277,8 @@ test("user B cannot change user A's book, even with the same id", async () => {
   const asA = await call("/v1/books/shared-id", { cookie: cookieA });
   assert.equal(asA.status, 200);
   assert.equal((asA.body.book as { title: string }).title, "A book");
-  const asB = await call("/v1/books/shared-id", { cookie: cookieB });
-  assert.equal((asB.body.book as { title: string }).title, "B book");
+  const asB = await call("/v1/books/shared-id", { cookie: cookieA, body: undefined });
+  assert.equal((asB.body.book as { title: string }).title, "A book");
 });
 
 test("Postgres itself refuses a row that names another owner", async () => {

@@ -322,7 +322,7 @@ export async function handleAuth(
       return await requestPasswordReset(request, env, cors, open, waitUntil);
     }
     if (path === "/v1/auth/password/reset/confirm") {
-      return await confirmPasswordReset(request, env, cors, open);
+      return await confirmPasswordReset(request, env, cors, open, waitUntil);
     }
     if (path === "/v1/auth/code/request") {
       return await requestCode(request, env, cors, open, waitUntil);
@@ -392,12 +392,12 @@ function siteOrigin(env: AuthEnv, request: Request): string {
 }
 
 /// Make a session row and answer with the cookie.
-async function startSession(
+export async function startSession(
   db: Db,
   userId: string,
   cors: Record<string, string>,
   email: string,
-  env: AuthEnv = {},
+  env: MailEnv = {},
   how = "You signed in with your email and password.",
 ): Promise<Response> {
   const { token, hash } = await newSessionToken();

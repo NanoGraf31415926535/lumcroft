@@ -6,8 +6,8 @@
 // The deploy workflow runs this with the TELEGRAM_SHELF_BOT_TOKEN repository
 // secret and the site address, so the shelf bot's menu button opens the mini
 // app. Only the shelf bot @lumcroft_shelf_bot is changed here; the contact bot
-// @artems_ai_assistent_bot keeps its own settings. The token is read from the
-// environment and never printed.
+// @artems_ai_assistent_bot menu button is reset by tools/reset-telegram-menu.mjs.
+// The token is read from the environment and never printed.
 
 const token = (process.env.TELEGRAM_SHELF_BOT_TOKEN ?? "").trim();
 const pageUrl = (

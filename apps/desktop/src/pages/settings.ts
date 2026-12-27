@@ -251,39 +251,49 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   storage.append(storageCols);
 
   // Telegram: the mini app link, and on the website the one-time code that
-  // links this account to the Telegram account.
-  const telegram = element("section", "card-panel is-wide");
+  // links this account to the Telegram account. The link card keeps the
+  // status, the actions and the code in one place, in the desk theme.
+  const telegram = element("section", "card-panel is-wide telegram-panel");
   telegram.append(element("h2", undefined, "Telegram"));
   telegram.append(
     element(
       "p",
-      "subtle",
+      "subtle telegram-intro",
       "Open your shelf inside Telegram with the Lumcroft bot. Picking a book opens it in the reader, and paid books keep the same lock as here.",
     ),
   );
-  const telegramRow = element("div", "field-row");
+  const telegramRow = element("div", "field-row telegram-miniapp");
   telegramRow.append(element("label", undefined, "Mini app"));
-  const botLink = element("a", "ctl-button", "Read in Telegram");
+  const botLink = element("a", "ctl-button telegram-miniapp-link", "Read in Telegram");
   botLink.href = "https://t.me/lumcroft_shelf_bot";
   botLink.target = "_blank";
   botLink.rel = "noopener noreferrer";
   botLink.dataset.tone = "quiet";
+  botLink.append(icon("forward", { size: ICON_SIZE.inline }));
   telegramRow.append(botLink);
-  telegram.append(telegramRow);
   if (!live) {
-    const telegramStatus = element("p", "subtle telegram-status", "Checking your Telegram link…");
+    const linkPanel = element("div", "telegram-link");
+
+    const statusRow = element("div", "telegram-status-row");
+    statusRow.dataset.state = "checking";
+    const statusDot = element("span", "telegram-status-dot");
+    const telegramStatus = element("p", "telegram-status", "Checking your Telegram link…");
     telegramStatus.setAttribute("role", "status");
+    statusRow.append(statusDot, telegramStatus);
+
     const telegramSaid = element("p", "account-error");
     telegramSaid.setAttribute("role", "alert");
-    const telegramActions = element("div", "shelf-actions");
-    const getCode = element("button", "ctl-button", "Get link code");
+
+    const telegramActions = element("div", "telegram-actions");
+    const getCode = element("button", "ctl-button telegram-primary", "Get link code");
     getCode.type = "button";
     getCode.dataset.tone = "primary";
-    const unlink = element("button", "ctl-button", "Unlink Telegram");
+    const unlink = element("button", "ctl-button telegram-unlink", "Unlink Telegram");
     unlink.type = "button";
     unlink.dataset.tone = "quiet";
     unlink.hidden = true;
     telegramActions.append(getCode, unlink);
+
     const codeBox = element("div", "telegram-code");
     codeBox.hidden = true;
     const codeField = element("div", "telegram-code-field");
@@ -293,35 +303,56 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
     codeValue.autocomplete = "off";
     codeValue.spellcheck = false;
     codeValue.setAttribute("aria-label", "One-time link code");
-    const codeReveal = element("button", "ctl-button telegram-code-reveal", "Show");
+    const codeTools = element("div", "telegram-code-tools");
+    const codeReveal = element("button", "telegram-code-tool telegram-code-reveal", "Show");
     codeReveal.type = "button";
-    codeReveal.dataset.tone = "quiet";
     codeReveal.setAttribute("aria-pressed", "false");
-    const codeCopy = element("button", "ctl-button telegram-code-copy", "Copy");
+    const copyLabel = element("span", "telegram-code-tool-label", "Copy");
+    const codeCopy = element("button", "telegram-code-tool telegram-code-copy");
     codeCopy.type = "button";
-    codeCopy.dataset.tone = "quiet";
-    codeField.append(codeValue, codeReveal, codeCopy);
-    const codeNote = element(
-      "p",
-      "subtle",
-      "Open the bot and tap its menu button to open the mini app, then type this code there. The bot link below carries the code too. It works once and lasts 10 minutes.",
+    codeCopy.append(icon("copy", { size: ICON_SIZE.inline }), copyLabel);
+    codeTools.append(codeReveal, codeCopy);
+    codeField.append(codeValue, codeTools);
+    const codeLines = element("div", "telegram-code-lines");
+    codeLines.append(
+      element("p", "telegram-code-line", "Open the bot and tap its menu button to open the mini app."),
+      element("p", "telegram-code-line", "Type the code there. The bot link below carries the code too."),
+      element("p", "telegram-code-line", "The code works once and lasts 10 minutes."),
     );
-    const startLink = element("a", "ctl-button", "Open the bot with this code");
+    const startLink = element("a", "ctl-button telegram-code-open", "Open the bot with this code");
     startLink.target = "_blank";
     startLink.rel = "noopener noreferrer";
-    startLink.dataset.tone = "quiet";
-    codeBox.append(codeField, codeNote, startLink);
-    telegram.append(telegramStatus, telegramSaid, telegramActions, codeBox);
+    startLink.append(icon("forward", { size: ICON_SIZE.inline }));
+    codeBox.append(
+      element("span", "telegram-code-kicker", "One-time code"),
+      codeField,
+      codeLines,
+      startLink,
+    );
+    linkPanel.append(
+      element("h3", "telegram-link-title", "Telegram link"),
+      statusRow,
+      telegramSaid,
+      telegramActions,
+      codeBox,
+    );
+    telegram.append(linkPanel, telegramRow);
 
     let copiedTimer = 0;
-    const maskCode = (hidden: boolean) => {
+    const setReveal = (hidden: boolean) => {
       codeValue.type = hidden ? "password" : "text";
-      codeReveal.textContent = hidden ? "Show" : "Hide";
       codeReveal.setAttribute("aria-pressed", String(!hidden));
+      codeReveal.textContent = hidden ? "Show" : "Hide";
     };
+    const setCopy = (copied: boolean) => {
+      copyLabel.textContent = copied ? "Copied" : "Copy";
+      codeCopy.replaceChildren(icon(copied ? "check" : "copy", { size: ICON_SIZE.inline }), copyLabel);
+    };
+    setReveal(true);
+    setCopy(false);
     codeReveal.addEventListener("click", () => {
       const hidden = codeValue.type !== "password";
-      maskCode(hidden);
+      setReveal(hidden);
       if (!hidden) {
         codeValue.focus();
       }
@@ -332,10 +363,10 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
         return;
       }
       const done = () => {
-        codeCopy.textContent = "Copied";
+        setCopy(true);
         window.clearTimeout(copiedTimer);
         copiedTimer = window.setTimeout(() => {
-          codeCopy.textContent = "Copy";
+          setCopy(false);
         }, 1600);
       };
       const selectAndCopy = () => {
@@ -362,12 +393,15 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
         unlink.hidden = !info.linked;
         getCode.textContent = info.linked ? "Get a new link code" : "Get link code";
         if (info.linked) {
+          statusRow.dataset.state = "linked";
           const who = info.username ? ` as @${info.username}` : info.name ? ` as ${info.name}` : "";
           telegramStatus.textContent = `Linked to Telegram${who}.`;
         } else {
+          statusRow.dataset.state = "idle";
           telegramStatus.textContent = "No Telegram account is linked yet.";
         }
       } catch (failure) {
+        statusRow.dataset.state = "idle";
         telegramStatus.textContent =
           failure instanceof Error && failure.message
             ? failure.message
@@ -380,9 +414,9 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       void telegramLinkCode()
         .then((made) => {
           window.clearTimeout(copiedTimer);
-          codeCopy.textContent = "Copy";
+          setCopy(false);
           codeValue.value = made.code;
-          maskCode(true);
+          setReveal(true);
           startLink.href = made.start_url || "https://t.me/lumcroft_shelf_bot";
           codeBox.hidden = false;
         })
@@ -403,6 +437,8 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
         .then(async () => {
           codeBox.hidden = true;
           codeValue.value = "";
+          setReveal(true);
+          setCopy(false);
           await showStatus();
         })
         .catch((failure: unknown) => {
@@ -417,6 +453,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
     });
     void showStatus();
   } else {
+    telegram.append(telegramRow);
     telegram.append(
       element(
         "p",

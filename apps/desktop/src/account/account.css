@@ -205,46 +205,216 @@ body.account-open {
   outline: none;
 }
 
-/* The one-time Telegram link code: a read-only masked field, with Show/Hide
-   and Copy beside it. */
-.telegram-code-field {
+/* ---------- the Telegram link on the Settings page ---------- */
+
+/* The link card sits on the panel like a card on the desk: one raised card
+   with one amber thread on its start edge. Status, actions and code stack
+   with the same spacing. */
+.telegram-link,
+.telegram-code {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--row);
+}
+
+.telegram-link {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--card);
+}
+
+.telegram-link-title {
+  margin: 0;
+}
+
+.telegram-status-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--row);
+}
+
+.telegram-status-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.telegram-status-row[data-state="linked"] .telegram-status-dot {
+  background: var(--success);
+}
+
+.telegram-status-row .telegram-status {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.telegram-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-sm) var(--space-md);
+}
+
+.telegram-actions .telegram-primary {
+  flex: 0 1 auto;
+}
+
+.telegram-actions .telegram-unlink:hover {
+  color: var(--danger);
+}
+
+.telegram-panel a.ctl-button {
+  text-decoration: none;
+}
+
+/* The one-time code: a paper slip with the code on it and the Show/Hide and
+   Copy buttons built into the same frame. The amber on the paper is the
+   accent mixed with the reader ink, so it stays dark enough to read on the
+   cream paper in every theme. */
+.telegram-code {
+  --tg-amber: color-mix(in srgb, var(--accent) 72%, var(--reader-ink));
+  --tg-rule: color-mix(in srgb, var(--reader-line) 55%, transparent);
+}
+
+.telegram-code-kicker {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.telegram-code-field,
+.telegram-code-tools {
+  display: flex;
+  align-items: stretch;
+}
+
+.telegram-code-field {
+  min-height: 52px;
+  border: 1px solid var(--reader-line);
+  border-radius: var(--radius-md);
+  background: var(--reader-paper);
+  overflow: hidden;
+}
+
+.telegram-code-field:focus-within {
+  outline: 2px solid var(--tg-amber);
+  outline-offset: 2px;
 }
 
 .telegram-code-value {
-  flex: 1 1 160px;
+  flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--control-h);
-  margin: 0;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font-family: var(--mono, monospace);
-  font-size: 20px;
+  min-height: 50px;
+  padding: 0 var(--space-lg);
+  border: 0;
+  background: transparent;
+  color: var(--reader-ink);
+  font-family: var(--mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   outline: none;
 }
 
-.telegram-code-value:focus-visible {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.telegram-code-field .ctl-button {
+.telegram-code-tools {
   flex: 0 0 auto;
-  min-height: var(--control-h);
+  border-inline-start: 1px solid var(--tg-rule);
+  background: color-mix(in srgb, var(--reader-paper) 90%, var(--reader-ink));
 }
 
-.telegram-code a.ctl-button {
-  align-self: flex-start;
-  min-height: 40px;
-  text-decoration: none;
+.telegram-code-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 50px;
+  padding: 0 var(--space-md);
+  border: 0;
+  background: transparent;
+  color: var(--tg-amber);
+  font-size: var(--text-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.telegram-code-tool + .telegram-code-tool {
+  border-inline-start: 1px solid var(--tg-rule);
+}
+
+.telegram-code-tool:hover,
+.telegram-code-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--reader-ink);
+}
+
+.telegram-code-tool:focus-visible {
+  outline: 2px solid var(--reader-ink);
+  outline-offset: -3px;
+}
+
+.telegram-code-lines {
+  display: grid;
+  gap: 6px;
+}
+
+.telegram-code-lines .telegram-code-line {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.telegram-code .telegram-code-open {
+  justify-self: start;
+  background: var(--button);
+  text-align: center;
+}
+
+.telegram-miniapp {
+  margin-top: var(--space-lg);
+  border-top: 1px solid var(--line);
+}
+
+/* On a narrow window the actions take the full width, and the code tools
+   move under the code as one strip inside the same frame, so the dots never
+   clip. */
+@media (max-width: 520px) {
+  .telegram-link,
+  .telegram-code {
+    padding: var(--space-md);
+  }
+
+  .telegram-actions .telegram-primary {
+    flex: 1 1 100%;
+  }
+
+  .telegram-code-field {
+    flex-direction: column;
+  }
+
+  .telegram-code-value {
+    padding: 0 var(--space-md);
+    text-align: center;
+  }
+
+  .telegram-code-tools {
+    border-inline-start: 0;
+    border-top: 1px solid var(--tg-rule);
+  }
+
+  .telegram-code-tool {
+    flex: 1 1 0;
+  }
 }
 
 /* The line takes no room until a sentence arrives, so the gap between the

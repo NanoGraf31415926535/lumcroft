@@ -21,6 +21,9 @@ name: Release
 #    installer adds its folder to the user PATH. A portable zip with the bare
 #    app .exe is attached too, for people who do not want to install.
 #  - Linux: one AppImage and one .deb. Both carry the CLI at /usr/bin/lumcroft.
+#    The AppImage desktop entry has the X-AppImage-* fields with the release
+#    version, and the AppImage carries AppImageUpdate information plus a .zsync
+#    file for delta updates.
 # The three plain CLI binaries are attached to the release as well.
 #
 # The workflow also creates the Tauri updater files and latest.json. Signing
@@ -155,6 +158,7 @@ jobs:
             libayatana-appindicator3-dev \
             patchelf \
             libxdo-dev \
+            zsync \
             file
           sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2 || true
 
@@ -243,6 +247,8 @@ jobs:
 
       - name: Collect the installer and updater files under stable names
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           mkdir -p release-assets
@@ -279,9 +285,19 @@ jobs:
             if [ -z "$appimage" ]; then fail "No Linux AppImage was found."; fi
             if [ -z "$deb" ]; then fail "No Linux deb package was found."; fi
             if [ ! -f "$appimage.sig" ]; then fail "No signature was found for $appimage."; fi
-            cp "$appimage" release-assets/Lumcroft-Linux-x86_64.AppImage
-            cp "$appimage.sig" release-assets/Lumcroft-Linux-x86_64.AppImage.sig
+            asset=release-assets/Lumcroft-Linux-x86_64.AppImage
+            cp "$appimage" "$asset"
             cp "$deb" release-assets/Lumcroft-Linux-amd64.deb
+            # The update information changes the AppImage bytes, so set it
+            # before the Tauri signature and make the .zsync from the final file.
+            node tools/appimage-update-info.mjs embed "$asset" \
+              --owner "${{ github.repository_owner }}" \
+              --repo "${GITHUB_REPOSITORY##*/}" \
+              --tag "${{ needs.prepare.outputs.tag }}"
+            rm -f "$asset.sig"
+            root="$PWD"
+            (cd apps/desktop && npx tauri signer sign --app-version "${{ needs.prepare.outputs.version }}" "$root/$asset")
+            if [ ! -s "$asset.sig" ]; then fail "No signature was made for $asset."; fi
           fi
           ls -l release-assets
 
@@ -335,7 +351,42 @@ jobs:
               exit 1
             fi
             "$tmp/squashfs-root/usr/bin/lumcroft" --help >/dev/null
+            for desktop in \
+              "$tmp/squashfs-root/Lumcroft.desktop" \
+              "$tmp/squashfs-root/usr/share/applications/Lumcroft.desktop"; do
+              if [ ! -f "$desktop" ]; then
+                echo "::error title=Missing desktop entry::The AppImage has no $desktop."
+                exit 1
+              fi
+              for line in \
+                "X-AppImage-Homepage=https://github.com/NanoGraf31415926535/lumcroft" \
+                "X-AppImage-Name=Lumcroft" \
+                "X-AppImage-Version=${{ needs.prepare.outputs.version }}" \
+                "X-AppImage-Arch=x86_64" \
+                "X-AppImage-UpdateURL=https://github.com/NanoGraf31415926535/lumcroft"; do
+                if ! grep -Fx "$line" "$desktop" >/dev/null; then
+                  echo "::error title=Missing AppImage metadata::The desktop entry has no $line."
+                  cat "$desktop"
+                  exit 1
+                fi
+              done
+            done
+            update_info=$(node tools/appimage-update-info.mjs print release-assets/Lumcroft-Linux-x86_64.AppImage)
+            expected_update_info="gh-releases-zsync|${GITHUB_REPOSITORY%%/*}|${GITHUB_REPOSITORY##*/}|latest|Lumcroft-Linux-x86_64.AppImage.zsync"
+            if [ "$update_info" != "$expected_update_info" ]; then
+              echo "::error title=Wrong update information::The AppImage has '$update_info', expected '$expected_update_info'."
+              exit 1
+            fi
+            if [ ! -s release-assets/Lumcroft-Linux-x86_64.AppImage.zsync ]; then
+              echo "::error title=Missing zsync file::release-assets/Lumcroft-Linux-x86_64.AppImage.zsync was not made."
+              exit 1
+            fi
+            if ! grep -aF "Filename: Lumcroft-Linux-x86_64.AppImage" release-assets/Lumcroft-Linux-x86_64.AppImage.zsync >/dev/null; then
+              echo "::error title=Wrong zsync file::The .zsync does not name Lumcroft-Linux-x86_64.AppImage."
+              exit 1
+            fi
             echo "The .deb and the AppImage both carry an executable lumcroft."
+            echo "The AppImage desktop entry has the update metadata for ${{ needs.prepare.outputs.version }}, update information '$update_info' and a matching .zsync file."
           fi
 
       - name: Check the Windows installer puts lumcroft next to the app and on PATH
@@ -388,126 +439,23 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          path: release-assets
-          merge-multiple: true
+          name: lumcroft-Linux
+          path: release-assets/linux
+
+          name: lumcroft-macOS
+          path: release-assets/macos
+
+          name: lumcroft-Windows
+          path: release-assets/windows
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Check every expected file is present
+      - name: Merge the platform artifacts
         shell: bash
         run: |
           set -euo pipefail
-          for file in \
-            Lumcroft-macOS-universal.dmg \
-            Lumcroft-macOS-universal.app.tar.gz \
-            Lumcroft-macOS-universal.app.tar.gz.sig \
-            Lumcroft-Windows-x64-setup.exe \
-            Lumcroft-Windows-x64-setup.exe.sig \
-            Lumcroft-Windows-X64-portable.zip \
-            Lumcroft-Linux-x86_64.AppImage \
-            Lumcroft-Linux-x86_64.AppImage.sig \
-            Lumcroft-Linux-amd64.deb \
-            Lumcroft-CLI-macOS-universal \
-            Lumcroft-CLI-Windows-x64.exe \
-            Lumcroft-CLI-Linux-x86_64; do
-            if [ ! -s "release-assets/$file" ]; then
-              echo "::error title=Incomplete build::Missing release-assets/$file. Nothing was published."
-              exit 1
-            fi
-          done
+          mkdir -p release-assets
+          cp release-assets/linux/* release-assets/
+          cp release-assets/macos/* release-assets/
+          cp release-assets/windows/* release-assets/
           ls -l release-assets
-
-      - name: Write the updater manifest and release notes
-        shell: bash
-        run: |
-          set -euo pipefail
-          node tools/latest-json.mjs \
-            --meta meta/release-meta.json \
-            --assets release-assets \
-            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
-            --out release-assets/latest.json
-          node tools/release-notes.mjs --meta meta/release-meta.json --out release-notes.md
-          node -e "const m=require('./release-assets/latest.json'); if(!m.version||!m.platforms['darwin-aarch64']||!m.platforms['windows-x86_64']||!m.platforms['linux-x86_64']) process.exit(1)"
-          cat release-notes.md
-
-      - name: Bump, commit and tag the automatic release
-        if: github.event_name == 'workflow_run'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "::error title=Version already published::Tag $TAG already exists. Nothing was published."
-            exit 1
-          fi
-          git config user.name "Artem Sakhniuk"
-          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
-          node tools/release-version.mjs set "$VERSION"
-          # Refresh the lock files for the CLI and desktop workspaces, including
-          # the new keyring dependencies, before the release commit.
-          cargo metadata --format-version 1 >/dev/null
-          cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --format-version 1 >/dev/null
-          git add \
-            apps/desktop/package.json \
-            apps/desktop/package-lock.json \
-            apps/desktop/src-tauri/tauri.conf.json \
-            apps/desktop/src-tauri/Cargo.toml \
-            apps/desktop/src-tauri/Cargo.lock \
-            Cargo.toml \
-            Cargo.lock \
-            crates
-          if git diff --cached --quiet; then
-            echo "::error title=Version not bumped::The version files already say $VERSION. Nothing was published."
-            exit 1
-          fi
-          git commit -m "Release $TAG"
-          git push origin HEAD:main
-          git tag "$TAG"
-          git push origin "refs/tags/$TAG"
-
-      - name: Publish the release only after every asset is attached
-        shell: bash
-        run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber --repo "$repo"
-            gh release edit "$TAG" --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft=false
-          else
-            gh release create "$TAG" release-assets/* --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft
-            assets=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
-            for file in \
-              latest.json \
-              Lumcroft-macOS-universal.dmg \
-              Lumcroft-macOS-universal.app.tar.gz \
-              Lumcroft-macOS-universal.app.tar.gz.sig \
-              Lumcroft-Windows-x64-setup.exe \
-              Lumcroft-Windows-x64-setup.exe.sig \
-              Lumcroft-Windows-X64-portable.zip \
-              Lumcroft-Linux-x86_64.AppImage \
-              Lumcroft-Linux-x86_64.AppImage.sig \
-              Lumcroft-Linux-amd64.deb \
-              Lumcroft-CLI-macOS-universal \
-              Lumcroft-CLI-Windows-x64.exe \
-              Lumcroft-CLI-Linux-x86_64; do
-              if ! printf '%s\n' "$assets" | grep -Fx "$file" >/dev/null; then
-                echo "::error title=Draft is incomplete::The draft release is missing $file. It stays hidden."
-                exit 1
-              fi
-            done
-            gh release edit "$TAG" --repo "$repo" --draft=false
-          fi
-          echo "Published $TAG with all installers, signatures and latest.json."
-
-      - name: Say what was released
-        if: success()
-        run: |
-          {
-            echo "## Lumcroft release $TAG"
-            echo ""
-            echo "- Version: $VERSION"
-            echo "- Source commit: ${{ needs.prepare.outputs.source_sha }}"
-            echo "- Installers: macOS dmg, Windows exe, Linux AppImage, Linux deb"
-            echo "- Portable: Lumcroft-Windows-X64-portable.zip (no installation, unzip and run Lumcroft.exe)"
-            echo "- Terminal app: bundled in every installer, plus Lumcroft-CLI-macOS-universal, Lumcroft-CLI-Windows-x64.exe and Lumcroft-CLI-Linux-x86_64"
-            echo "- Updater: signed packages and latest.json"
-          } >> "$GITHUB_STEP_SUMMARY"

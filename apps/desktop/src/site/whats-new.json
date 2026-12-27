@@ -2,6 +2,16 @@
   "intro": "Changes to Lumcroft, newest first. Each entry says who it is for: readers, publishers, or everyone.",
   "entries": [
     {
+      "date": "2026-12-27",
+      "title": "Read in Telegram",
+      "audience": "Reader",
+      "lines": [
+        "The Lumcroft shelf now opens inside Telegram with the @lumcroft_shelf_bot mini app. It needs no install, and it opens inside Telegram.",
+        "Open the bot, choose Get link code in Settings on the website, send the code to the bot, and pick a book. Unlink Telegram is on the same Settings page.",
+        "The home page, the Download page and the Help page now point to @lumcroft_shelf_bot. The bot has its own Mini App button and the commands /start and /help."
+      ]
+    },
+    {
       "date": "2026-12-18",
       "title": "Email for accounts and notifications",
       "lines": [

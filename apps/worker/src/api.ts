@@ -26,13 +26,15 @@ import { dispatchNotificationEmails, handleNotifications } from "./notifications
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
+import { handleTelegram } from "./telegram.ts";
+import type { TelegramEnv } from "./telegram.ts";
 import { handleStripeWebhook, stripeConfigured, stripeWebhookConfigured } from "./stripe.ts";
 import { handleEditions, handleTranslate } from "./translate.ts";
 import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv {
+export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -142,6 +144,12 @@ async function routeApi(
     const auth = await handleAuth(request, path, env, cors, open, waitUntil);
     if (auth) {
       return auth;
+    }
+    // The Telegram mini app door: a signed initData string signs a linked
+    // Telegram account in, and a one-time code links it to an account.
+    const telegram = await handleTelegram(request, path, env, cors, open, waitUntil);
+    if (telegram) {
+      return telegram;
     }
     const owner = await signIn(request, open);
     const db = await open();
@@ -282,6 +290,23 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       cors,
     );
   }
+  // The Telegram tables come with migration 0021. A database that has not run
+  // it yet cannot hold a Telegram link, so erasure skips those two deletes.
+  let hasTelegram = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_telegram_links') is not null
+                    and to_regclass('public.pagefold_telegram_link_codes') is not null as present`,
+      },
+    ]);
+    hasTelegram = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     { text: "delete from auth_sessions where user_id = auth.user_id()" },
@@ -294,6 +319,12 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
     { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
+    ...(hasTelegram
+      ? [
+          { text: "delete from pagefold_telegram_links where user_id = auth.user_id()" },
+          { text: "delete from pagefold_telegram_link_codes where user_id = auth.user_id()" },
+        ]
+      : []),
     { text: "delete from pagefold_publisher_terms where user_id = auth.user_id()" },
     { text: "delete from pagefold_reading_stats where user_id = auth.user_id()" },
     // A book with no purchase history goes, with its stored file and cover.

@@ -365,3 +365,63 @@ test("web settings, appearance and store text survive the database round trip", 
   assert.equal(entry.missing, false, "the saved text opens the store book after a reload");
   assert.equal(state.books[path]?.document.chapters[0]?.blocks.length, 1);
 });
+
+test("the newest theme wins when an older shelf save arrives later", async () => {
+  const email = `theme-${Date.now()}@example.test`;
+  const password = "a synced theme password";
+  await call("/v1/auth/register", {
+    method: "POST",
+    body: { age_13: true, email, password },
+    ip: "10.9.0.1",
+  });
+  const signedIn = await call("/v1/auth/login", {
+    method: "POST",
+    body: { age_13: true, email, password },
+    ip: "10.9.0.2",
+  });
+  const cookie = cookieOf(signedIn.response);
+  const shelfWith = (theme: string, stamp: number) => ({
+    schema_version: 3,
+    books: [],
+    collections: [],
+    positions: [],
+    highlights: [],
+    notes: [],
+    bookmarks: [],
+    ratings: [],
+    saved_pages: [],
+    sessions: [],
+    settings: {
+      theme: "dark",
+      font: "serif",
+      size: 18,
+      line_height: 1.5,
+      margin: 1,
+      layout: "single",
+      extra: { pagefold_web_theme: theme, theme_updated_at: stamp },
+    },
+  });
+  const newer = await call("/v1/shelf", {
+    method: "PUT",
+    cookie,
+    body: shelfWith("leather", 2000),
+  });
+  assert.equal(newer.status, 200);
+  const older = await call("/v1/shelf", {
+    method: "PUT",
+    cookie,
+    body: shelfWith("night", 1000),
+  });
+  assert.equal(older.status, 200);
+  const read = await call("/v1/shelf", { cookie });
+  const state = shelfOfDocument(read.body as never);
+  assert.equal(state.theme, "leather", "the older theme did not overwrite the newer one");
+  const newerAgain = await call("/v1/shelf", {
+    method: "PUT",
+    cookie,
+    body: shelfWith("paper", 3000),
+  });
+  assert.equal(newerAgain.status, 200);
+  const after = await call("/v1/shelf", { cookie });
+  assert.equal(shelfOfDocument(after.body as never).theme, "paper");
+});

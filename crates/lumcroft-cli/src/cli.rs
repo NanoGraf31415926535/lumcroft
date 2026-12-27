@@ -8,7 +8,7 @@ use lumcroft_core::detect::{self, Format};
 use lumcroft_core::parse_path;
 use lumcroft_shelf::{Shelf, ShelfError};
 
-use crate::{manual_cmd, read_cmd, shelf_cmd, web_cmd};
+use crate::{account_cmd, manual_cmd, read_cmd, shelf_cmd, web_cmd};
 
 #[derive(Parser)]
 #[command(
@@ -77,6 +77,16 @@ enum Command {
         #[command(subcommand)]
         command: shelf_cmd::CollectionCommand,
     },
+    /// Sign in to your Lumcroft account from the terminal
+    Login {
+        /// Print the link and code without opening a browser
+        #[arg(long)]
+        no_browser: bool,
+    },
+    /// Sign out on this computer and end the session
+    Logout,
+    /// Show the Lumcroft account signed in on this computer
+    Whoami,
     /// List the manual topics, or print one topic
     Help {
         /// A topic id, such as read-aloud
@@ -126,6 +136,9 @@ fn run(cli: Cli) -> Result<(), String> {
             let shelf = open_shelf(shelf_path.as_deref())?;
             shelf_cmd::run_collection(command, &shelf)?;
         }
+        Command::Login { no_browser } => account_cmd::login(no_browser)?,
+        Command::Logout => account_cmd::logout()?,
+        Command::Whoami => account_cmd::whoami()?,
         Command::Help { topic } => manual_cmd::print(topic.as_deref())?,
     }
     Ok(())
@@ -146,19 +159,23 @@ fn open_shelf(path: Option<&Path>) -> Result<Shelf, String> {
     let folder = Shelf::data_dir().ok_or_else(|| {
         "Lumcroft cannot find the folder for your shelf on this computer".to_string()
     })?;
-    if let Some(account) = lumcroft_account::keychain_account() {
+    if let Some(account) = lumcroft_account::saved_account() {
         let token = account.token()?;
         return Shelf::remote(
             &lumcroft_account::api_url(),
             token,
             folder.join(lumcroft_shelf::SHELF_FILE),
         )
-        .map_err(|error| format!("cannot open your Lumcroft account shelf: {error}"));
+        .map_err(|error| {
+            format!(
+                "cannot open your Lumcroft account shelf: {error}; run `lumcroft login` to sign in again"
+            )
+        });
     }
     match Shelf::open_default() {
         Ok(shelf) => Ok(shelf),
         Err(ShelfError::NotSignedIn) | Err(ShelfError::NoDatabase) => Err(
-            "no Lumcroft account is signed in on this computer; sign in in the Lumcroft desktop app to share its shelf, set DATABASE_URL and PAGEFOLD_USER_ID for a database, or pass --shelf <path> for a shelf file".to_string(),
+            "no Lumcroft account is signed in on this computer; run `lumcroft login` to sign in, or pass --shelf <path> for a local shelf file that works offline".to_string(),
         ),
         Err(error) => Err(error.to_string()),
     }

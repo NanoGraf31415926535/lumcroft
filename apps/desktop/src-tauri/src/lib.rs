@@ -1322,10 +1322,20 @@ fn set_appearance(
         .shelf()?
         .settings()
         .map_err(|error| error.to_string())?;
-    stored.theme = theme;
+    stored.theme = theme.clone();
     stored
         .extra
         .insert("reader_name".to_string(), name.trim().to_string());
+    stored
+        .extra
+        .insert("pagefold_web_theme".to_string(), theme);
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    stored
+        .extra
+        .insert("theme_updated_at".to_string(), seconds.to_string());
     state
         .shelf()?
         .set_settings(stored)

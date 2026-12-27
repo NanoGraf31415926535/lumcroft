@@ -30,6 +30,9 @@ export interface Settings {
   /// Kept for an old settings file. The reader uses `indent`.
   paragraph_indent: boolean;
   theme: Theme;
+  /// Seconds since the Unix epoch when the theme was chosen. The account
+  /// keeps the newest theme across the website, the app and the terminal.
+  theme_updated_at?: number;
   spread: boolean;
   /// The choice of page turn. Slide is the default.
   turn: Turn;

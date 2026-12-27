@@ -81,6 +81,7 @@ before(async () => {
     "0017_mail.sql",
     "0018_security_hardening.sql",
     "0019_account_erasure_and_cleanup.sql",
+    "0022_device_auth.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -333,6 +334,102 @@ test("the mail code path answers one plain sentence while mail is not set up", a
   assert.equal(asked.status, 503);
   assert.match(String(asked.body.error), /Mail is not set up yet/);
   assert.equal(asked.body.mail, "off");
+});
+
+test("a terminal code signs the terminal in without signing the website out", async () => {
+  const signed = await newAccount("terminal@example.com", "the terminal password", "198.51.100.40");
+  const cookie = cookieOf(signed);
+  const started = await call("/v1/auth/device/start", {
+    body: { client: "lumcroft-cli" },
+    ip: "198.51.100.41",
+  });
+  assert.equal(started.status, 200);
+  const userCode = String(started.body.user_code);
+  const deviceCode = String(started.body.device_code);
+  assert.match(userCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal(typeof started.body.verification_uri, "string");
+  assert.ok(!String(started.body.verification_uri_complete).includes(deviceCode), "the page link never carries the device secret");
+
+  const pending = await call("/v1/auth/device/token", {
+    body: { device_code: deviceCode },
+    ip: "198.51.100.42",
+  });
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.pending, true);
+
+  const signedOut = await call("/v1/auth/device/approve", {
+    body: { user_code: userCode },
+    ip: "198.51.100.43",
+  });
+  assert.equal(signedOut.status, 401);
+
+  const wrong = await call("/v1/auth/device/approve", {
+    cookie,
+    body: { user_code: "AAAA-BBBB" },
+    ip: "198.51.100.44",
+  });
+  assert.equal(wrong.status, 401);
+
+  const approved = await call("/v1/auth/device/approve", {
+    cookie,
+    body: { user_code: userCode.toLowerCase() },
+    ip: "198.51.100.45",
+  });
+  assert.equal(approved.status, 200);
+
+  const done = await call("/v1/auth/device/token", {
+    body: { device_code: deviceCode },
+    ip: "198.51.100.46",
+  });
+  assert.equal(done.status, 200);
+  const token = String(done.body.token);
+  assert.ok(token.length > 20);
+  const user = done.body.user as { id?: string; email?: string };
+  assert.equal(user.email, "terminal@example.com");
+
+  const me = await call("/v1/auth/me", { token });
+  assert.equal(me.status, 200);
+  assert.equal((me.body.user as { email?: string }).email, "terminal@example.com");
+  const still = await call("/v1/auth/me", { cookie });
+  assert.equal(still.status, 200, "the website session that approved the terminal is still signed in");
+  const shelf = await call("/v1/shelf", { token });
+  assert.equal(shelf.status, 200);
+
+  const again = await call("/v1/auth/device/token", {
+    body: { device_code: deviceCode },
+    ip: "198.51.100.47",
+  });
+  assert.equal(again.status, 400);
+  assert.match(String(again.body.error), /wrong or has expired/);
+});
+
+test("an expired or wrong terminal code is refused", async () => {
+  const signed = await newAccount("terminal-expired@example.com", "the terminal password", "198.51.100.50");
+  const cookie = cookieOf(signed);
+  const started = await call("/v1/auth/device/start", {
+    body: { client: "lumcroft-cli" },
+    ip: "198.51.100.51",
+  });
+  assert.equal(started.status, 200);
+  const deviceCode = String(started.body.device_code);
+  const userCode = String(started.body.user_code);
+  await call("/v1/auth/device/approve", {
+    cookie,
+    body: { user_code: userCode },
+    ip: "198.51.100.52",
+  });
+  await pg.query("update auth_device_codes set expires_at = now() - interval '1 minute'");
+  const expired = await call("/v1/auth/device/token", {
+    body: { device_code: deviceCode },
+    ip: "198.51.100.53",
+  });
+  assert.equal(expired.status, 400);
+  assert.match(String(expired.body.error), /wrong or has expired/);
+  const bogus = await call("/v1/auth/device/token", {
+    body: { device_code: "not-a-real-device-code" },
+    ip: "198.51.100.54",
+  });
+  assert.equal(bogus.status, 400);
 });
 
 test("an account and its shelf are erased with the session", async () => {

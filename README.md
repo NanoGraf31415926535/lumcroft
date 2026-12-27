@@ -83,11 +83,15 @@ has the file names, release steps and the same install steps.
 
 ## The terminal app
 
-Every installer brings the `lumcroft` command. Sign in once in the desktop app,
-then use it in a terminal. It reads the account that the app keeps in the system
-keychain and talks to the same Worker shelf as the app and the web reader. A
-reading position or a mark made in one front end shows in the other. No second
-shelf is made.
+Every installer brings the `lumcroft` command. Run `lumcroft login` in a
+terminal: it prints a link and a short code, you approve the code on the website
+while signed in, and the terminal keeps its own session in the system keychain
+(or in a private 0600 file when no keychain works). The tool then talks to the
+same Worker shelf as the app and the web reader. A reading position, a mark, a
+reading session or the chosen theme made in one front end shows in the others.
+No second shelf is made. `lumcroft logout` ends the session, `lumcroft whoami`
+shows the account, and `--shelf <path>` keeps a local shelf file that works
+offline.
 
 The release page also carries three plain binaries for people who want only the
 tool: `Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
@@ -109,9 +113,14 @@ tool: `Lumcroft-CLI-macOS-universal`, `Lumcroft-CLI-Windows-x64.exe` and
   `./squashfs-root/usr/bin/lumcroft read book.epub`.
 
 ```sh
+lumcroft login              # sign in from the terminal with a link and code
+lumcroft whoami             # show the signed in account
+lumcroft logout             # end the terminal session
 lumcroft read book.epub     # open a book in the terminal reader
 lumcroft read               # open the shelf as a picker list
 lumcroft shelf list         # list the books on your shelf
+lumcroft shelf settings --set theme=leather   # change the account theme
+lumcroft shelf sync         # show the account shelf and its theme
 lumcroft formats            # list every format with its endings
 lumcroft help               # list the manual topics
 ```
@@ -119,8 +128,8 @@ lumcroft help               # list the manual topics
 The Help page inside the app has a `Command line tool` topic with the same
 commands and the macOS Gatekeeper step. To run the CLI from source, use
 `cargo run -p lumcroft-cli -- read book.epub`. For a shelf file on its own, pass
-`--shelf <path>`. Without a signed-in app, a development database works with
-`DATABASE_URL` and `PAGEFOLD_USER_ID`.
+`--shelf <path>`. An older development database still works with `DATABASE_URL`
+and `PAGEFOLD_USER_ID`.
 
 ## One shelf
 

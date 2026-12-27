@@ -62,8 +62,15 @@ export const MIN_PASSWORD = 10;
 export const TOO_MANY = "Too many tries. Wait a few minutes and try again.";
 export const BAD_SIGN_IN = "That email and password do not match. Try again.";
 export const NEED_SIGN_IN = "Sign in to use your shelf.";
+export const BAD_DEVICE_CODE = "That code is wrong or has expired. Ask the terminal for a new one.";
 const GENERIC_CREATE =
   "If that email is new, the account is ready. Sign in with your password.";
+/// How long a terminal sign in code waits for approval, in seconds.
+export const DEVICE_CODE_SECONDS = 10 * 60;
+/// How often the terminal should ask whether the code was approved, in seconds.
+export const DEVICE_POLL_SECONDS = 5;
+/// Characters of a user code: no 0, 1, I, L or O, so a code is easy to read.
+const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 // Hashing and tokens.
 
@@ -330,6 +337,15 @@ export async function handleAuth(
     if (path === "/v1/auth/code/verify") {
       return await verifyCode(request, env, cors, open);
     }
+    if (path === "/v1/auth/device/start") {
+      return await startDevice(request, env, cors, open);
+    }
+    if (path === "/v1/auth/device/approve") {
+      return await approveDevice(request, env, cors, open);
+    }
+    if (path === "/v1/auth/device/token") {
+      return await deviceToken(request, env, cors, open);
+    }
     return json(404, { error: "There is no such sign in address." }, cors);
   } catch (error) {
     if (error instanceof AuthError) {
@@ -391,15 +407,16 @@ function siteOrigin(env: AuthEnv, request: Request): string {
   }
 }
 
-/// Make a session row and answer with the cookie.
-export async function startSession(
+/// Make a session row and answer its token and account facts.
+///
+async function createSession(
   db: Db,
   userId: string,
-  cors: Record<string, string>,
   email: string,
-  env: MailEnv = {},
-  how = "You signed in with your email and password.",
-): Promise<Response> {
+  env: MailEnv,
+  how: string,
+  rotate: boolean,
+): Promise<{ token: string; user: { id: string; email: string; is_admin: boolean; role: string } }> {
   const { token, hash } = await newSessionToken();
   const expires = new Date(Date.now() + SESSION_SECONDS * 1000);
   const account = await db.run(userId, [
@@ -414,28 +431,70 @@ export async function startSession(
   const admin = account[0]?.[0]?.is_admin === true;
   const role = admin ? "admin" : String(account[0]?.[0]?.role ?? "reader");
   const shownEmail = String(account[0]?.[0]?.email ?? email);
-  // A new sign in rotates the token: every older session of this account ends
-  // here, so a copied old cookie stops working. The session row keeps the role
-  // it was made with, and the account row keeps the last sign in time.
-  await db.run(userId, [
-    { text: "delete from auth_sessions where user_id = $1", values: [userId] },
+  // A password sign in rotates the token: every older session of this account
+  // ends here, so a copied old cookie stops working. A terminal sign in adds a
+  // session next to the browser session that approved it, so approving never
+  // signs the website out. The session row keeps the role it was made with,
+  // and the account row keeps the last sign in time.
+  const queries: Query[] = [];
+  if (rotate) {
+    queries.push({ text: "delete from auth_sessions where user_id = $1", values: [userId] });
+  }
+  queries.push(
     {
       text: "insert into auth_sessions (token_hash, user_id, expires_at, is_admin, role) values ($1, $2, $3, $4, $5)",
       values: [hash, userId, expires.toISOString(), admin, role],
     },
     { text: "update pagefold_users set last_sign_in_at = now() where id = auth.user_id()" },
     { text: "delete from auth_sessions where expires_at < now()" },
-  ]);
+  );
+  await db.run(userId, queries);
   if (mailReady(env)) {
     const notice = newSignInEmail(how);
     await sendMail(shownEmail, notice.subject, notice.text, notice.html, env).catch(() => null);
   }
+  return { token, user: { id: userId, email: shownEmail, is_admin: admin, role } };
+}
+
+/// Make a session row and answer with the cookie.
+export async function startSession(
+  db: Db,
+  userId: string,
+  cors: Record<string, string>,
+  email: string,
+  env: MailEnv = {},
+  how = "You signed in with your email and password.",
+): Promise<Response> {
+  const made = await createSession(db, userId, email, env, how, true);
   return json(
     200,
-    { ok: true, user: { id: userId, email: shownEmail, is_admin: admin, role }, message: "You are signed in." },
+    { ok: true, user: made.user, message: "You are signed in." },
     cors,
-    [sessionCookie(token)],
+    [sessionCookie(made.token)],
   );
+}
+
+/// One readable user code, such as K7RM-X4PQ.
+function newUserCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  let code = "";
+  for (const byte of bytes) {
+    code += USER_CODE_ALPHABET[byte % USER_CODE_ALPHABET.length];
+  }
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/// A user code with spaces, dashes and lowercase removed.
+function normalizeUserCode(value: unknown): string {
+  return (typeof value === "string" ? value : "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 16);
+}
+
+/// The hash that keeps a device or user code in the table.
+function deviceHash(kind: "device" | "user", value: string): Promise<string> {
+  return sha256Hex(`lumcroft-${kind}:${value}`);
 }
 
 async function register(
@@ -774,6 +833,193 @@ async function verifyCode(
     email,
     env,
     "You signed in with a one-time email code.",
+  );
+}
+
+// Terminal sign in: a short code approved while signed in on the website.
+
+async function startDevice(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A terminal sign in is asked for with POST." }, cors);
+  }
+  const body = await readBody(request);
+  const db = await open();
+  const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  if (!(await countTry(db, `device:start:${visitorId(request, env)}`, hourStart, 30))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const client = (typeof body.client === "string" ? body.client : "terminal").trim().slice(0, 80);
+  const { token: deviceCode } = await newSessionToken();
+  const deviceCodeHash = await deviceHash("device", deviceCode);
+  const userCode = newUserCode();
+  const userCodeHash = await deviceHash("user", normalizeUserCode(userCode));
+  const expires = new Date(Date.now() + DEVICE_CODE_SECONDS * 1000);
+  await db.run(null, [
+    { text: "delete from auth_device_codes where expires_at < now() - interval '1 day'" },
+    {
+      text: `insert into auth_device_codes
+             (device_code_hash, user_code_hash, client, expires_at)
+             values ($1, $2, $3, $4)`,
+      values: [deviceCodeHash, userCodeHash, client, expires.toISOString()],
+    },
+  ]);
+  const origin = siteOrigin(env, request);
+  const verification = `${origin}/device.html`;
+  return json(
+    200,
+    {
+      ok: true,
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: verification,
+      verification_uri_complete: `${verification}?code=${encodeURIComponent(userCode)}`,
+      expires_in: DEVICE_CODE_SECONDS,
+      interval: DEVICE_POLL_SECONDS,
+      message: "Open the link and approve this terminal while signed in.",
+    },
+    cors,
+  );
+}
+
+async function approveDevice(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A terminal sign in is approved with POST." }, cors);
+  }
+  const owner = await sessionOwner(request, open);
+  if (!owner) {
+    return json(401, { error: NEED_SIGN_IN }, cors);
+  }
+  const body = await readBody(request);
+  const userCode = normalizeUserCode(body.user_code);
+  if (userCode.length !== 8) {
+    return json(400, { error: "Enter the eight character code shown by the terminal." }, cors);
+  }
+  const db = await open();
+  const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  if (!(await countTry(db, `device:approve:${owner}`, hourStart, 60))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const hash = await deviceHash("user", userCode);
+  const rows = await db.run(null, [
+    {
+      text: `select device_code_hash, user_id, approved_at from auth_device_codes
+             where user_code_hash = $1 and used_at is null and expires_at > now()
+             order by created_at desc limit 1`,
+      values: [hash],
+    },
+  ]);
+  const row = rows[0]?.[0];
+  if (!row) {
+    return json(401, { error: BAD_DEVICE_CODE }, cors);
+  }
+  if (row.approved_at) {
+    if (String(row.user_id ?? "") === owner) {
+      return json(200, { ok: true, message: "This terminal is already approved." }, cors);
+    }
+    return json(401, { error: BAD_DEVICE_CODE }, cors);
+  }
+  const claimed = await db.run(null, [
+    {
+      text: `update auth_device_codes
+             set approved_at = now(), user_id = $2
+             where device_code_hash = $1 and approved_at is null and used_at is null
+               and expires_at > now()
+             returning device_code_hash`,
+      values: [String(row.device_code_hash), owner],
+    },
+  ]);
+  if (!claimed[0] || claimed[0].length === 0) {
+    return json(401, { error: BAD_DEVICE_CODE }, cors);
+  }
+  return json(
+    200,
+    { ok: true, message: "Terminal approved. You can go back to your terminal." },
+    cors,
+  );
+}
+
+async function deviceToken(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "A terminal sign in is checked with POST." }, cors);
+  }
+  const body = await readBody(request);
+  const deviceCode = typeof body.device_code === "string" ? body.device_code.trim() : "";
+  if (!deviceCode) {
+    return json(400, { error: BAD_DEVICE_CODE, code: "expired_token" }, cors);
+  }
+  const db = await open();
+  const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  if (!(await countTry(db, `device:token:${visitorId(request, env)}`, hourStart, 300))) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const hash = await deviceHash("device", deviceCode);
+  const rows = await db.run(null, [
+    {
+      text: `select user_id, approved_at, used_at, expires_at from auth_device_codes
+             where device_code_hash = $1`,
+      values: [hash],
+    },
+  ]);
+  const row = rows[0]?.[0];
+  const expires = row ? Date.parse(String(row.expires_at)) : 0;
+  if (!row || row.used_at || !Number.isFinite(expires) || expires <= Date.now()) {
+    return json(400, { error: BAD_DEVICE_CODE, code: "expired_token" }, cors);
+  }
+  if (!row.approved_at) {
+    return json(
+      200,
+      { ok: true, pending: true, interval: DEVICE_POLL_SECONDS, message: "Waiting for approval." },
+      cors,
+    );
+  }
+  const claimed = await db.run(null, [
+    {
+      text: `update auth_device_codes
+             set used_at = now()
+             where device_code_hash = $1 and used_at is null and approved_at is not null
+               and expires_at > now()
+             returning user_id`,
+      values: [hash],
+    },
+  ]);
+  const userId = claimed[0]?.[0]?.user_id;
+  if (typeof userId !== "string" || !userId) {
+    return json(400, { error: BAD_DEVICE_CODE, code: "expired_token" }, cors);
+  }
+  const account = await db.run(null, [
+    { text: "select email from auth_credentials where user_id = $1", values: [userId] },
+  ]);
+  const email = String(account[0]?.[0]?.email ?? "");
+  const made = await createSession(
+    db,
+    userId,
+    email,
+    env,
+    "You signed in from the Lumcroft terminal.",
+    false,
+  );
+  await db.run(null, [
+    { text: "delete from auth_device_codes where expires_at < now() - interval '1 day'" },
+  ]);
+  return json(
+    200,
+    { ok: true, pending: false, token: made.token, user: made.user, message: "You are signed in." },
+    cors,
   );
 }
 

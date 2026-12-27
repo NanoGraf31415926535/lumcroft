@@ -5,6 +5,8 @@
 //! session token in the platform secure store and sends it to the Worker as an
 //! Authorization Bearer header. No cookie jar and no browser are involved.
 
+use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,14 @@ pub const SESSION_COOKIE: &str = "pagefold_session";
 /// build is still found.
 pub const KEYCHAIN_SERVICE: &str = "dev.pagefold.app";
 pub const KEYCHAIN_USER: &str = "account";
+
+/// The keychain entry of the terminal app. It sits next to the desktop entry,
+/// so a terminal sign in and a desktop sign in can be kept side by side.
+pub const CLI_KEYCHAIN_USER: &str = "cli";
+
+/// Name of the private file that keeps the terminal session when the system
+/// has no usable keychain. It is written with mode 0600.
+pub const CLI_ACCOUNT_FILE: &str = "cli-account.json";
 
 /// The account that is signed in on this computer.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -90,6 +100,164 @@ pub fn keychain_account() -> Option<Account> {
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 pub fn keychain_account() -> Option<Account> {
     None
+}
+
+/// Forget the account that the desktop app keeps in the system keychain.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+pub fn forget_keychain_account() {
+    if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER) {
+        let _ = entry.delete_credential();
+    }
+}
+
+/// Other systems have no shared keychain entry to forget.
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+pub fn forget_keychain_account() {}
+
+/// Where the terminal keeps its fallback sign in file.
+///
+/// `LUMCROFT_CLI_ACCOUNT_FILE` points a test at its own file and skips the
+/// system keychain, so no test touches a real keychain entry.
+pub fn cli_account_path() -> Option<PathBuf> {
+    if let Ok(configured) = std::env::var("LUMCROFT_CLI_ACCOUNT_FILE") {
+        let configured = configured.trim();
+        if !configured.is_empty() {
+            return Some(PathBuf::from(configured));
+        }
+    }
+    let folder = account_folder()?;
+    Some(folder.join(CLI_ACCOUNT_FILE))
+}
+
+/// The Lumcroft data folder, with the old Pagefold folder as a fallback, the
+/// same way the shelf finds it.
+fn account_folder() -> Option<PathBuf> {
+    let (current, legacy) = if cfg!(target_os = "macos") {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        (
+            home.join("Library/Application Support/Lumcroft"),
+            home.join("Library/Application Support/Pagefold"),
+        )
+    } else if cfg!(target_os = "windows") {
+        let roaming = PathBuf::from(std::env::var_os("APPDATA")?);
+        (roaming.join("Lumcroft"), roaming.join("Pagefold"))
+    } else if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+        let base = PathBuf::from(base);
+        (base.join("lumcroft"), base.join("pagefold"))
+    } else {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        (
+            home.join(".local/share/lumcroft"),
+            home.join(".local/share/pagefold"),
+        )
+    };
+    if current.exists() || !legacy.exists() {
+        Some(current)
+    } else {
+        Some(legacy)
+    }
+}
+
+/// Read the terminal sign in kept on this computer, from the keychain first
+/// and then from the private file.
+pub fn stored_cli_account() -> Option<Account> {
+    let forced_file = std::env::var("LUMCROFT_CLI_ACCOUNT_FILE")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    if !forced_file {
+        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, CLI_KEYCHAIN_USER) {
+            if let Ok(text) = entry.get_password() {
+                if let Ok(account) = serde_json::from_str::<Account>(&text) {
+                    if account.has_session() {
+                        return Some(account);
+                    }
+                }
+            }
+        }
+    }
+    let path = cli_account_path()?;
+    let text = fs::read_to_string(path).ok()?;
+    let account: Account = serde_json::from_str(&text).ok()?;
+    if account.has_session() {
+        Some(account)
+    } else {
+        None
+    }
+}
+
+/// The account that acts for the terminal: its own sign in first, then the
+/// one the desktop app keeps in the system keychain.
+pub fn saved_account() -> Option<Account> {
+    stored_cli_account().or_else(keychain_account)
+}
+
+/// Keep the terminal sign in. The system keychain is used when it works; a
+/// file that only the owner can read is the fallback. The token is never
+/// written to a log or printed.
+pub fn store_cli_account(account: &Account) -> Result<String, String> {
+    let text = serde_json::to_string(account)
+        .map_err(|_| "Lumcroft could not save your sign in. Try again.".to_string())?;
+    let forced_file = std::env::var("LUMCROFT_CLI_ACCOUNT_FILE")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    if !forced_file {
+        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, CLI_KEYCHAIN_USER) {
+            if entry.set_password(&text).is_ok() {
+                return Ok("the system keychain".to_string());
+            }
+        }
+    }
+    let path = cli_account_path().ok_or_else(|| {
+        "Lumcroft cannot find a place to keep your sign in on this computer".to_string()
+    })?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|_| "Lumcroft cannot make the folder for your sign in.".to_string())?;
+    }
+    write_private(&path, &text)?;
+    Ok(format!("a private file at {}", path.display()))
+}
+
+/// Write one file that only the owner can read. On Unix it is mode 0600 from
+/// the first byte, not changed after the secret is already on disk.
+fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true).mode(0o600);
+        let mut file = options
+            .open(path)
+            .map_err(|_| "Lumcroft cannot write the file for your sign in.".to_string())?;
+        file.write_all(text.as_bytes())
+            .map_err(|_| "Lumcroft cannot write the file for your sign in.".to_string())?;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, text)
+            .map_err(|_| "Lumcroft cannot write the file for your sign in.".to_string())
+    }
+}
+
+/// Forget the terminal sign in: its keychain entry and its fallback file.
+pub fn forget_cli_account() {
+    let forced_file = std::env::var("LUMCROFT_CLI_ACCOUNT_FILE")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    if !forced_file {
+        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, CLI_KEYCHAIN_USER) {
+            let _ = entry.delete_credential();
+        }
+    }
+    if let Some(path) = cli_account_path() {
+        let _ = fs::remove_file(path);
+    }
 }
 
 /// Read the account kept from the last run, when it has a session token.
@@ -165,6 +333,32 @@ impl Reply {
                 }
             })
     }
+}
+
+/// The code and link that start a terminal sign in.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct DeviceStartCode {
+    /// The secret the terminal keeps while it waits. Never print it.
+    pub device_code: String,
+    /// The short code a person types on the website.
+    pub user_code: String,
+    /// The page where the code is approved.
+    pub verification_uri: String,
+    /// The same page with the code already filled in.
+    pub verification_uri_complete: String,
+    /// How long the code waits, in seconds.
+    pub expires_in: u64,
+    /// How often the terminal should ask again, in seconds.
+    pub interval: u64,
+}
+
+/// One answer while the terminal waits for approval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DevicePoll {
+    /// Nobody has approved the code yet.
+    Pending,
+    /// The reader approved it and this is the new session.
+    SignedIn(Account),
 }
 
 /// The account API client for the window.
@@ -284,6 +478,60 @@ impl AuthClient {
             email: email_value,
             session_token: Some(token),
         })
+    }
+
+    /// Ask for a new terminal sign in code.
+    pub fn device_start(&self, client: &str) -> Result<DeviceStartCode, String> {
+        let reply = self.send(
+            "POST",
+            "/v1/auth/device/start",
+            None,
+            Some(&serde_json::json!({ "client": client })),
+        )?;
+        if reply.status != 200 {
+            return Err(reply.sentence("The terminal sign in could not start. Try again."));
+        }
+        serde_json::from_value(reply.body)
+            .map_err(|_| "The terminal sign in answered in an unknown shape.".to_string())
+    }
+
+    /// Ask whether the terminal code was approved yet.
+    pub fn device_poll(&self, device_code: &str) -> Result<DevicePoll, String> {
+        let reply = self.send(
+            "POST",
+            "/v1/auth/device/token",
+            None,
+            Some(&serde_json::json!({ "device_code": device_code })),
+        )?;
+        if reply.status == 200
+            && reply.body.get("pending").and_then(|value| value.as_bool()) == Some(true)
+        {
+            return Ok(DevicePoll::Pending);
+        }
+        if reply.status != 200 {
+            return Err(reply.sentence("That code is wrong or has expired. Ask for a new one."));
+        }
+        let token = text_of(reply.body.get("token"));
+        if token.is_empty() {
+            return Err("The terminal sign in did not send a session. Try again.".to_string());
+        }
+        let user = reply.body.get("user");
+        let mut user_id = text_of(user.and_then(|value| value.get("id")));
+        let mut email = text_of(user.and_then(|value| value.get("email")));
+        if user_id.is_empty() {
+            let checked = self
+                .me(&token)?
+                .ok_or_else(|| "The sign in did not name a user. Try again.".to_string())?;
+            user_id = checked.user_id;
+            if email.is_empty() {
+                email = checked.email;
+            }
+        }
+        Ok(DevicePoll::SignedIn(Account {
+            user_id,
+            email,
+            session_token: Some(token),
+        }))
     }
 
     /// Make an account and return the sentence to show.

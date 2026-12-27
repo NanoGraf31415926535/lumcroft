@@ -78,6 +78,15 @@ pub fn theme_names() -> Vec<&'static str> {
     themes().iter().map(|theme| theme.name.as_str()).collect()
 }
 
+/// The canonical theme name for a name or an old alias.
+pub fn canonical_name(name: &str) -> Option<&'static str> {
+    let wanted = resolve(name.trim());
+    themes()
+        .iter()
+        .find(|theme| theme.name == wanted)
+        .map(|theme| theme.name.as_str())
+}
+
 /// The theme with this name, or the first theme when the name is unknown.
 pub fn theme(name: &str) -> &'static Theme {
     let wanted = resolve(name);
@@ -85,6 +94,25 @@ pub fn theme(name: &str) -> &'static Theme {
         .iter()
         .find(|theme| theme.name == wanted)
         .unwrap_or_else(|| &themes()[0])
+}
+
+/// The theme that the account shelf chose.
+///
+/// The website keeps the chosen theme in `extra.pagefold_web_theme` and the
+/// desktop app keeps it in `theme`. Either one can carry it, so both are read.
+/// Old names light, dark and black still find their theme.
+pub fn chosen(settings: &lumcroft_shelf::Settings) -> String {
+    if let Some(name) = settings
+        .extra
+        .get("pagefold_web_theme")
+        .and_then(|value| canonical_name(value))
+    {
+        return name.to_string();
+    }
+    if let Some(name) = canonical_name(&settings.theme) {
+        return name.to_string();
+    }
+    theme(&settings.theme).name.clone()
 }
 
 /// The colours of the reading screen for this theme name.
@@ -278,5 +306,39 @@ mod tests {
         assert_eq!(palette.accent, theme("ink").color("accent"));
         assert_eq!(palette.dim, theme("ink").color("muted"));
         assert_ne!(palette.bg, palette.fg);
+    }
+
+    #[test]
+    fn every_theme_in_the_file_can_be_chosen_and_drawn() {
+        for theme in themes() {
+            assert_eq!(canonical_name(&theme.name), Some(theme.name.as_str()));
+            let palette = palette(&theme.name);
+            assert_ne!(palette.bg, palette.fg, "{} is readable", theme.name);
+        }
+        for name in ["leather", "paper", "night"] {
+            assert_eq!(canonical_name(name), Some(name));
+        }
+        assert_eq!(canonical_name("light"), Some("paper"));
+        assert_eq!(canonical_name("dark"), Some("ink"));
+        assert_eq!(canonical_name("black"), Some("night"));
+        assert_eq!(canonical_name("no-such-theme"), None);
+    }
+
+    #[test]
+    fn the_account_theme_wins_over_the_old_setting() {
+        let mut settings = lumcroft_shelf::Settings {
+            theme: "night".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(chosen(&settings), "night");
+        settings
+            .extra
+            .insert("pagefold_web_theme".to_string(), "paper".to_string());
+        assert_eq!(chosen(&settings), "paper");
+        settings.theme = "leather".to_string();
+        settings
+            .extra
+            .insert("pagefold_web_theme".to_string(), "dark".to_string());
+        assert_eq!(chosen(&settings), "ink");
     }
 }

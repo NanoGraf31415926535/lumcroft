@@ -132,7 +132,10 @@ impl Reader {
     /// Open a book that is already known.
     pub fn with_book(shelf: Shelf, book: Book) -> Result<Self, String> {
         let document = load_document(&shelf, &book)?;
-        let settings = shelf.settings().map_err(|error| error.to_string())?;
+        let mut settings = shelf.settings().map_err(|error| error.to_string())?;
+        // The account shelf carries the theme chosen on the website or in
+        // the app. The terminal reader uses that same look.
+        settings.theme = themes::chosen(&settings);
         let mut reader = Self {
             shelf,
             book,
@@ -515,9 +518,24 @@ impl Reader {
     }
 
     pub fn set_theme(&mut self, theme: &str) {
-        self.settings.theme = theme.to_string();
+        let name = themes::canonical_name(theme)
+            .map(str::to_string)
+            .unwrap_or_else(|| theme.to_string());
+        self.settings.theme = name.clone();
+        // Keep the chosen theme in the same fields the website and the app
+        // read, and stamp it so the newest change wins on every device.
+        self.settings
+            .extra
+            .insert("pagefold_web_theme".to_string(), name.clone());
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        self.settings
+            .extra
+            .insert("theme_updated_at".to_string(), stamp.to_string());
         self.keep_settings();
-        self.message = format!("theme {theme}");
+        self.message = format!("theme {name}");
     }
 
     pub fn set_font(&mut self, font: &str) {

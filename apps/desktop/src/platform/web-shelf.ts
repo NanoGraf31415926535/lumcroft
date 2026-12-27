@@ -408,6 +408,8 @@ function settingsColumn(
       pagefold_web_settings: JSON.stringify(settings),
       pagefold_web_theme: theme,
       pagefold_web_name: name,
+      theme_updated_at:
+        typeof settings.theme_updated_at === "number" ? settings.theme_updated_at : 0,
     },
   };
 }
@@ -556,6 +558,10 @@ function fromDocument(document: ShelfDocument): WebShelf {
     typeof extra.pagefold_web_theme === "string" ? extra.pagefold_web_theme.trim() : "";
   const storedName =
     typeof extra.pagefold_web_name === "string" ? extra.pagefold_web_name : "";
+  const stamp = Number(extra.theme_updated_at ?? 0);
+  if (Number.isFinite(stamp) && stamp > 0) {
+    state.settings.theme_updated_at = stamp;
+  }
   const baseTheme = state.settings.theme ?? "light";
   const baseNames: Record<string, string> = {
     light: "paper",

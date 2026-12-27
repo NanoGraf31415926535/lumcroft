@@ -14,6 +14,9 @@ There is no sign in provider and no provider SDK.
 | `GET /v1/auth/me` | `200 {signed_in:true, user:{id,email}}` with a session, `401 {"error":"Sign in to use your shelf."}` without one. |
 | `POST /v1/auth/code/request` | Sends a six digit code by email. Answers 503 while mail is not set up. |
 | `POST /v1/auth/code/verify` | Signs in with the six digit code. |
+| `POST /v1/auth/device/start` | Starts a terminal sign in: returns a short user code, a secret device code, a link to `/device.html`, a lifetime of 10 minutes and a poll interval of 5 seconds. |
+| `POST /v1/auth/device/approve` | With a session, approves the short code entered on `/device.html`. It never signs the website out. |
+| `POST /v1/auth/device/token` | The terminal polls with the device code: `{pending:true}` until approval, then one session token for the terminal. A wrong, used or expired code answers 400. |
 | `POST /v1/auth/password/reset/request` | Emails a one-time password reset link to a registered address. Always answers 200 with the same sentence. |
 | `POST /v1/auth/password/reset/confirm` | Saves a new password through a valid reset link, ends every session and sends a security notice. |
 | `POST /v1/auth/password` | Changes the password of the signed in account and sends a security notice. |
@@ -132,6 +135,7 @@ every `pagefold_*` table still has it.
 | `auth_sessions` | SHA-256 hash of a session token, user id, expiry |
 | `auth_codes` | SHA-256 hash of an email code, email, expiry, whether it was used |
 | `auth_password_resets` | SHA-256 hash of a reset token, email, expiry, whether it was used |
+| `auth_device_codes` | SHA-256 hashes of the device code and the short user code, client name, expiry, approval time, use time |
 | `auth_tries` | One row per attempt, by kind and key, for the limits |
 
 ## The web
@@ -148,6 +152,31 @@ or at a safe same site `?next=` app path such as a share book `/b/<CODE>`.
 The legacy `/shelf.html` still opens for old links and bookmarks: it shows the
 shelf from `/v1/shelf` with an "Open the app" button, clickable books that open
 in the reader, and a sign in link when signed out.
+
+## The terminal
+
+`lumcroft login` starts the browser approval flow and prints the link to
+`/device.html` with the short code. The reader signs in there, checks the code
+and approves it. The terminal collects its own session token, keeps it in the
+system keychain (entry `dev.pagefold.app` / `cli`) or in `cli-account.json` with
+mode 0600 when the keychain is not available, and never prints it. The session
+on the website that approved the code stays signed in. `lumcroft logout` ends
+the session on the Worker and removes the local copy; `lumcroft whoami` checks
+the live account.
+
+The signed in terminal reads and writes the same `/v1/shelf` document as the
+app and the site, so the shelf, positions, highlights, notes, bookmarks,
+ratings, collections, reading sessions and settings are the account's own.
+`--shelf <path>` opens a local shelf file that works offline; a signed out CLI
+has no account shelf and says so.
+
+The chosen theme is kept in `settings.extra.pagefold_web_theme` (and in
+`settings.theme` for the desktop app) together with
+`settings.extra.theme_updated_at`. The website, the desktop app and the terminal
+all stamp a theme change with the current time, and the Worker keeps the newer
+theme when an older save from another device arrives later. On start and on
+every command the terminal reads the account theme, and a theme changed in the
+terminal is saved back to the account for the app and the site.
 
 ## The desktop window
 

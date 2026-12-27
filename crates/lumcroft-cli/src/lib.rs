@@ -4,6 +4,7 @@
 //! its keys and read its frames without a terminal. The two binaries,
 //! `lumcroft` and `lumcroft-cli`, both call [`main_entry`].
 
+mod account_cmd;
 mod cli;
 mod manual_cmd;
 mod read_cmd;

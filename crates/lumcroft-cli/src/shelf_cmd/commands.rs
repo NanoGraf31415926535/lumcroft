@@ -3,8 +3,12 @@
 use std::io::IsTerminal;
 use std::path::Path;
 
-use lumcroft_shelf::{Book, BookSource, Collection, Highlight, Note, Position, Settings, Shelf};
+use lumcroft_shelf::{
+    Book, BookSource, Bookmark, Collection, Highlight, Note, Position, Rating, Settings, Shelf,
+};
 use serde::Serialize;
+
+use crate::reader::themes;
 
 use super::{BookDetail, BookRow, Removed, SortKey};
 
@@ -313,6 +317,11 @@ pub(super) fn note(
 
 pub(super) fn settings(shelf: &Shelf, set: &[String], json: bool) -> Result<(), String> {
     let mut current = shelf.settings().map_err(io)?;
+    let theme_set = set.iter().any(|pair| {
+        pair.split_once('=')
+            .map(|(key, _)| key == "theme")
+            .unwrap_or(false)
+    });
     if !set.is_empty() {
         for pair in set {
             let (key, value) = pair
@@ -322,16 +331,25 @@ pub(super) fn settings(shelf: &Shelf, set: &[String], json: bool) -> Result<(), 
         }
         current = shelf.set_settings(current).map_err(io)?;
     }
-    if json {
-        return print_json(&current);
+    // Show the theme the terminal reader uses, unless the theme was just set
+    // to an old name such as dark and the caller wants that value back.
+    let mut shown = current.clone();
+    if !theme_set {
+        shown.theme = themes::chosen(&shown);
     }
-    println!("theme       {}", current.theme);
-    println!("font        {}", current.font);
-    println!("size        {}", current.size);
-    println!("line height {}", current.line_height);
-    println!("margin      {}", current.margin);
-    println!("layout      {}", current.layout);
-    for (key, value) in &current.extra {
+    if json {
+        return print_json(&shown);
+    }
+    println!("theme       {}", shown.theme);
+    println!("font        {}", shown.font);
+    println!("size        {}", shown.size);
+    println!("line height {}", shown.line_height);
+    println!("margin      {}", shown.margin);
+    println!("layout      {}", shown.layout);
+    for (key, value) in &shown.extra {
+        if key == "theme_updated_at" {
+            continue;
+        }
         println!("{key:<11} {value}");
     }
     Ok(())
@@ -341,7 +359,25 @@ pub(super) fn settings(shelf: &Shelf, set: &[String], json: bool) -> Result<(), 
 /// needs no new shelf version.
 pub(super) fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<(), String> {
     match key {
-        "theme" => settings.theme = value.to_string(),
+        "theme" => {
+            let chosen = themes::canonical_name(value).ok_or_else(|| {
+                format!(
+                    "there is no theme called {value}; use one of: {}",
+                    themes::theme_names().join(", ")
+                )
+            })?;
+            settings.theme = value.to_string();
+            settings
+                .extra
+                .insert("pagefold_web_theme".to_string(), chosen.to_string());
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            settings
+                .extra
+                .insert("theme_updated_at".to_string(), stamp.to_string());
+        }
         "font" => settings.font = value.to_string(),
         "size" => settings.size = number(key, value)?,
         "line-height" | "line_height" => settings.line_height = number(key, value)?,
@@ -350,6 +386,208 @@ pub(super) fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> 
         other => {
             settings.extra.insert(other.to_string(), value.to_string());
         }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bookmark(
+    shelf: &Shelf,
+    id: &str,
+    chapter: Option<usize>,
+    block: Option<usize>,
+    label: Option<String>,
+    list: bool,
+    remove: Option<String>,
+    json: bool,
+) -> Result<(), String> {
+    let book = shelf.book(id).map_err(io)?.ok_or_else(|| no_book(id))?;
+    if let Some(bookmark_id) = remove {
+        let removed = shelf.remove_bookmark(&bookmark_id).map_err(io)?;
+        if !removed {
+            return Err(format!("there is no bookmark with the id {bookmark_id}"));
+        }
+        if json {
+            return print_json(&Removed {
+                id: bookmark_id,
+                removed,
+            });
+        }
+        println!("removed {bookmark_id}");
+        return Ok(());
+    }
+    if list {
+        let bookmarks = shelf.bookmarks(Some(&book.id)).map_err(io)?;
+        if json {
+            return print_json(&bookmarks);
+        }
+        let table: Vec<Vec<String>> = bookmarks
+            .iter()
+            .map(|bookmark| {
+                vec![
+                    bookmark.id.clone(),
+                    bookmark.chapter.to_string(),
+                    bookmark.block.to_string(),
+                    bookmark.label.clone(),
+                ]
+            })
+            .collect();
+        print_table(&["ID", "CHAPTER", "BLOCK", "LABEL"], &table);
+        return Ok(());
+    }
+    let (Some(chapter), Some(block)) = (chapter, block) else {
+        return Err("give --chapter and --block, or use --list".to_string());
+    };
+    let mut bookmark = Bookmark::new(book.id.clone(), chapter, block);
+    bookmark.label = label.unwrap_or_default();
+    let bookmark = shelf.add_bookmark(bookmark).map_err(io)?;
+    if json {
+        return print_json(&bookmark);
+    }
+    println!(
+        "bookmark {} at chapter {}, block {}",
+        bookmark.id, bookmark.chapter, bookmark.block
+    );
+    Ok(())
+}
+
+pub(super) fn rating(
+    shelf: &Shelf,
+    id: &str,
+    stars: Option<f32>,
+    note: Option<String>,
+    clear: bool,
+    json: bool,
+) -> Result<(), String> {
+    let book = shelf.book(id).map_err(io)?.ok_or_else(|| no_book(id))?;
+    let current = shelf.rating(&book.id).map_err(io)?;
+    if clear {
+        let removed = shelf.remove_rating(&book.id).map_err(io)?;
+        if json {
+            return print_json(&serde_json::json!({"book": book.id, "removed": removed}));
+        }
+        println!("removed the rating of {}", book.id);
+        return Ok(());
+    }
+    if stars.is_none() && note.is_none() {
+        if json {
+            return print_json(&current);
+        }
+        match current {
+            Some(rating) => {
+                println!("stars {}", rating.stars);
+                if !rating.note.is_empty() {
+                    println!("note  {}", rating.note);
+                }
+            }
+            None => println!("the book has no rating"),
+        }
+        return Ok(());
+    }
+    let mut next = Rating::new(
+        book.id.clone(),
+        stars.unwrap_or_else(|| current.as_ref().map(|rating| rating.stars).unwrap_or(0.0)),
+    );
+    if !(0.0..=5.0).contains(&next.stars) {
+        return Err("a rating goes from zero to five stars".to_string());
+    }
+    next.note = note
+        .unwrap_or_else(|| current.map(|rating| rating.note).unwrap_or_default())
+        .trim()
+        .to_string();
+    if next.stars <= 0.0 && next.note.is_empty() {
+        shelf.remove_rating(&book.id).map_err(io)?;
+        if json {
+            return print_json(&serde_json::Value::Null);
+        }
+        println!("removed the rating of {}", book.id);
+        return Ok(());
+    }
+    let saved = shelf.set_rating(next).map_err(io)?;
+    if json {
+        return print_json(&saved);
+    }
+    println!("stars {}", saved.stars);
+    if !saved.note.is_empty() {
+        println!("note  {}", saved.note);
+    }
+    Ok(())
+}
+
+pub(super) fn sessions(
+    shelf: &Shelf,
+    book: Option<&str>,
+    totals: bool,
+    json: bool,
+) -> Result<(), String> {
+    if totals {
+        let totals = shelf.reading_totals().map_err(io)?;
+        if json {
+            return print_json(&totals);
+        }
+        println!("sessions {}", totals.sessions);
+        println!("seconds  {}", totals.seconds);
+        println!("pages    {}", totals.pages);
+        println!("words    {}", totals.words);
+        return Ok(());
+    }
+    if let Some(book_id) = book {
+        if shelf.book(book_id).map_err(io)?.is_none() {
+            return Err(no_book(book_id));
+        }
+    }
+    let sessions = shelf.sessions(book).map_err(io)?;
+    if json {
+        return print_json(&sessions);
+    }
+    let table: Vec<Vec<String>> = sessions
+        .iter()
+        .map(|session| {
+            vec![
+                session.id.clone(),
+                session.book.clone(),
+                session.start.to_string(),
+                session.end.to_string(),
+                session.pages.to_string(),
+                session.words.to_string(),
+            ]
+        })
+        .collect();
+    print_table(&["ID", "BOOK", "START", "END", "PAGES", "WORDS"], &table);
+    Ok(())
+}
+
+pub(super) fn collection_member(
+    shelf: &Shelf,
+    name: &str,
+    book_id: &str,
+    add: bool,
+    json: bool,
+) -> Result<(), String> {
+    if shelf.book(book_id).map_err(io)?.is_none() {
+        return Err(no_book(book_id));
+    }
+    let collection_id = collection_id(shelf, name)?;
+    if add {
+        shelf
+            .add_to_collection(book_id, &collection_id)
+            .map_err(io)?;
+    } else {
+        shelf
+            .remove_from_collection(book_id, &collection_id)
+            .map_err(io)?;
+    }
+    if json {
+        return print_json(&serde_json::json!({
+            "book": book_id,
+            "collection": collection_id,
+            "in_collection": add,
+        }));
+    }
+    if add {
+        println!("added {book_id} to {name}");
+    } else {
+        println!("removed {book_id} from {name}");
     }
     Ok(())
 }

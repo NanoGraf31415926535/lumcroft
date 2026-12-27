@@ -296,6 +296,7 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
   // The Telegram tables come with migration 0021. A database that has not run
   // it yet cannot hold a Telegram link, so erasure skips those two deletes.
   let hasTelegram = false;
+  let hasDeviceCodes = false;
   try {
     const found = await db.run(owner, [
       {
@@ -304,6 +305,17 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       },
     ]);
     hasTelegram = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
+  try {
+    const found = await db.run(owner, [
+      { text: "select to_regclass('public.auth_device_codes') is not null as present" },
+    ]);
+    hasDeviceCodes = found[0]?.[0]?.present === true;
   } catch (error) {
     const failure = asDbError(error);
     if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
@@ -322,6 +334,9 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
     { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
+    ...(hasDeviceCodes
+      ? [{ text: "delete from auth_device_codes where user_id = auth.user_id()" }]
+      : []),
     ...(hasTelegram
       ? [
           { text: "delete from pagefold_telegram_links where user_id = auth.user_id()" },
@@ -410,6 +425,12 @@ async function shelf(
     return json(405, { error: "The shelf is read with GET, replaced with PUT and erased with DELETE." }, cors);
   }
   const document = await readJson(request);
+  if (document && typeof document === "object" && !Array.isArray(document)) {
+    const current = await db.run(owner, [
+      { text: "select pagefold_shelf_document() -> 'settings' as settings" },
+    ]);
+    keepNewerTheme(document as Record<string, unknown>, value(current, 0, "settings"));
+  }
   const rows = await db.run(owner, [
     {
       text: "select pagefold_shelf_replace($1::jsonb) as counts",
@@ -417,6 +438,55 @@ async function shelf(
     },
   ]);
   return json(200, { saved: true, counts: value(rows, 0, "counts") }, cors);
+}
+
+/// The time a settings object says its theme was chosen, in seconds.
+function themeStamp(settings: unknown): number {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return 0;
+  }
+  const extra = (settings as Record<string, unknown>).extra;
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) {
+    return 0;
+  }
+  const stamp = Number((extra as Record<string, unknown>).theme_updated_at ?? 0);
+  return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
+}
+
+/// Newest theme wins: a save from another device with an older theme keeps
+/// the account theme. The website, the desktop app and the terminal all write
+/// `settings.extra.theme_updated_at` together with the chosen theme.
+function keepNewerTheme(document: Record<string, unknown>, existing: unknown): void {
+  if (themeStamp(existing) <= themeStamp(document.settings)) {
+    return;
+  }
+  const incoming =
+    document.settings && typeof document.settings === "object" && !Array.isArray(document.settings)
+      ? (document.settings as Record<string, unknown>)
+      : {};
+  const old =
+    existing && typeof existing === "object" && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {};
+  const oldExtra =
+    old.extra && typeof old.extra === "object" && !Array.isArray(old.extra)
+      ? (old.extra as Record<string, unknown>)
+      : {};
+  const extra =
+    incoming.extra && typeof incoming.extra === "object" && !Array.isArray(incoming.extra)
+      ? { ...(incoming.extra as Record<string, unknown>) }
+      : {};
+  if (typeof oldExtra.pagefold_web_theme === "string" && oldExtra.pagefold_web_theme.trim()) {
+    extra.pagefold_web_theme = oldExtra.pagefold_web_theme;
+  } else {
+    delete extra.pagefold_web_theme;
+  }
+  extra.theme_updated_at = oldExtra.theme_updated_at;
+  document.settings = {
+    ...incoming,
+    theme: typeof old.theme === "string" ? old.theme : incoming.theme ?? "paper",
+    extra,
+  };
 }
 
 /// One book of the caller, by its id.

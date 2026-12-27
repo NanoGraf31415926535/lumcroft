@@ -19,7 +19,7 @@ import {
   loadSettings,
   saveSettings as saveReaderSettings,
 } from "./settings-store";
-import { applyTheme as paintTheme } from "./theme";
+import { applyTheme as paintTheme, themeByName } from "./theme";
 import { foldersPage } from "./pages/folders";
 import { homePage } from "./pages/home";
 import { libraryPage } from "./pages/library";
@@ -552,6 +552,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       const settings = await saveReaderSettings({
         ...state.settings,
         theme: baseTheme(theme),
+        theme_updated_at: Math.floor(Date.now() / 1000),
       });
       state.settings = settings;
       state.appearance = await api.setAppearance(theme, state.appearance.name);
@@ -1219,9 +1220,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
       state.collections = collections;
       state.settings = settings;
       state.appearance = appearance;
-      const theme = THEMES.some((item) => item.name === appearance.theme)
-        ? appearance.theme
-        : "paper";
+      const theme = themeByName(appearance.theme).name;
       paintTheme(theme);
       booting = false;
       paint();

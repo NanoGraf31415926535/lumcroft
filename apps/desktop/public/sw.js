@@ -1,9 +1,3 @@
-// Lumcroft web: the app shell and the default faces, ready for a second visit
-// with no network.
-//
-// The store index is not part of the install. It is fetched when the Store
-// page opens, and this worker keeps that answer for the next visit.
-
 const CACHE = "pagefold-v19";
 const SHELL = [
   "/",

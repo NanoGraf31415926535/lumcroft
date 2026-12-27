@@ -286,7 +286,21 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
     telegramActions.append(getCode, unlink);
     const codeBox = element("div", "telegram-code");
     codeBox.hidden = true;
-    const codeValue = element("p", "telegram-code-value", "");
+    const codeField = element("div", "telegram-code-field");
+    const codeValue = element("input", "telegram-code-value");
+    codeValue.type = "password";
+    codeValue.readOnly = true;
+    codeValue.autocomplete = "off";
+    codeValue.spellcheck = false;
+    codeValue.setAttribute("aria-label", "One-time link code");
+    const codeReveal = element("button", "ctl-button telegram-code-reveal", "Show");
+    codeReveal.type = "button";
+    codeReveal.dataset.tone = "quiet";
+    codeReveal.setAttribute("aria-pressed", "false");
+    const codeCopy = element("button", "ctl-button telegram-code-copy", "Copy");
+    codeCopy.type = "button";
+    codeCopy.dataset.tone = "quiet";
+    codeField.append(codeValue, codeReveal, codeCopy);
     const codeNote = element(
       "p",
       "subtle",
@@ -296,8 +310,51 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
     startLink.target = "_blank";
     startLink.rel = "noopener noreferrer";
     startLink.dataset.tone = "quiet";
-    codeBox.append(codeValue, codeNote, startLink);
+    codeBox.append(codeField, codeNote, startLink);
     telegram.append(telegramStatus, telegramSaid, telegramActions, codeBox);
+
+    let copiedTimer = 0;
+    const maskCode = (hidden: boolean) => {
+      codeValue.type = hidden ? "password" : "text";
+      codeReveal.textContent = hidden ? "Show" : "Hide";
+      codeReveal.setAttribute("aria-pressed", String(!hidden));
+    };
+    codeReveal.addEventListener("click", () => {
+      const hidden = codeValue.type !== "password";
+      maskCode(hidden);
+      if (!hidden) {
+        codeValue.focus();
+      }
+    });
+    codeCopy.addEventListener("click", () => {
+      const code = codeValue.value;
+      if (!code) {
+        return;
+      }
+      const done = () => {
+        codeCopy.textContent = "Copied";
+        window.clearTimeout(copiedTimer);
+        copiedTimer = window.setTimeout(() => {
+          codeCopy.textContent = "Copy";
+        }, 1600);
+      };
+      const selectAndCopy = () => {
+        codeValue.focus();
+        codeValue.select();
+        try {
+          if (document.execCommand("copy")) {
+            done();
+          }
+        } catch {
+          // The code stays selected, so the reader can copy it by hand.
+        }
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(code).then(done, selectAndCopy);
+      } else {
+        selectAndCopy();
+      }
+    });
 
     const showStatus = async () => {
       try {
@@ -322,7 +379,10 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       getCode.disabled = true;
       void telegramLinkCode()
         .then((made) => {
-          codeValue.textContent = made.code;
+          window.clearTimeout(copiedTimer);
+          codeCopy.textContent = "Copy";
+          codeValue.value = made.code;
+          maskCode(true);
           startLink.href = made.start_url || "https://t.me/lumcroft_shelf_bot";
           codeBox.hidden = false;
         })
@@ -342,6 +402,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       void telegramUnlink()
         .then(async () => {
           codeBox.hidden = true;
+          codeValue.value = "";
           await showStatus();
         })
         .catch((failure: unknown) => {

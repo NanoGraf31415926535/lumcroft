@@ -25,7 +25,8 @@ export type LimitKind =
   | "preview"
   | "cover"
   | "share"
-  | "file";
+  | "file"
+  | "telegram";
 
 /// The environment values the limit routes read. Every value is optional.
 export interface LimitEnv extends ProxyEnv {
@@ -36,7 +37,7 @@ export interface LimitEnv extends ProxyEnv {
   CODE_VERIFY_PER_HOUR_IP?: string;
   RESET_REQUEST_PER_MINUTE?: string;
   RESET_REQUEST_PER_HOUR?: string;
-  RESET_REQUEST_DAILY_CAP?: string;
+  RESET_DAILY_CAP?: string;
   STORE_RATE_PER_MINUTE?: string;
   STORE_RATE_PER_HOUR?: string;
   STORE_DAILY_CAP?: string;

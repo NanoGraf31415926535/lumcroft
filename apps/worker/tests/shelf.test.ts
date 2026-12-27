@@ -262,8 +262,9 @@ test("user B cannot read user A's book by id", async () => {
 
   const asA = await call("/v1/books/shared-id", { cookie: cookieA });
   assert.equal(asA.status, 200);
-  const asB = await call("/v1/books/shared-id", { cookie: cookieA, body: undefined });
-  assert.equal(asB.status, 200);
+  const asB = await call("/v1/books/shared-id", { cookie: cookieB });
+  assert.equal(asB.status, 404);
+  assert.match(String(asB.body.error), /not on your shelf/);
 });
 
 test("user B cannot change user A's book, even with the same id", async () => {
@@ -277,8 +278,8 @@ test("user B cannot change user A's book, even with the same id", async () => {
   const asA = await call("/v1/books/shared-id", { cookie: cookieA });
   assert.equal(asA.status, 200);
   assert.equal((asA.body.book as { title: string }).title, "A book");
-  const asB = await call("/v1/books/shared-id", { cookie: cookieA, body: undefined });
-  assert.equal((asB.body.book as { title: string }).title, "A book");
+  const asB = await call("/v1/books/shared-id", { cookie: cookieB });
+  assert.equal((asB.body.book as { title: string }).title, "B book");
 });
 
 test("Postgres itself refuses a row that names another owner", async () => {

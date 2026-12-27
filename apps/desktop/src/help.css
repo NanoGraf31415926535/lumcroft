@@ -53,6 +53,10 @@
   display: none;
 }
 
+.help-web-telegram .site-button {
+  margin-top: var(--space-sm);
+}
+
 /* Help opened over the sign in screen, before an account exists. */
 .account-help-overlay {
   position: fixed;

@@ -10,6 +10,7 @@ import { MANUAL } from "./manual";
 import { revealPage } from "./page-ready";
 import type { ManualTopic } from "./manual";
 import { mountFrame, SITE } from "./site/frame";
+import { telegramHelpSection } from "./site/telegram";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -169,6 +170,7 @@ if (root) {
 
   const sections = MANUAL.topics.map((topic) => topicSection(topic));
   const list = el("div", "help-topics-list");
+  list.append(telegramHelpSection());
   for (const section of sections) {
     list.append(section);
   }

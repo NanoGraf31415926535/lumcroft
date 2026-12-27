@@ -327,6 +327,24 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler pages deploy ../desktop/dist-web --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
 
+      # The bot's menu button opens the Telegram mini app right after the site
+      # that serves it is live. Without the token the step only says so.
+      - name: Set the Telegram menu button to the mini app
+        if: steps.preflight.outputs.ready == '1'
+        working-directory: apps/worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          MINI_APP_URL: ${{ env.SITE_ORIGIN }}/telegram.html
+        run: |
+          set -uo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "::notice title=Telegram menu button skipped::TELEGRAM_BOT_TOKEN is not a repository secret, so the bot menu button was not changed."
+            exit 0
+          fi
+          if ! node tools/set-telegram-menu.mjs "$MINI_APP_URL"; then
+            echo "::warning title=Telegram menu button not set::The Bot API did not accept the menu button. Set it in BotFather with /setmenubutton."
+          fi
+
       # Cloudflare keeps the pages.dev address of a project for good, so the new
       # address is a new project. The old project stays only to send its links
       # to the new site. If it is already gone, this step does nothing.
@@ -422,7 +440,7 @@ jobs:
           fi
           echo "$SITE_ORIGIN/api/health answers 200 through the Pages worker."
 
-          for page in contact.html privacy.html developer.html help.html publisher.html; do
+          for page in contact.html privacy.html developer.html help.html publisher.html telegram.html; do
             page_code=$(curl -sL -o /dev/null -w '%{http_code}' "$SITE_ORIGIN/$page")
             if [ "$page_code" != "200" ]; then
               echo "::error title=Page missing::$SITE_ORIGIN/$page answered $page_code. It must answer 200."

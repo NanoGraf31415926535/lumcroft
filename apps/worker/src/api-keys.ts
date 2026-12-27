@@ -8,6 +8,8 @@ import { isAdmin } from "./admin.ts";
 import {
   API_SCOPES,
   DEFAULT_EXPIRY_DAYS,
+  MAX_ACTIVE_KEYS,
+  allowKeyManagement,
   cleanInput,
   cleanScopes,
   makeApiKey,
@@ -29,11 +31,17 @@ interface AccountState {
   api_blocked_at: string | null;
 }
 
-function json(status: number, body: unknown, cors: Record<string, string>): Response {
+function json(
+  status: number,
+  body: unknown,
+  cors: Record<string, string>,
+  extra: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       ...cors,
+      ...extra,
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
     },
@@ -73,6 +81,19 @@ async function accountState(db: Db, owner: string): Promise<AccountState | null>
     is_admin: row.is_admin === true,
     api_blocked_at: typeof row.api_blocked_at === "string" ? row.api_blocked_at : null,
   };
+}
+
+async function activeKeyCount(db: Db, owner: string): Promise<number> {
+  const rows = await db.run(owner, [
+    {
+      text: `select count(*)::int as count
+             from api_keys
+             where account_id = auth.user_id()
+               and revoked_at is null
+               and expires_at > now()`,
+    },
+  ]);
+  return Number(rows[0]?.[0]?.count ?? 0);
 }
 
 async function listKeys(db: Db, owner: string): Promise<Record<string, unknown>[]> {
@@ -135,18 +156,27 @@ async function createKey(
     return json(400, { error: expiry.detail }, cors);
   }
   const state = await accountState(db, owner);
-  if (state?.api_blocked_at) {
+  if (!state) {
+    return json(403, { error: "Your account is not ready for API keys. Sign in again." }, cors);
+  }
+  if (state.api_blocked_at) {
     return json(403, { error: "API access for this account is blocked." }, cors);
   }
   if (
     scopes.includes("books:publish") &&
-    state &&
     state.role !== "publisher" &&
     state.role !== "admin"
   ) {
     return json(
       403,
       { error: "Only a publisher or admin account can create a key with books:publish." },
+      cors,
+    );
+  }
+  if ((await activeKeyCount(db, owner)) >= MAX_ACTIVE_KEYS) {
+    return json(
+      409,
+      { error: `This account already has ${MAX_ACTIVE_KEYS} active API keys. Revoke one before creating another.` },
       cors,
     );
   }
@@ -224,18 +254,27 @@ async function rotateKey(
   }
   const oldScopes = (Array.isArray(old.scopes) ? old.scopes : []).map(String) as ApiScope[];
   const state = await accountState(db, owner);
-  if (state?.api_blocked_at) {
+  if (!state) {
+    return json(403, { error: "Your account is not ready for API keys. Sign in again." }, cors);
+  }
+  if (state.api_blocked_at) {
     return json(403, { error: "API access for this account is blocked." }, cors);
   }
   if (
     oldScopes.includes("books:publish") &&
-    state &&
     state.role !== "publisher" &&
     state.role !== "admin"
   ) {
     return json(
       403,
       { error: "Only a publisher or admin account can rotate a key with books:publish." },
+      cors,
+    );
+  }
+  if ((await activeKeyCount(db, owner)) >= MAX_ACTIVE_KEYS) {
+    return json(
+      409,
+      { error: `This account already has ${MAX_ACTIVE_KEYS} active API keys. Revoke one before rotating one.` },
       cors,
     );
   }
@@ -370,6 +409,18 @@ export async function handleApiKeys(
   if (path !== "/v1/api-keys" && !path.startsWith("/v1/api-keys/")) {
     return null;
   }
+  const limitWrites = async (): Promise<Response | null> => {
+    const rate = await allowKeyManagement(db, owner);
+    if (rate.allowed) {
+      return null;
+    }
+    return json(
+      429,
+      { error: `Too many API key changes. Try again in ${rate.retryAfter} seconds.` },
+      cors,
+      rate.headers,
+    );
+  };
   try {
     if (path === "/v1/api-keys") {
       if (request.method === "GET") {
@@ -377,6 +428,10 @@ export async function handleApiKeys(
         return json(200, { keys }, cors);
       }
       if (request.method === "POST") {
+        const limited = await limitWrites();
+        if (limited) {
+          return limited;
+        }
         return await createKey(request, db, owner, cors);
       }
       return json(405, { error: "Read API keys with GET and create one with POST." }, cors);
@@ -384,6 +439,10 @@ export async function handleApiKeys(
     if (path === "/v1/api-keys/revoke-all") {
       if (request.method !== "POST") {
         return json(405, { error: "Revoke all API keys with POST." }, cors);
+      }
+      const limited = await limitWrites();
+      if (limited) {
+        return limited;
       }
       return await revokeAll(db, owner, cors);
     }
@@ -402,11 +461,21 @@ export async function handleApiKeys(
     }
     const action = match[2] ?? "";
     if (action === "rotate") {
+      if (request.method === "POST") {
+        const limited = await limitWrites();
+        if (limited) {
+          return limited;
+        }
+      }
       return await rotateKey(request, db, owner, id, cors);
     }
     if (action === "revoke" || action === "exposed") {
       if (request.method !== "POST") {
         return json(405, { error: "Revoke an API key with POST." }, cors);
+      }
+      const limited = await limitWrites();
+      if (limited) {
+        return limited;
       }
       return await revokeKey(db, owner, id, action === "exposed" ? "exposed" : "revoked", cors);
     }

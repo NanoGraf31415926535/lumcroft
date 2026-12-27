@@ -36,6 +36,8 @@ const migrations = [
   "0017_mail.sql",
   "0018_security_hardening.sql",
     "0019_account_erasure_and_cleanup.sql",
+  "0022_api_mcp.sql",
+  "0023_api_mcp_hardening.sql",
 ];
 
 let pg: PGlite;

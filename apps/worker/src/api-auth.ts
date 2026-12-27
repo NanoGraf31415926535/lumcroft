@@ -9,6 +9,7 @@ import { sha256Hex } from "./auth.ts";
 import { clientAddress } from "./client-ip.ts";
 import type { ProxyEnv } from "./client-ip.ts";
 import type { Db, Query } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 
 export const API_KEY_PREFIX = "lum_live_";
 export const API_SCOPES = ["shelf:read", "shelf:write", "books:publish"] as const;
@@ -19,6 +20,10 @@ export const KEY_PER_MINUTE = 120;
 export const KEY_WRITES_PER_MINUTE = 20;
 export const ACCOUNT_PER_MINUTE = 600;
 export const PUBLISH_PER_HOUR = 10;
+export const KEY_MANAGE_PER_MINUTE = 30;
+export const MAX_ACTIVE_KEYS = 20;
+export const AUTH_FAIL_PER_MINUTE = 20;
+export const IDEMPOTENCY_PER_KEY = 200;
 export const IDEMPOTENCY_HOURS = 24;
 
 export interface ApiAccessEnv extends ProxyEnv {
@@ -57,6 +62,8 @@ export interface KeyAuth {
   account_id?: string;
   key?: KeyInfo;
   account?: KeyAccount;
+  retry_after?: number;
+  reset?: number;
 }
 
 export interface ProblemOptions {
@@ -253,17 +260,16 @@ function parseKeyAuth(value: unknown): KeyAuth {
   return { ok: false, code: "invalid_key" };
 }
 
-/// Look up a key by its hash and check expiry, revocation and account block.
+/// Look up a key by its hash and check expiry, revocation, account block and
+/// erased or credential-less accounts. The same SQL call applies the IP-based
+/// invalid-attempt limit, so a flood stops before the hash lookup.
 export async function authenticateApiKey(
   request: Request,
   open: () => Promise<Db>,
   env: ApiAccessEnv,
 ): Promise<KeyAuth> {
   const token = apiKeyToken(request);
-  if (!token || !keyShapeOk(token)) {
-    return { ok: false, code: "invalid_key" };
-  }
-  const hash = await sha256Hex(token);
+  const hash = token !== null && keyShapeOk(token) ? await sha256Hex(token) : null;
   const db = await open();
   const rows = await db.run(null, [
     {
@@ -281,6 +287,15 @@ export function authFailure(auth: KeyAuth): {
   title: string;
   detail: string;
 } {
+  if (auth.code === "rate_limited") {
+    const wait = Math.max(1, Math.ceil(Number(auth.retry_after ?? 60)));
+    return {
+      status: 429,
+      code: "rate_limited",
+      title: "Too many requests",
+      detail: `Too many invalid API key attempts. Try again in ${wait} seconds.`,
+    };
+  }
   if (auth.code === "key_expired") {
     return {
       status: 401,
@@ -347,7 +362,13 @@ function rateHeaders(limit: number, remaining: number, reset: number, retryAfter
 export async function allowApiRequest(
   db: Db,
   auth: KeyAuth,
-  options: { write: boolean; publish: boolean; writes?: number; publishes?: number },
+  options: {
+    write: boolean;
+    publish: boolean;
+    writes?: number;
+    publishes?: number;
+    requests?: number;
+  },
 ): Promise<RateResult> {
   const now = Date.now();
   const minuteStart = Math.floor(now / 60_000) * 60_000;
@@ -356,18 +377,21 @@ export async function allowApiRequest(
   const hourReset = hourStart + 3_600_000;
   const keyId = auth.key_id ?? "";
   const accountId = auth.account_id ?? "";
+  const requestCount = Math.max(1, Math.floor(options.requests ?? 1));
   const counters: RateCounter[] = [
     {
       bucket: `api:key:${keyId}:minute`,
       windowStart: minuteStart,
       limit: KEY_PER_MINUTE,
       resetMs: minuteReset,
+      add: requestCount,
     },
     {
       bucket: `api:account:${accountId}:minute`,
       windowStart: minuteStart,
       limit: ACCOUNT_PER_MINUTE,
       resetMs: minuteReset,
+      add: requestCount,
     },
   ];
   const writeCount = Math.max(1, Math.floor(options.writes ?? 1));
@@ -441,6 +465,48 @@ export async function allowApiRequest(
   };
 }
 
+/// Count one signed-in key-management change for one account in a minute.
+export async function allowKeyManagement(db: Db, owner: string): Promise<RateResult> {
+  const now = Date.now();
+  const minuteStart = Math.floor(now / 60_000) * 60_000;
+  const minuteReset = minuteStart + 60_000;
+  const reset = Math.floor(minuteReset / 1000);
+  const bucket = `api:session:keys:${owner}:minute`;
+  const rows = await db.run(null, [
+    {
+      text: `insert into ai_use (bucket, window_start, used) values ($1, $2, 1)
+             on conflict (bucket, window_start) do update set used = ai_use.used + 1
+             returning used`,
+      values: [bucket, minuteStart],
+    },
+    {
+      text: "delete from ai_use where bucket like 'api:%' and window_start < $1",
+      values: [now - 2 * 86_400_000],
+    },
+  ]);
+  const used = Number(rows[0]?.[0]?.used ?? 0);
+  if (used > KEY_MANAGE_PER_MINUTE) {
+    const retryAfter = Math.max(1, Math.ceil((minuteReset - now) / 1000));
+    return {
+      allowed: false,
+      limit: KEY_MANAGE_PER_MINUTE,
+      remaining: 0,
+      reset,
+      retryAfter,
+      headers: rateHeaders(KEY_MANAGE_PER_MINUTE, 0, reset, retryAfter),
+    };
+  }
+  const remaining = Math.max(0, KEY_MANAGE_PER_MINUTE - used);
+  return {
+    allowed: true,
+    limit: KEY_MANAGE_PER_MINUTE,
+    remaining,
+    reset,
+    retryAfter: 0,
+    headers: rateHeaders(KEY_MANAGE_PER_MINUTE, remaining, reset),
+  };
+}
+
 /// Add one daily usage row for a key and route group.
 export async function recordUsage(
   db: Db,
@@ -502,10 +568,11 @@ export async function readJsonObject(
   request: Request,
   maxBytes = 64 * 1024,
 ): Promise<{ ok: true; body: Record<string, unknown>; raw: string } | { ok: false; status: number; code: string; detail: string }> {
-  const raw = await request.text();
-  if (raw.length > maxBytes) {
-    return { ok: false, status: 413, code: "body_too_large", detail: "The request body is too large." };
+  const read = await readTextCapped(request, maxBytes);
+  if (!read.ok) {
+    return { ok: false, status: read.status, code: read.code, detail: read.detail };
   }
+  const raw = read.text;
   if (!raw.trim()) {
     return { ok: true, body: {}, raw };
   }

@@ -46,6 +46,8 @@ const migrations = [
   "0019_account_erasure_and_cleanup.sql",
   "0020_brand_name.sql",
   "0021_telegram.sql",
+  "0022_api_mcp.sql",
+  "0023_api_mcp_hardening.sql",
 ];
 
 let pg: PGlite;

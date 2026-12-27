@@ -4,6 +4,7 @@
 
 import {
   ACCOUNT_PER_MINUTE,
+  IDEMPOTENCY_PER_KEY,
   KEY_PER_MINUTE,
   KEY_WRITES_PER_MINUTE,
   PUBLISH_PER_HOUR,
@@ -20,7 +21,7 @@ import {
 } from "./api-auth.ts";
 import type { ApiAccessEnv, KeyAuth } from "./api-auth.ts";
 import { sha256Hex } from "./auth.ts";
-import { corsHeaders } from "./http.ts";
+import { corsHeaders, readTextCapped } from "./http.ts";
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
 
@@ -501,8 +502,8 @@ async function beginIdempotency(
   const keyId = auth.key_id ?? "";
   await db.run(accountId, [
     {
-      text: "delete from api_idempotency where key_id = $1 and idem_key = $2 and expires_at <= now()",
-      values: [keyId, key],
+      text: "select api_idempotency_maintenance($1, $2)",
+      values: [keyId, IDEMPOTENCY_PER_KEY - 1],
     },
   ]);
   const claimed = await db.run(accountId, [
@@ -630,11 +631,21 @@ export async function handlePublicApi(
   }
 
   if (!auth.ok) {
-    if (auth.key_id && auth.account_id) {
-      await recordUsage(db, auth, routeGroupOf(method, path), authFailure(auth).status);
-    }
     const failure = authFailure(auth);
-    return problem(failure.status, failure.code, failure.title, failure.detail, requestId, cors);
+    if (auth.key_id && auth.account_id) {
+      await recordUsage(db, auth, routeGroupOf(method, path), failure.status);
+    }
+    return problem(
+      failure.status,
+      failure.code,
+      failure.title,
+      failure.detail,
+      requestId,
+      cors,
+      failure.status === 429 && auth.retry_after
+        ? { headers: { "retry-after": String(auth.retry_after) } }
+        : {},
+    );
   }
 
   const group = routeGroupOf(method, path);
@@ -690,23 +701,7 @@ async function runAuthenticated(
 ): Promise<Response> {
   const route = parseRoute(method, path);
   const isWrite = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
-  const rate = await allowApiRequest(db, auth, {
-    write: isWrite,
-    publish: route.kind === "publish",
-  });
-  const rateHeaders = rate.headers;
-  if (!rate.allowed) {
-    return problem(
-      429,
-      "rate_limited",
-      "Too many requests",
-      `Rate limit reached. Try again in ${rate.retryAfter} seconds.`,
-      requestId,
-      cors,
-      { headers: rateHeaders },
-    );
-  }
-
+  let rateHeaders: Record<string, string> = {};
   const error = (
     status: number,
     code: string,
@@ -719,6 +714,19 @@ async function runAuthenticated(
     });
   const ok = (status: number, body: Record<string, unknown>, extra: Record<string, string> = {}): Response =>
     apiJson(status, body, cors, requestId, { ...rateHeaders, ...extra });
+  const charge = async (publish: boolean): Promise<Response | null> => {
+    const rate = await allowApiRequest(db, auth, { write: isWrite, publish });
+    rateHeaders = rate.headers;
+    if (!rate.allowed) {
+      return error(
+        429,
+        "rate_limited",
+        "Too many requests",
+        `Rate limit reached. Try again in ${rate.retryAfter} seconds.`,
+      );
+    }
+    return null;
+  };
 
   if (route.kind === "unknown") {
     return error(404, "not_found", "Not found", "There is no such API address.");
@@ -742,6 +750,10 @@ async function runAuthenticated(
   }
 
   if (route.kind === "me") {
+    const stop = await charge(false);
+    if (stop) {
+      return stop;
+    }
     return ok(200, {
       account: {
         id: auth.account?.id ?? auth.account_id ?? "",
@@ -772,6 +784,10 @@ async function runAuthenticated(
         return error(400, "validation_error", "Invalid limit", "limit must be a whole number from 1 to 100.");
       }
     }
+    const stop = await charge(false);
+    if (stop) {
+      return stop;
+    }
     const cursor = url.searchParams.get("cursor");
     const listed = await listShelfItems(db, auth.account_id ?? "", limit, cursor);
     if (!listed.ok) {
@@ -788,6 +804,10 @@ async function runAuthenticated(
     if (!route.bookId) {
       return error(400, "validation_error", "Invalid book id", "Give a valid book id in the path.");
     }
+    const stop = await charge(false);
+    if (stop) {
+      return stop;
+    }
     const removed = await removeShelfItem(db, auth.account_id ?? "", route.bookId);
     if (!removed.ok) {
       return error(removed.status, removed.code, removed.title, removed.detail);
@@ -796,10 +816,11 @@ async function runAuthenticated(
   }
 
   // Every POST supports an Idempotency-Key for 24 hours.
-  const rawBody = await request.text();
-  if (rawBody.length > 64 * 1024) {
-    return error(413, "body_too_large", "Body too large", "The request body is too large.");
+  const read = await readTextCapped(request, 64 * 1024);
+  if (!read.ok) {
+    return problem(read.status, read.code, "Body too large", read.detail, requestId, cors);
   }
+  const rawBody = read.text;
   const idemHeader = request.headers.get("idempotency-key");
   let idemKey: string | null = null;
   if (idemHeader !== null) {
@@ -826,6 +847,55 @@ async function runAuthenticated(
       return error(400, "invalid_body", "Invalid body", "The request body must be a JSON object.");
     }
     body = parsed as Record<string, unknown>;
+  }
+
+  // Validate the route arguments before any rate bucket is charged, so a
+  // scope or validation rejection never spends publish quota.
+  let chargePublish = false;
+  if (route.kind === "shelf_add" && !cleanId(body.book_id)) {
+    return error(
+      400,
+      "validation_error",
+      "Invalid book id",
+      "Give book_id as the id of an approved store book.",
+    );
+  }
+  if (route.kind === "publish") {
+    if (!route.bookId) {
+      return error(400, "validation_error", "Invalid book id", "Give a valid book id in the path.");
+    }
+    const parsed = parsePublishInput(body);
+    if (!parsed.ok) {
+      return error(parsed.status, parsed.code, parsed.title, parsed.detail);
+    }
+    const role = auth.account?.role;
+    if (role !== "publisher" && role !== "admin") {
+      return error(
+        403,
+        "publisher_role_required",
+        "Publisher role required",
+        "Only a publisher or admin account can publish books.",
+      );
+    }
+    chargePublish = true;
+  }
+  if (route.kind === "unpublish") {
+    if (!route.bookId) {
+      return error(400, "validation_error", "Invalid book id", "Give a valid book id in the path.");
+    }
+    const role = auth.account?.role;
+    if (role !== "publisher" && role !== "admin") {
+      return error(
+        403,
+        "publisher_role_required",
+        "Publisher role required",
+        "Only a publisher or admin account can unpublish books.",
+      );
+    }
+  }
+  const stop = await charge(chargePublish);
+  if (stop) {
+    return stop;
   }
 
   if (idemKey !== null) {

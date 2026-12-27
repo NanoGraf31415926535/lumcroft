@@ -6,6 +6,7 @@
 // login code is built too, and stays hidden while mail is not set up.
 
 import { visitorId } from "./client-ip.ts";
+import { readTextCapped } from "./http.ts";
 import type { Db, Query } from "./db.ts";
 import { allowDaily, allowVisitor, positive } from "./limits.ts";
 import type { LimitEnv } from "./limits.ts";
@@ -260,10 +261,11 @@ function emailLooksRight(email: string): boolean {
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
-  const raw = await request.text();
-  if (raw.length > 64 * 1024) {
+  const body = await readTextCapped(request, 64 * 1024, "That request is too large.");
+  if (!body.ok) {
     throw new AuthError("That request is too large.", 413);
   }
+  const raw = body.text;
   try {
     const value = JSON.parse(raw) as unknown;
     if (!value || typeof value !== "object" || Array.isArray(value)) {

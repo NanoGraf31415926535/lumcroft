@@ -24,7 +24,7 @@ import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
-import { handleMcp } from "./mcp.ts";
+import { handleMcp, mcpCorsOrigins } from "./mcp.ts";
 import { dispatchNotificationEmails, handleNotifications } from "./notifications.ts";
 import { handlePublicApi } from "./public-api.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
@@ -90,7 +90,10 @@ async function routeApi(
   if (path !== "/health" && path !== "/mcp" && !path.startsWith("/v1/")) {
     return null;
   }
-  const cors = corsHeaders(request, env.PAGEFOLD_ALLOWED_ORIGIN ?? "");
+  const cors = corsHeaders(
+    request,
+    path === "/mcp" ? mcpCorsOrigins(env) : env.PAGEFOLD_ALLOWED_ORIGIN ?? "",
+  );
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: cors });
   }
@@ -353,6 +356,15 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
   }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
+    // Revoke every API key and drop API leftovers before the sign in goes.
+    {
+      text: `update api_keys
+             set revoked_at = coalesce(revoked_at, now()),
+                 revoked_reason = coalesce(revoked_reason, 'account_erased')
+             where account_id = auth.user_id()`,
+    },
+    { text: "delete from api_idempotency where account_id = auth.user_id()" },
+    { text: "delete from api_usage_daily where account_id = auth.user_id()" },
     { text: "delete from auth_sessions where user_id = auth.user_id()" },
     {
       text: `delete from auth_codes where email in
@@ -408,11 +420,13 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       text: "select pagefold_erase_publisher_purchases(auth.user_id())",
     },
     // Anonymise the account row and remove the sign in. Purchases and payouts
-    // stay linked to this anonymous id.
+    // stay linked to this anonymous id. account_erased_at marks the tombstone
+    // so key authentication stays closed even with no credentials row.
     {
       text: `update pagefold_users
              set email = null, display_name = null, role = 'reader', is_admin = false,
-                 notify_email = false, last_sign_in_at = null
+                 notify_email = false, last_sign_in_at = null,
+                 account_erased_at = coalesce(account_erased_at, now())
              where id = auth.user_id()
              returning id`,
     },

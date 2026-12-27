@@ -71,6 +71,8 @@ before(async () => {
     "0018_security_hardening.sql",
     "0019_account_erasure_and_cleanup.sql",
     "0021_telegram.sql",
+    "0022_api_mcp.sql",
+    "0023_api_mcp_hardening.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
@@ -308,10 +310,16 @@ test("every shelf table is guarded by row level security", async () => {
   for (const row of tables.rows as { tablename: string; rowsecurity: boolean }[]) {
     assert.equal(row.rowsecurity, true, `${row.tablename} has no row level security`);
   }
-  const policies = await pg.query(
-    `select count(*)::int as count from pg_policies where schemaname = 'public'`,
+  const missing = await pg.query(
+    `select t.tablename from pg_tables t
+     where t.schemaname = 'public' and t.tablename like 'pagefold_%'
+       and not exists (
+         select 1 from pg_policies p
+         where p.schemaname = 'public' and p.tablename = t.tablename
+       )
+     order by t.tablename`,
   );
-  assert.equal((policies.rows[0] as { count: number }).count, tables.rows.length);
+  assert.deepEqual(missing.rows, []);
 });
 
 test("erasing the shelf removes only the caller's rows", async () => {

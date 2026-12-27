@@ -91,8 +91,9 @@ Bot polling is not needed and must not be started.
 
 The shelf page and the settings page have a **Read in Telegram** entry with the
 `https://t.me/lumcroft_shelf_bot` link. The settings page also has **Get link code**,
-which shows the code and the `t.me/lumcroft_shelf_bot?startapp=CODE` link, and
-**Unlink Telegram**.
+which shows the code in a read-only masked field with **Show**, **Hide** and
+**Copy**, plus the `t.me/lumcroft_shelf_bot?startapp=CODE` link, and
+**Unlink Telegram**. A new code always starts masked.
 
 ## CSP
 

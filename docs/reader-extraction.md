@@ -9,6 +9,12 @@ marks the furniture inside them, `furniture.rs` holds the word tables, and
 `extract.rs` turns what is left into the Lumcroft blocks. The window and the
 terminal use the same code, so a page reads the same in both.
 
+The web reader and the in-app browser use `apps/worker/src/article.ts` for the
+same job on a saved page or in Reader mode. It keeps the article and removes
+cookie walls, menus, infoboxes, navboxes, Edit links, reference markers such as
+`[1]`, and the References and External links sections. Real data tables stay,
+and a page with only links gets a clear message instead of an empty reader.
+
 ## The scorer
 
 The scorer follows the model of Mozilla Readability, with no new dependency:

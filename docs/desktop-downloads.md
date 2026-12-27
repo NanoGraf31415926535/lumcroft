@@ -16,6 +16,7 @@ phone, open the site in a browser.
 | Windows | `Lumcroft-Windows-x64-setup.exe` | NSIS .exe installer for 64-bit Windows 10 and 11 |
 | Windows | `Lumcroft-Windows-X64-portable.zip` | Portable zip with the bare `Lumcroft.exe`; no installation, unzip and run |
 | Linux | `Lumcroft-Linux-x86_64.AppImage` | Portable AppImage for x86_64 |
+| Linux | `Lumcroft-Linux-x86_64.AppImage.zsync` | Update file for the AppImage |
 | Linux | `Lumcroft-Linux-amd64.deb` | Debian package for amd64 |
 | macOS | `Lumcroft-CLI-macOS-universal` | Plain CLI binary for Apple silicon and Intel |
 | Windows | `Lumcroft-CLI-Windows-x64.exe` | Plain CLI binary for 64-bit Windows |
@@ -23,6 +24,11 @@ phone, open the site in a browser.
 
 Each direct link has the form
 `https://github.com/NanoGraf31415926535/lumcroft/releases/latest/download/<file>`.
+
+The AppImage carries AppImage update information that points at the release
+`.zsync` file. AppImageUpdate and similar tools can check for and install a new
+AppImage with it (issue #2 from xmha97). The in-app updater is unchanged and
+still uses `latest.json`.
 The download page asks the GitHub API for the live file sizes, the current
 version and the release date, and falls back to the sizes written in
 `apps/desktop/src/site/releases.ts` when GitHub cannot be reached.
@@ -50,8 +56,10 @@ checking `lumcroft.exe` next to the app and its folder on the user PATH.
 
 The workflow builds macOS, Windows and Linux installers first, then bumps the
 version files, commits and tags the release, and publishes the GitHub Release
-with the four installers, the Windows portable zip, the three plain CLI binaries,
-the signed updater files and `latest.json`. A failed build or a missing CLI publishes nothing. A shared concurrency group and a tag-exists
+with the four installers, the Windows portable zip, the AppImage `.zsync` file,
+the three plain CLI binaries, the signed updater files and `latest.json`. For the
+AppImage, it embeds the update information in the `.upd_info` section and writes
+the matching `.zsync` file with `zsyncmake` before publishing. A failed build or a missing CLI publishes nothing. A shared concurrency group and a tag-exists
 check stop two runs from publishing the same version. Release notes come from
 the commit subjects since the last tag.
 

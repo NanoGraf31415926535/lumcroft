@@ -17,9 +17,19 @@ database tables still use the old name.
   window, 16 fonts, 24 themes and your own choice of size, margins and
   alignment.
 - Reads aloud with the voice of your computer.
-- Keeps one shelf across the web, desktop and terminal: library, reading
-  position, highlights, notes, bookmarks, collections, saved pages and
+- Keeps one shelf across the web, desktop, terminal and Telegram: library,
+  reading position, highlights, notes, bookmarks, collections, saved pages and
   settings.
+- Opens your shelf inside Telegram with the @lumcroft_shelf_bot mini app at
+  `/telegram.html`, with no install. Open Settings on the website and choose Get
+  link code to link your account. The code is a read-only masked field with
+  Show, Hide and Copy, and a new code always starts masked.
+- Searches the web in the in-app browser with Bing.
+- Keeps only the article from a web page, in Reader mode and in a saved page.
+  Cookie walls, menus, infoboxes, navboxes, Edit links, reference markers like
+  [1], and References and External links sections are removed. Real data tables
+  stay, and a page with only links shows a clear message instead of an empty
+  reader.
 - Has a store with free public-domain books from Standard Ebooks, Project
   Gutenberg and Internet Archive, and paid books from publishers. Publishers
   can upload an EPUB or PDF, and each book is reviewed before it appears.
@@ -42,9 +52,13 @@ database tables still use the old name.
 - **Terminal app**: the `lumcroft` command line tool comes inside every
   installer and is also attached to each release as a separate download for
   macOS, Windows and Linux.
+- **Telegram mini app**: open <https://lumcroft.pages.dev/telegram.html> in
+  Telegram, or open [@lumcroft_shelf_bot](https://t.me/lumcroft_shelf_bot). The
+  shelf opens inside Telegram with no install. Open Settings on the website and
+  choose Get link code to link your account.
 - **iPhone**: the same app builds for iOS from source. There is no App Store
-  listing and no phone app to download; on a phone, use the web reader. The
-  build guide is in [docs/ios.md](docs/ios.md).
+  listing and no phone app to download; on a phone, use the web reader or the
+  Telegram mini app. The build guide is in [docs/ios.md](docs/ios.md).
 
 ## Download and install
 
@@ -59,6 +73,10 @@ the steps below show how to open the app safely.
 | Windows | `Lumcroft-Windows-X64-portable.zip` | No install needed: unzip it and run `Lumcroft.exe`. |
 | Linux | `Lumcroft-Linux-x86_64.AppImage` | Make it executable with `chmod +x Lumcroft-Linux-x86_64.AppImage`, then run it. |
 | Linux | `Lumcroft-Linux-amd64.deb` | Run `sudo apt install ./Lumcroft-Linux-amd64.deb`, or open the file with your package manager. |
+
+The Linux AppImage also carries AppImage update information, and each release
+includes `Lumcroft-Linux-x86_64.AppImage.zsync`. AppImageUpdate and similar
+tools can update the app with them (issue #2 from xmha97).
 
 The download page follows the newest release on its own. [docs/desktop-downloads.md](docs/desktop-downloads.md)
 has the file names, release steps and the same install steps.
@@ -106,9 +124,9 @@ commands and the macOS Gatekeeper step. To run the CLI from source, use
 
 ## One shelf
 
-The web reader, desktop app and terminal share one account and one shelf. The
-web app and the desktop app sign in through the same Cloudflare Worker, and the
-shelf lives in Neon Postgres. Sign in with an email address and a password; the
+The web reader, desktop app, terminal and Telegram mini app share one account
+and one shelf. The web app, the desktop app and the mini app sign in through
+the same Cloudflare Worker, and the shelf lives in Neon Postgres. Sign in with an email address and a password; the
 Worker also supports a six-digit email sign-in code and password reset through
 email. [docs/accounts.md](docs/accounts.md) has the account and database setup.
 
@@ -118,9 +136,10 @@ Releases are automatic. A push to `main` runs CI. When a push changes desktop
 app inputs, the Release workflow runs after CI is green and builds a new patch
 version: a macOS universal disk image, a Windows installer and a portable
 Windows zip, a Linux AppImage and `.deb`, the `lumcroft` CLI inside every
-installer, and the three plain CLI binaries. It then commits the version bump,
-tags the release and publishes the GitHub Release with the signed updater files
-and `latest.json`.
+installer, and the three plain CLI binaries. The Linux AppImage carries update
+metadata and a matching `.zsync` file for AppImageUpdate and similar tools. It
+then commits the version bump, tags the release and publishes the GitHub Release
+with the signed updater files, the AppImage `.zsync` file and `latest.json`.
 
 Changes to docs, the website, the Worker or helper tools do not bump the app
 version. The desktop app checks for updates on launch and from its menu, shows
@@ -146,7 +165,7 @@ covers the release details.
 | `crates/lumcroft-wasm` | EPUB parser for the web build, compiled to WebAssembly |
 | `crates/lumcroft-cli` | The `lumcroft` terminal reader and shelf tool |
 | `apps/desktop` | Tauri 2 desktop app and the web reader frontend |
-| `apps/worker` | Cloudflare Worker for the shelf, accounts, store, AI calls and translation |
+| `apps/worker` | Cloudflare Worker for the shelf, accounts, store, AI calls, translation and web page reading |
 | `tools/ai-proxy` | Cloudflare Worker AI proxy: Groq first, free Cloudflare Workers AI as fallback |
 | `db/migrations` | Neon Postgres tables and row level security |
 

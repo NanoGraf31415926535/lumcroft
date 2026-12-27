@@ -46,6 +46,16 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/// The small entry to the Telegram mini app, in the app's own button style.
+function telegramLink(): HTMLAnchorElement {
+  const link = el("a", "ctl-button shelf-telegram", "Read in Telegram");
+  link.href = "https://t.me/artems_ai_assistent_bot";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.dataset.tone = "quiet";
+  return link;
+}
+
 function frame(email: string | null): { main: HTMLElement; openButton: HTMLAnchorElement } {
   const gate = el("div", "account-gate shelf-gate");
   const top = el("header", "account-top");
@@ -195,7 +205,7 @@ function drawEmpty(main: HTMLElement, openButton: HTMLAnchorElement): void {
     el("p", "account-line shelf-empty-line", "Your shelf is empty. Open the app to add a book."),
   );
   const actions = el("div", "shelf-actions");
-  actions.append(openButton);
+  actions.append(openButton, telegramLink());
   box.append(actions);
   skeletonHandoff(main, () => main.replaceChildren(box));
 }
@@ -215,7 +225,7 @@ function drawFailed(
   again.type = "button";
   again.dataset.tone = "quiet";
   again.addEventListener("click", retry);
-  actions.append(openButton, again);
+  actions.append(openButton, telegramLink(), again);
   box.append(actions);
   skeletonHandoff(main, () => main.replaceChildren(box));
 }
@@ -271,7 +281,7 @@ function drawBooks(main: HTMLElement, books: ShelfRow[], openButton: HTMLAnchorE
   paintedCount = count;
   box.append(list);
   const actions = el("div", "shelf-actions");
-  actions.append(openButton);
+  actions.append(openButton, telegramLink());
   box.append(actions);
   skeletonHandoff(main, () => main.replaceChildren(box));
 }

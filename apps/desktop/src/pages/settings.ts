@@ -8,6 +8,7 @@ import { live } from "../platform";
 import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import { listBox, slider as kitSlider, textField, toggle } from "../controls";
+import { telegramLinkCode, telegramLinkStatus, telegramUnlink } from "../account/browser";
 
 let fieldNumber = 0;
 
@@ -248,6 +249,122 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   }
   storageCols.append(place, note);
   storage.append(storageCols);
+
+  // Telegram: the mini app link, and on the website the one-time code that
+  // links this account to the Telegram account.
+  const telegram = element("section", "card-panel is-wide");
+  telegram.append(element("h2", undefined, "Telegram"));
+  telegram.append(
+    element(
+      "p",
+      "subtle",
+      "Open your shelf inside Telegram with the Lumcroft bot. Picking a book opens it in the reader, and paid books keep the same lock as here.",
+    ),
+  );
+  const telegramRow = element("div", "field-row");
+  telegramRow.append(element("label", undefined, "Mini app"));
+  const botLink = element("a", "ctl-button", "Read in Telegram");
+  botLink.href = "https://t.me/artems_ai_assistent_bot";
+  botLink.target = "_blank";
+  botLink.rel = "noopener noreferrer";
+  botLink.dataset.tone = "quiet";
+  telegramRow.append(botLink);
+  telegram.append(telegramRow);
+  if (!live) {
+    const telegramStatus = element("p", "subtle telegram-status", "Checking your Telegram link…");
+    telegramStatus.setAttribute("role", "status");
+    const telegramSaid = element("p", "account-error");
+    telegramSaid.setAttribute("role", "alert");
+    const telegramActions = element("div", "shelf-actions");
+    const getCode = element("button", "ctl-button", "Get link code");
+    getCode.type = "button";
+    getCode.dataset.tone = "primary";
+    const unlink = element("button", "ctl-button", "Unlink Telegram");
+    unlink.type = "button";
+    unlink.dataset.tone = "quiet";
+    unlink.hidden = true;
+    telegramActions.append(getCode, unlink);
+    const codeBox = element("div", "telegram-code");
+    codeBox.hidden = true;
+    const codeValue = element("p", "telegram-code-value", "");
+    const codeNote = element(
+      "p",
+      "subtle",
+      "Open the bot and tap its menu button to open the mini app, then type this code there. The bot link below carries the code too. It works once and lasts 10 minutes.",
+    );
+    const startLink = element("a", "ctl-button", "Open the bot with this code");
+    startLink.target = "_blank";
+    startLink.rel = "noopener noreferrer";
+    startLink.dataset.tone = "quiet";
+    codeBox.append(codeValue, codeNote, startLink);
+    telegram.append(telegramStatus, telegramSaid, telegramActions, codeBox);
+
+    const showStatus = async () => {
+      try {
+        const info = await telegramLinkStatus();
+        unlink.hidden = !info.linked;
+        getCode.textContent = info.linked ? "Get a new link code" : "Get link code";
+        if (info.linked) {
+          const who = info.username ? ` as @${info.username}` : info.name ? ` as ${info.name}` : "";
+          telegramStatus.textContent = `Linked to Telegram${who}.`;
+        } else {
+          telegramStatus.textContent = "No Telegram account is linked yet.";
+        }
+      } catch (failure) {
+        telegramStatus.textContent =
+          failure instanceof Error && failure.message
+            ? failure.message
+            : "The Telegram link could not be checked. Try again.";
+      }
+    };
+    getCode.addEventListener("click", () => {
+      telegramSaid.textContent = "";
+      getCode.disabled = true;
+      void telegramLinkCode()
+        .then((made) => {
+          codeValue.textContent = made.code;
+          startLink.href = made.start_url || "https://t.me/artems_ai_assistent_bot";
+          codeBox.hidden = false;
+        })
+        .catch((failure: unknown) => {
+          telegramSaid.textContent =
+            failure instanceof Error && failure.message
+              ? failure.message
+              : "The link code could not be made. Try again.";
+        })
+        .finally(() => {
+          getCode.disabled = false;
+        });
+    });
+    unlink.addEventListener("click", () => {
+      telegramSaid.textContent = "";
+      unlink.disabled = true;
+      void telegramUnlink()
+        .then(async () => {
+          codeBox.hidden = true;
+          await showStatus();
+        })
+        .catch((failure: unknown) => {
+          telegramSaid.textContent =
+            failure instanceof Error && failure.message
+              ? failure.message
+              : "The Telegram link could not be removed. Try again.";
+        })
+        .finally(() => {
+          unlink.disabled = false;
+        });
+    });
+    void showStatus();
+  } else {
+    telegram.append(
+      element(
+        "p",
+        "subtle",
+        "Link your Telegram account on the Lumcroft website, in the browser where you signed in.",
+      ),
+    );
+  }
+  grid.append(telegram);
 
   const about = element("section", "card-panel is-wide");
   about.append(element("h2", undefined, "About"));

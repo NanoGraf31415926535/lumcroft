@@ -90,6 +90,7 @@ export default defineConfig({
         privacy: resolve(root, "privacy.html"),
         terms: resolve(root, "terms.html"),
         developer: resolve(root, "developer.html"),
+        developers: resolve(root, "developers.html"),
         download: resolve(root, "download.html"),
         whatsNew: resolve(root, "whats-new.html"),
         notfound: resolve(root, "404.html"),

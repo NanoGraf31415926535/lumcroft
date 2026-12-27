@@ -19,7 +19,8 @@ export function corsHeaders(request: Request, allowedOrigin: string): Record<str
   const headers: Record<string, string> = {
     "strict-transport-security": HSTS,
     "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "access-control-allow-headers": "accept, authorization, content-type, x-pagefold-token",
+    "access-control-allow-headers": "accept, authorization, content-type, idempotency-key, mcp-protocol-version, mcp-session-id, x-pagefold-token",
+    "access-control-expose-headers": "retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id, idempotent-replayed, mcp-session-id",
     "access-control-max-age": "86400",
     vary: "origin",
   };

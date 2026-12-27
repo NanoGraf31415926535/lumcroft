@@ -24,6 +24,7 @@ export type SitePage =
   | "privacy"
   | "terms"
   | "developer"
+  | "developers"
   | "whats-new"
   | "download";
 
@@ -141,6 +142,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
     ]),
     footColumn("Company", [
       { label: "About the developer", href: SITE.developer },
+      { label: "Developers", href: SITE.developers },
       { label: "Contact", href: SITE.contact },
       { label: "Privacy", href: SITE.privacy },
       { label: "Terms", href: SITE.terms },

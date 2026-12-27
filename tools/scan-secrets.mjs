@@ -28,6 +28,8 @@ const DEFAULT_TARGETS = [
   "apps/desktop/contact.html",
   "apps/desktop/privacy.html",
   "apps/desktop/developer.html",
+  "apps/desktop/developers.html",
+  "apps/desktop/admin.html",
   "apps/desktop/404.html",
   "db",
 ];

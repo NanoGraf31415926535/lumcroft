@@ -30,6 +30,10 @@ workers_dev = true
 # address here before each deploy. An empty value allows any origin, which is
 # fine for testing.
 PAGEFOLD_ALLOWED_ORIGIN = "https://lumcroft.pages.dev"
+# Optional: extra browser origins allowed to call POST /mcp, comma separated.
+# The site origin above and the Claude and Cursor origins are always allowed.
+# Leave it unset unless another browser MCP client must reach /mcp.
+# MCP_ALLOWED_ORIGINS = ""
 
 # The AI helper. The browser never sees the key of the AI service: this Worker
 # calls the service, and the service holds the key. Change AI_BASE_URL and

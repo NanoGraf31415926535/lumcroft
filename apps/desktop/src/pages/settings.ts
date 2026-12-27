@@ -9,6 +9,7 @@ import { element, THEMES } from "./mod";
 import type { PageHandlers, PageState } from "./mod";
 import { listBox, slider as kitSlider, textField, toggle } from "../controls";
 import { telegramLinkCode, telegramLinkStatus, telegramUnlink } from "../account/browser";
+import { apiKeysSection } from "./api-keys";
 
 let fieldNumber = 0;
 
@@ -462,7 +463,6 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       ),
     );
   }
-  grid.append(telegram);
 
   const about = element("section", "card-panel is-wide");
   about.append(element("h2", undefined, "About"));
@@ -484,7 +484,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   );
   about.append(aboutLines);
 
-  grid.append(look, reading, storage, about);
+  grid.append(look, reading, storage, telegram, apiKeysSection(), about);
   page.append(grid);
   return page;
 }

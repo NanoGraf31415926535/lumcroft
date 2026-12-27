@@ -38,6 +38,7 @@ const PARTS: Part[] = [
       "If you publish books: the book details, the EPUB or PDF file, the cover image, the extracted text and preview, the word count, the price in pence, your Reddit feedback consent, and the date you accepted the publisher terms.",
       "Purchases and payouts: for a paid book, the Stripe Checkout session and payment ids, amount, currency, card fee, refund id, status and dates, with a snapshot of the book title and publisher name. For a publisher payout, the month, status, reference and paid date.",
       "Notifications: your notices, their read state, and the time they were emailed.",
+      "API keys and MCP: each key's name, prefix, a SHA-256 hash of the key (never the key itself), scopes, expiry, creation, rotation, last used time and IP address, revocation time and reason, daily request counts per key and route group, and an append-only audit record of key and publishing actions. The full key is shown once when it is made and is never emailed or logged.",
       "Rate limit counters: your IP address and a counter, kept in Postgres for at most two days. Lumcroft does not store your user agent. The IP address is used only to stop abuse and to keep the free services inside their limits.",
       "On your device only: your theme choice, your language choice and your analytics choice in browser storage. Your own EPUB or PDF files stay on the device where you opened them.",
     ],

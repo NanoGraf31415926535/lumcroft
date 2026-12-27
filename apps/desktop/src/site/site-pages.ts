@@ -4,6 +4,7 @@
 
 import { contactPage } from "./contact";
 import { developerPage } from "./developer";
+import { developersPage } from "./developers";
 import { downloadPage, refreshDownloadSizes } from "./download";
 import { mountFrame } from "./frame";
 import type { SitePage } from "./frame";
@@ -74,6 +75,9 @@ if (root) {
   } else if (name === "developer") {
     page = developerPage();
     active = "developer";
+  } else if (name === "developers") {
+    page = developersPage();
+    active = "developers";
   } else if (name === "download") {
     page = downloadPage();
     active = "download";

@@ -15,6 +15,7 @@ export const SITE = {
   privacy: "/privacy.html",
   terms: "/terms.html",
   developer: "/developer.html",
+  developers: "/developers.html",
   whatsNew: "/whats-new.html",
   download: "/download.html",
   releases: "https://github.com/NanoGraf31415926535/lumcroft/releases/latest",

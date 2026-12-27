@@ -7,6 +7,9 @@
 
 import { currentLanguage } from "./i18n";
 import { API_BASE, authMe } from "./account/browser";
+import { adminBlockAccount, adminUnblockAccount } from "./account/api-keys";
+import type { AdminApiAccount } from "./account/api-keys";
+import { askText, toast } from "./controls";
 import { initLanguage } from "./i18n";
 import { icon, ICON_SIZE } from "./icons";
 import type { IconName } from "./icons";
@@ -158,6 +161,51 @@ async function fetchStats(key: RangeKey): Promise<AdminStats> {
     throw new Error(sentence);
   }
   return body as unknown as AdminStats;
+}
+
+async function fetchApiKeys(): Promise<AdminApiAccount[]> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/v1/admin/api-keys`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+  } catch {
+    throw new Error("Lumcroft cannot be reached. Check your connection and try again.");
+  }
+  if (response.status === 401) {
+    window.location.replace("/signin.html");
+    throw new LeaveError();
+  }
+  if (response.status === 403 || response.status === 404) {
+    throw new DeniedError();
+  }
+  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const sentence =
+      typeof body?.error === "string" && body.error.trim()
+        ? body.error.trim()
+        : "The account API keys could not be loaded. Try again.";
+    throw new Error(sentence);
+  }
+  return Array.isArray(body?.accounts) ? (body.accounts as AdminApiAccount[]) : [];
+}
+
+function formatWhen(value: string | null): string {
+  if (!value) {
+    return "Never";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString(currentLanguage(), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function displayNotFound(): void {
@@ -451,6 +499,123 @@ function readersCard(stats: AdminStats): HTMLElement {
   return card("Active readers", note, [top, block], true);
 }
 
+function apiKeysCard(accounts: AdminApiAccount[]): HTMLElement {
+  const note = "Per account, with 30-day usage. Blocking stops every key and MCP at once.";
+  if (accounts.length === 0) {
+    return card("API keys", note, emptyNote(), true);
+  }
+  const list = el("div", "admin-api-list");
+  for (const account of accounts) {
+    const box = el("section", "admin-api-account");
+    const top = el("header", "admin-api-account-head");
+    const who = el("div", "admin-api-account-who");
+    who.append(
+      el("h3", "admin-api-account-name", account.email || account.id),
+      el("p", "admin-api-account-role", `${account.role}${account.is_admin ? " · admin" : ""}`),
+    );
+    const blocked = account.api_blocked_at !== null && account.api_blocked_at !== undefined;
+    const badge = el("span", `admin-api-badge${blocked ? " is-blocked" : ""}`, blocked ? "API blocked" : "API open");
+    top.append(who, badge);
+    box.append(top);
+    if (blocked) {
+      box.append(
+        el(
+          "p",
+          "admin-api-block-note",
+          `Blocked ${formatWhen(account.api_blocked_at)} by ${account.api_blocked_by ?? "an admin"}: ${account.api_blocked_reason ?? ""}`,
+        ),
+      );
+    }
+
+    const keys = Array.isArray(account.keys) ? account.keys : [];
+    if (keys.length === 0) {
+      box.append(el("p", "admin-api-empty", "No API keys."));
+    } else {
+      const keyList = el("div", "admin-api-keys");
+      for (const key of keys) {
+        const row = el("div", "admin-api-key-row");
+        const head = el("div", "admin-api-key-head");
+        const name = el("span", "admin-api-key-name", key.name || "Unnamed key");
+        const status = el(
+          "span",
+          `admin-api-key-status is-${key.status}`,
+          key.status === "revoked" && key.revoked_reason === "exposed" ? "revoked · exposed" : key.status,
+        );
+        head.append(name, status);
+        const prefix = el("code", "admin-api-key-prefix", key.key_prefix);
+        const meta = el("div", "admin-api-key-meta");
+        meta.append(
+          el("span", "", `Scopes: ${key.scopes.join(", ") || "none"}`),
+          el("span", "", `Expires: ${formatWhen(key.expires_at)}`),
+          el("span", "", `Last used: ${formatWhen(key.last_used_at)}`),
+          el("span", "admin-api-key-usage", `${formatNumber(Number(key.usage_30d ?? 0))} requests in 30 days`),
+        );
+        if (key.revoked_at) {
+          meta.append(
+            el(
+              "span",
+              "",
+              `Revoked: ${formatWhen(key.revoked_at)}${key.revoked_reason ? ` (${key.revoked_reason})` : ""}`,
+            ),
+          );
+        }
+        row.append(head, prefix, meta);
+        keyList.append(row);
+      }
+      box.append(keyList);
+    }
+
+    if (!account.is_admin) {
+      const actionRow = el("div", "admin-api-actions");
+      const toggleButton = el("button", "ctl-button", blocked ? "Unblock API access" : "Block API access");
+      toggleButton.type = "button";
+      toggleButton.dataset.tone = blocked ? "quiet" : "danger";
+      toggleButton.addEventListener("click", () => {
+        void (async () => {
+          const answer = await askText({
+            title: blocked ? "Unblock API access" : "Block API access",
+            text: blocked
+              ? "The account can use its API keys and MCP again after this change. Give the reason for the record."
+              : "Every API key and MCP request for this account stops at once. Give the reason for the record.",
+            label: "Reason",
+            value: account.api_blocked_reason ?? "",
+            placeholder: "Why this change is made",
+            confirm: blocked ? "Unblock" : "Block",
+          });
+          if (answer === null) {
+            return;
+          }
+          const reason = answer.trim();
+          if (!reason) {
+            toast("Give a reason for this change.", { tone: "danger" });
+            return;
+          }
+          toggleButton.disabled = true;
+          try {
+            if (blocked) {
+              await adminUnblockAccount(account.id, reason);
+              toast("API access unblocked.");
+            } else {
+              await adminBlockAccount(account.id, reason);
+              toast("API access blocked.");
+            }
+            await load();
+          } catch (error) {
+            toggleButton.disabled = false;
+            toast(error instanceof Error && error.message ? error.message : "The account could not be changed.", {
+              tone: "danger",
+            });
+          }
+        })();
+      });
+      actionRow.append(toggleButton);
+      box.append(actionRow);
+    }
+    list.append(box);
+  }
+  return card("API keys", note, list, true);
+}
+
 function drawLoading(target: HTMLElement): void {
   target.setAttribute("aria-busy", "true");
   const loading = el("div", "admin-loading");
@@ -466,7 +631,7 @@ function drawLoading(target: HTMLElement): void {
   target.replaceChildren(loading);
 }
 
-function drawStats(target: HTMLElement, stats: AdminStats): void {
+function drawStats(target: HTMLElement, stats: AdminStats, accounts: AdminApiAccount[]): void {
   target.removeAttribute("aria-busy");
   target.replaceChildren(
     accountsCard(stats),
@@ -476,6 +641,7 @@ function drawStats(target: HTMLElement, stats: AdminStats): void {
     aiCard(stats),
     readingCard(stats),
     readersCard(stats),
+    apiKeysCard(accounts),
   );
 }
 
@@ -507,11 +673,11 @@ async function load(): Promise<void> {
   }
   drawLoading(target);
   try {
-    const stats = await fetchStats(currentRange);
+    const [stats, accounts] = await Promise.all([fetchStats(currentRange), fetchApiKeys()]);
     if (ticket !== loadTicket) {
       return;
     }
-    drawStats(target, stats);
+    drawStats(target, stats, accounts);
   } catch (error) {
     if (ticket !== loadTicket) {
       return;

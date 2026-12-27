@@ -1,0 +1,283 @@
+/* The API keys card in Settings. Leather theme colours only, no native
+   controls; layouts wrap on a phone. */
+
+.api-keys-panel {
+  display: grid;
+  gap: var(--space-md, 16px);
+}
+
+.api-keys-intro {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.api-keys-message {
+  margin: 0;
+}
+
+.api-keys-message[data-tone="ok"] {
+  color: var(--accent);
+}
+
+.api-keys-message[data-tone="error"] {
+  color: var(--danger, #c0392b);
+}
+
+.api-key-form {
+  display: grid;
+  gap: var(--space-md, 14px);
+  padding: var(--space-md, 16px);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+.api-key-form-title {
+  margin: 0;
+  font-family: var(--display, var(--serif));
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.api-key-field {
+  display: grid;
+  gap: 8px;
+}
+
+.api-key-field-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.api-key-expiry-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.api-key-scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.api-key-scope-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.api-key-scope-name {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.api-key-scope-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.api-key-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.api-key-confirm-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.api-key-reveal {
+  display: grid;
+  gap: 8px;
+  padding: var(--space-md, 16px);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.api-key-reveal-title {
+  margin: 0;
+  font-family: var(--display, var(--serif));
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.api-key-reveal-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.api-key-reveal-value {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg, var(--surface));
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: all;
+}
+
+.api-key-reveal-value:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.api-key-reveal-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.api-key-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.api-key-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.api-key-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.api-key-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.api-key-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.api-key-name {
+  font-family: var(--display, var(--serif));
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.api-key-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.api-key-status[data-status="active"] {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+  color: var(--accent);
+}
+
+.api-key-status[data-status="expired"] {
+  color: var(--muted);
+}
+
+.api-key-status[data-status="revoked"],
+.api-key-status[data-status="exposed"] {
+  border-color: color-mix(in srgb, var(--danger, #c0392b) 55%, var(--line));
+  color: var(--danger, #c0392b);
+}
+
+.api-key-prefix {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.api-key-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.api-key-meta-item {
+  overflow-wrap: anywhere;
+}
+
+.api-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.api-key-actions .ctl-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.api-key-empty {
+  margin: 0;
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .api-key-form,
+  .api-key-reveal {
+    padding: 12px;
+  }
+
+  .api-key-list-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .api-key-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .api-key-actions .ctl-button {
+    width: 100%;
+    min-height: 40px;
+  }
+}

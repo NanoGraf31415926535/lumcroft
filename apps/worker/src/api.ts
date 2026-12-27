@@ -10,6 +10,8 @@
 // CPU that the free Worker plan allows.
 
 import { handleAdmin } from "./admin.ts";
+import { handleAdminApiKeys, handleApiKeys } from "./api-keys.ts";
+import { isApiKeyRequest } from "./api-auth.ts";
 import { handleAi } from "./ai.ts";
 import { handleAbout, handleReaderTalk } from "./book-page.ts";
 import type { AiEnv } from "./ai.ts";
@@ -22,7 +24,9 @@ import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
 import { mailReady } from "./mail.ts";
+import { handleMcp } from "./mcp.ts";
 import { dispatchNotificationEmails, handleNotifications } from "./notifications.ts";
+import { handlePublicApi } from "./public-api.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
@@ -39,6 +43,8 @@ export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, Cont
   DATABASE_URL?: string;
   /// The one origin that may call this service.
   PAGEFOLD_ALLOWED_ORIGIN?: string;
+  /// Extra origins allowed to call the MCP endpoint from a browser.
+  MCP_ALLOWED_ORIGINS?: string;
 }
 
 /// The largest shelf document this service accepts, in bytes.
@@ -59,7 +65,10 @@ export async function handleApi(
   // can create a notification among them, so the other auth routes do not run
   // the notification outbox.
   const mayHaveNotifications =
-    path !== "/health" && (!path.startsWith("/v1/auth/") || path === "/v1/auth/register");
+    path !== "/health" &&
+    path !== "/mcp" &&
+    !isApiKeyRequest(request) &&
+    (!path.startsWith("/v1/auth/") || path === "/v1/auth/register");
   if (response && mayHaveNotifications && mailReady(env)) {
     try {
       await dispatchNotificationEmails(env, open, request.url);
@@ -78,7 +87,7 @@ async function routeApi(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (path !== "/health" && !path.startsWith("/v1/")) {
+  if (path !== "/health" && path !== "/mcp" && !path.startsWith("/v1/")) {
     return null;
   }
   const cors = corsHeaders(request, env.PAGEFOLD_ALLOWED_ORIGIN ?? "");
@@ -89,6 +98,16 @@ async function routeApi(
   try {
     if (path === "/health") {
       return await health(env, open, cors);
+    }
+    // The MCP endpoint on the same Worker: same Bearer key, same scopes and
+    // limits, with the MCP TypeScript SDK doing the protocol work.
+    if (path === "/mcp") {
+      return await handleMcp(request, env, open);
+    }
+    // A `lum_live_...` Bearer key belongs to the public REST API. Session
+    // cookies and session bearer tokens keep their own routes below.
+    if (isApiKeyRequest(request)) {
+      return await handlePublicApi(request, env, open);
     }
     // The AI helper has no account of its own: every visitor is counted by
     // address, so a reader who has not signed in can still ask.
@@ -153,6 +172,16 @@ async function routeApi(
     }
     const owner = await signIn(request, open);
     const db = await open();
+    // API key management for the signed in account, and the admin view that
+    // can block or unblock an account's API access.
+    const keys = await handleApiKeys(request, path, db, owner, cors);
+    if (keys) {
+      return keys;
+    }
+    const adminKeys = await handleAdminApiKeys(request, path, db, owner, cors);
+    if (adminKeys) {
+      return adminKeys;
+    }
     // Hidden publisher page and the publisher part of the admin page. Roles are
     // read from Postgres in the handler, never from the request body.
     const publisher = await handlePublisher(request, path, env, db, owner, cors);

@@ -2,8 +2,9 @@
 // the linked session and its shelf, paid book gating, and unlinking.
 //
 // The database is PGlite with every migration the deployed Worker runs. The
-// initData strings are built here the way Telegram builds them, with a test bot
-// token; no live bot and no network are needed.
+// initData strings are built here the way Telegram builds them, with test bot
+// tokens for the shelf bot and the contact bot; no live bot and no network are
+// needed.
 
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -19,7 +20,10 @@ import type { Db, Query } from "../src/db.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const appRole = "lumcroft_app";
-const BOT_TOKEN = "123456789:TEST-BOT-TOKEN-FOR-UNIT-TESTS";
+// The shelf bot @lumcroft_shelf_bot signs the mini app in.
+const SHELF_BOT_TOKEN = "9207385927:TEST-SHELF-BOT-TOKEN-FOR-UNIT-TESTS";
+// The contact bot @artems_ai_assistent_bot sends contact form messages only.
+const CONTACT_BOT_TOKEN = "8857616749:TEST-CONTACT-BOT-TOKEN-FOR-UNIT-TESTS";
 const migrations = [
   "0001_schema.sql",
   "0002_rls.sql",
@@ -147,7 +151,7 @@ async function call(
   };
 }
 
-const env: ApiEnv = { TELEGRAM_BOT_TOKEN: BOT_TOKEN };
+const env: ApiEnv = { TELEGRAM_SHELF_BOT_TOKEN: SHELF_BOT_TOKEN, TELEGRAM_BOT_TOKEN: CONTACT_BOT_TOKEN };
 
 async function login(email: string, password: string): Promise<string> {
   const signed = await call("/v1/auth/login", { body: { email, password } });
@@ -183,7 +187,7 @@ function initDataFor(
     .sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
-  const secret = createHmac("sha256", "WebAppData").update(options.token ?? BOT_TOKEN).digest();
+  const secret = createHmac("sha256", "WebAppData").update(options.token ?? SHELF_BOT_TOKEN).digest();
   const hash = createHmac("sha256", secret).update(check).digest("hex");
   params.set("hash", hash);
   options.tamper?.(params);
@@ -195,6 +199,9 @@ async function linkCodeFor(cookie: string): Promise<string> {
   assert.equal(made.status, 200, JSON.stringify(made.body));
   const code = String(made.body.code ?? "");
   assert.match(code, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
+  // The links carry the shelf bot, never the contact bot.
+  assert.equal(made.body.start_url, `https://t.me/lumcroft_shelf_bot?startapp=${code}`);
+  assert.equal(made.body.bot_url, "https://t.me/lumcroft_shelf_bot");
   return code;
 }
 
@@ -247,10 +254,12 @@ test("signature: forged, wrongly keyed and stale initData are refused with no co
     tamper: (params) => params.set("user", JSON.stringify({ ...user, id: 9002 })),
   });
   const wrongKey = initDataFor(user, { token: "987654321:ANOTHER-BOT-TOKEN" });
+  // Signed with the contact bot token, which is set on the Worker too.
+  const oldBotKey = initDataFor(user, { token: CONTACT_BOT_TOKEN });
   const stale = initDataFor(user, { authDate: Math.floor(Date.now() / 1000) - 2 * 60 * 60 });
   const future = initDataFor(user, { authDate: Math.floor(Date.now() / 1000) + 30 * 60 });
 
-  for (const init_data of [tampered, wrongKey, stale, future, "user=%7B%7D&auth_date=1", ""]) {
+  for (const init_data of [tampered, wrongKey, oldBotKey, stale, future, "user=%7B%7D&auth_date=1", ""]) {
     const refused = await call("/v1/telegram/session", {
       body: { init_data, code },
     });
@@ -536,4 +545,68 @@ test("link-code: needs a signed-in account, is capped, and erasure removes the l
   );
   assert.equal(left.rows[0]?.links, 0);
   assert.equal(left.rows[0]?.codes, 0);
+});
+
+test("bots: the session check needs the shelf bot token, and contact messages keep the contact bot", async () => {
+  const account = await accountFor("tg.bots@example.com", "telegram password 46");
+  const code = await linkCodeFor(account.cookie);
+  const user = { id: 8301, username: "bots_tg" };
+
+  // A signature made with the contact bot token is refused, even though that
+  // token is set on the Worker.
+  const signedByContact = initDataFor(user, { token: CONTACT_BOT_TOKEN });
+  const refused = await call("/v1/telegram/session", { body: { init_data: signedByContact, code } });
+  assert.equal(refused.status, 401);
+  assert.equal(refused.body.verified, false);
+  assert.equal(refused.response.headers.get("set-cookie"), null);
+
+  // Without the shelf bot token the session route is off: 503 and no cookie,
+  // even with a valid shelf signature and the contact token still set.
+  const contactOnly: ApiEnv = { TELEGRAM_BOT_TOKEN: CONTACT_BOT_TOKEN };
+  const off = await call("/v1/telegram/session", {
+    body: { init_data: initDataFor(user), code },
+    env: contactOnly,
+  });
+  assert.equal(off.status, 503);
+  assert.equal(off.response.headers.get("set-cookie"), null);
+  const noTokens = await call("/v1/telegram/session", {
+    body: { init_data: initDataFor(user), code },
+    env: {},
+  });
+  assert.equal(noTokens.status, 503);
+  assert.equal(noTokens.response.headers.get("set-cookie"), null);
+
+  // The shelf token links and signs in, and the status names the shelf bot.
+  const linked = await call("/v1/telegram/session", { body: { init_data: initDataFor(user), code } });
+  assert.equal(linked.status, 200, JSON.stringify(linked.body));
+  const status = await call("/v1/telegram/link", { cookie: cookieOf(linked.response) });
+  assert.equal(status.body.linked, true);
+  assert.equal(status.body.bot, "lumcroft_shelf_bot");
+
+  // Health tells the two bots apart.
+  const health = await call("/health");
+  assert.equal(health.body.telegram, "set");
+  assert.equal(health.body.telegram_shelf, "set");
+  const healthContactOnly = await call("/health", { env: contactOnly });
+  assert.equal(healthContactOnly.body.telegram, "set");
+  assert.equal(healthContactOnly.body.telegram_shelf, "unset");
+
+  // The contact form still sends through the contact bot token.
+  const sent: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    sent.push(String(input));
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  }) as typeof fetch;
+  try {
+    const message = await call("/v1/contact/telegram", {
+      body: { name: "Ada", email: "ada@example.com", message: "Hello from the contact form." },
+    });
+    assert.equal(message.status, 200, JSON.stringify(message.body));
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0], `https://api.telegram.org/bot${CONTACT_BOT_TOKEN}/sendMessage`);
+  assert.ok(!sent.some((url) => url.includes(SHELF_BOT_TOKEN)));
 });

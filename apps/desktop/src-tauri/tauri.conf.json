@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node ../../tools/appimage-desktop.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -41,6 +41,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "linux": {
+      "desktopTemplate": "linux/lumcroft.desktop"
+    },
     "iOS": {
       "minimumSystemVersion": "15.0"
     }

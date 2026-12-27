@@ -1,0 +1,14 @@
+[Desktop Entry]
+Categories=Education;
+Comment=A calm reader for files and web pages
+Exec=lumcroft-desktop
+StartupWMClass=lumcroft-desktop
+Icon=lumcroft-desktop
+Name=Lumcroft
+Terminal=false
+Type=Application
+X-AppImage-Homepage=https://github.com/NanoGraf31415926535/lumcroft
+X-AppImage-Name=Lumcroft
+X-AppImage-Version=@VERSION@
+X-AppImage-Arch=x86_64
+X-AppImage-UpdateURL=https://github.com/NanoGraf31415926535/lumcroft

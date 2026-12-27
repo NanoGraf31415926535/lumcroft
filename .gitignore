@@ -49,6 +49,10 @@ apps/desktop/src-tauri/gen/apple/Podfile.lock
 # The schemas the Tauri CLI writes at build time.
 apps/desktop/src-tauri/gen/schemas
 
+# The Linux desktop entry generated from linux/lumcroft.desktop.in and the app
+# version at build time.
+apps/desktop/src-tauri/linux/lumcroft.desktop
+
 # The shelf and the store cache, if a script points them into the repo.
 /shelf.json
 /store-cache.json

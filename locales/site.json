@@ -1,0 +1,41 @@
+{
+  "en": {
+    "Read in Telegram": "Read in Telegram",
+    "Your shelf opens inside Telegram, with no install.": "Your shelf opens inside Telegram, with no install.",
+    "Open @lumcroft_shelf_bot": "Open @lumcroft_shelf_bot",
+    "Telegram mini app": "Telegram mini app",
+    "On Telegram, @lumcroft_shelf_bot opens the same shelf with no install.": "On Telegram, @lumcroft_shelf_bot opens the same shelf with no install.",
+    "Read your shelf inside Telegram with @lumcroft_shelf_bot. It needs no install.": "Read your shelf inside Telegram with @lumcroft_shelf_bot. It needs no install.",
+    "Open @lumcroft_shelf_bot in Telegram.": "Open @lumcroft_shelf_bot in Telegram.",
+    "On the Lumcroft website, open Settings and choose Get link code.": "On the Lumcroft website, open Settings and choose Get link code.",
+    "Send the code to the bot to link your account.": "Send the code to the bot to link your account.",
+    "Pick a book from your shelf to read it inside Telegram.": "Pick a book from your shelf to read it inside Telegram.",
+    "Unlink Telegram is on the same Settings page.": "Unlink Telegram is on the same Settings page."
+  },
+  "uk": {
+    "Read in Telegram": "Читати в Telegram",
+    "Your shelf opens inside Telegram, with no install.": "Ваша полиця відкривається в Telegram, без встановлення.",
+    "Open @lumcroft_shelf_bot": "Відкрити @lumcroft_shelf_bot",
+    "Telegram mini app": "Мінізастосунок Telegram",
+    "On Telegram, @lumcroft_shelf_bot opens the same shelf with no install.": "У Telegram @lumcroft_shelf_bot відкриває ту саму полицю без встановлення.",
+    "Read your shelf inside Telegram with @lumcroft_shelf_bot. It needs no install.": "Читайте свою полицю в Telegram через @lumcroft_shelf_bot. Встановлення не потрібне.",
+    "Open @lumcroft_shelf_bot in Telegram.": "Відкрийте @lumcroft_shelf_bot у Telegram.",
+    "On the Lumcroft website, open Settings and choose Get link code.": "На сайті Lumcroft відкрийте Settings і виберіть Get link code.",
+    "Send the code to the bot to link your account.": "Надішліть код боту, щоб прив’язати акаунт.",
+    "Pick a book from your shelf to read it inside Telegram.": "Виберіть книгу зі своєї полиці, щоб читати її в Telegram.",
+    "Unlink Telegram is on the same Settings page.": "Кнопка Unlink Telegram є на тій самій сторінці налаштувань."
+  },
+  "de": {
+    "Read in Telegram": "In Telegram lesen",
+    "Your shelf opens inside Telegram, with no install.": "Ihr Regal öffnet sich in Telegram, ohne Installation.",
+    "Open @lumcroft_shelf_bot": "@lumcroft_shelf_bot öffnen",
+    "Telegram mini app": "Telegram-Miniapp",
+    "On Telegram, @lumcroft_shelf_bot opens the same shelf with no install.": "In Telegram öffnet @lumcroft_shelf_bot dasselbe Regal ohne Installation.",
+    "Read your shelf inside Telegram with @lumcroft_shelf_bot. It needs no install.": "Lesen Sie Ihr Regal in Telegram mit @lumcroft_shelf_bot. Eine Installation ist nicht nötig.",
+    "Open @lumcroft_shelf_bot in Telegram.": "@lumcroft_shelf_bot in Telegram öffnen.",
+    "On the Lumcroft website, open Settings and choose Get link code.": "Öffnen Sie auf der Lumcroft-Website die Einstellungen und wählen Sie Get link code.",
+    "Send the code to the bot to link your account.": "Senden Sie den Code an den Bot, um Ihr Konto zu verknüpfen.",
+    "Pick a book from your shelf to read it inside Telegram.": "Wählen Sie ein Buch aus Ihrem Regal, um es in Telegram zu lesen.",
+    "Unlink Telegram is on the same Settings page.": "Unlink Telegram finden Sie auf derselben Einstellungsseite."
+  }
+}

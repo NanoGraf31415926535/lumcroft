@@ -55,6 +55,10 @@ if (existsSync(localeDir)) {
   }
   if (largest) first.add(`/locales/${largest}`);
 }
+// The hand-written site strings load beside the active catalogue.
+if (existsSync(`${localeDir}/site.json`)) {
+  first.add("/locales/site.json");
+}
 
 let raw = 0;
 let gzip = 0;

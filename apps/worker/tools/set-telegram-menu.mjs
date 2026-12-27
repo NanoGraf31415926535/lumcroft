@@ -1,12 +1,15 @@
-// Point the Lumcroft bot's menu button at the Telegram mini app page.
+// Point the Lumcroft shelf bot's menu button at the Telegram mini app page,
+// and set its commands.
 //
-//     TELEGRAM_BOT_TOKEN="..." node tools/set-telegram-menu.mjs [page-url]
+//     TELEGRAM_SHELF_BOT_TOKEN="..." node tools/set-telegram-menu.mjs [page-url]
 //
-// The deploy workflow runs this with the TELEGRAM_BOT_TOKEN repository secret
-// and the site address, so the bot's menu button opens the shelf mini app.
-// The token is read from the environment and never printed.
+// The deploy workflow runs this with the TELEGRAM_SHELF_BOT_TOKEN repository
+// secret and the site address, so the shelf bot's menu button opens the mini
+// app. Only the shelf bot @lumcroft_shelf_bot is changed here; the contact bot
+// @artems_ai_assistent_bot keeps its own settings. The token is read from the
+// environment and never printed.
 
-const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+const token = (process.env.TELEGRAM_SHELF_BOT_TOKEN ?? "").trim();
 const pageUrl = (
   process.argv[2] ??
   process.env.MINI_APP_URL ??
@@ -14,7 +17,7 @@ const pageUrl = (
 ).trim();
 
 if (!token) {
-  console.error("Set TELEGRAM_BOT_TOKEN to the bot token. It is not printed.");
+  console.error("Set TELEGRAM_SHELF_BOT_TOKEN to the shelf bot token. It is not printed.");
   process.exit(1);
 }
 
@@ -57,8 +60,22 @@ try {
       web_app: { url: parsed.toString() },
     },
   });
-  console.log(`The Telegram menu button opens ${parsed.toString()}.`);
+  console.log(`The shelf bot menu button opens ${parsed.toString()}.`);
 } catch (error) {
-  console.error(error instanceof Error ? error.message : "The Telegram menu button was not set.");
+  console.error(error instanceof Error ? error.message : "The shelf bot menu button was not set.");
+  process.exit(1);
+}
+
+try {
+  await botApi("setMyCommands", {
+    commands: [
+      { command: "start", description: "Open your shelf" },
+      { command: "help", description: "How linking works" },
+    ],
+    scope: { type: "all_private_chats" },
+  });
+  console.log("The shelf bot commands /start and /help are set.");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "The shelf bot commands were not set.");
   process.exit(1);
 }

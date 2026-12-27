@@ -15,7 +15,8 @@ workers_dev = true
 # one from the repository secret on every run:
 #   npx wrangler secret put DATABASE_URL      the Neon Postgres address
 #   npx wrangler secret put PAGEFOLD_FETCH_TOKEN   optional page fetch token
-#   npx wrangler secret put TELEGRAM_BOT_TOKEN      optional contact Telegram bot token
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN      optional contact Telegram bot token (@artems_ai_assistent_bot)
+#   npx wrangler secret put TELEGRAM_SHELF_BOT_TOKEN  optional shelf Telegram bot token (@lumcroft_shelf_bot), mini app sign in
 #   npx wrangler secret put BREVO_API_KEY           optional Brevo mail key
 #   npx wrangler secret put RESEND_API_KEY          optional Resend mail key (fallback)
 #   npx wrangler secret put MAIL_FROM               optional verified sender address

@@ -26,7 +26,8 @@ const DEFAULT_RATE_PER_HOUR = 10;
 const TELEGRAM_TIMEOUT_MS = 12_000;
 
 export interface ContactEnv extends LimitEnv {
-  /// The Telegram bot token. A Worker secret. Without it the route is off.
+  /// The contact bot token (@artems_ai_assistent_bot). A Worker secret.
+  /// Without it the route is off. The mini app uses TELEGRAM_SHELF_BOT_TOKEN.
   TELEGRAM_BOT_TOKEN?: string;
   /// Most messages one visitor may send in a minute. Default 3.
   CONTACT_RATE_PER_MINUTE?: string;

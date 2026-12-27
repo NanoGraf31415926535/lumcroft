@@ -1,11 +1,15 @@
-// The Telegram mini app door.
+// The Telegram mini app door, for the shelf bot @lumcroft_shelf_bot.
 //
 // Telegram gives the mini app a signed `initData` string. This service checks
-// the signature with the bot token (HMAC-SHA256 with the WebAppData key),
+// the signature with the shelf bot token (HMAC-SHA256 with the WebAppData key),
 // accepts only a fresh `auth_date`, and then finds the Lumcroft account linked
 // to that Telegram user. A linked user gets the same opaque session cookie as
 // the website: a random token whose SHA-256 hash alone is kept in
 // `auth_sessions`.
+//
+// Only TELEGRAM_SHELF_BOT_TOKEN signs the mini app in. TELEGRAM_BOT_TOKEN
+// belongs to the contact bot @artems_ai_assistent_bot and is never used here,
+// so a signature made for the contact bot is refused.
 //
 // Linking uses a one-time eight character code from the website settings page.
 // The code is stored hashed, expires after ten minutes and works once. A
@@ -14,15 +18,14 @@
 
 import { AuthError, sessionOwner, sha256Hex, startSession } from "./auth.ts";
 import type { WaitUntil } from "./auth.ts";
-import { telegramConfigured } from "./contact.ts";
-import type { ContactEnv } from "./contact.ts";
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
 import { allowVisitor, positive } from "./limits.ts";
+import type { LimitEnv } from "./limits.ts";
 import type { MailEnv } from "./mail.ts";
 
-/// The bot the mini app belongs to. The Worker only builds its t.me link.
-export const TELEGRAM_BOT_USERNAME = "artems_ai_assistent_bot";
+/// The shelf bot the mini app belongs to. The Worker only builds its t.me link.
+export const TELEGRAM_BOT_USERNAME = "lumcroft_shelf_bot";
 /// The letters and digits of a link code. Look-alike letters are left out, in
 /// the same way as the share codes of the store.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -43,11 +46,19 @@ const MAX_BODY_BYTES = 16 * 1024;
 const DEFAULT_RATE_PER_MINUTE = 30;
 const DEFAULT_RATE_PER_HOUR = 300;
 
-export interface TelegramEnv extends ContactEnv, MailEnv {
+export interface TelegramEnv extends LimitEnv, MailEnv {
+  /// The shelf bot token. A Worker secret. Without it the mini app sign in
+  /// stays off; the contact bot token is a different secret and is not read here.
+  TELEGRAM_SHELF_BOT_TOKEN?: string;
   /// Most Telegram sign in calls one visitor may make in a minute. Default 30.
   TELEGRAM_RATE_PER_MINUTE?: string;
   /// Most Telegram sign in calls one visitor may make in an hour. Default 300.
   TELEGRAM_RATE_PER_HOUR?: string;
+}
+
+/// True when the shelf bot token is set on the Worker.
+export function shelfBotConfigured(env: { TELEGRAM_SHELF_BOT_TOKEN?: string }): boolean {
+  return Boolean((env.TELEGRAM_SHELF_BOT_TOKEN ?? "").trim());
 }
 
 /// The Telegram person behind a verified initData string.
@@ -105,7 +116,7 @@ async function hmacSha256(key: Uint8Array, message: Uint8Array): Promise<Uint8Ar
   return new Uint8Array(await crypto.subtle.sign("HMAC", imported, messageBytes));
 }
 
-/// Check a Telegram WebApp initData string with the bot token.
+/// Check a Telegram WebApp initData string with the shelf bot token.
 ///
 /// Returns the Telegram person when the hash is right and auth_date is fresh,
 /// or null when the data is forged, damaged or too old. The check follows
@@ -251,10 +262,12 @@ export async function handleTelegram(
   if (path !== "/v1/telegram/session" && path !== "/v1/telegram/link" && path !== "/v1/telegram/link-code") {
     return path.startsWith("/v1/telegram/") ? json(404, { error: "There is no such Telegram address." }, cors) : null;
   }
-  if (!telegramConfigured(env)) {
-    return json(503, { error: "Telegram is not set up yet. Try again later." }, cors);
-  }
   if (path === "/v1/telegram/session") {
+    // Without the shelf bot token no signature can be checked, so no session
+    // can start. The website link routes below need only the account session.
+    if (!shelfBotConfigured(env)) {
+      return json(503, { error: "The Telegram mini app is not set up yet. Try again later." }, cors);
+    }
     return await telegramSession(request, env, cors, open);
   }
   const db = await open();
@@ -290,7 +303,8 @@ async function telegramSession(
   if (!body) {
     return json(400, { error: "The Telegram sign in could not be read. Open the mini app again." }, cors);
   }
-  const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  // The shelf bot token only. The contact bot token never signs in the mini app.
+  const token = (env.TELEGRAM_SHELF_BOT_TOKEN ?? "").trim();
   const person = await verifyInitData(typeof body.init_data === "string" ? body.init_data : "", token);
   if (!person) {
     return json(

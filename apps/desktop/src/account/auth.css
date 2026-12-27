@@ -433,13 +433,38 @@
   display: none;
 }
 
+.telegram-code-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .telegram-code-value {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: var(--control-h);
   margin: 0;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
   color: var(--ink);
   font-family: var(--mono, monospace);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.22em;
+  outline: none;
+}
+
+.telegram-code-value:focus-visible {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.telegram-code-field .ctl-button {
+  flex: 0 0 auto;
+  min-height: var(--control-h);
 }
 
 .telegram-code a.ctl-button {

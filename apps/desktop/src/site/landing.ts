@@ -10,6 +10,7 @@ import type { IconName } from "../icons";
 import { ACCOUNT_REASON, FORMAT_SENTENCE, SYNC_SENTENCE } from "../sync-copy";
 import { readerDemo } from "./demo";
 import { SITE } from "./frame";
+import "./telegram.css";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -302,6 +303,20 @@ export function landingPage(): HTMLElement {
   }
   what.append(strip);
   page.append(what);
+
+  // Read in Telegram: the same shelf inside Telegram, with no install.
+  const telegram = section(
+    "telegram",
+    "Read in Telegram",
+    "Your shelf opens inside Telegram, with no install.",
+  );
+  const telegramActions = el("div", "hero-actions telegram-actions");
+  const telegramLink = action("Open @lumcroft_shelf_bot", SITE.telegram, "quiet");
+  telegramLink.target = "_blank";
+  telegramLink.rel = "noreferrer";
+  telegramActions.append(telegramLink);
+  telegram.append(telegramActions);
+  page.append(telegram);
 
   // A small note for developers: the two desktop-only parts.
   const note = el("p", "developer-note");

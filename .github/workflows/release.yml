@@ -439,23 +439,128 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: lumcroft-Linux
-          path: release-assets/linux
-
-          name: lumcroft-macOS
-          path: release-assets/macos
-
-          name: lumcroft-Windows
-          path: release-assets/windows
+          path: release-assets
+          merge-multiple: true
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Merge the platform artifacts
+      - name: Check every expected file is present
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          cp release-assets/linux/* release-assets/
-          cp release-assets/macos/* release-assets/
-          cp release-assets/windows/* release-assets/
+          for file in \
+            Lumcroft-macOS-universal.dmg \
+            Lumcroft-macOS-universal.app.tar.gz \
+            Lumcroft-macOS-universal.app.tar.gz.sig \
+            Lumcroft-Windows-x64-setup.exe \
+            Lumcroft-Windows-x64-setup.exe.sig \
+            Lumcroft-Windows-X64-portable.zip \
+            Lumcroft-Linux-x86_64.AppImage \
+            Lumcroft-Linux-x86_64.AppImage.sig \
+            Lumcroft-Linux-x86_64.AppImage.zsync \
+            Lumcroft-Linux-amd64.deb \
+            Lumcroft-CLI-macOS-universal \
+            Lumcroft-CLI-Windows-x64.exe \
+            Lumcroft-CLI-Linux-x86_64; do
+            if [ ! -s "release-assets/$file" ]; then
+              echo "::error title=Incomplete build::Missing release-assets/$file. Nothing was published."
+              exit 1
+            fi
+          done
           ls -l release-assets
+
+      - name: Write the updater manifest and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/latest-json.mjs \
+            --meta meta/release-meta.json \
+            --assets release-assets \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
+            --out release-assets/latest.json
+          node tools/release-notes.mjs --meta meta/release-meta.json --out release-notes.md
+          node -e "const m=require('./release-assets/latest.json'); if(!m.version||!m.platforms['darwin-aarch64']||!m.platforms['windows-x86_64']||!m.platforms['linux-x86_64']) process.exit(1)"
+          cat release-notes.md
+
+      - name: Bump, commit and tag the automatic release
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error title=Version already published::Tag $TAG already exists. Nothing was published."
+            exit 1
+          fi
+          git config user.name "Artem Sakhniuk"
+          git config user.email "99098358+NanoGraf31415926535@users.noreply.github.com"
+          node tools/release-version.mjs set "$VERSION"
+          # Refresh the lock files for the CLI and desktop workspaces, including
+          # the new keyring dependencies, before the release commit.
+          cargo metadata --format-version 1 >/dev/null
+          cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --format-version 1 >/dev/null
+          git add \
+            apps/desktop/package.json \
+            apps/desktop/package-lock.json \
+            apps/desktop/src-tauri/tauri.conf.json \
+            apps/desktop/src-tauri/Cargo.toml \
+            apps/desktop/src-tauri/Cargo.lock \
+            Cargo.toml \
+            Cargo.lock \
+            crates
+          if git diff --cached --quiet; then
+            echo "::error title=Version not bumped::The version files already say $VERSION. Nothing was published."
+            exit 1
+          fi
+          git commit -m "Release $TAG"
+          git push origin HEAD:main
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      - name: Publish the release only after every asset is attached
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "$repo"
+            gh release edit "$TAG" --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft=false
+          else
+            gh release create "$TAG" release-assets/* --repo "$repo" --title "Lumcroft $TAG" --notes-file release-notes.md --draft
+            assets=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
+            for file in \
+              latest.json \
+              Lumcroft-macOS-universal.dmg \
+              Lumcroft-macOS-universal.app.tar.gz \
+              Lumcroft-macOS-universal.app.tar.gz.sig \
+              Lumcroft-Windows-x64-setup.exe \
+              Lumcroft-Windows-x64-setup.exe.sig \
+              Lumcroft-Windows-X64-portable.zip \
+              Lumcroft-Linux-x86_64.AppImage \
+              Lumcroft-Linux-x86_64.AppImage.sig \
+              Lumcroft-Linux-x86_64.AppImage.zsync \
+              Lumcroft-Linux-amd64.deb \
+              Lumcroft-CLI-macOS-universal \
+              Lumcroft-CLI-Windows-x64.exe \
+              Lumcroft-CLI-Linux-x86_64; do
+              if ! printf '%s\n' "$assets" | grep -Fx "$file" >/dev/null; then
+                echo "::error title=Draft is incomplete::The draft release is missing $file. It stays hidden."
+                exit 1
+              fi
+            done
+            gh release edit "$TAG" --repo "$repo" --draft=false
+          fi
+          echo "Published $TAG with all installers, signatures and latest.json."
+
+      - name: Say what was released
+        if: success()
+        run: |
+          {
+            echo "## Lumcroft release $TAG"
+            echo ""
+            echo "- Version: $VERSION"
+            echo "- Source commit: ${{ needs.prepare.outputs.source_sha }}"
+            echo "- Installers: macOS dmg, Windows exe, Linux AppImage, Linux deb"
+            echo "- Portable: Lumcroft-Windows-X64-portable.zip (no installation, unzip and run Lumcroft.exe)"
+            echo "- Terminal app: bundled in every installer, plus Lumcroft-CLI-macOS-universal, Lumcroft-CLI-Windows-x64.exe and Lumcroft-CLI-Linux-x86_64"
+            echo "- Updater: signed packages and latest.json"
+          } >> "$GITHUB_STEP_SUMMARY"

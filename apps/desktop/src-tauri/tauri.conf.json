@@ -41,11 +41,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "linux": {
-      "desktopTemplate": "linux/lumcroft.desktop"
-    },
     "iOS": {
       "minimumSystemVersion": "15.0"
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/lumcroft.desktop"
+      }
     }
   },
   "plugins": {

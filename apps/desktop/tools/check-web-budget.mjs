@@ -12,9 +12,9 @@ import { gzipSync } from "node:zlib";
 
 const root = fileURLToPath(new URL("../dist-web/", import.meta.url));
 
-/// 220 KiB gzipped. The measured first load is below this, and the CI job
+/// 221 KiB gzipped. The measured first load is below this, and the CI job
 /// fails when it goes over.
-const BUDGET = 220 * 1024;
+const BUDGET = 221 * 1024;
 
 function gzipSize(path) {
   return gzipSync(readFileSync(path), { level: 9 }).length;

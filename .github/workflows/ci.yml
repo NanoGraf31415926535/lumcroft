@@ -112,7 +112,7 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       # The type check, the WebAssembly parser, the static folder and the
-      # 220 KiB first load budget. The build fails when the budget is over.
+      # 221 KiB first load budget. The build fails when the budget is over.
       - run: npm run build:web
       # The built bundle is scanned for keys, then every page of the built
       # site is loaded: the app root must not be empty, every asset and every

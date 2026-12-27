@@ -5,6 +5,8 @@
 // Only the active language file is fetched on first paint; another language
 // is fetched when the reader chooses it. `locales/en.json` is the English
 // source catalogue and `locales/<lang>.json` holds the translations.
+// `locales/site.json` holds the hand-written translations of the public site
+// pages, keyed by language; its entries win over the generated catalogue.
 //
 // A saved choice lives in `localStorage["pagefold.lang"]` and in the account
 // settings. On a signed-in load the account value wins over the local value.
@@ -686,6 +688,49 @@ function applyDocumentLanguage(): void {
   }
 }
 
+let siteStrings: Record<string, Record<string, string>> | null = null;
+
+/// The hand-written site translations, by language. One small file for the
+/// public pages, fetched once beside the generated catalogue.
+async function loadSiteStrings(): Promise<Record<string, Record<string, string>>> {
+  if (siteStrings) {
+    return siteStrings;
+  }
+  if (typeof fetch === "undefined") {
+    return {};
+  }
+  try {
+    const response = await fetch("/locales/site.json", {
+      headers: { accept: "application/json" },
+      cache: "no-cache",
+    });
+    if (!response.ok) {
+      return {};
+    }
+    const data = (await response.json()) as unknown;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return {};
+    }
+    const out: Record<string, Record<string, string>> = {};
+    for (const [lang, table] of Object.entries(data as Record<string, unknown>)) {
+      if (!table || typeof table !== "object" || Array.isArray(table)) {
+        continue;
+      }
+      const values: Record<string, string> = {};
+      for (const [key, value] of Object.entries(table as Record<string, unknown>)) {
+        if (typeof value === "string" && value) {
+          values[key] = value;
+        }
+      }
+      out[lang] = values;
+    }
+    siteStrings = out;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 async function loadLocale(code: LanguageCode): Promise<Record<string, string> | null> {
   const cached = cache.get(code);
   if (cached) {
@@ -706,11 +751,15 @@ async function loadLocale(code: LanguageCode): Promise<Record<string, string> | 
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       return null;
     }
-    const next: Record<string, string> = {};
+    let next: Record<string, string> = {};
     for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       if (typeof value === "string") {
         next[key] = value;
       }
+    }
+    const site = (await loadSiteStrings())[code];
+    if (site) {
+      next = { ...next, ...site };
     }
     cache.set(code, next);
     return next;

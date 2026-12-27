@@ -56,6 +56,18 @@ cd apps/worker
 TELEGRAM_SHELF_BOT_TOKEN="..." node tools/set-telegram-menu.mjs https://lumcroft.pages.dev/telegram.html
 ```
 
+The contact bot @artems_ai_assistent_bot once had an old mini app and menu
+button. Its mini app is gone from BotFather, so the same deploy also runs
+`apps/worker/tools/reset-telegram-menu.mjs` with the `TELEGRAM_BOT_TOKEN`
+repository secret. It calls `setChatMenuButton` with `{ "type": "default" }`, so
+the menu button goes back to a normal chat menu button and opens no web app.
+To run it by hand:
+
+```
+cd apps/worker
+TELEGRAM_BOT_TOKEN="..." node tools/reset-telegram-menu.mjs
+```
+
 ## Steps in @BotFather (only Artem can do these)
 
 1. The repository secret `TELEGRAM_SHELF_BOT_TOKEN` must hold the token of

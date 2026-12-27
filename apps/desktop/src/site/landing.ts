@@ -318,18 +318,23 @@ export function landingPage(): HTMLElement {
   telegram.append(telegramActions);
   page.append(telegram);
 
-  // A small note for developers: the two desktop-only parts.
-  const note = el("p", "developer-note");
+  // A small note for developers: the two desktop-only parts, as a paper slip
+  // on the leather desk of the page.
+  const note = el("aside", "developer-note");
+  note.setAttribute("aria-label", "Developer note");
+  const noteLabel = el("p", "developer-note-label");
+  noteLabel.append(el("strong", undefined, "Developer note."));
+  const noteBody = el("p", "developer-note-body");
   const helpLink = el("a", undefined, "Read the Help page");
   helpLink.href = SITE.help;
-  note.append(
-    el("strong", undefined, "Developer note. "),
+  noteBody.append(
     document.createTextNode(
       "The terminal reader and Folder books are desktop-only. The terminal reader opens the same shelf in plain text, and Folder books watches a folder on the Mac and desktop app. ",
     ),
     helpLink,
     document.createTextNode(" for the keys."),
   );
+  note.append(noteLabel, noteBody);
   page.append(note);
 
   // The store preview: four real books from the catalog.

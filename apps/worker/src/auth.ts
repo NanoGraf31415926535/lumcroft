@@ -322,7 +322,7 @@ export async function handleAuth(
       return await requestPasswordReset(request, env, cors, open, waitUntil);
     }
     if (path === "/v1/auth/password/reset/confirm") {
-      return await confirmPasswordReset(request, env, cors, open, waitUntil);
+      return await confirmPasswordReset(request, env, cors, open);
     }
     if (path === "/v1/auth/code/request") {
       return await requestCode(request, env, cors, open, waitUntil);

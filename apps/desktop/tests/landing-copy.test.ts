@@ -72,6 +72,10 @@ test("the landing page no longer says every book or the whole store is free", ()
   assert.deepEqual(actions[0], { label: "Create a free account to read", href: SITE.create });
   assert.ok(actions.some((link) => link.label === "Sign in" && link.href === SITE.signIn));
   assert.ok(actions.some((link) => link.label === "See books in the store" && link.href === "#store"));
+  assert.ok(
+    actions.some((link) => link.label === "Open @lumcroft_shelf_bot" && link.href === "https://t.me/lumcroft_shelf_bot"),
+    "the landing page has no Read in Telegram button for the shelf bot",
+  );
   assert.match(text, /Sign in to open the full store\./);
 });
 

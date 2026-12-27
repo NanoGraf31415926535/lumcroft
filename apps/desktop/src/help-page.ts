@@ -7,6 +7,7 @@
 
 import { initLanguage } from "./i18n";
 import { MANUAL } from "./manual";
+import HELP_EXTRA from "./site/help-extra.json" with { type: "json" };
 import { revealPage } from "./page-ready";
 import type { ManualTopic } from "./manual";
 import { mountFrame, SITE } from "./site/frame";
@@ -65,6 +66,22 @@ function creditsSection(): HTMLElement {
   return section;
 }
 
+/// Short notes on the browser search, web page reading and AppImage updates.
+function helpExtraSection(): HTMLElement {
+  const section = el("section", "help-topic");
+  section.id = "browser-and-updates";
+  section.dataset.topic = "browser-and-updates";
+  section.append(el("h2", undefined, HELP_EXTRA.title));
+  const steps = el("ol");
+  for (const line of HELP_EXTRA.lines) {
+    const item = el("li", undefined, line);
+    item.style.overflowWrap = "anywhere";
+    steps.append(item);
+  }
+  section.append(steps);
+  return section;
+}
+
 /// One topic of the manual: the heading, the why, the numbered steps and its tables.
 function topicSection(topic: ManualTopic): HTMLElement {
   const section = el("section", "help-topic");
@@ -73,7 +90,9 @@ function topicSection(topic: ManualTopic): HTMLElement {
   section.append(el("h2", undefined, topic.title), el("p", undefined, topic.why));
   const steps = el("ol");
   for (const step of topic.steps) {
-    steps.append(el("li", undefined, step));
+    const item = el("li", undefined, step);
+    item.style.overflowWrap = "anywhere";
+    steps.append(item);
   }
   section.append(steps);
   if (topic.limits && topic.limits.length > 0) {
@@ -171,6 +190,7 @@ if (root) {
   const sections = MANUAL.topics.map((topic) => topicSection(topic));
   const list = el("div", "help-topics-list");
   list.append(telegramHelpSection());
+  list.append(helpExtraSection());
   for (const section of sections) {
     list.append(section);
   }

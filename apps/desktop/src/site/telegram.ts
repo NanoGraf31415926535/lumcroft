@@ -38,7 +38,15 @@ export function telegramHelpSection(): HTMLElement {
   ]) {
     steps.append(el("li", undefined, step));
   }
-  section.append(steps, el("p", undefined, "Unlink Telegram is on the same Settings page."));
+  section.append(
+    steps,
+    el(
+      "p",
+      undefined,
+      "The link code sits in a read-only field and starts masked. Choose Show or Hide, and choose Copy to copy it.",
+    ),
+    el("p", undefined, "Unlink Telegram is on the same Settings page."),
+  );
   const open = el("a", "site-button quiet", "Open @lumcroft_shelf_bot");
   open.href = SITE.telegram;
   open.target = "_blank";

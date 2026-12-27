@@ -1,0 +1,8 @@
+{
+  "title": "Browser and updates",
+  "lines": [
+    "Type an address in Search or enter address and choose Go, or choose Search on the start page. A search uses Bing.",
+    "Reader mode and saved pages keep only the article: cookie walls, menus, infoboxes, navboxes, Edit links, reference markers like [1], and References and External links sections are removed. Real data tables stay, and a page with only links says it has no article text.",
+    "Linux: the .deb installs lumcroft at /usr/bin/lumcroft, so run lumcroft read book.epub in a terminal. The AppImage carries it too: run ./Lumcroft-Linux-x86_64.AppImage --appimage-extract, then ./squashfs-root/usr/bin/lumcroft read book.epub. The published AppImage also has update information and a .zsync file, so AppImageUpdate and similar tools can update it."
+  ]
+}

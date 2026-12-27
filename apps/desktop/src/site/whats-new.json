@@ -8,7 +8,53 @@
       "lines": [
         "The Lumcroft shelf now opens inside Telegram with the @lumcroft_shelf_bot mini app. It needs no install, and it opens inside Telegram.",
         "Open the bot, choose Get link code in Settings on the website, send the code to the bot, and pick a book. Unlink Telegram is on the same Settings page.",
-        "The home page, the Download page and the Help page now point to @lumcroft_shelf_bot. The bot has its own Mini App button and the commands /start and /help."
+        "The mini app lives at /telegram.html. The home page has a Read in Telegram section (#telegram), the Download page has a fourth card named Telegram mini app, and the Help page has a Read in Telegram block. The bot has its own Mini App button and the commands /start and /help. The text is in English, Ukrainian and German."
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "title": "Masked Telegram link code",
+      "audience": "Reader",
+      "lines": [
+        "In Settings, the Telegram link code now sits in a read-only field that starts masked. A new code always starts masked.",
+        "Choose Show or Hide to read the code, or choose Copy to copy it."
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "title": "Bing in the browser search",
+      "audience": "Reader",
+      "lines": [
+        "The search in the in-app browser now uses Bing instead of DuckDuckGo.",
+        "DuckDuckGo is gone from the app, the privacy page and the help text."
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "title": "Cleaner web page reading",
+      "audience": "Reader",
+      "lines": [
+        "A saved web page or a page opened in Reader mode now keeps only the article.",
+        "Cookie walls, menus, infoboxes, navboxes, Edit links, reference markers like [1], and the References and External links sections are removed. Real data tables stay.",
+        "A page that holds only links now shows a clear message instead of an empty reader."
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "title": "AppImage update support",
+      "audience": "Reader",
+      "lines": [
+        "Linux AppImage releases now carry update metadata and a .zsync file, so AppImageUpdate and similar tools can update the app.",
+        "This answers issue #2 from xmha97."
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "title": "Landing page polish",
+      "audience": "Everyone",
+      "lines": [
+        "The developer note on the landing page is now a styled paper note card.",
+        "The phone layout has more padding and clearer spacing between sections."
       ]
     },
     {

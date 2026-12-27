@@ -2,7 +2,7 @@
 //
 // Telegram opens this page inside the client window and gives it a signed
 // `initData` string. The page sends that string to the Worker, which checks the
-// signature with the bot token and sets the same session cookie the website
+// signature with the shelf bot token (@lumcroft_shelf_bot) and sets the same session cookie the website
 // uses. A linked account then sees its own shelf; picking a book opens it in
 // the Lumcroft reader on the same site, where paid books keep the same lock as
 // on the website.
@@ -15,7 +15,7 @@ import { revealPage } from "./page-ready";
 import { applyTheme } from "./theme";
 
 const API_BASE = "/api";
-const BOT_URL = "https://t.me/artems_ai_assistent_bot";
+const BOT_URL = "https://t.me/lumcroft_shelf_bot";
 const SETTINGS_URL = "https://lumcroft.pages.dev/?page=settings";
 const READER_PATH = "/?page=library&open=";
 const CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;

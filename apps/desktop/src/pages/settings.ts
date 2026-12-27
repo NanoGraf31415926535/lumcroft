@@ -264,7 +264,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   const telegramRow = element("div", "field-row");
   telegramRow.append(element("label", undefined, "Mini app"));
   const botLink = element("a", "ctl-button", "Read in Telegram");
-  botLink.href = "https://t.me/artems_ai_assistent_bot";
+  botLink.href = "https://t.me/lumcroft_shelf_bot";
   botLink.target = "_blank";
   botLink.rel = "noopener noreferrer";
   botLink.dataset.tone = "quiet";
@@ -323,7 +323,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
       void telegramLinkCode()
         .then((made) => {
           codeValue.textContent = made.code;
-          startLink.href = made.start_url || "https://t.me/artems_ai_assistent_bot";
+          startLink.href = made.start_url || "https://t.me/lumcroft_shelf_bot";
           codeBox.hidden = false;
         })
         .catch((failure: unknown) => {

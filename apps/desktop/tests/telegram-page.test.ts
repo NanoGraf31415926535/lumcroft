@@ -62,6 +62,12 @@ test("the website has a Read in Telegram entry in the app style", () => {
   for (const file of ["src/shelf-main.ts", "src/pages/settings.ts"]) {
     const source = read(file);
     assert.match(source, /Read in Telegram/, `${file} needs the entry`);
-    assert.match(source, /https:\/\/t\.me\/artems_ai_assistent_bot/, `${file} needs the bot link`);
+    assert.match(source, /https:\/\/t\.me\/lumcroft_shelf_bot/, `${file} needs the shelf bot link`);
+    assert.doesNotMatch(source, /artems_ai_assistent_bot/, `${file} must not link the contact bot`);
+  }
+  for (const file of ["src/telegram-main.ts", "src/account/browser.ts"]) {
+    const source = read(file);
+    assert.match(source, /lumcroft_shelf_bot/, `${file} must name the shelf bot`);
+    assert.doesNotMatch(source, /artems_ai_assistent_bot/, `${file} must not name the contact bot`);
   }
 });

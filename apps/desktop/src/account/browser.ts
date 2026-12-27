@@ -229,7 +229,7 @@ export async function telegramLinkStatus(): Promise<TelegramLinkStatus> {
     username: typeof answer.body?.username === "string" ? answer.body.username : null,
     name: typeof answer.body?.name === "string" ? answer.body.name : null,
     linked_at: typeof answer.body?.linked_at === "string" ? answer.body.linked_at : null,
-    bot: typeof answer.body?.bot === "string" ? answer.body.bot : "artems_ai_assistent_bot",
+    bot: typeof answer.body?.bot === "string" ? answer.body.bot : "lumcroft_shelf_bot",
   };
 }
 

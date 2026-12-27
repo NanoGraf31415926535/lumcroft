@@ -49,7 +49,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 /// The small entry to the Telegram mini app, in the app's own button style.
 function telegramLink(): HTMLAnchorElement {
   const link = el("a", "ctl-button shelf-telegram", "Read in Telegram");
-  link.href = "https://t.me/artems_ai_assistent_bot";
+  link.href = "https://t.me/lumcroft_shelf_bot";
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.dataset.tone = "quiet";

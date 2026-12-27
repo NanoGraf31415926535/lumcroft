@@ -18,11 +18,11 @@ path = "src/bin/lumcroft.rs"
 [dependencies]
 clap.workspace = true
 crossterm.workspace = true
-lumcroft-account = { path = "../lumcroft-account", version = "0.1.8" }
-lumcroft-app = { path = "../lumcroft-app", version = "0.1.8" }
-lumcroft-core = { path = "../lumcroft-core", version = "0.1.8" }
-lumcroft-web = { path = "../lumcroft-web", version = "0.1.8" }
-lumcroft-shelf = { path = "../lumcroft-shelf", version = "0.1.8" }
+lumcroft-account = { path = "../lumcroft-account", version = "0.1.9" }
+lumcroft-app = { path = "../lumcroft-app", version = "0.1.9" }
+lumcroft-core = { path = "../lumcroft-core", version = "0.1.9" }
+lumcroft-web = { path = "../lumcroft-web", version = "0.1.9" }
+lumcroft-shelf = { path = "../lumcroft-shelf", version = "0.1.9" }
 ratatui.workspace = true
 scraper.workspace = true
 serde.workspace = true

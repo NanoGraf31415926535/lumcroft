@@ -26,7 +26,7 @@ import { dispatchNotificationEmails, handleNotifications } from "./notifications
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handleStats } from "./stats.ts";
-import { handleTelegram } from "./telegram.ts";
+import { handleTelegram, shelfBotConfigured } from "./telegram.ts";
 import type { TelegramEnv } from "./telegram.ts";
 import { handleStripeWebhook, stripeConfigured, stripeWebhookConfigured } from "./stripe.ts";
 import { handleEditions, handleTranslate } from "./translate.ts";
@@ -226,7 +226,10 @@ async function health(
       database,
       sign_in: "set",
       mail: mailReady(env) ? "set" : "off",
+      // telegram: the contact bot of the Contact page. telegram_shelf: the
+      // shelf bot of the Telegram mini app.
       telegram: telegramConfigured(env) ? "set" : "unset",
+      telegram_shelf: shelfBotConfigured(env) ? "set" : "unset",
       stripe_key: stripeConfigured(env) ? "set" : "unset",
       stripe_webhook: stripeWebhookConfigured(env) ? "set" : "unset",
     },

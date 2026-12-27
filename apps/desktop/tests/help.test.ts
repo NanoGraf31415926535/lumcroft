@@ -129,7 +129,7 @@ test("every known failed state has one plain fix", () => {
     "Cannot open this book",
     "Cannot open this file",
     "This page could not be opened",
-    "No main text was found",
+    "This page has no article text to read",
     "Could not add this book",
     "Folder books are on the Mac",
     "The folder could not be found",

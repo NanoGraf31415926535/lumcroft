@@ -237,13 +237,12 @@ test("L4: page fetch has a per-visitor rate limit", async () => {
   assert.match(await second.text(), /Too many page fetches/);
 });
 
-test("DuckDuckGo and other search engine addresses are search queries", () => {
-  assert.equal(searchQueryOf(new URL("https://duckduckgo.com/?q=How%20to")), "How to");
-  assert.equal(searchQueryOf(new URL("https://html.duckduckgo.com/html/?q=tea")), "tea");
-  assert.equal(searchQueryOf(new URL("https://lite.duckduckgo.com/lite/?q=cake")), "cake");
-  assert.equal(searchQueryOf(new URL("https://www.bing.com/search?q=rain")), "rain");
+test("Bing and other search engine addresses are search queries", () => {
+  assert.equal(searchQueryOf(new URL("https://www.bing.com/search?q=How%20to")), "How to");
+  assert.equal(searchQueryOf(new URL("https://bing.com/search?q=tea")), "tea");
   assert.equal(searchQueryOf(new URL("https://www.google.com/search?q=wind")), "wind");
-  assert.equal(searchQueryOf(new URL("https://duckduckgo.com/")), null);
+  assert.equal(searchQueryOf(new URL("https://search.brave.com/search?q=fire")), "fire");
+  assert.equal(searchQueryOf(new URL("https://www.bing.com/")), null);
   assert.equal(searchQueryOf(new URL("https://example.com/search?q=rain")), null);
 });
 
@@ -262,7 +261,7 @@ test("a search address returns linked results instead of the JavaScript shell", 
     headers = new Headers(init?.headers);
     return new Response(rss, { status: 200, headers: { "content-type": "text/xml" } });
   }) as typeof fetch;
-  const search = "https://duckduckgo.com/?q=How%20to";
+  const search = "https://www.bing.com/search?q=How%20to";
   const answer = await worker.fetch(
     new Request(`https://worker.test/?url=${encodeURIComponent(search)}`),
     env(),
@@ -352,7 +351,7 @@ test("a confused Bing answer falls back to a clean result list from the other so
     }
     return new Response(unrelated, { status: 200, headers: { "content-type": "text/xml" } });
   }) as typeof fetch;
-  const search = "https://duckduckgo.com/?q=putins%20war";
+  const search = "https://www.bing.com/search?q=putins%20war";
   const answer = await worker.fetch(
     new Request(`https://worker.test/?url=${encodeURIComponent(search)}`),
     env(),
@@ -375,7 +374,7 @@ test("a search with no results answers one clear sentence", async () => {
       headers: { "content-type": "text/html" },
     })) as typeof fetch;
   const answer = await worker.fetch(
-    new Request(`https://worker.test/?url=${encodeURIComponent("https://duckduckgo.com/?q=zzzz")}`),
+    new Request(`https://worker.test/?url=${encodeURIComponent("https://www.bing.com/search?q=zzzz")}`),
     env(),
   );
   assert.equal(answer.status, 502);
@@ -446,4 +445,52 @@ test("a humanity check, a JavaScript shell and a 419 refusal give clear answers"
   );
   assert.equal(refused.status, 502);
   assert.match(await refused.text(), /does not allow Lumcroft/);
+});
+
+test("a wiki page loses its citation markers, edit links, boxes and back matter but keeps its data table", () => {
+  const html =
+    '<!doctype html><html><body><div class="mw-parser-output">' +
+    '<table class="infobox"><tr><th>Infobox clutter</th></tr><tr><td>Infobox value</td></tr></table>' +
+    '<p>Atoms are the basic particles of matter.<sup class="reference"><a href="#cite_note-1">[1]</a></sup> They join to form molecules.<sup class="reference">[2]</sup> The lead paragraph has enough words, and commas, to stay.</p>' +
+    '<div class="mw-heading"><h2>History<span class="mw-editsection"><a href="?action=edit">Edit</a></span></h2></div>' +
+    '<p>The history paragraph has enough words, and commas, to keep this section in the article text for the reader.</p>' +
+    '<table class="wikitable"><tr><th>Name</th><th>Value</th></tr><tr><td>Hydrogen</td><td>1</td></tr></table>' +
+    '<div class="navbox">Navbox clutter</div>' +
+    '<div class="mw-heading"><h2>References</h2></div>' +
+    '<ol class="references"><li>Reference clutter</li></ol>' +
+    '<div class="mw-heading"><h2>External links</h2></div>' +
+    '<ul><li><a href="https://example.com/">External link clutter</a></li></ul>' +
+    '</div></body></html>';
+  const document = buildDocument(html, new URL("https://en.wikipedia.org/wiki/Atom"));
+  assert.equal(document.reader_found, true);
+  const text = textOf(document);
+  assert.match(text, /Atoms are the basic particles of matter\. They join to form molecules\./);
+  assert.doesNotMatch(text, /\[1\]|\[2\]/);
+  assert.doesNotMatch(text, /Infobox clutter|Infobox value/);
+  assert.doesNotMatch(text, /Edit/);
+  assert.doesNotMatch(text, /Navbox clutter/);
+  assert.doesNotMatch(text, /Reference clutter/);
+  assert.doesNotMatch(text, /External link clutter/);
+  const headings = document.chapters[0]?.blocks.filter((block) => block.type === "heading") ?? [];
+  assert.ok(!headings.some((block) => block.type === "heading" && /^(References|External links)$/i.test(block.content.text)));
+  const tables = document.chapters[0]?.blocks.filter((block) => block.type === "table") ?? [];
+  assert.equal(tables.length, 1);
+  const table = tables[0];
+  assert.equal(table?.type, "table");
+  if (table?.type !== "table") return;
+  assert.deepEqual(table.header.map((cell) => cell.text), ["Name", "Value"]);
+  assert.deepEqual(table.rows[0]?.map((cell) => cell.text), ["Hydrogen", "1"]);
+});
+
+test("a page that is only a list of links is not an article", () => {
+  const html =
+    '<!doctype html><html><head><title>Search</title></head><body><main>' +
+    '<ul><li><a href="https://example.com/a">One result page with a link</a></li>' +
+    '<li><a href="https://example.com/b">Another result page with a link</a></li>' +
+    '<li><a href="https://example.com/c">A third result page with a link</a></li></ul>' +
+    '</main></body></html>';
+  const document = buildDocument(html, new URL("https://example.com/search?q=test"));
+  assert.equal(document.reader_found, false);
+  assert.equal(document.chapters.length, 0);
+  assert.ok((document.plain ?? []).length > 0);
 });

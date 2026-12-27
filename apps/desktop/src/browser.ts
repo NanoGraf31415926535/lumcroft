@@ -20,7 +20,7 @@ export interface BrowserHandlers {
 
 export type BrowserStatus = "empty" | "loading" | "failed" | "ready";
 
-const SEARCH_BASE = "https://duckduckgo.com/?q=";
+const SEARCH_BASE = "https://www.bing.com/search?q=";
 const MONTHS = [
   "January",
   "February",
@@ -845,7 +845,7 @@ export class BrowserView {
       this.content.append(box);
       return;
     }
-    line.textContent = "No main text was found on this page.";
+    line.textContent = "This page has no article text to read. Show the plain page to see its menus and links.";
     const plainButton = document.createElement("button");
     plainButton.className = "button";
     plainButton.type = "button";

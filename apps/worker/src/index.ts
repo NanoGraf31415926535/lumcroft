@@ -12,6 +12,7 @@ import { handleApi } from "./api.ts";
 import type { ApiEnv } from "./api.ts";
 import { neonDb } from "./db.ts";
 import { corsHeaders } from "./http.ts";
+import { extractReadable, plainBlocks } from "./article.ts";
 import { allowDaily, allowVisitor } from "./translate.ts";
 
 /// The body of one page may not be larger than this, before reading it.
@@ -51,13 +52,20 @@ type Block =
   | { type: "paragraph"; content: StyledText }
   | { type: "list"; ordered: boolean; items: StyledText[] }
   | { type: "quote"; content: StyledText }
+  | { type: "code"; language: string | null; text: string }
   | { type: "image"; src: string; alt: string | null; media_type: string | null; note?: string }
+  | { type: "table"; header: StyledText[]; rows: StyledText[][] }
+  | { type: "footnote"; label: string; content: StyledText }
   | { type: "divider" };
 
 interface TextSpan {
   start: number;
   end: number;
-  style: { kind: "link"; href: string };
+  style:
+    | { kind: "bold" }
+    | { kind: "italic" }
+    | { kind: "code" }
+    | { kind: "link"; href: string };
 }
 
 /// A run of text with its styles. Most blocks are plain words; search results
@@ -385,19 +393,11 @@ function looksLikeAppShell(html: string): boolean {
 }
 
 /// The search words of a search engine address, or null when the address is
-/// an ordinary page. DuckDuckGo builds its results with JavaScript, so every
-/// DuckDuckGo search is answered from a server rendered result list instead.
+/// an ordinary page. Many search engines build their results with JavaScript,
+/// so every search is answered from a server rendered result list instead.
 function searchQueryOf(url: URL): string | null {
   const host = url.hostname.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
   const q = (url.searchParams.get("q") ?? "").trim();
-  if (
-    host === "duckduckgo.com" ||
-    host === "html.duckduckgo.com" ||
-    host === "lite.duckduckgo.com" ||
-    host === "duck.com"
-  ) {
-    return q || null;
-  }
   if (host === "bing.com" && /^\/search\/?$/.test(url.pathname)) {
     return q || null;
   }
@@ -1051,44 +1051,6 @@ function publicIpv6(host: string): boolean {
   return true;
 }
 
-// The reading of a page. There is no browser and no DOM in a Worker, so the
-// page is read as a stream of tags and words, and the blocks are built from
-// what a reader would see.
-
-/// Tags whose content is never part of the article.
-const SKIPPED = new Set([
-  "script",
-  "style",
-  "noscript",
-  "template",
-  "svg",
-  "canvas",
-  "iframe",
-  "object",
-  "embed",
-  "form",
-  "button",
-  "input",
-  "select",
-  "option",
-  "textarea",
-  "nav",
-  "aside",
-  "footer",
-  "menu",
-  "dialog",
-]);
-
-/// Parts of a page name that mark furniture rather than the article.
-const FURNITURE = /(?:^|[-_ ])(?:nav|menu|header|footer|sidebar|share|social|comment|comments|related|promo|advert|ad|ads|cookie|subscribe|newsletter|breadcrumb|pagination|masthead|banner)(?:$|[-_ ])/i;
-
-interface Capture {
-  kind: "heading" | "paragraph" | "quote" | "item";
-  level: number;
-  ordered: boolean;
-  lines: string[];
-}
-
 /// Build the document from one page of HTML.
 function buildDocument(html: string, url: URL): Document {
   const title = cleanText(firstMatch(html, /<title[^>]*>([\s\S]*?)<\/title>/i)) ?? null;
@@ -1104,10 +1066,10 @@ function buildDocument(html: string, url: URL): Document {
   );
   const headline = cleanText(metaContent(html, "og:title") ?? null) ?? title;
 
-  const body = articleHtml(html);
-  const blocks = readBlocks(body, url);
+  const readable = extractReadable(html, url);
+  const blocks = readable.blocks;
   const readerFound = hasMainText(blocks);
-  const plain = readBlocks(bodyHtml(html), url, { keepFurniture: true });
+  const plain = plainBlocks(html, url);
   const cover = coverImageOf(html, url, blocks);
 
   return {
@@ -1240,7 +1202,31 @@ function pageDate(html: string): string | null {
 
 /// True when the extracted blocks hold an article or main page text.
 function hasMainText(blocks: Block[]): boolean {
-  const words = blocks.map(blockText).join(" ").trim();
+  const words = blocks
+    .map((block) => {
+      if (block.type === "heading" || block.type === "paragraph" || block.type === "quote" || block.type === "footnote") {
+        return block.content.text;
+      }
+      if (block.type === "list") {
+        return block.items.map((item) => item.text).join(" ");
+      }
+      if (block.type === "image") {
+        return block.alt ?? "";
+      }
+      if (block.type === "code") {
+        return block.text;
+      }
+      if (block.type === "table") {
+        return (
+          block.header.map((cell) => cell.text).join(" ") +
+          " " +
+          block.rows.flatMap((row) => row.map((cell) => cell.text)).join(" ")
+        );
+      }
+      return "";
+    })
+    .join(" ")
+    .trim();
   if (words.length >= 200) {
     return true;
   }
@@ -1251,371 +1237,16 @@ function hasMainText(blocks: Block[]): boolean {
   );
 }
 
-/// The part of the page that holds the article: article, then main, then body.
-function articleHtml(html: string): string {
-  const cleaned = cleanHtml(html);
-  for (const tag of ["article", "main"]) {
-    const open = new RegExp(`<${tag}\\b`, "i").exec(cleaned);
-    if (!open) {
-      continue;
-    }
-    const start = open.index;
-    const end = cleaned.toLowerCase().lastIndexOf(`</${tag}>`);
-    if (end > start) {
-      return cleaned.slice(start, end + tag.length + 3);
-    }
-  }
-  return bodyHtml(cleaned);
-}
-
-/// The body of the page, with comments and scripts taken out.
-function bodyHtml(html: string): string {
-  const cleaned = cleanHtml(html);
-  const body = /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(cleaned);
-  return body?.[1] ?? cleaned;
-}
-
 function cleanHtml(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
 }
 
-/// Walk the tags and words, and build the blocks that the reader shows.
-function readBlocks(
-  html: string,
-  base: URL,
-  options: { keepFurniture?: boolean } = {},
-): Block[] {
-  const blocks: Block[] = [];
-  const tagPattern = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>/g;
-  const lists: ("ul" | "ol")[] = [];
-  const ignoredStack: string[] = [];
-  // The block that is being read, in a holder so the closures see one value.
-  const state: { current: Capture | null } = { current: null };
-  let loose = "";
-  let skipped = 0;
-  let ignored = 0;
-  let textBytes = 0;
-  let last = 0;
-
-  const flushLoose = () => {
-    const words = cleanText(loose);
-    loose = "";
-    if (!words) {
-      return;
-    }
-    textBytes += words.length;
-    if (textBytes > MAX_TEXT_BYTES) {
-      return;
-    }
-    blocks.push({ type: "paragraph", content: { text: words, spans: [] } });
-  };
-
-  const finish = () => {
-    const capture = state.current;
-    if (!capture) {
-      return;
-    }
-    const words = cleanText(capture.lines.join(" "));
-    state.current = null;
-    if (!words) {
-      return;
-    }
-    textBytes += words.length;
-    if (textBytes > MAX_TEXT_BYTES) {
-      return;
-    }
-    const content: StyledText = { text: words, spans: [] };
-    if (capture.kind === "heading") {
-      blocks.push({ type: "heading", level: capture.level, content });
-    } else if (capture.kind === "quote") {
-      blocks.push({ type: "quote", content });
-    } else if (capture.kind === "item") {
-      const previous = blocks[blocks.length - 1];
-      if (previous?.type === "list" && previous.ordered === capture.ordered) {
-        previous.items.push(content);
-      } else {
-        blocks.push({ type: "list", ordered: capture.ordered, items: [content] });
-      }
-    } else {
-      blocks.push({ type: "paragraph", content });
-    }
-  };
-
-  const openBlock = (kind: Capture["kind"], level = 0, ordered = false) => {
-    if (state.current) {
-      finish();
-    } else {
-      flushLoose();
-    }
-    state.current = { kind, level, ordered, lines: [] };
-  };
-
-  for (let match = tagPattern.exec(html); match; match = tagPattern.exec(html)) {
-    const [whole, rawName, rest] = match;
-    const gap = html.slice(last, match.index);
-    last = tagPattern.lastIndex;
-    if (gap && skipped === 0 && ignored === 0) {
-      const words = decodeEntities(gap);
-      if (state.current) {
-        state.current.lines.push(words);
-      } else {
-        loose += words;
-      }
-    }
-    if (!rawName) {
-      continue;
-    }
-    const name = rawName.toLowerCase();
-    const closing = whole.startsWith("</");
-    const attributes = rest ?? "";
-    const selfClosing = /\/>$/.test(whole) || isVoid(name);
-
-    // A block of furniture, such as a menu or a share bar, is read as no text
-    // at all, so its words never reach the page.
-    if (closing && ignoredStack[ignoredStack.length - 1] === name) {
-      ignoredStack.pop();
-      ignored -= 1;
-      continue;
-    }
-    if (
-      !closing &&
-      !SKIPPED.has(name) &&
-      !selfClosing &&
-      !options.keepFurniture &&
-      FURNITURE.test(`${attribute(attributes, "class")} ${attribute(attributes, "id")}`)
-    ) {
-      ignoredStack.push(name);
-      ignored += 1;
-      continue;
-    }
-
-    if (name === "br") {
-      if (!closing && skipped === 0 && ignored === 0) {
-        if (state.current) {
-          state.current.lines.push(" ");
-        } else {
-          loose += " ";
-        }
-      }
-      continue;
-    }
-
-    if (name === "ul" || name === "ol") {
-      if (closing) {
-        lists.pop();
-      } else {
-        lists.push(name);
-      }
-      finish();
-      flushLoose();
-      continue;
-    }
-
-    if (BLOCK_TAGS.has(name)) {
-      finish();
-      flushLoose();
-      continue;
-    }
-
-    if (name === "p") {
-      if (closing) {
-        if (state.current?.kind === "paragraph") {
-          finish();
-        }
-      } else if (skipped === 0 && ignored === 0) {
-        openBlock("paragraph");
-      }
-      continue;
-    }
-
-    if (HEADINGS.has(name)) {
-      if (closing) {
-        if (state.current?.kind === "heading") {
-          finish();
-        }
-      } else if (skipped === 0 && ignored === 0) {
-        openBlock("heading", Number(name.slice(1)));
-      }
-      continue;
-    }
-
-    if (name === "blockquote") {
-      if (closing) {
-        if (state.current?.kind === "quote") {
-          finish();
-        }
-      } else if (skipped === 0 && ignored === 0) {
-        openBlock("quote");
-      }
-      continue;
-    }
-
-    if (name === "li") {
-      if (closing) {
-        if (state.current?.kind === "item") {
-          finish();
-        }
-      } else if (skipped === 0 && ignored === 0) {
-        openBlock("item", 0, (lists[lists.length - 1] ?? "ul") === "ol");
-      }
-      continue;
-    }
-
-    if (name === "hr") {
-      if (skipped === 0 && ignored === 0) {
-        finish();
-        flushLoose();
-        blocks.push({ type: "divider" });
-      }
-      continue;
-    }
-
-    if (name === "img") {
-      if (!closing && skipped === 0 && ignored === 0) {
-        const image = imageBlock(attributes, base);
-        if (image) {
-          finish();
-          flushLoose();
-          blocks.push(image);
-        }
-      }
-      continue;
-    }
-
-    if (SKIPPED.has(name)) {
-      if (closing) {
-        if (skipped > 0) {
-          skipped -= 1;
-        }
-      } else if (!selfClosing) {
-        skipped += 1;
-      }
-    }
-  }
-
-  finish();
-  flushLoose();
-  return trimBlocks(blocks);
-}
-
-/// Tags that hold other blocks. A boundary of one ends the paragraph beside it.
-const BLOCK_TAGS = new Set([
-  "div",
-  "section",
-  "article",
-  "main",
-  "header",
-  "figure",
-  "figcaption",
-  "pre",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "td",
-  "th",
-  "dl",
-  "dt",
-  "dd",
-  "details",
-  "summary",
-]);
-
-/// The tags of a heading, with the level in the name.
-const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-
-/// Tags that never have a closing tag.
-function isVoid(name: string): boolean {
-  return (
-    name === "br" ||
-    name === "img" ||
-    name === "hr" ||
-    name === "meta" ||
-    name === "link" ||
-    name === "input" ||
-    name === "source" ||
-    name === "area" ||
-    name === "base" ||
-    name === "col" ||
-    name === "wbr"
-  );
-}
-
 function attribute(attributes: string, name: string): string {
   const pattern = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
   const found = pattern.exec(attributes);
   return found?.[1] ?? found?.[2] ?? found?.[3] ?? "";
-}
-
-/// Keep one blank line between two blocks, and drop a divider at the end.
-function trimBlocks(blocks: Block[]): Block[] {
-  while (blocks.length > 0 && blocks[blocks.length - 1]?.type === "divider") {
-    blocks.pop();
-  }
-  return blocks;
-}
-
-function blockText(block: Block): string {
-  if (block.type === "heading" || block.type === "paragraph" || block.type === "quote") {
-    return block.content.text;
-  }
-  if (block.type === "list") {
-    return block.items.map((item) => item.text).join(" ");
-  }
-  if (block.type === "image") {
-    return block.alt ?? "";
-  }
-  return "";
-}
-
-/// One image that belongs to the text. Small icons, logos and tracking pixels
-/// are left out.
-function imageBlock(attributes: string, base: URL): Block | null {
-  const raw = attribute(attributes, "src") || attribute(attributes, "data-src");
-  if (!raw) {
-    return null;
-  }
-  const source = decodeEntities(raw).trim();
-  if (!source || source.startsWith("data:")) {
-    return null;
-  }
-  let resolved: URL;
-  try {
-    resolved = new URL(source, base);
-  } catch {
-    return null;
-  }
-  if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
-    return null;
-  }
-  const width = Number.parseInt(attribute(attributes, "width"), 10);
-  const height = Number.parseInt(attribute(attributes, "height"), 10);
-  if ((Number.isFinite(width) && width > 0 && width <= 40) ||
-      (Number.isFinite(height) && height > 0 && height <= 40) ||
-      width === 1 || height === 1) {
-    return null;
-  }
-  const href = resolved.href;
-  if (/(?:placeholder|spacer|pixel|tracking|1x1|grey-placeholder|logo-wordmark|favicon|sprite|avatar|emoji)/i.test(href) ||
-      /\/(?:icons?|logos?|avatars?|sprites?)\//i.test(resolved.pathname)) {
-    return null;
-  }
-  const extension = resolved.pathname.split(".").pop()?.toLowerCase() ?? "";
-  const media = extension === "jpg" || extension === "jpeg" ? "image/jpeg"
-    : extension === "png" ? "image/png"
-    : extension === "gif" ? "image/gif"
-    : extension === "webp" ? "image/webp"
-    : extension === "svg" ? "image/svg+xml"
-    : extension === "bmp" ? "image/bmp"
-    : null;
-  return {
-    type: "image",
-    src: href,
-    alt: cleanText(attribute(attributes, "alt")),
-    media_type: media,
-  };
 }
 
 /// The text of one piece of HTML, with its entities decoded.

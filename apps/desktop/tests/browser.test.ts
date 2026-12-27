@@ -254,7 +254,7 @@ test("a saved page keeps the address the fetch service ended at", () => {
 test("the address field takes links and searches, and dates read plainly", () => {
   assert.equal(addressFor("example.com/story"), "https://example.com/story");
   assert.equal(addressFor("https://example.com/a?b=1"), "https://example.com/a?b=1");
-  assert.equal(addressFor("git config options"), "https://duckduckgo.com/?q=git%20config%20options");
+  assert.equal(addressFor("git config options"), "https://www.bing.com/search?q=git%20config%20options");
   assert.throws(() => addressFor("javascript:alert(1)"), /http and https/);
   assert.throws(() => addressFor("   "), /address/);
   assert.equal(siteOf("https://www.bbc.com/news/story"), "bbc.com");
@@ -328,7 +328,7 @@ test("a page with no main text says so in one line and offers the plain page", a
   await view.navigate("example.com/sign-in");
   await wait();
   assert.equal(view.state, "ready");
-  assert.match(view.element.textContent, /No main text was found on this page\./);
+  assert.match(view.element.textContent, /This page has no article text to read\. Show the plain page/);
   assert.ok(view.element.withClass("browser-reader").length === 0);
   assert.equal(view.element.withClass("browser-reader-toggle")[0]!.hidden, true);
   assert.equal(view.element.withClass("browser-save")[0]!.disabled, true);
@@ -345,9 +345,9 @@ test("a search result link opens inside the browser and a blank page gets a clea
       schema_version: 2,
       metadata: {
         title: "Search results for how to",
-        author: "duckduckgo.com",
+        author: "bing.com",
         language: null,
-        source: { kind: "url", url: "https://duckduckgo.com/?q=how%20to" },
+        source: { kind: "url", url: "https://www.bing.com/search?q=how%20to" },
         cover: null,
       },
       chapters: [
@@ -382,10 +382,10 @@ test("a search result link opens inside the browser and a blank page gets a clea
   const visited: string[] = [];
   const handlers = handlersWith(async (url) => {
     visited.push(url);
-    return url.includes("duckduckgo") ? searchPage : jvnsPage();
+    return url.includes("bing.com") ? searchPage : jvnsPage();
   });
   const view = new BrowserView(handlers);
-  await view.navigate("https://duckduckgo.com/?q=how%20to");
+  await view.navigate("https://www.bing.com/search?q=how%20to");
   await wait();
   assert.equal(view.element.withClass("browser-search").length, 1, "search results get their own screen");
   assert.equal(view.element.withClass("browser-search-result").length, 1, "each result is one clean card");
@@ -399,7 +399,7 @@ test("a search result link opens inside the browser and a blank page gets a clea
   await wait();
   await wait();
   assert.deepEqual(visited, [
-    "https://duckduckgo.com/?q=how%20to",
+    "https://www.bing.com/search?q=how%20to",
     "https://example.com/egg",
   ]);
   assert.match(view.element.textContent, /Popular git config options/);

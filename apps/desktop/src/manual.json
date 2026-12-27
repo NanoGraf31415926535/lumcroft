@@ -533,8 +533,8 @@
       "fix": "Choose Try again in the browser."
     },
     {
-      "state": "No main text was found on this page",
-      "fix": "Choose Show plain page."
+      "state": "This page has no article text to read",
+      "fix": "Choose Show plain page to see its menus and links."
     },
     {
       "state": "This page has no text to show",

@@ -7,10 +7,16 @@
 // the Lumcroft reader on the same site, where paid books keep the same lock as
 // on the website.
 //
-// A Telegram account that is not linked yet sees one leather card: get a link
-// code on the Lumcroft settings page, type it here (or open the bot link that
-// already carries the code), and the accounts are linked.
+// The page is its own small app, not a piece of the website: one compact app
+// bar, one scroll area, no site header, footer or sidebar. It fills the
+// Telegram viewport, follows the Telegram theme colours and safe areas when it
+// runs inside Telegram, and falls back to the leather desk palette outside it.
+//
+// A Telegram account that is not linked yet sees one clean screen: get a link
+// code on the Lumcroft settings page, type it in a masked field with Show and
+// Copy, and the accounts are linked.
 
+import { icon } from "./icons";
 import { revealPage } from "./page-ready";
 import { applyTheme } from "./theme";
 
@@ -20,15 +26,56 @@ const SETTINGS_URL = "https://lumcroft.pages.dev/?page=settings";
 const READER_PATH = "/?page=library&open=";
 const CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
 
+interface TelegramThemeParams {
+  bg_color?: string;
+  secondary_bg_color?: string;
+  text_color?: string;
+  hint_color?: string;
+  link_color?: string;
+  button_color?: string;
+  button_text_color?: string;
+  destructive_text_color?: string;
+  header_bg_color?: string;
+  [key: string]: string | undefined;
+}
+
+interface TelegramInsets {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
+interface TelegramBackButton {
+  show?: () => void;
+  hide?: () => void;
+  onClick?: (handler: () => void) => void;
+  offClick?: (handler: () => void) => void;
+}
+
+interface TelegramHaptics {
+  impactOccurred?: (style: string) => void;
+  selectionChanged?: () => void;
+}
+
 interface TelegramWebApp {
   initData?: string;
   initDataUnsafe?: { start_param?: string };
+  themeParams?: TelegramThemeParams;
+  colorScheme?: string;
+  viewportHeight?: number;
+  viewportStableHeight?: number;
+  safeAreaInset?: TelegramInsets;
+  contentSafeAreaInset?: TelegramInsets;
   ready?: () => void;
   expand?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   disableVerticalSwipes?: () => void;
   openLink?: (url: string) => void;
+  onEvent?: (event: string, handler: () => void) => void;
+  BackButton?: TelegramBackButton;
+  HapticFeedback?: TelegramHaptics;
 }
 
 interface ShelfBook {
@@ -52,6 +99,8 @@ let tg: TelegramWebApp | undefined;
 let initData = "";
 let startCode = "";
 let accountEmail = "";
+let lastBooks: ShelfBook[] | null = null;
+let tgBackHandler: (() => void) | null = null;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -76,6 +125,24 @@ function root(): HTMLElement | null {
   return document.querySelector<HTMLElement>("#app");
 }
 
+/// A short tap of the phone, when the Telegram client offers it.
+function haptic(kind: "light" | "medium" | "select" = "light"): void {
+  try {
+    if (kind === "select") {
+      tg?.HapticFeedback?.selectionChanged?.();
+    } else {
+      tg?.HapticFeedback?.impactOccurred?.(kind);
+    }
+  } catch {
+    // Older Telegram clients have no haptics. The tap still works.
+  }
+}
+
+/// One icon of the app set, in the colour of the text around it.
+function tgIcon(name: "back" | "forward" | "copy" | "check" | "person" | "read"): SVGSVGElement {
+  return icon(name, { className: "tg-icon" });
+}
+
 function openExternal(url: string): void {
   if (typeof tg?.openLink === "function") {
     tg.openLink(url);
@@ -93,6 +160,7 @@ function externalLink(className: string, label: string, href: string): HTMLAncho
       return;
     }
     event.preventDefault();
+    haptic();
     openExternal(href);
   });
   return link;
@@ -108,25 +176,190 @@ function brandMark(): HTMLElement {
   return mark;
 }
 
-/// The frame of the mini app: a top bar with the brand, a main column, and a
-/// quiet footer. It fills the Telegram window at every height.
-function frame(who: string | null): { main: HTMLElement; foot: HTMLElement } {
-  const gate = el("div", "tg-gate");
-  const top = el("header", "tg-top");
-  const brand = el("a", "tg-brand");
-  brand.href = "/";
-  brand.append(brandMark(), el("span", "tg-brand-name", "Lumcroft"));
-  top.append(brand);
-  if (who) {
-    top.append(el("span", "tg-top-who", who));
+// ---------- Telegram theme, viewport and safe area ----------
+
+/// The Telegram theme keys the app follows, and the CSS variable of each.
+/// A missing or malformed colour leaves its variable unset, so the leather
+/// palette of the theme tokens stands in.
+const PALETTE: Array<[string, string]> = [
+  ["bg_color", "--tg-bg"],
+  ["secondary_bg_color", "--tg-surface"],
+  ["text_color", "--tg-ink"],
+  ["hint_color", "--tg-muted"],
+  ["link_color", "--tg-link"],
+  ["button_color", "--tg-accent"],
+  ["button_text_color", "--tg-accent-ink"],
+  ["destructive_text_color", "--tg-danger"],
+  ["header_bg_color", "--tg-bar"],
+];
+
+/// A hex colour as Telegram sends it, or an empty string for anything else.
+function telegramColour(value: string | undefined): string {
+  if (typeof value !== "string") {
+    return "";
   }
-  const main = el("main", "tg-main");
-  const foot = el("footer", "tg-foot");
-  foot.append(el("span", "", "Lumcroft for Telegram"));
-  gate.append(top, main, foot);
-  root()?.replaceChildren(gate);
-  return { main, foot };
+  const text = value.trim();
+  return /^#[0-9a-f]{3}(?:[0-9a-f]{3})?(?:[0-9a-f]{2})?$/i.test(text) ? text : "";
 }
+
+/// The brightness of a hex colour, to pick the Telegram colour scheme.
+function isDark(colour: string): boolean {
+  const clean = colour.trim().replace("#", "");
+  const size = clean.length === 3 ? 1 : 2;
+  const [red = 0, green = 0, blue = 0] = [0, 1, 2].map((index) => {
+    const part = clean.slice(index * size, index * size + size);
+    const value = Number.parseInt(part.length === 1 ? part + part : part, 16);
+    return Number.isFinite(value) ? value : 0;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 128;
+}
+
+/// Put the Telegram colours on the root. Without Telegram colours the leather
+/// theme that `applyTheme` set stays in force.
+function applyTelegramPalette(): void {
+  const rootEl = document.documentElement;
+  if (!rootEl) {
+    return;
+  }
+  const params = tg && typeof tg.themeParams === "object" && tg.themeParams ? tg.themeParams : {};
+  for (const [key, cssVar] of PALETTE) {
+    const colour = telegramColour(params[key]);
+    if (colour) {
+      rootEl.style.setProperty(cssVar, colour);
+    } else {
+      rootEl.style.removeProperty(cssVar);
+    }
+  }
+  const styles = getComputedStyle(rootEl);
+  const background = styles.getPropertyValue("--tg-bg").trim() || styles.getPropertyValue("--bg").trim();
+  const header = styles.getPropertyValue("--tg-bar").trim() || background;
+  if (tg) {
+    try {
+      if (background) {
+        tg.setBackgroundColor?.(background);
+      }
+      if (header) {
+        tg.setHeaderColor?.(header);
+      }
+    } catch {
+      // An older client may refuse a header colour. The app keeps its own.
+    }
+  }
+  const scheme =
+    tg?.colorScheme === "light" || tg?.colorScheme === "dark"
+      ? tg.colorScheme
+      : telegramColour(background)
+        ? isDark(background)
+          ? "dark"
+          : "light"
+        : "dark";
+  rootEl.style.colorScheme = scheme;
+  rootEl.dataset.mode = scheme;
+}
+
+/// Fill the Telegram window with no page scroll: the viewport height and the
+/// safe area come from the Telegram client when it gives them.
+function applyViewport(): void {
+  if (!tg) {
+    return;
+  }
+  const rootEl = document.documentElement;
+  if (!rootEl) {
+    return;
+  }
+  const height =
+    typeof tg.viewportStableHeight === "number" && tg.viewportStableHeight > 0
+      ? tg.viewportStableHeight
+      : tg.viewportHeight;
+  if (typeof height === "number" && height > 0) {
+    rootEl.style.setProperty("--tg-viewport", `${String(Math.round(height))}px`);
+  }
+  const safeTop = (tg.safeAreaInset?.top ?? 0) + (tg.contentSafeAreaInset?.top ?? 0);
+  const safeBottom = (tg.safeAreaInset?.bottom ?? 0) + (tg.contentSafeAreaInset?.bottom ?? 0);
+  rootEl.style.setProperty("--tg-safe-top", `${String(Math.max(0, safeTop))}px`);
+  rootEl.style.setProperty("--tg-safe-bottom", `${String(Math.max(0, safeBottom))}px`);
+}
+
+// ---------- the app shell ----------
+
+interface BarOptions {
+  /// The themed back control of a secondary screen.
+  back?: () => void;
+  /// A quiet control at the end of the bar, such as Account.
+  trailing?: HTMLElement;
+}
+
+/// Give the Telegram back arrow the same job as the in-page back control.
+function bindTelegramBack(handler: (() => void) | null): void {
+  const button = tg?.BackButton;
+  try {
+    if (tgBackHandler && typeof button?.offClick === "function") {
+      button.offClick(tgBackHandler);
+    }
+    tgBackHandler = null;
+    if (handler && typeof button?.onClick === "function") {
+      tgBackHandler = handler;
+      button.onClick(handler);
+      button.show?.();
+    } else {
+      button?.hide?.();
+    }
+  } catch {
+    // The in-page back control still works.
+  }
+}
+
+/// One compact app bar and one scroll area. Nothing of the website sits here.
+function mountApp(screenName: string, options: BarOptions = {}): HTMLElement {
+  const app = el("div", "tg-app");
+  app.dataset.screen = screenName;
+
+  const bar = el("header", "tg-bar");
+  if (options.back) {
+    const back = el("button", "tg-back");
+    back.type = "button";
+    back.setAttribute("aria-label", "Back");
+    back.append(tgIcon("back"), el("span", "", "Back"));
+    back.addEventListener("click", () => {
+      haptic();
+      options.back?.();
+    });
+    bar.append(back);
+  }
+  const brand = el("div", "tg-brand");
+  brand.append(brandMark(), el("span", "tg-brand-name", "Lumcroft"));
+  bar.append(brand);
+  if (options.trailing) {
+    const end = el("div", "tg-bar-end");
+    end.append(options.trailing);
+    bar.append(end);
+  }
+
+  const body = el("main", "tg-body");
+  body.id = "tg-body";
+  app.append(bar, body);
+  root()?.replaceChildren(app);
+  bindTelegramBack(options.back ?? null);
+  return body;
+}
+
+/// The content column inside the scroll area.
+function column(body: HTMLElement, className: string): HTMLElement {
+  const node = el("div", `tg-screen ${className}`);
+  body.append(node);
+  return node;
+}
+
+function heading(kicker: string, title: string, sub?: string): HTMLElement {
+  const head = el("div", "tg-head");
+  head.append(el("p", "tg-kicker", kicker), el("h1", "tg-title", title));
+  if (sub !== undefined) {
+    head.append(el("p", "tg-sub", sub));
+  }
+  return head;
+}
+
+// ---------- the network ----------
 
 function sentenceOf(body: Record<string, unknown> | null, status: number): string {
   const error = body?.error;
@@ -167,94 +400,133 @@ async function clearSessionCookie(): Promise<void> {
   await call("/v1/auth/logout", { method: "POST" }).catch(() => null);
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the older copy step.
+  }
+  try {
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.opacity = "0";
+    document.body.append(helper);
+    helper.select();
+    const done = document.execCommand("copy");
+    helper.remove();
+    return done;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- the screens ----------
+
+/// Loading: a calm skeleton in the shape of the shelf.
 function drawLoading(text: string): void {
-  const { main } = frame(null);
-  const card = el("section", "tg-card");
-  card.setAttribute("aria-busy", "true");
-  card.append(el("p", "tg-kicker", "Lumcroft for Telegram"), el("h1", "tg-title", "Your shelf"));
-  const line = el("p", "tg-line", text);
+  const body = mountApp("loading");
+  const page = column(body, "tg-loading");
+  page.setAttribute("aria-busy", "true");
+  page.append(el("p", "tg-kicker", "Lumcroft for Telegram"), el("h1", "tg-title", "Your shelf"));
+  const line = el("p", "tg-sub", text);
   line.setAttribute("role", "status");
-  card.append(line);
-  const rows = el("div", "tg-skeleton");
-  rows.setAttribute("aria-hidden", "true");
-  rows.append(el("span", "tg-skel tg-skel-title"), el("span", "tg-skel tg-skel-line"));
-  card.append(rows);
-  main.append(card);
+  page.append(line);
+  const list = el("div", "tg-skeleton");
+  list.setAttribute("aria-hidden", "true");
+  for (let index = 0; index < 4; index += 1) {
+    const row = el("div", "tg-skel-card");
+    const words = el("span", "tg-skel-words");
+    words.append(el("span", "tg-skel tg-skel-title"), el("span", "tg-skel tg-skel-line"));
+    row.append(el("span", "tg-skel tg-skel-cover"), words);
+    list.append(row);
+  }
+  page.append(list);
   revealPage();
 }
 
 function drawError(text: string, retry: () => void): void {
-  const { main } = frame(null);
-  const card = el("section", "tg-card");
+  const body = mountApp("error");
+  const page = column(body, "tg-state");
+  const card = el("section", "tg-panel");
   card.setAttribute("role", "alert");
   card.append(
     el("p", "tg-kicker", "Lumcroft for Telegram"),
     el("h1", "tg-title", "Your shelf"),
-    el("p", "tg-line", text),
+    el("p", "tg-lead", text),
   );
-  const actions = el("div", "tg-actions");
-  const again = el("button", "ctl-button", "Try again");
+  const again = el("button", "tg-button tg-primary", "Try again");
   again.type = "button";
-  again.dataset.tone = "primary";
-  again.addEventListener("click", retry);
-  actions.append(again);
-  card.append(actions);
-  main.append(card);
+  again.addEventListener("click", () => {
+    haptic("medium");
+    retry();
+  });
+  card.append(again);
+  page.append(card);
   revealPage();
 }
 
 /// The page opened in a normal browser, not inside Telegram.
 function drawOutside(): void {
-  const { main } = frame(null);
-  const card = el("section", "tg-card");
+  const body = mountApp("outside");
+  const page = column(body, "tg-state");
+  const card = el("section", "tg-panel");
   card.append(
     el("p", "tg-kicker", "Lumcroft for Telegram"),
     el("h1", "tg-title", "Read in Telegram"),
     el(
       "p",
-      "tg-line",
+      "tg-lead",
       "Open the Lumcroft bot in Telegram to see your shelf in the mini app and pick up a book.",
     ),
   );
-  const actions = el("div", "tg-actions");
-  const open = externalLink("ctl-button", "Open the Lumcroft bot", BOT_URL);
-  open.dataset.tone = "primary";
-  const site = el("a", "ctl-button", "Open Lumcroft");
-  site.href = "/";
-  site.dataset.tone = "quiet";
-  actions.append(open, site);
+  const actions = el("div", "tg-stack");
+  actions.append(
+    externalLink("tg-button tg-primary", "Open the Lumcroft bot", BOT_URL),
+    externalLink("tg-button tg-quiet", "Open Lumcroft", "/"),
+    externalLink("tg-button tg-quiet", "Settings and link code", SETTINGS_URL),
+  );
   card.append(actions);
-  main.append(card);
-  const foot = el("a", "account-link", "Settings and link code");
-  foot.href = SETTINGS_URL;
-  main.parentElement?.lastElementChild?.append(foot);
+  page.append(card);
   revealPage();
 }
 
-/// The link card: the Telegram account has no Lumcroft account yet.
+/// The link screen: the Telegram account has no Lumcroft account yet.
 function drawLink(options: { code?: string; notice?: string; failed?: boolean }): void {
-  const { main } = frame(null);
-  const card = el("section", "tg-card");
-  card.append(
-    el("p", "tg-kicker", "Lumcroft for Telegram"),
-    el("h1", "tg-title", "Link your account"),
-    el(
-      "p",
-      "tg-line",
-      "This Telegram account is not linked to a Lumcroft account yet. Open Lumcroft settings on the website, choose Get link code, then type the code here.",
-    ),
-  );
+  const body = mountApp("link");
+  const page = column(body, "tg-link");
+  page.append(heading("Lumcroft for Telegram", "Link your account"));
   if (options.notice) {
     const notice = el("p", `tg-notice${options.failed ? " is-failed" : ""}`, options.notice);
     notice.setAttribute("role", options.failed ? "alert" : "status");
-    card.append(notice);
+    page.append(notice);
   }
 
-  const form = el("form", "tg-code-field");
+  const card = el("section", "tg-panel");
+  card.append(
+    el(
+      "p",
+      "tg-lead",
+      options.notice
+        ? "Enter the link code from Settings on Lumcroft."
+        : "This Telegram account is not linked to a Lumcroft account yet. On Lumcroft, open Settings and choose Get link code, then enter the code here.",
+    ),
+  );
+
+  const form = el("form", "tg-link-form");
   form.noValidate = true;
-  const label = el("label", "account-label", "Link code");
-  const input = el("input", "account-input tg-code-input");
-  input.type = "text";
+  const field = el("div", "tg-code");
+  const label = el("label", "tg-field-label", "Link code");
+  label.htmlFor = "tg-code-input";
+  const frame = el("div", "tg-code-frame");
+  const input = el("input", "tg-code-input");
+  input.id = "tg-code-input";
+  // The code starts masked, like the code in Settings. Show reveals it.
+  input.type = "password";
   input.name = "code";
   input.placeholder = "ABCD2345";
   input.autocomplete = "off";
@@ -264,169 +536,291 @@ function drawLink(options: { code?: string; notice?: string; failed?: boolean })
   input.inputMode = "text";
   input.value = normalizeCode(options.code ?? "");
   input.setAttribute("aria-label", "Link code from Lumcroft settings");
-  form.append(label, input);
+  input.setAttribute("aria-describedby", "tg-code-hint");
+
+  const tools = el("div", "tg-code-tools");
+  const show = el("button", "tg-code-tool tg-code-show", "Show");
+  show.type = "button";
+  show.setAttribute("aria-pressed", "false");
+  show.addEventListener("click", () => {
+    const hidden = input.type === "password";
+    input.type = hidden ? "text" : "password";
+    show.textContent = hidden ? "Hide" : "Show";
+    show.setAttribute("aria-pressed", String(hidden));
+    haptic("select");
+    input.focus();
+  });
+
+  const copy = el("button", "tg-code-tool tg-code-copy");
+  copy.type = "button";
+  let copyTimer = 0;
+  const setCopyState = (copied: boolean): void => {
+    copy.replaceChildren(tgIcon(copied ? "check" : "copy"), el("span", "", copied ? "Copied" : "Copy"));
+    copy.classList.toggle("is-done", copied);
+    copy.setAttribute("aria-label", copied ? "Code copied" : "Copy code");
+  };
+  setCopyState(false);
+  copy.disabled = input.value.length === 0;
+  input.addEventListener("input", () => {
+    copy.disabled = normalizeCode(input.value).length === 0;
+    if (copyTimer) {
+      window.clearTimeout(copyTimer);
+      copyTimer = 0;
+      setCopyState(false);
+    }
+  });
+  copy.addEventListener("click", () => {
+    const code = normalizeCode(input.value);
+    if (!code) {
+      return;
+    }
+    haptic();
+    void copyText(code).then((done) => {
+      if (!done) {
+        return;
+      }
+      setCopyState(true);
+      if (copyTimer) {
+        window.clearTimeout(copyTimer);
+      }
+      copyTimer = window.setTimeout(() => {
+        copyTimer = 0;
+        setCopyState(false);
+      }, 1600);
+    });
+  });
+  tools.append(show, copy);
+  frame.append(input, tools);
+  const hint = el("p", "tg-hint", "One-time code that lasts 10 minutes.");
+  hint.id = "tg-code-hint";
+  field.append(label, frame, hint);
 
   const failure = el("p", "tg-notice is-failed");
   failure.setAttribute("role", "alert");
   failure.hidden = true;
 
-  const submit = el("button", "ctl-button", "Link and open my shelf");
+  const submit = el("button", "tg-button tg-primary", "Link and open my shelf");
   submit.type = "submit";
-  submit.dataset.tone = "primary";
-  submit.style.width = "100%";
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const code = normalizeCode(input.value);
     failure.hidden = true;
     if (!CODE_PATTERN.test(code)) {
-      failure.textContent = "A link code has eight letters and digits. Check the code on Lumcroft settings.";
+      failure.textContent =
+        "A link code has eight letters and digits. Check the code on Lumcroft settings.";
       failure.hidden = false;
+      haptic("medium");
       input.focus();
       return;
     }
+    haptic("medium");
     submit.disabled = true;
+    show.disabled = true;
+    copy.disabled = true;
     submit.textContent = "Linking…";
     void linkWithCode(code).finally(() => {
       submit.disabled = false;
+      show.disabled = false;
+      copy.disabled = normalizeCode(input.value).length === 0;
       submit.textContent = "Link and open my shelf";
     });
   });
-  form.append(failure, submit);
+  form.append(field, failure, submit);
 
-  const actions = el("div", "tg-actions-row");
-  const settings = externalLink("ctl-button", "Open Lumcroft settings", SETTINGS_URL);
-  settings.dataset.tone = "quiet";
-  const bot = externalLink("ctl-button", "Open the bot", BOT_URL);
-  bot.dataset.tone = "quiet";
-  actions.append(settings, bot);
-
-  card.append(form, actions);
-  main.append(card);
+  card.append(form, externalLink("tg-button tg-quiet", "Open Lumcroft settings", SETTINGS_URL));
+  page.append(card);
   revealPage();
   if (!options.code) {
     window.setTimeout(() => input.focus(), 60);
   }
 }
 
-/// The shelf: the books of the signed-in account, each one opening the reader.
-function drawShelf(books: ShelfBook[]): void {
-  const { main, foot } = frame(accountEmail || null);
-  const card = el("section", "tg-card");
-  const head = el("div", "tg-shelf-head");
-  const count = books.length;
-  head.append(
-    el("p", "tg-kicker", "Lumcroft for Telegram"),
-    el("h1", "tg-title", "Your shelf"),
-    el(
-      "p",
-      "tg-count",
-      count === 1 ? "1 book in your account." : `${String(count)} books in your account.`,
-    ),
-  );
-  card.append(head);
+function initialsFor(title: string): string {
+  const words = title.trim().split(/\s+/).filter((word) => word.length > 0);
+  const letters = words
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+  return letters || "L";
+}
 
-  if (count === 0) {
-    card.append(
+function countLine(count: number): string {
+  return count === 1 ? "1 book in your account." : `${String(count)} books in your account.`;
+}
+
+function accountChip(): HTMLButtonElement {
+  const button = el("button", "tg-account");
+  button.type = "button";
+  button.setAttribute("aria-label", "Account and unlink");
+  button.append(tgIcon("person"), el("span", "", "Account"));
+  button.addEventListener("click", () => {
+    haptic();
+    drawAccount();
+  });
+  return button;
+}
+
+/// The shelf: the books of the signed-in account, each one a tidy card.
+function drawShelf(books: ShelfBook[]): void {
+  lastBooks = books;
+  const body = mountApp("shelf", { trailing: accountChip() });
+  const page = column(body, "tg-shelf");
+  page.append(heading("Lumcroft for Telegram", "Your shelf", countLine(books.length)));
+
+  if (books.length === 0) {
+    const empty = el("section", "tg-panel tg-empty");
+    const mark = el("span", "tg-empty-mark");
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(tgIcon("read"));
+    empty.append(
+      mark,
+      el("h2", "tg-empty-title", "Your shelf is empty"),
       el(
         "p",
-        "tg-line",
-        "Your shelf is empty. Open Lumcroft to add a book or pick one from the store, then come back here.",
+        "tg-lead",
+        "Open Lumcroft to add a book or pick one from the store, then come back here.",
       ),
     );
-    const actions = el("div", "tg-actions-row");
-    const open = el("a", "ctl-button", "Open Lumcroft");
-    open.href = "/?page=library";
-    open.dataset.tone = "primary";
-    const store = el("a", "ctl-button", "Browse the store");
-    store.href = "/#store";
-    store.dataset.tone = "quiet";
-    actions.append(open, store);
-    card.append(actions);
-  } else {
-    const list = el("ul", "tg-list");
-    for (const book of books) {
-      const item = el("li", "tg-book");
-      const link = el("a", "tg-book-link");
-      // The reader is the same site and the same session cookie, so a paid
-      // book keeps the same lock here as on the website.
-      link.href = `${READER_PATH}${encodeURIComponent(book.id)}`;
-      const words = el("span", "tg-book-words");
-      words.append(el("span", "tg-book-title", book.title));
-      const meta = el("span", "tg-book-meta");
-      const parts: string[] = [];
-      if (book.author) {
-        parts.push(book.author);
-      }
-      if (book.format) {
-        parts.push(book.format.toUpperCase());
-      }
-      if (parts.length > 0) {
-        meta.append(el("span", "", parts.join(" · ")));
-      }
-      if (book.from_store) {
-        meta.append(el("span", "tg-tag", "Store"));
-      } else if (book.source === "saved_page") {
-        meta.append(el("span", "tg-tag", "Saved page"));
-      }
-      if (meta.childNodes.length > 0) {
-        words.append(meta);
-      }
-      link.append(el("span", "tg-spine"), words, el("span", "tg-chevron", "›"));
-      link.setAttribute("aria-label", `Open ${book.title} in the reader`);
-      item.append(link);
-      list.append(item);
-    }
-    card.append(list);
+    const actions = el("div", "tg-stack");
+    actions.append(
+      externalLink("tg-button tg-primary", "Open Lumcroft", "/?page=library"),
+      externalLink("tg-button tg-quiet", "Browse the store", "/#store"),
+    );
+    empty.append(actions);
+    page.append(empty);
+    revealPage();
+    return;
   }
-  main.append(card);
 
-  const unlink = el("button", "account-link", "Unlink Telegram");
-  unlink.type = "button";
-  unlink.dataset.tone = "danger";
-  unlink.addEventListener("click", () => openUnlinkDialog());
-  foot.append(unlink);
+  const list = el("ul", "tg-books");
+  for (const book of books) {
+    const item = el("li", "tg-book-item");
+    const link = el("a", "tg-book");
+    // The reader is the same site and the same session cookie, so a paid
+    // book keeps the same lock here as on the website.
+    link.href = `${READER_PATH}${encodeURIComponent(book.id)}`;
+    link.setAttribute("aria-label", `Open ${book.title} in the reader`);
+    link.addEventListener("click", () => haptic());
+
+    const cover = el("span", "tg-cover");
+    cover.setAttribute("aria-hidden", "true");
+    cover.append(el("span", "tg-cover-letters", initialsFor(book.title)));
+
+    const words = el("span", "tg-book-words");
+    words.append(el("span", "tg-book-title", book.title));
+    const meta = el("span", "tg-book-meta");
+    const parts: string[] = [];
+    if (book.author) {
+      parts.push(book.author);
+    }
+    if (book.format) {
+      parts.push(book.format.toUpperCase());
+    }
+    if (parts.length > 0) {
+      meta.append(el("span", "tg-book-byline", parts.join(" · ")));
+    }
+    if (book.from_store) {
+      meta.append(el("span", "tg-tag", "Store"));
+    } else if (book.source === "saved_page") {
+      meta.append(el("span", "tg-tag", "Saved page"));
+    }
+    if (meta.childNodes.length > 0) {
+      words.append(meta);
+    }
+
+    const go = el("span", "tg-book-go");
+    go.setAttribute("aria-hidden", "true");
+    go.append(tgIcon("forward"));
+    link.append(cover, words, go);
+    item.append(link);
+    list.append(item);
+  }
+  page.append(list);
   revealPage();
 }
 
-/// A leather confirmation over the shelf. Unlinking signs the mini app out at
-/// once and clears the session cookie, so the reader cannot open from it.
-function openUnlinkDialog(): void {
-  const existing = document.querySelector(".tg-confirm-backdrop");
-  if (existing) {
+/// The account screen, opened from the app bar: a status row, the way back to
+/// the website, and the unlink action. Its back control returns to the shelf.
+function drawAccount(): void {
+  const back = (): void => {
+    if (lastBooks) {
+      drawShelf(lastBooks);
+    } else {
+      void showShelf(undefined);
+    }
+  };
+  const body = mountApp("account", { back });
+  const page = column(body, "tg-account-screen");
+  page.append(heading("Lumcroft for Telegram", "Account"));
+
+  const status = el("section", "tg-status");
+  status.dataset.state = "linked";
+  const dot = el("span", "tg-status-dot");
+  dot.setAttribute("aria-hidden", "true");
+  const words = el("div", "tg-status-words");
+  words.append(
+    el("p", "tg-status-line", "Linked to Telegram"),
+    el("p", "tg-status-email", accountEmail || "Lumcroft account"),
+  );
+  status.append(dot, words);
+
+  const actions = el("div", "tg-stack");
+  actions.append(externalLink("tg-button tg-line", "Open Lumcroft", "/"));
+  const unlink = el("button", "tg-button tg-danger", "Unlink Telegram");
+  unlink.type = "button";
+  unlink.addEventListener("click", () => {
+    haptic("medium");
+    openUnlinkDialog(unlink);
+  });
+  actions.append(unlink);
+  page.append(status, actions);
+  revealPage();
+}
+
+/// A themed sheet over the shelf. Unlinking signs the mini app out at once
+/// and clears the session cookie, so the reader cannot open from it.
+function openUnlinkDialog(opener: HTMLElement | null): void {
+  if (document.querySelector(".tg-sheet-backdrop")) {
     return;
   }
-  const backdrop = el("div", "tg-confirm-backdrop");
-  backdrop.setAttribute("role", "dialog");
-  backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", "Unlink Telegram");
-  const box = el("div", "tg-confirm");
-  box.append(
-    el("h2", "tg-confirm-title", "Unlink Telegram?"),
-    el(
-      "p",
-      "tg-line",
-      "The mini app signs out and this Telegram account can no longer open your Lumcroft shelf. You can link again from Lumcroft settings at any time.",
-    ),
-  );
+  const backdrop = el("div", "tg-sheet-backdrop");
+  const sheet = el("div", "tg-sheet");
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-labelledby", "tg-sheet-title");
+  const title = el("h2", "tg-sheet-title", "Unlink Telegram?");
+  title.id = "tg-sheet-title";
   const status = el("p", "tg-notice is-failed");
   status.setAttribute("role", "alert");
   status.hidden = true;
-  const actions = el("div", "tg-confirm-actions");
-  const keep = el("button", "ctl-button", "Keep linked");
+  const actions = el("div", "tg-sheet-actions");
+  const keep = el("button", "tg-button tg-line", "Back");
   keep.type = "button";
-  keep.dataset.tone = "quiet";
-  const remove = el("button", "ctl-button", "Unlink");
+  const remove = el("button", "tg-button tg-danger", "Unlink");
   remove.type = "button";
-  remove.dataset.tone = "danger";
-  const close = () => backdrop.remove();
-  keep.addEventListener("click", close);
+
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === "Escape") {
+      close();
+    }
+  };
+  const close = (): void => {
+    backdrop.remove();
+    document.removeEventListener("keydown", onKey);
+    opener?.focus?.();
+  };
+  keep.addEventListener("click", () => {
+    haptic();
+    close();
+  });
   backdrop.addEventListener("click", (event) => {
     if (event.target === backdrop) {
       close();
     }
   });
   remove.addEventListener("click", () => {
+    haptic("medium");
     remove.disabled = true;
     keep.disabled = true;
     remove.textContent = "Unlinking…";
@@ -443,14 +837,29 @@ function openUnlinkDialog(): void {
       await clearSessionCookie();
       close();
       accountEmail = "";
+      lastBooks = null;
       drawLink({ notice: "Telegram is unlinked from Lumcroft." });
     })();
   });
+
+  sheet.append(
+    title,
+    el(
+      "p",
+      "tg-lead",
+      "The mini app signs out and this Telegram account can no longer open your Lumcroft shelf. You can link again from Lumcroft settings at any time.",
+    ),
+    status,
+  );
   actions.append(keep, remove);
-  box.append(status, actions);
-  backdrop.append(box);
+  sheet.append(actions);
+  backdrop.append(sheet);
   document.body.append(backdrop);
+  document.addEventListener("keydown", onKey);
+  window.setTimeout(() => keep.focus(), 30);
 }
+
+// ---------- the flow ----------
 
 /// Send a link code with the signed Telegram initData.
 async function linkWithCode(code: string): Promise<void> {
@@ -508,7 +917,9 @@ async function begin(code = ""): Promise<void> {
 }
 
 async function showShelf(user: Account | undefined): Promise<void> {
-  accountEmail = typeof user?.email === "string" ? user.email : "";
+  if (typeof user?.email === "string") {
+    accountEmail = user.email;
+  }
   drawLoading("Loading your shelf…");
   const answer = await call("/v1/shelf");
   if (answer.status === 401) {
@@ -535,7 +946,7 @@ async function showShelf(user: Account | undefined): Promise<void> {
 function setup(): void {
   applyTheme("leather");
   document.documentElement.classList.add("tg-page");
-  document.body.classList.add("account-open", "tg-open");
+  document.body.classList.add("tg-open");
 
   const tele = (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram;
   tg = tele?.WebApp;
@@ -550,14 +961,18 @@ function setup(): void {
       tg.ready?.();
       tg.expand?.();
       tg.disableVerticalSwipes?.();
-      const styles = getComputedStyle(document.documentElement);
-      const bg = styles.getPropertyValue("--bg").trim();
-      if (bg) {
-        tg.setHeaderColor?.(bg);
-        tg.setBackgroundColor?.(bg);
-      }
     } catch {
       // The page still works when a Telegram method is missing.
+    }
+    applyTelegramPalette();
+    applyViewport();
+    try {
+      tg.onEvent?.("themeChanged", () => applyTelegramPalette());
+      tg.onEvent?.("viewportChanged", () => applyViewport());
+      tg.onEvent?.("safeAreaChanged", () => applyViewport());
+      tg.onEvent?.("contentSafeAreaChanged", () => applyViewport());
+    } catch {
+      // An older client has no events. The first values stay in force.
     }
   }
 

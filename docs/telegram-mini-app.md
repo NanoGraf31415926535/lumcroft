@@ -20,6 +20,32 @@ Worker refuses every mini app session (`503`, no cookie), and the shelf bot menu
 button and commands are not changed. The contact form keeps working with
 `TELEGRAM_BOT_TOKEN`.
 
+## The mini app page
+
+`/telegram.html` is a standalone app page, not a piece of the website. It loads
+the base reset of the app (`styles.css`, `shell.css`), the theme tokens
+(`leather.css`), the right-to-left rules and `telegram.css`: no site header,
+footer, sidebar, page styles or site scripts. One compact app bar holds the
+Lumcroft mark and name, and the rest of the window is one scroll area.
+
+- The app fills the Telegram viewport (`viewportStableHeight` and
+  `viewportHeight`) and keeps the Telegram safe area (`safeAreaInset`,
+  `contentSafeAreaInset`), so the page itself does not scroll.
+- It follows the Telegram theme colours (`bg_color`, `secondary_bg_color`,
+  `text_color`, `hint_color`, `link_color`, `button_color`,
+  `button_text_color`, `destructive_text_color`, `header_bg_color`) through
+  `--tg-*` variables. Outside Telegram, or when a colour is missing, the leather
+  desk palette from `themes.json` is the fallback.
+- Screens: loading skeleton, link code (a masked field with Show/Hide and Copy
+  and one primary action), shelf (book cards), empty shelf, error with Try
+  again, account (status row, themed back control, unlink sheet) and the
+  outside-Telegram fallback.
+- The website cookie bar is hidden inside the mini app, so no cookie bar opens
+  over it and no analytics consent is asked there.
+
+The Worker routes and the link code rules do not change: the code is eight
+characters, stored hashed, one-time, valid for ten minutes, five per hour.
+
 ## Routes
 
 - `POST /v1/telegram/session` with `{ init_data, code? }`: check the signature. With

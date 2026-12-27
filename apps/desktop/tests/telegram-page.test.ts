@@ -67,6 +67,57 @@ test("the mini app signs in with initData and opens books through the site reade
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
 
+test("the mini app is its own shell with the Telegram theme and the leather fallback", () => {
+  const html = read("telegram.html");
+  for (const sheet of [
+    "/src/styles.css",
+    "/src/shell.css",
+    "/src/leather.css",
+    "/src/rtl.css",
+    "/src/telegram.css",
+  ]) {
+    assert.ok(html.includes(`href="${sheet}"`), `telegram.html loads ${sheet}`);
+  }
+  for (const sheet of [
+    "/src/phone.css",
+    "/src/controls.css",
+    "/src/account/account.css",
+    "/src/account/auth.css",
+    "/src/site/site.css",
+    "/src/site/whats-new.css",
+  ]) {
+    assert.ok(!html.includes(sheet), `telegram.html keeps the site sheet ${sheet} out`);
+  }
+  const source = read("src/telegram-main.ts");
+  for (const key of [
+    "themeParams",
+    "bg_color",
+    "secondary_bg_color",
+    "text_color",
+    "button_color",
+    "button_text_color",
+    "viewportStableHeight",
+    "safeAreaInset",
+    "contentSafeAreaInset",
+    "BackButton",
+  ]) {
+    assert.ok(source.includes(key), `telegram-main.ts reads ${key} from Telegram`);
+  }
+  assert.match(source, /input\.type = "password"/, "the link code starts masked");
+  // No link to the website chrome: the brand is not a home link, and the app
+  // has no site header, footer or sidebar.
+  assert.doesNotMatch(source, /mountFrame|site-top|site-foot|site-nav/);
+  const css = read("src/telegram.css");
+  for (const name of ["--app-bg", "--app-surface", "--app-ink", "--app-accent", "--app-accent-ink"]) {
+    assert.ok(css.includes(`${name}: var(--tg-`), `${name} follows the Telegram colour`);
+  }
+  assert.match(css, /var\(--tg-bg, var\(--bg\)\)/, "the leather theme is the fallback on the page");
+  assert.match(css, /var\(--tg-viewport, 100dvh\)/, "the app fills the Telegram viewport");
+  assert.match(css, /var\(--tg-safe-top/, "the app keeps the Telegram safe area");
+  // The website cookie bar never opens over the mini app.
+  assert.match(css, /html\.tg-page \.cookie-notice\s*\{\s*display:\s*none !important;/);
+});
+
 test("the website has a Read in Telegram entry in the app style", () => {
   for (const file of ["src/shelf-main.ts", "src/pages/settings.ts"]) {
     const source = read(file);

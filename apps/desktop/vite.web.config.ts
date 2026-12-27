@@ -81,6 +81,7 @@ export default defineConfig({
         main: resolve(root, "web.html"),
         signin: resolve(root, "signin.html"),
         shelf: resolve(root, "shelf.html"),
+        telegram: resolve(root, "telegram.html"),
         admin: resolve(root, "admin.html"),
         publisher: resolve(root, "publisher.html"),
         help: resolve(root, "help.html"),

@@ -1326,9 +1326,7 @@ fn set_appearance(
     stored
         .extra
         .insert("reader_name".to_string(), name.trim().to_string());
-    stored
-        .extra
-        .insert("pagefold_web_theme".to_string(), theme);
+    stored.extra.insert("pagefold_web_theme".to_string(), theme);
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs())

@@ -38,12 +38,10 @@ self.addEventListener("install", (event) => {
                   await cache.put(asset, answer);
                 }
               } catch {
-                // One missing asset does not stop the install.
               }
             }
           }
         } catch {
-          // A path that is not there does not stop the install.
         }
       }
       await self.skipWaiting();
@@ -70,9 +68,6 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
-  // The service worker serves static assets only. Account calls and any
-  // request that carries credentials or an authorization header go straight
-  // to the network, so one account never sees another account's answer.
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     return;
   }
@@ -110,12 +105,6 @@ function assetsOf(html) {
   return [...found];
 }
 
-/// The kept copy of a request.
-///
-/// A server behind a proxy can answer with a `Vary` header, and a request that
-/// carries a slightly different header then misses a copy that is really the
-/// same file. The address is what names a built file, so the copy is looked up
-/// by address as well as by request.
 async function kept(cache, request, fallback) {
   const path = new URL(request.url).pathname;
   return (
@@ -132,8 +121,6 @@ async function cacheFirst(request) {
     return known;
   }
   try {
-    // The WASM file keeps one address across releases and the host marks it
-    // immutable, so a new cache version must read it past the browser cache.
     const fresh = new URL(request.url).pathname.startsWith("/wasm/") ? { cache: "reload" } : undefined;
     const answer = await fetch(request, fresh);
     if (answer.ok) {
@@ -159,9 +146,6 @@ async function networkFirst(request, fallback) {
   } catch {
     answer = null;
   }
-  // A server that cannot answer, or a proxy in front of it, must not take the
-  // app away from a reader who has it already. A 4xx answer is real, so it is
-  // passed on; a 5xx answer and a network failure use the kept copy.
   if (answer && answer.status < 500) {
     return answer;
   }

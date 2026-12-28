@@ -2,7 +2,7 @@
 // stand-ins for the free Google endpoint and Open Library.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, test } from "node:test";
@@ -103,28 +103,8 @@ before(async () => {
   }) as typeof fetch;
 
   pg = await PGlite.create();
-  for (const name of [
-    "0001_schema.sql",
-    "0002_rls.sql",
-    "0003_shelf.sql",
-    "0004_ai.sql",
-    "0005_auth.sql",
-    "0006_highlight_ranges.sql",
-    "0007_reading_stats.sql",
-    "0008_admin.sql",
-    "0009_translate.sql",
-  "0010_chosen_copy.sql",
-    "0011_book_page.sql",
-    "0012_clear_empty_reader_talk.sql",
-    "0013_publisher.sql",
-    "0014_share_codes.sql",
-    "0015_notifications.sql",
-    "0016_accounting.sql",
-    "0017_mail.sql",
-    "0018_security_hardening.sql",
-    "0019_account_erasure_and_cleanup.sql",
-    "0012_clear_empty_reader_talk.sql",
-  ]) {
+  const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
+  for (const name of files) {
     await pg.exec(await readFile(join(folder, name), "utf8"));
   }
   db = pgliteDb(pg);
@@ -484,4 +464,26 @@ test("Open Library being down gives a plain 502", async () => {
   assert.equal(answer.status, 502);
   const body = (await answer.json()) as { error: string };
   assert.equal(body.error, "The edition count is not available right now.");
+});
+
+test("a paid publisher book cannot be translated through a raw or shelf id", async () => {
+  await pg.query("insert into pagefold_users (id) values ('translate_pub') on conflict do nothing");
+  await pg.query(
+    `insert into pagefold_publisher_books
+       (id, publisher_id, title, author, format, file_name, file_size, file_sha256,
+        file_data, price_pence, status, published_at)
+     values ('pb_locked', 'translate_pub', 'Locked Book', 'P Writer', 'epub', 'locked.epub', 8, 'hash',
+        'UEsDBA==', 1000, 'approved', now())
+     on conflict (id) do nothing`,
+  );
+  for (const bookId of ["pb_locked", "pub-pb_locked", "store:pub-pb_locked.epub"]) {
+    const locked = await translate({ book_id: bookId, texts: ["Hello world."], source: "en", target: "fr" });
+    assert.equal(locked.status, 403, `${bookId} must be locked`);
+    const body = (await locked.json()) as { locked?: boolean };
+    assert.equal(body.locked, true);
+  }
+  const missing = await translate({ book_id: "pub-pb_absent", texts: ["Hello world."], source: "en", target: "fr" });
+  assert.equal(missing.status, 404);
+  const free = await translate({ book_id: "store:pg1342.epub", texts: ["Hello world."], source: "en", target: "fr" });
+  assert.equal(free.status, 200, await free.clone().text());
 });

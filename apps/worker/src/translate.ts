@@ -17,6 +17,7 @@ import type { ProxyEnv } from "./client-ip.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { allowDaily, allowVisitor, positive } from "./limits.ts";
+import { publisherIdOf } from "./ai-ask.ts";
 
 export { allowDaily, allowVisitor } from "./limits.ts";
 
@@ -793,8 +794,9 @@ export async function handleTranslate(
     body = (await readBody(request)) as Json;
     // A publisher book can be translated only by its publisher, an admin, a
     // buyer or through its free preview. The full paid text is refused here.
-    const bookId = typeof body.book_id === "string" ? body.book_id.trim() : "";
-    if (bookId) {
+    const rawBookId = typeof body.book_id === "string" ? body.book_id.trim() : "";
+    const bookId = rawBookId ? publisherIdOf(rawBookId) : "";
+    if (rawBookId) {
       try {
         const owner = await sessionOwner(request, open);
         const db = await open();
@@ -811,6 +813,12 @@ export async function handleTranslate(
             { error: "Buy this book before translating its text.", locked: true },
             cors,
           );
+        }
+        if (
+          access === "missing" &&
+          (rawBookId.startsWith("pub-") || rawBookId.startsWith("store:pub-"))
+        ) {
+          return json(404, { error: "There is no such book." }, cors);
         }
       } catch (error) {
         const failure = asDbError(error);

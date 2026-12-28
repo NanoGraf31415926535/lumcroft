@@ -495,6 +495,12 @@ begin
           and p.buyer_id = auth.user_id()
           and p.status = 'paid'
           and p.environment = 'live'
+    ) or exists (
+        select 1 from pagefold_entitlements e
+        where e.publisher_book_id = p_book_id
+          and e.user_id = auth.user_id()
+          and e.revoked_at is null
+          and e.environment = 'live'
     );
 end
 $$;

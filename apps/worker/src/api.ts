@@ -14,6 +14,8 @@ import { handleAdminApiKeys, handleApiKeys } from "./api-keys.ts";
 import { handleAuthor, handleAuthorPublic } from "./author.ts";
 import { isApiKeyRequest } from "./api-auth.ts";
 import { handleAi } from "./ai.ts";
+import { handleAiAsk } from "./ai-ask.ts";
+import type { AiAskEnv } from "./ai-ask.ts";
 import { handleAbout, handleReaderTalk } from "./book-page.ts";
 import type { AiEnv } from "./ai.ts";
 import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
@@ -21,6 +23,7 @@ import type { AuthEnv, WaitUntil } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
+import { handleDiscover } from "./discovery.ts";
 import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
@@ -42,7 +45,8 @@ import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
+export interface ApiEnv
+  extends AiEnv, AiAskEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -163,6 +167,23 @@ async function routeApi(
       const share = await handleSharePublic(request, path, env, cors, open);
       if (share) {
         return share;
+      }
+    }
+    // P4 discovery: public search, section spots and rich book pages. No
+    // sign in is needed; free books and paid samples are open to everyone.
+    const discover = await handleDiscover(request, path, env, open, cors);
+    if (discover) {
+      return discover;
+    }
+    // Reading AI with citations. A signed-in owner sees owned books; a
+    // signed-out visitor may ask about free books only. Only the selected
+    // passages and the question leave the Worker.
+    if (path === "/v1/ai/ask") {
+      const askOwner = await sessionOwner(request, open).catch(() => null);
+      const askDb = await open();
+      const ask = await handleAiAsk(request, path, env, askDb, askOwner, cors);
+      if (ask) {
+        return ask;
       }
     }
     // Public author pages: profile and approved books, no sign in needed.

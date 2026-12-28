@@ -189,7 +189,7 @@ export interface Highlight {
   chapter: number;
   /// First block of the marked range.
   block: number;
-  /// First and last character in the text of the chapter.
+  /// First character in the text of the chapter.
   start: number;
   end: number;
   text: string;
@@ -227,7 +227,6 @@ export interface ReadingStatsDay {
   books_finished: number;
 }
 
-/// Everything the details screen shows about one book.
 /// One stretch of reading, kept by the shelf.
 export interface ReadingSession {
   id: string;
@@ -241,6 +240,7 @@ export interface ReadingSession {
   words: number;
 }
 
+/// Everything the details screen shows about one book.
 export interface BookDetails {
   path: string;
   title: string;
@@ -426,6 +426,92 @@ export interface CatalogBook {
   rating_count?: number;
   /// The short share code of a published Lumcroft book.
   share_code?: string | null;
+  /// The pen name the author publishes under, when there is one.
+  pen_name?: string | null;
+  /// The series the work belongs to, when there is one.
+  series_title?: string | null;
+  series_url?: string | null;
+  /// The author page on Lumcroft, when the author has a public slug.
+  author_url?: string | null;
+  worked_at?: string | null;
+}
+
+/// One series that a discovered book belongs to.
+export interface DiscoverSeries {
+  id: string;
+  title: string;
+  slug: string | null;
+  position: number | null;
+  url: string | null;
+}
+
+/// One approved publisher book as discovery returns it.
+export interface DiscoverBook {
+  id: string;
+  title: string;
+  author: string;
+  pen_name: string | null;
+  author_slug: string | null;
+  author_url: string | null;
+  work_id: string | null;
+  work_slug: string | null;
+  work_url: string | null;
+  description: string | null;
+  language: string | null;
+  categories: string[];
+  tags: string[];
+  format: string;
+  price_pence: number;
+  list_price_pence: number;
+  sale_price_pence: number | null;
+  on_sale: boolean;
+  is_free: boolean;
+  cover_url: string | null;
+  published_at: string | null;
+  word_count: number;
+  average_rating: number;
+  rating_count: number;
+  series: DiscoverSeries | null;
+  sample_type?: string | null;
+  sample_percent?: number | null;
+  has_sample?: boolean;
+  sample_title?: string | null;
+  sample_url?: string | null;
+  publisher_name?: string | null;
+  share_code?: string | null;
+  share_url?: string | null;
+  match_score?: number;
+  fair_score?: number;
+  // Rich book page fields, present on /v1/discover/books/:id.
+  verified?: boolean;
+  preview?: { chapters?: Chapter[]; words?: number; total_words?: number; percent?: number } | null;
+  sample?: { chapters?: Chapter[]; words?: number; total_words?: number; percent?: number } | null;
+  owned?: boolean;
+  can_read?: boolean;
+  access?: string;
+}
+
+/// One page of discovery search.
+export interface DiscoverSearchResult {
+  books: DiscoverBook[];
+  total: number;
+  limit: number;
+  offset: number;
+  sort: string;
+  query: string;
+  category: string | null;
+  tag: string | null;
+  free_only: boolean;
+  ranking: Record<string, unknown>;
+}
+
+/// The three home section spots. Each book is in at most one spot.
+export interface DiscoverHome {
+  new_releases: DiscoverBook[];
+  fresh_voices: DiscoverBook[];
+  hidden_gems: DiscoverBook[];
+  categories?: { category: string; books: number }[];
+  ranking?: Record<string, unknown>;
 }
 
 /// One book published by a Lumcroft publisher as its store page shows it.

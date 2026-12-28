@@ -311,7 +311,7 @@ test("the desktop sign in path has no deep link, outside browser, login token or
     "src-tauri/Info.ios.plist",
     "../../crates/lumcroft-account/src/lib.rs",
     "../worker/src/auth.ts",
-    "../../docs/accounts.md",
+    "../../docs/stack.md",
   ];
   for (const path of files) {
     const text = readFileSync(path, "utf8");

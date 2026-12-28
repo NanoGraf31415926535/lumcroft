@@ -112,6 +112,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   let adminLink: HTMLAnchorElement | null = null;
   let publisherVisible = false;
   let publisherLink: HTMLAnchorElement | null = null;
+  let studioLink: HTMLAnchorElement | null = null;
   let groupDivider: HTMLElement | null = null;
   let helpModule: typeof import("./pages/help").helpPage | null = null;
   let helpLoading = false;
@@ -240,14 +241,23 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
         document.createTextNode(PUBLISHER_NAV_ITEM.label),
       );
       publisherLink.addEventListener("click", () => setNavOpen(false));
+      studioLink = document.createElement("a");
+      studioLink.className = "rail-item rail-studio";
+      studioLink.href = "/studio.html";
+      studioLink.dataset.route = "studio";
+      studioLink.append(icon("library", { size: ICON_SIZE.rail }), document.createTextNode("Author Studio"));
+      studioLink.addEventListener("click", () => setNavOpen(false));
       if (groupDivider) {
         rail.insertBefore(publisherLink, groupDivider);
+        rail.insertBefore(studioLink, groupDivider);
       } else {
-        rail.append(publisherLink);
+        rail.append(publisherLink, studioLink);
       }
     } else if (!visible && publisherLink) {
       publisherLink.remove();
       publisherLink = null;
+      studioLink?.remove();
+      studioLink = null;
     }
   };
 

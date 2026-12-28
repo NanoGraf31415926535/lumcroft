@@ -632,6 +632,11 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
     verifiedValue.textContent = info.verified
       ? "Title and author checked against the stored file"
       : "Not yet verified";
+    // P5 community reviews feed the store book page rating when a book has
+    // at least one visible reader review.
+    if (typeof info.rating_count === "number" && info.rating_count > 0) {
+      ratingText.textContent = `${String(info.rating_count)} Lumcroft ${info.rating_count === 1 ? "rating" : "ratings"} · average ★ ${(info.average_rating ?? 0).toFixed(1)}`;
+    }
   };
 
   const about = element("section", "details-about store-book-about");

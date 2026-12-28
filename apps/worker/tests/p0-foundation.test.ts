@@ -592,12 +592,16 @@ test("erasure covers every P0 table and keeps only append-only records", async (
     "pagefold_author_profiles",
     "pagefold_pen_names",
     "pagefold_consent_records",
-    "pagefold_works",
     "pagefold_editions",
     "pagefold_ledger_txs",
     "pagefold_ledger_entries",
     "pagefold_entitlements",
     "pagefold_book_files",
+    "pagefold_removal_requests",
+    "pagefold_book_prices",
+    "pagefold_series",
+    "pagefold_series_items",
+    "pagefold_works",
   ];
   assert.deepEqual([...p0Tables].sort(), [...expected].sort());
 

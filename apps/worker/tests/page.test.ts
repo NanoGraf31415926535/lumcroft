@@ -494,3 +494,36 @@ test("a page that is only a list of links is not an article", () => {
   assert.equal(document.chapters.length, 0);
   assert.ok((document.plain ?? []).length > 0);
 });
+
+test("IPv4-mapped IPv6 addresses in hex form are refused before any fetch", async () => {
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return new Response("<html><body>ok</body></html>", {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    });
+  }) as typeof fetch;
+  for (const target of [
+    "http://[::ffff:7f00:1]/",
+    "http://[::ffff:a9fe:a9fe]/",
+    "http://[::ffff:c0a8:101]/",
+    "http://[::ffff:0a00:0001]/",
+    "http://[64:ff9b::7f00:1]/",
+    "http://[ff02::1]/",
+  ]) {
+    const answer = await worker.fetch(
+      new Request(`https://worker.test/?url=${encodeURIComponent(target)}`),
+      env(),
+    );
+    assert.equal(answer.status, 403, `${target} is refused`);
+  }
+  assert.equal(calls, 0, "no refused address reaches the network");
+
+  const allowed = await worker.fetch(
+    new Request(`https://worker.test/?url=${encodeURIComponent("http://[2606:4700:4700::1111]/")}`),
+    env(),
+  );
+  assert.equal(allowed.status, 200);
+  assert.equal(calls, 1);
+});

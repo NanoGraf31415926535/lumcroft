@@ -1026,26 +1026,90 @@ function publicIpv4(host: string): boolean {
   return true;
 }
 
+/// Split an IPv6 literal into its eight 16-bit groups, or null when it is not
+/// a valid IPv6 address. Handles the `::` compression.
+function ipv6Groups(address: string): number[] | null {
+  const halves = address.split("::");
+  if (halves.length > 2) {
+    return null;
+  }
+  const parseSide = (side: string): number[] | null => {
+    if (!side) {
+      return [];
+    }
+    const groups: number[] = [];
+    for (const part of side.split(":")) {
+      if (!/^[0-9a-f]{1,4}$/i.test(part)) {
+        return null;
+      }
+      groups.push(Number.parseInt(part, 16));
+    }
+    return groups;
+  };
+  const left = parseSide(halves[0] ?? "");
+  if (!left) {
+    return null;
+  }
+  if (halves.length === 1) {
+    return left.length === 8 ? left : null;
+  }
+  const right = parseSide(halves[1] ?? "");
+  if (!right) {
+    return null;
+  }
+  const zeros = 8 - left.length - right.length;
+  if (zeros < 1) {
+    return null;
+  }
+  return [...left, ...new Array<number>(zeros).fill(0), ...right];
+}
+
 /// True when an IPv6 literal is on the public internet.
 function publicIpv6(host: string): boolean {
-  const address = host.split("%")[0] ?? host;
-  if (address === "::" || address === "::1") {
+  const address = (host.split("%")[0] ?? host).toLowerCase();
+  const groups = ipv6Groups(address);
+  if (!groups) {
     return false;
   }
-  const first = address.split(":")[0] ?? "";
-  // An address that embeds an IPv4 address, such as ::ffff:127.0.0.1.
-  const embedded = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address);
-  if (embedded?.[1] && !publicIpv4(embedded[1])) {
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const embedded = (high: number, low: number): boolean =>
+    publicIpv4(`${String(high >> 8)}.${String(high & 0xff)}.${String(low >> 8)}.${String(low & 0xff)}`);
+  // ::, ::1, IPv4-compatible and IPv4-mapped addresses (including the hex
+  // form ::ffff:7f00:1) are never public. A mapped address is checked as IPv4.
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    if (g6 === 0 && (g7 === 0 || g7 === 1)) {
+      return false;
+    }
     return false;
   }
-  const head = Number.parseInt(first || "0", 16);
-  if (Number.isNaN(head)) {
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+    return embedded(g6, g7);
+  }
+  // NAT64 well-known prefix 64:ff9b::/96 and 6to4 2002::/16 embed IPv4.
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
     return false;
   }
-  if ((head & 0xfe00) === 0xfc00) {
+  if (g0 === 0x2002) {
+    return embedded(g1, g2);
+  }
+  // Global unicast is 2000::/3. Reject loopback, ULA, link-local, site-local
+  // and multicast.
+  if ((g0 & 0xe000) !== 0x2000) {
     return false;
   }
-  if ((head & 0xffc0) === 0xfe80) {
+  if ((g0 & 0xfe00) === 0xfc00 || (g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) {
+    return false;
+  }
+  if ((g0 & 0xff00) === 0xff00) {
     return false;
   }
   return true;

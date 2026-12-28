@@ -31,6 +31,7 @@ import { handlePublicApi } from "./public-api.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handlePublicSeries, handlePublicWork, handleStudio } from "./studio.ts";
+import { handleRevenue } from "./revenue.ts";
 import { handleStats } from "./stats.ts";
 import { handleTelegram, shelfBotConfigured } from "./telegram.ts";
 import type { TelegramEnv } from "./telegram.ts";
@@ -209,6 +210,14 @@ async function routeApi(
     if (adminKeys) {
       return adminKeys;
     }
+    // P2 revenue routes: the immutable ledger earnings, closed statements,
+    // manual payouts, admin refunds and the admin ledger view, plus the
+    // separate simulated environment. The simulator is off unless
+    // PAYMENTS_MODE=simulated.
+    const revenue = await handleRevenue(request, path, env, db, owner, cors);
+    if (revenue) {
+      return revenue;
+    }
     // Author Studio routes: overview, pricing, discounts, export, removal
     // and series. Roles and ownership are read from Postgres.
     const studio = await handleStudio(request, path, env, db, owner, cors);
@@ -341,12 +350,14 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
         text: `select exists (
                  select 1 from pagefold_purchases
                  where publisher_id = auth.user_id() and status in ('paid', 'disputed')
+                   and environment = 'live'
                ) as paid_sales`,
       },
       {
         text: `select exists (
                  select 1 from pagefold_publisher_payouts
                  where publisher_id = auth.user_id() and status = 'pending'
+                   and environment = 'live'
                ) as pending_payout`,
       },
     ]);

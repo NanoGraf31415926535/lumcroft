@@ -53,6 +53,19 @@ export function turnDuration(
   return Math.max(0, Math.min(settings.animation_ms, LONGEST_TURN));
 }
 
+/// How one page turn should look and how long it should take. A zero duration
+/// means the page changes at once. The turn style is kept for a real turn.
+export function turnPlan(
+  settings: Pick<Settings, "turn" | "animation_ms" | "reduced_motion">,
+  systemReduced: boolean,
+): { duration: number; style: "off" | "fade" | "slide" } {
+  const duration = turnDuration(settings, systemReduced);
+  if (duration === 0) {
+    return { duration: 0, style: "off" };
+  }
+  return { duration, style: settings.turn === "fade" ? "fade" : "slide" };
+}
+
 /// The page of the whole book that the reader lands on when it lets go of the
 /// scrubber. A page past the end gives the last page.
 export function pageAt(

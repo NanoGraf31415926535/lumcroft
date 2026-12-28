@@ -440,14 +440,16 @@ test("motion: each of the eight named animations fires on its trigger", () => {
   const stars = read("src/stars.ts");
   const controls = read("src/controls.ts");
 
-  // 1. page turn: leaf lift + gutter shadow, both leaves in a spread, 320 ms.
+  // 1. page turn: leaf lift + gutter shadow, both leaves in a spread, and the
+  // length and style come from the reader's own turn settings.
   const leaf = new FakeElement("div");
   playMotion(leaf, "page-turn");
   assert.equal(leaf.getAttribute("data-motion"), "page-turn");
   assert.ok(reader.includes('playMotion(leaf, "page-turn")'));
   assert.ok(reader.includes('leaf.setAttribute("data-spread", "two")'));
   assert.ok(reader.includes("MOTION.pageTurn.easing"));
-  assert.ok(reader.includes("MOTION.pageTurn.duration"));
+  assert.ok(reader.includes("this.turnPlan()"));
+  assert.ok(reader.includes("const durationText = `${duration}ms`"));
 
   // 2. chapter jump: text fades over 180 ms and the rail slides.
   const text = new FakeElement("div");

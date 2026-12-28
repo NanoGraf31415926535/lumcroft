@@ -494,10 +494,15 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
     },
     saveSettings: (settings) => {
       state.settings = settings;
-      void saveReaderSettings(settings).then((saved) => {
-        state.settings = saved;
-        paint();
-      });
+      void saveReaderSettings(settings)
+        .then((saved) => {
+          state.settings = saved;
+          paint();
+        })
+        .catch((error) => {
+          state.notice = errorMessage(error);
+          paint();
+        });
     },
     setLanguage: (language) => {
       state.settings = withAppLanguage(state.settings, language);

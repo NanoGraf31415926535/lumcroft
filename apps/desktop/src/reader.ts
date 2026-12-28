@@ -43,6 +43,7 @@ import {
   pageAt,
   swipeTurn,
   tapZone,
+  turnPlan,
 } from "./feel";
 import { faceOf, fontStack } from "./fonts";
 import { icon, ICON_SIZE } from "./icons";
@@ -67,13 +68,13 @@ import type { ListenPanelControl } from "./listen-panel";
 import { spokenTextAllowed, splitSentences } from "./listen";
 import { Speaker } from "./speech";
 import type { SpeechState } from "./speech";
-import { MOTION, anchorMotion, anchorMotionRect, liftCover, motionState, playMotion, settleCover } from "./motion";
+import { MOTION, anchorMotion, anchorMotionRect, liftCover, playMotion, settleCover } from "./motion";
 import { collapseRow, createTabPill, holdToConfirm, markSaved, setOdometer } from "./transitions";
 import type { TabPill } from "./transitions";
 import { speedOf, timeLeftText, wordsInDocument, wordsPerPage } from "./reading";
 import { ReadingStatsClock } from "./stats";
 import { chapterElement } from "./render";
-import { samePageSettings, sameSettings } from "./settings-defaults";
+import { pageGeometryKey, samePageSettings, sameSettings } from "./settings-defaults";
 import { settingsPanel } from "./settings-panel";
 import { LANGUAGES, aiLanguageCode, aiLanguageName, currentLanguage, languageInfo } from "./i18n";
 import { detectTextLanguage, languageTag, sameLanguage } from "./language-detect";
@@ -1220,22 +1221,13 @@ export class BookView {
 
   /// The window size and the type settings that decide the pages.
   private geometryKey(): string {
-    const parts = [
+    return pageGeometryKey(
+      this.settings,
       this.stage.clientWidth,
       this.stage.clientHeight,
+      this.compact,
       faceOf(this.settings).id,
-      this.settings.font_weight,
-      this.settings.font_size,
-      this.settings.line_height,
-      this.settings.text_width,
-      this.settings.page_margin,
-      this.settings.alignment,
-      this.settings.hyphenation,
-      this.settings.indent,
-      this.settings.paragraph_spacing,
-      this.compact ? "compact" : "wide",
-    ];
-    return parts.join(":");
+    );
   }
 
   /// The place on the screen, as the part and how far into it the reader is.
@@ -2040,16 +2032,17 @@ export class BookView {
     }
     const target = this.pageStarts[next] ?? 0;
 
-    const duration = this.turnTime();
-    if (this.settings.turn === "fade" || motionState() === "fade") {
-      await this.fadePage(target);
-      return;
-    }
-    if (duration === 0) {
+    const plan = this.turnPlan();
+    if (plan.duration === 0) {
       this.showPage(target);
       this.playSound();
       return;
     }
+    if (plan.style === "fade") {
+      await this.fadePage(target, plan.duration);
+      return;
+    }
+    const duration = plan.duration;
 
     this.animating = true;
     this.playSound();
@@ -2071,7 +2064,7 @@ export class BookView {
     void leaf.offsetWidth;
 
     const shade = leaf.querySelector<HTMLElement>(".leaf-shade");
-    const durationText = `${MOTION.pageTurn.duration}ms`;
+    const durationText = `${duration}ms`;
     leaf.style.transition = `transform ${durationText} ${MOTION.pageTurn.easing}`;
 
     if (direction === "forward") {
@@ -2092,7 +2085,7 @@ export class BookView {
         window.clearTimeout(timeout);
         resolve();
       };
-      const timeout = window.setTimeout(finish, MOTION.pageTurn.duration + 20);
+      const timeout = window.setTimeout(finish, duration + 20);
       leaf.addEventListener("transitionend", function onEnd(event: TransitionEvent) {
         if (event.propertyName === "transform") {
           leaf.removeEventListener("transitionend", onEnd);
@@ -2156,16 +2149,13 @@ export class BookView {
     }
   }
 
-  /// The length of one page turn, in milliseconds. Zero shows the page at once.
-  private turnTime(): number {
-    if (this.settings.turn === "off") {
-      return 0;
-    }
-    if (this.settings.reduced_motion || motionState() === "fade") {
-      return 0;
-    }
-    // One page turn length for every book: 320 ms.
-    return MOTION.pageTurn.duration;
+  /// The style and length of one page turn from the reader's own settings.
+  private turnPlan(): ReturnType<typeof turnPlan> {
+    const systemReduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return turnPlan(this.settings, systemReduced);
   }
 
   /// A copy of the page on the screen, laid over the book, so a change of the
@@ -2177,7 +2167,7 @@ export class BookView {
     return veil;
   }
 
-  private async fadePage(target: number): Promise<void> {
+  private async fadePage(target: number, duration: number): Promise<void> {
     this.animating = true;
     const veil = this.createVeil();
     this.bookEl.append(veil);
@@ -2185,16 +2175,16 @@ export class BookView {
     void veil.offsetWidth;
     this.showPage(target);
     this.playSound();
-    veil.style.transition = `opacity ${MOTION.enter.duration}ms ${MOTION.enter.easing}`;
+    veil.style.transition = `opacity ${duration}ms ${MOTION.enter.easing}`;
     veil.style.opacity = "0";
-    await wait(MOTION.enter.duration + 30);
+    await wait(duration + 30);
     veil.remove();
     this.animating = false;
   }
 
   /// A change of part: the old page fades under the new one, or changes at once.
   private async sectionTurn(index: number, page: number | "last"): Promise<void> {
-    const duration = this.turnTime();
+    const duration = this.turnPlan().duration;
     if (duration === 0) {
       this.goToSection(index, page);
       this.playSound();
@@ -2206,9 +2196,9 @@ export class BookView {
     void veil.offsetWidth;
     this.goToSection(index, page);
     this.playSound();
-    veil.style.transition = `opacity ${MOTION.enter.duration}ms ${MOTION.enter.easing}`;
+    veil.style.transition = `opacity ${duration}ms ${MOTION.enter.easing}`;
     veil.style.opacity = "0";
-    await wait(MOTION.enter.duration + 30);
+    await wait(duration + 30);
     veil.remove();
     this.animating = false;
   }

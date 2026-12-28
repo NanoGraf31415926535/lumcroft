@@ -89,7 +89,9 @@ export async function bootApp(shell: BootPlatform = {}): Promise<void> {
     pendingSettings = null;
     window.clearTimeout(saveTimer);
     saveTimer = 0;
-    void saveSettings(next);
+    void saveSettings(next).catch((error) => {
+      void messageDialog("Cannot save the settings", errorMessage(error));
+    });
   };
   const persistSettings = (next: Settings) => {
     pendingSettings = next;

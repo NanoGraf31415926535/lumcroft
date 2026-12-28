@@ -76,6 +76,38 @@ export function samePageSettings(first: Settings | null, second: Settings | null
       translate_book: false,
       translate_target: "",
       show_original: false,
+      // These change how a page turns or sounds, not how it is set.
+      turn: "",
+      animation_ms: 0,
+      reduced_motion: false,
+      page_turn_sound: false,
     });
   return pageShape(first) === pageShape(second);
+}
+
+/// The parts of the page layout that decide the page count. A change to any of
+/// them needs a new measure. The page-turn style and its length are not here.
+export function pageGeometryKey(
+  settings: Settings,
+  width: number,
+  height: number,
+  compact: boolean,
+  faceId: string,
+): string {
+  return [
+    width,
+    height,
+    faceId,
+    settings.font_weight,
+    settings.font_size,
+    settings.line_height,
+    settings.text_width,
+    settings.page_margin,
+    settings.alignment,
+    settings.hyphenation,
+    settings.indent,
+    settings.paragraph_spacing,
+    settings.spread ? "spread" : "single",
+    compact ? "compact" : "wide",
+  ].join(":");
 }

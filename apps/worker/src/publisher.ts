@@ -19,6 +19,13 @@ import {
   TERMS_VERSION,
   TERMS_SENTENCE,
   TERMS_POINTS,
+  LICENCE_VERSION,
+  LICENCE_SENTENCE,
+  LICENCE_POINTS,
+  LICENCE_TEXT,
+  sha256Text,
+  parseSample,
+  samplePreview,
   MIN_PRICE_PENCE,
   MAX_PRICE_PENCE,
   MAX_FILE_BYTES,
@@ -418,18 +425,34 @@ async function publisherRoutes(
   admin: boolean,
 ): Promise<Response> {
   if (path === "/v1/publisher/me" && request.method === "GET") {
-    const termsAccepted =
-      profile.terms_accepted === true && String(profile.terms_version ?? "") === TERMS_VERSION;
+    const historyRows = await db.run(owner, [
+      { text: "select pagefold_consent_history() as history" },
+    ]);
+    const history = (parseRow(historyRows, 0, "history") as Record<string, unknown>[] | null) ?? [];
+    const licenceRows = history.filter((entry) => entry.kind === "distribution_licence");
+    const latestLicence = licenceRows[0] ?? null;
+    const licenceAccepted =
+      profile.terms_accepted === true ||
+      licenceRows.some((entry) => String(entry.version) === LICENCE_VERSION);
+    const terms = {
+      version: LICENCE_VERSION,
+      sentence: LICENCE_SENTENCE,
+      points: LICENCE_POINTS,
+      text: LICENCE_TEXT,
+      accepted: licenceAccepted,
+      accepted_version: latestLicence ? String(latestLicence.version) : (profile.terms_version ?? null),
+      accepted_at: latestLicence ? latestLicence.accepted_at ?? null : (profile.terms_accepted_at ?? null),
+      current: licenceAccepted,
+      legacy_version: TERMS_VERSION,
+    };
     return json(200, {
-      profile: { ...profile, terms_accepted: termsAccepted },
-      terms: {
-        version: TERMS_VERSION,
-        sentence: TERMS_SENTENCE,
-        points: TERMS_POINTS,
-        accepted: profile.terms_accepted === true,
-        accepted_version: profile.terms_version ?? null,
-        accepted_at: profile.terms_accepted_at ?? null,
-        current: termsAccepted,
+      profile: { ...profile, terms_accepted: licenceAccepted },
+      terms,
+      licence: {
+        ...terms,
+        history: history.filter((entry) =>
+          entry.kind === "distribution_licence" || entry.kind === "publisher_terms" || entry.kind === "privacy_notice",
+        ),
       },
       admin,
     }, cors);
@@ -438,7 +461,7 @@ async function publisherRoutes(
   if (path === "/v1/publisher/terms" && request.method === "POST") {
     const body = await readObject(request, 64 * 1024);
     const version = cleanText(body.version, 40);
-    if (version !== TERMS_VERSION) {
+    if (version !== TERMS_VERSION && version !== LICENCE_VERSION) {
       return json(400, { error: "The publisher terms have changed. Reload the page and read them again." }, cors);
     }
     const displayName = cleanText(body.display_name, 80);
@@ -448,7 +471,34 @@ async function publisherRoutes(
         values: [version, displayName],
       },
     ]);
-    return json(200, { terms: parseRow(rows, 0, "terms") }, cors);
+    const accepted = parseRow(rows, 0, "terms") as Record<string, unknown> | null;
+    let licence: Record<string, unknown> | null = null;
+    if (version === LICENCE_VERSION) {
+      const hash = await sha256Text(LICENCE_TEXT);
+      const consentRows = await db.run(owner, [
+        {
+          text: "select pagefold_consent_accept('distribution_licence', $1, $2) as consent",
+          values: [LICENCE_VERSION, hash],
+        },
+        { text: "select pagefold_consent_history() as history" },
+      ]);
+      const history = (parseRow(consentRows, 1, "history") as Record<string, unknown>[] | null) ?? [];
+      licence = {
+        version: LICENCE_VERSION,
+        sentence: LICENCE_SENTENCE,
+        points: LICENCE_POINTS,
+        text: LICENCE_TEXT,
+        accepted: true,
+        accepted_version: LICENCE_VERSION,
+        accepted_at: parseRow(consentRows, 0, "consent") &&
+          typeof (parseRow(consentRows, 0, "consent") as Record<string, unknown>).accepted_at === "string"
+          ? (parseRow(consentRows, 0, "consent") as Record<string, unknown>).accepted_at
+          : accepted?.accepted_at ?? null,
+        current: true,
+        history,
+      };
+    }
+    return json(200, { terms: accepted, ...(licence ? { licence } : {}) }, cors);
   }
 
   if (path === "/v1/publisher/dashboard" && request.method === "GET") {
@@ -467,7 +517,9 @@ async function publisherRoutes(
 
   if (path === "/v1/publisher/books" && request.method === "POST") {
     const termsAccepted =
-      profile.terms_accepted === true && String(profile.terms_version ?? "") === TERMS_VERSION;
+      profile.terms_accepted === true &&
+      (String(profile.terms_version ?? "") === TERMS_VERSION ||
+        String(profile.terms_version ?? "") === LICENCE_VERSION);
     if (!termsAccepted) {
       return json(403, {
         error: "Accept the publisher terms before the first upload.",
@@ -478,10 +530,10 @@ async function publisherRoutes(
       return json(429, { error: "You have uploaded a lot of books in a short time. Try again in an hour." }, cors);
     }
     const body = await readObject(request, 32 * 1024 * 1024);
-    const title = cleanText(body.title, 200);
-    const author = cleanText(body.author, 200);
+    let title = cleanText(body.title, 200);
+    let author = cleanText(body.author, 200);
     const description = cleanText(body.description, 5000, true);
-    const languageRaw = cleanText(body.language, 20).toLowerCase() || "en";
+    let languageRaw = cleanText(body.language, 20).toLowerCase() || "en";
     if (!title) return json(400, { error: "Give the book a title." }, cors);
     if (!author) return json(400, { error: "Give the book an author." }, cors);
     if (!/^[a-z]{2,8}(-[a-z0-9]{2,8}){0,2}$/.test(languageRaw)) {
@@ -491,6 +543,10 @@ async function publisherRoutes(
     if ("error" in price) return json(400, { error: price.error }, cors);
     const file = await parseFileAndDocument(body, { title, author, language: languageRaw });
     if ("error" in file) return json(400, { error: file.error }, cors);
+    // The verified file carries the title and author when it has them.
+    title = cleanText(file.title, 200) || title;
+    author = cleanText(file.author, 200) || author;
+    languageRaw = file.language || languageRaw;
     const cover = parseCover(body, false);
     if (cover && "error" in cover) return json(400, { error: cover.error }, cors);
     const categories = cleanList(body.categories, 8, 40);
@@ -504,13 +560,13 @@ async function publisherRoutes(
                  id, publisher_id, title, author, description, language, categories, tags,
                  cover_type, cover_data, format, file_name, file_size, file_sha256, file_data,
                  document_json, preview_json, word_count, price_pence, feedback_consent_reddit,
-                 status, validation_status, validation_note, extracted_at, sample_percent, sample_mode, sample_chapter
+                 status, validation_status, validation_note, extracted_at, sample_type, sample_percent, sample_mode, sample_chapter
                ) values (
                  $1, auth.user_id(), $2, $3, $4, $5,
                  array(select jsonb_array_elements_text($6::jsonb)),
                  array(select jsonb_array_elements_text($7::jsonb)),
                  $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16::jsonb, $17, $18, $19, 'draft',
-                 $20, $21, $22, $23, $24, $25
+                 $20, $21, $22, $23, $24, $25, $26
                )
                returning ${BOOK_META_COLUMNS}`,
         values: [
@@ -536,6 +592,7 @@ async function publisherRoutes(
           file.validation_status,
           file.validation_note,
           file.validation_status === "passed" ? new Date().toISOString() : null,
+          file.sample_type,
           file.sample_percent,
           file.sample_mode,
           file.sample_chapter,
@@ -554,8 +611,22 @@ async function publisherRoutes(
           file.format === "epub" ? "application/epub+zip" : "application/pdf",
         ],
       },
+      {
+        text: "select pagefold_book_work_sync($1) as work",
+        values: [id],
+      },
     ]);
-    return json(201, { book: rows[0]?.[0] ?? null }, cors);
+    let saved = rows[0]?.[0] ?? null;
+    if (typeof body.pen_name_id === "string" && body.pen_name_id.trim() !== "") {
+      await db.run(owner, [
+        { text: "select pagefold_book_pen_set($1, $2) as pen", values: [id, body.pen_name_id.trim()] },
+      ]);
+      const fresh = await db.run(owner, [
+        { text: `select ${BOOK_META_COLUMNS} from pagefold_publisher_books where id = $1`, values: [id] },
+      ]);
+      saved = fresh[0]?.[0] ?? saved;
+    }
+    return json(201, { book: saved }, cors);
   }
 
   const bookMatch = /^\/v1\/publisher\/books\/([^/]+)(?:\/(submit|unpublish))?$/.exec(path);
@@ -565,9 +636,27 @@ async function publisherRoutes(
     const action = bookMatch[2] ?? "";
     if (action === "submit" && request.method === "POST") {
       const exists = await db.run(owner, [
-        { text: "select status from pagefold_publisher_books where id = $1 and publisher_id = auth.user_id()", values: [id] },
+        {
+          text: `select status, validation_status, validation_note
+                 from pagefold_publisher_books where id = $1 and publisher_id = auth.user_id()`,
+          values: [id],
+        },
       ]);
       if (!exists[0]?.[0]) return json(404, { error: "That book is not yours." }, cors);
+      const licence = await db.run(owner, [
+        { text: "select pagefold_licence_accepted() as accepted" },
+      ]);
+      if (licence[0]?.[0]?.accepted !== true) {
+        return json(403, {
+          error: "Accept the distribution terms before you publish a book.",
+          terms_required: true,
+        }, cors);
+      }
+      if (String(exists[0][0].validation_status ?? "pending") === "failed") {
+        return json(409, {
+          error: String(exists[0][0].validation_note ?? "") || "This upload did not pass validation. Upload a new file.",
+        }, cors);
+      }
       const rows = await db.run(owner, [
         {
           text: `update pagefold_publisher_books
@@ -644,10 +733,10 @@ async function publisherRoutes(
       const existing = existingRows[0]?.[0];
       if (!existing) return json(404, { error: "That book is not yours." }, cors);
       const body = await readObject(request, 32 * 1024 * 1024);
-      const title = cleanText(body.title, 200);
-      const author = cleanText(body.author, 200);
+      let title = cleanText(body.title, 200);
+      let author = cleanText(body.author, 200);
       const description = cleanText(body.description, 5000, true);
-      const languageRaw = cleanText(body.language, 20).toLowerCase() || "en";
+      let languageRaw = cleanText(body.language, 20).toLowerCase() || "en";
       if (!title) return json(400, { error: "Give the book a title." }, cors);
       if (!author) return json(400, { error: "Give the book an author." }, cors);
       if (!/^[a-z]{2,8}(-[a-z0-9]{2,8}){0,2}$/.test(languageRaw)) {
@@ -667,6 +756,9 @@ async function publisherRoutes(
         const parsed = await parseFileAndDocument(body, { title, author, language: languageRaw });
         if ("error" in parsed) return json(400, { error: parsed.error }, cors);
         file = parsed;
+        title = cleanText(file.title, 200) || title;
+        author = cleanText(file.author, 200) || author;
+        languageRaw = file.language || languageRaw;
       } else if (existing.format !== "epub" && existing.format !== "pdf") {
         return json(400, { error: "Choose an EPUB or PDF file for the book." }, cors);
       }
@@ -717,18 +809,19 @@ async function publisherRoutes(
           `validation_status = $${String(nextParam + 8)}`,
           `validation_note = $${String(nextParam + 9)}`,
           `extracted_at = $${String(nextParam + 10)}::timestamptz`,
-          `sample_percent = $${String(nextParam + 11)}`,
-          `sample_mode = $${String(nextParam + 12)}`,
-          `sample_chapter = $${String(nextParam + 13)}`,
+          `sample_type = $${String(nextParam + 11)}`,
+          `sample_percent = $${String(nextParam + 12)}`,
+          `sample_mode = $${String(nextParam + 13)}`,
+          `sample_chapter = $${String(nextParam + 14)}`,
         );
         values.push(
           file.format, file.file_name, file.file_size, file.file_sha256, file.file_data,
           file.document_json, file.preview_json, file.word_count,
           file.validation_status, file.validation_note,
           file.validation_status === "passed" ? new Date().toISOString() : null,
-          file.sample_percent, file.sample_mode, file.sample_chapter,
+          file.sample_type, file.sample_percent, file.sample_mode, file.sample_chapter,
         );
-        nextParam += 14;
+        nextParam += 15;
         // A new file or price may need a fresh Stripe price on the same product.
         updates.push("stripe_price_id = null");
       }
@@ -771,7 +864,19 @@ async function publisherRoutes(
           },
         ]);
       }
-      return json(200, { book: rows[0][0] }, cors);
+      const penId = typeof body.pen_name_id === "string" ? body.pen_name_id.trim() : "";
+      await db.run(owner, [
+        penId
+          ? { text: "select pagefold_book_pen_set($1, $2) as pen", values: [id, penId] }
+          : { text: "select pagefold_book_work_sync($1) as work", values: [id] },
+      ]);
+      const savedRows = await db.run(owner, [
+        {
+          text: `select ${BOOK_META_COLUMNS} from pagefold_publisher_books where id = $1`,
+          values: [id],
+        },
+      ]);
+      return json(200, { book: savedRows[0]?.[0] ?? rows[0][0] }, cors);
     }
     return json(405, { error: "Use GET, PUT or DELETE for a publisher book." }, cors);
   }
@@ -910,7 +1015,9 @@ async function adminRoutes(
       if (action === "approve") {
         const bookRows = await db.run(owner, [
           {
-            text: `select id, publisher_id, title, price_pence, status, stripe_product_id, stripe_price_id
+            text: `select id, publisher_id, title,
+                          coalesce((pagefold_book_price_current(id) ->> 'current_price_pence')::int, price_pence) as price_pence,
+                          status, stripe_product_id, stripe_price_id
                    from pagefold_publisher_books where id = $1`,
             values: [id],
           },

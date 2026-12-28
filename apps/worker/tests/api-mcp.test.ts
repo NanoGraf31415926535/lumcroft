@@ -640,14 +640,15 @@ test("publish state rules, paid review rows, unpublish and audit", async () => {
     body: { access: "free" },
   });
   assert.equal(free.status, 200, JSON.stringify(free.body));
-  assert.equal(free.body.status, "live");
+  assert.equal(free.body.status, "pending_review");
+  assert.equal(typeof free.body.review_id, "number");
   assert.equal(free.body.access, "free");
   assert.equal(free.body.price_minor, 0);
   const freeRow = await pg.query<{ status: string; price_pence: number }>(
     "select status, price_pence from pagefold_publisher_books where id = $1",
     [freeId],
   );
-  assert.equal(freeRow.rows[0]?.status, "approved");
+  assert.equal(freeRow.rows[0]?.status, "pending");
   assert.equal(freeRow.rows[0]?.price_pence, 0);
 
   const again = await call(`/v1/books/${freeId}/publish`, {
@@ -782,7 +783,7 @@ test("Idempotency-Key replays for 24 hours and refuses a body mismatch with 422"
     body: { access: "free" },
   });
   assert.equal(first.status, 200);
-  assert.equal(first.body.status, "live");
+  assert.equal(first.body.status, "pending_review");
   assert.equal(first.headers.get("idempotent-replayed"), null);
 
   const replay = await call(`/v1/books/${bookId}/publish`, {

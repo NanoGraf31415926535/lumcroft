@@ -79,10 +79,16 @@ export async function handleApi(
     !isApiKeyRequest(request) &&
     (!path.startsWith("/v1/auth/") || path === "/v1/auth/register");
   if (response && mayHaveNotifications && mailReady(env)) {
-    try {
-      await dispatchNotificationEmails(env, open, request.url);
-    } catch (error) {
+    // Send the notification mail after the response. In the Worker the
+    // request context keeps the promise alive with waitUntil; a caller with
+    // no context (tests, scripts) waits so the work is not dropped.
+    const dispatch = dispatchNotificationEmails(env, open, request.url).catch((error) => {
       console.error("pagefold notification email:", asDbError(error).message);
+    });
+    if (waitUntil) {
+      waitUntil(dispatch);
+    } else {
+      await dispatch;
     }
   }
   return response;

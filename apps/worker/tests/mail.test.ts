@@ -168,6 +168,7 @@ async function call(
     body?: unknown;
     ip?: string;
     env?: ApiEnv;
+    waitUntil?: (promise: Promise<unknown>) => void;
   } = {},
 ): Promise<{ status: number; body: Record<string, unknown>; response: Response }> {
   const headers: Record<string, string> = {};
@@ -182,6 +183,7 @@ async function call(
     }),
     options.env ?? {},
     async () => db,
+    options.waitUntil,
   );
   assert.ok(response, `the service should answer ${path}`);
   return {
@@ -471,6 +473,55 @@ test("a notification email is sent once with the same title, body and link", asy
   await call("/v1/notifications", { cookie: account.cookie, env: mailEnv });
   await call("/v1/notifications", { cookie: account.cookie, env: mailEnv });
   assert.equal(sent.length, 1);
+});
+
+test("notification mail runs in waitUntil, not before the response", async () => {
+  const email = "wait-mail@example.com";
+  const account = await accountFor(email, "a long wait password");
+  await pg.query("delete from pagefold_notifications");
+  await pg.query("select pagefold_notification_add($1, $2, $3, $4, $5, $6)", [
+    account.userId,
+    "book_approved",
+    "positive",
+    "Book approved",
+    "Your book is approved.",
+    "/b/ABCDEF",
+  ]);
+
+  let release: (() => void) | null = null;
+  const gate = new Promise<Response>((resolve) => {
+    release = () =>
+      resolve(
+        new Response(JSON.stringify({ id: "mail_late" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+  });
+  const stub = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === "https://api.resend.com/emails") return gate;
+    return stub(input, init);
+  }) as typeof fetch;
+  const pending: Promise<unknown>[] = [];
+  try {
+    const answered = await Promise.race([
+      call("/v1/notifications", {
+        cookie: account.cookie,
+        env: mailEnv,
+        waitUntil: (promise) => pending.push(promise),
+      }),
+      new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 1000)),
+    ]);
+    assert.notEqual(answered, "timeout", "the response does not wait for the mail provider");
+    if (answered !== "timeout") assert.equal(answered.status, 200);
+    assert.equal(pending.length, 1, "the mail work is handed to waitUntil");
+  } finally {
+    release?.();
+    await Promise.all(pending);
+    globalThis.fetch = stub;
+  }
 });
 
 test("the notification email preference defaults to on and is respected", async () => {

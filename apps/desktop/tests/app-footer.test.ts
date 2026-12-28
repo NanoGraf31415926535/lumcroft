@@ -33,8 +33,8 @@ test("the app footer carries the site footer page links once, in the same words"
   assert.deepEqual(
     APP_FOOTER_COLUMNS.map((column) => [column.title, column.links.map((link) => link.label)]),
     [
-      ["Product", ["What's new", "Help"]],
-      ["Company", ["About the developer", "Contact", "Privacy"]],
+      ["Product", ["What's new", "Community", "Help"]],
+      ["Company", ["About the developer", "Contact", "Privacy", "Community rules", "Report abuse or copyright"]],
       ["Code", ["GitHub repository", "MIT license"]],
     ],
   );
@@ -44,10 +44,13 @@ test("the app footer carries the site footer page links once, in the same words"
     links.map((link) => [link.textContent, link.getAttribute("href")]),
     [
       ["What's new", "/whats-new.html"],
+      ["Community", "/community.html"],
       ["Help", "/help.html"],
       ["About the developer", "/developer.html"],
       ["Contact", "/contact.html"],
       ["Privacy", "/privacy.html"],
+      ["Community rules", "/community.html#rules"],
+      ["Report abuse or copyright", "/report.html"],
       ["GitHub repository", "https://github.com/NanoGraf31415926535/lumcroft"],
       ["MIT license", "https://github.com/NanoGraf31415926535/lumcroft/blob/main/LICENSE"],
     ],

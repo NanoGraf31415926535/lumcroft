@@ -26,7 +26,9 @@ export type SitePage =
   | "developer"
   | "developers"
   | "whats-new"
-  | "download";
+  | "download"
+  | "community"
+  | "report";
 
 interface FrameOptions {
   /// The link that is where the visitor is now.
@@ -137,6 +139,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
       { label: "Download", href: SITE.download },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
       { label: "Publish on Lumcroft", href: SITE.publisher },
+      { label: "Community", href: SITE.community },
       { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },
     ]),
@@ -146,6 +149,8 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
       { label: "Contact", href: SITE.contact },
       { label: "Privacy", href: SITE.privacy },
       { label: "Terms", href: SITE.terms },
+      { label: "Community rules", href: SITE.rules },
+      { label: "Report abuse or copyright", href: SITE.report },
     ]),
     footColumn("Code", [
       { label: "GitHub repository", href: SITE.github, outside: true },

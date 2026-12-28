@@ -602,6 +602,7 @@ test("erasure covers every P0 table and keeps only append-only records", async (
     "pagefold_series",
     "pagefold_series_items",
     "pagefold_works",
+    "pagefold_statements",
   ];
   assert.deepEqual([...p0Tables].sort(), [...expected].sort());
 
@@ -622,6 +623,7 @@ test("erasure covers every P0 table and keeps only append-only records", async (
     "pagefold_consent_records",
     "pagefold_ledger_txs",
     "pagefold_ledger_entries",
+    "pagefold_statements",
   ]);
   for (const table of expected) {
     const count = (await pg.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0]?.n ?? 0;

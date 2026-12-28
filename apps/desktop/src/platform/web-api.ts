@@ -11,13 +11,10 @@ import {
   storeContent,
   storeFileBytes,
 } from "../publisher-api";
-import { fetchedPageOf, needsWorkerBookFetch, workerEndpoint } from "../fetch-service";
 import { defaultSettings } from "../settings-defaults";
 import { FOLDER_UNSUPPORTED_MESSAGE, unsupportedFolderState } from "../folder-watch";
 import type {
   Appearance,
-  AppNotification,
-  Block,
   BookAbout,
   BookDetails,
   BookRating,
@@ -43,49 +40,65 @@ import type {
   SavedWebPage,
   Settings,
   StoreBookDetails,
-  StyledText,
   SystemVoice,
 } from "../types";
 import type { OpenedBook } from "../desktop-api";
 import { parseEpub, parsePdf } from "./web-parse";
+import {
+  chooseFile,
+  fetchBytes,
+  fetchWebPage,
+  finalWebUrl,
+  normalizeUrl,
+} from "./web-fetch";
+import {
+  appearanceOf,
+  chapterWords,
+  extension,
+  isPdfFile,
+  localPath,
+  now,
+  platformName,
+  stemOf,
+  storePath,
+  textClean,
+  titleOf,
+} from "./web-helpers";
+import {
+  addReaderToCollection,
+  removeReaderHighlight,
+  removeReaderNote,
+  saveReaderHighlight,
+  saveReaderNote,
+  saveReaderPosition,
+  updateReaderHighlight,
+} from "./web-reader";
+import {
+  notificationListOf,
+  notificationResultOf,
+  webNotificationsRequest,
+  webStatsRequest,
+} from "./web-services";
 import {
   chooseCopy,
   chosenCopyFor,
   copiesOf,
   entries,
   fileName,
+  forgetShelf,
   languageOfDocument,
-  normalizeWorkText,
   putBook,
   savePageToShelf,
   setBookLanguage,
   setPosition,
-  forgetShelf,
   shelf,
   updateShelf,
   workIdOf,
 } from "./web-shelf";
-import type { WebShelf } from "./web-shelf";
+import { editionsFor, storeCopiesOf } from "./web-store-util";
+import { discoverBook, discoverHome, discoverSearch, discoverStoreBooks } from "./web-discover";
 
 type Api = typeof Desktop.desktopApi;
-
-const STORE_INDEX = "store-index.json";
-const BOOK_LIMIT = 64 * 1024 * 1024;
-/// PDF bytes of this visit, kept for the original-page view. A PDF is parsed
-/// once, and the original view reads the same bytes without asking for them
-/// again.
-const pdfBytes = new Map<string, Uint8Array>();
-/// Files the picker selected but the reader has not parsed yet. Parsing starts
-/// in `openBook`, so the loading screen is already on the page.
-const pendingFiles = new Map<string, File>();
-
-let catalog: CatalogBook[] | null = null;
-let catalogLoading: Promise<CatalogBook[]> | null = null;
-let progress: ((id: string, received: number, total: number | null) => void) | null = null;
-
-function workerUrl(): string {
-  return workerEndpoint();
-}
 
 function accountView(me: {
   signed_in: boolean;
@@ -108,123 +121,18 @@ function accountView(me: {
   };
 }
 
-function now(): number {
-  return Math.floor(Date.now() / 1000);
-}
+const STORE_INDEX = "store-index.json";
+/// PDF bytes of this visit, kept for the original-page view. A PDF is parsed
+/// once, and the original view reads the same bytes without asking for them
+/// again.
+const pdfBytes = new Map<string, Uint8Array>();
+/// Files the picker selected but the reader has not parsed yet. Parsing starts
+/// in `openBook`, so the loading screen is already on the page.
+const pendingFiles = new Map<string, File>();
 
-function textClean(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-function extension(path: string): string {
-  const clean = fileName(path.split("?")[0] ?? path);
-  const dot = clean.lastIndexOf(".");
-  return dot === -1 ? "book" : clean.slice(dot + 1).toLowerCase();
-}
-
-function platformName(): string {
-  const agent = navigator.userAgent;
-  if (/iPhone|iPad|iPod/i.test(agent)) {
-    return "ios";
-  }
-  if (/Android/i.test(agent)) {
-    return "android";
-  }
-  return "web";
-}
-
-function normalizeUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    throw new Error("The web address is empty.");
-  }
-  const full = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : `https://${trimmed}`;
-  const parsed = new URL(full);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Lumcroft can fetch only http and https addresses.");
-  }
-  return parsed.href;
-}
-
-function storePath(book: CatalogBook): string {
-  const ending =
-    book.source === "publisher" && (book.format === "pdf" || book.format === "epub")
-      ? book.format
-      : /\.pdf(?:\?|$)/i.test(book.download_url)
-        ? "pdf"
-        : "epub";
-  return `store:${book.id}.${ending}`;
-}
-
-function isPdfFile(name: string): boolean {
-  return name.toLowerCase().split("?")[0]!.endsWith(".pdf");
-}
-
-function stemOf(name: string): string {
-  const clean = fileName(name);
-  const dot = clean.lastIndexOf(".");
-  return dot > 0 ? clean.slice(0, dot) : clean;
-}
-
-function localPath(file: File): string {
-  return `local:${file.name}`;
-}
-
-function plainWords(text: string): number {
-  return text.split(/\s+/).filter((word) => word.length > 0).length;
-}
-
-function styledWords(text: StyledText): number {
-  return plainWords(text.text);
-}
-
-function blockWords(block: Block): number {
-  switch (block.type) {
-    case "heading":
-    case "paragraph":
-    case "quote":
-      return styledWords(block.content);
-    case "list":
-      return block.items.reduce((total, item) => total + styledWords(item), 0);
-    case "code":
-      return plainWords(block.text);
-    case "table":
-      return [...block.header, ...block.rows.flat()].reduce(
-        (total, cell) => total + styledWords(cell),
-        0,
-      );
-    case "footnote":
-      return styledWords(block.content);
-    case "image":
-      return plainWords(block.alt ?? "");
-    case "divider":
-      return 0;
-  }
-}
-
-function chapterWords(document: Document): number[] {
-  return document.chapters.map((chapter) =>
-    chapter.blocks.reduce((total, block) => total + blockWords(block), 0),
-  );
-}
-
-function titleOf(document: Document, index: number): string {
-  return document.chapters[index]?.title ?? `Chapter ${index + 1}`;
-}
-
-function appearanceOf(state: WebShelf): Appearance {
-  return {
-    theme: state.theme,
-    name: state.name,
-    shelf_path: "Your Lumcroft account",
-    storage: {
-      mode: "database",
-      place: "Your Lumcroft account",
-      reason: null,
-    },
-    storage_sentence: "Your account keeps your shelf and your reading, and syncs them between your devices.",
-  };
-}
+let catalog: CatalogBook[] | null = null;
+let catalogLoading: Promise<CatalogBook[]> | null = null;
+let progress: ((id: string, received: number, total: number | null) => void) | null = null;
 
 async function loadCatalog(): Promise<CatalogBook[]> {
   if (catalog) {
@@ -249,129 +157,6 @@ async function loadCatalog(): Promise<CatalogBook[]> {
   }
 }
 
-async function readBookBytes(
-  url: string,
-  id: string | undefined,
-  signal: AbortSignal,
-): Promise<Uint8Array> {
-  // Project Gutenberg and the Internet Archive do not send CORS headers, so
-  // their book files come through the same fetch Worker as web pages.
-  const throughWorker = needsWorkerBookFetch(url);
-  const target = throughWorker
-    ? `${workerUrl()}/v1/fetch?url=${encodeURIComponent(url)}`
-    : url;
-  const response = await fetch(target, {
-    signal,
-    redirect: "follow",
-    headers: throughWorker
-      ? { accept: "application/epub+zip,application/pdf,application/octet-stream,*/*;q=0.8" }
-      : undefined,
-  });
-  if (!response.ok) {
-    const words = (await response.text().catch(() => "")).trim();
-    throw new Error(words || `The book source answered ${response.status}.`);
-  }
-  const stated = Number(response.headers.get("content-length") ?? "0");
-  if (stated > BOOK_LIMIT) {
-    throw new Error("This book is larger than 64 MB, so it was not opened.");
-  }
-  if (!response.body) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > BOOK_LIMIT) {
-      throw new Error("This book is larger than 64 MB, so it was not opened.");
-    }
-    return bytes;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    if (!value) {
-      continue;
-    }
-    received += value.byteLength;
-    if (received > BOOK_LIMIT) {
-      await reader.cancel();
-      throw new Error("This book is larger than 64 MB, so it was not opened.");
-    }
-    chunks.push(value);
-    if (id) {
-      progress?.(id, received, stated > 0 ? stated : null);
-    }
-  }
-  const bytes = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
-async function fetchBytes(url: string, id?: string): Promise<Uint8Array> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 90_000);
-  try {
-    let address = url;
-    for (let hop = 0; hop < 3; hop += 1) {
-      const bytes = await readBookBytes(address, id, controller.signal);
-      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-      if (zip) {
-        return bytes;
-      }
-      const head = new TextDecoder().decode(bytes.subarray(0, 4096));
-      if (!/<html|<meta|<!doctype/i.test(head)) {
-        return bytes;
-      }
-      const refresh = /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'\s>]+)/i.exec(
-        head,
-      );
-      if (!refresh?.[1]) {
-        throw new Error(
-          "The book source sent a web page instead of a book. Try another source, or open the file from your Mac.",
-        );
-      }
-      address = new URL(refresh[1], address).href;
-    }
-    throw new Error("The book source sent too many pages before the book.");
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("The book source took too long to answer.");
-    }
-    if (error instanceof TypeError) {
-      throw new Error("Your browser blocked the download from this book site.");
-    }
-    throw error;
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
-function chooseFile(): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".epub,application/epub+zip,.pdf,application/pdf";
-    input.style.position = "fixed";
-    input.style.left = "-10000px";
-    input.style.top = "0";
-    input.setAttribute("aria-hidden", "true");
-    const finish = (file: File | null) => {
-      input.remove();
-      resolve(file);
-    };
-    input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true });
-    input.addEventListener("cancel", () => finish(null), { once: true });
-    document.body.append(input);
-    input.click();
-  });
-}
-
-
 
 function opened(
   path: string,
@@ -382,198 +167,8 @@ function opened(
   return language === undefined ? { path, document, position } : { path, document, position, language };
 }
 
-/// Copies of the same work in the store index: same normalized title and an
-/// author in common.
-function sameStoreWork(
-  first: { title: string; authors?: string[] | null },
-  second: { title: string; authors?: string[] | null },
-): boolean {
-  const titleA = normalizeWorkText(first.title);
-  const titleB = normalizeWorkText(second.title);
-  if (!titleA || titleA !== titleB) {
-    return false;
-  }
-  const authorsA = (first.authors ?? []).map(normalizeWorkText).filter(Boolean);
-  const authorsB = (second.authors ?? []).map(normalizeWorkText).filter(Boolean);
-  if (authorsA.length === 0 || authorsB.length === 0) {
-    return true;
-  }
-  return authorsA.some((author) =>
-    authorsB.some(
-      (other) =>
-        author === other ||
-        author.split(" ").some((part) => part.length > 2 && other.split(" ").includes(part)),
-    ),
-  );
-}
 
-function storeCopiesOf(books: CatalogBook[], book: { title: string; authors?: string[] | null }): number {
-  return Math.max(1, books.filter((item) => sameStoreWork(item, book)).length);
-}
 
-const editionCache = new Map<string, { languages: number; editions: number }>();
-
-async function editionsFor(title: string, author: string | null): Promise<{ languages: number; editions: number }> {
-  const key = workIdOf(title, author);
-  const held = editionCache.get(key);
-  if (held) {
-    return held;
-  }
-  try {
-    const response = await fetch(
-      `/api/v1/editions?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author ?? "")}`,
-      { credentials: "include", headers: { accept: "application/json" } },
-    );
-    if (!response.ok) {
-      throw new Error(`The edition service answered ${response.status}.`);
-    }
-    const body = (await response.json()) as { languages?: unknown; editions?: unknown };
-    const answer = {
-      languages: typeof body.languages === "number" && body.languages > 0 ? Math.floor(body.languages) : 1,
-      editions: typeof body.editions === "number" && body.editions > 0 ? Math.floor(body.editions) : 0,
-    };
-    editionCache.set(key, answer);
-    return answer;
-  } catch {
-    return { languages: 1, editions: 0 };
-  }
-}
-
-async function webStatsRequest(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
-  const headers = new Headers(init.headers);
-  if (init.body) {
-    headers.set("content-type", "application/json");
-  }
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, { ...init, headers, credentials: "include" });
-  } catch {
-    throw new Error("The stats service cannot be reached. Check your connection and try again.");
-  }
-  if (response.status === 401) {
-    throw new Error("Your sign in has ended. Sign in again.");
-  }
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!response.ok) {
-    throw new Error(
-      typeof body.error === "string" ? body.error : `The stats service answered ${response.status}.`,
-    );
-  }
-  return body;
-}
-
-async function webNotificationsRequest(
-  path: string,
-  init: RequestInit = {},
-): Promise<Record<string, unknown>> {
-  const headers = new Headers(init.headers);
-  if (init.body) {
-    headers.set("content-type", "application/json");
-  }
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, { ...init, headers, credentials: "include" });
-  } catch {
-    throw new Error("Your notifications cannot be reached. Check your connection and try again.");
-  }
-  if (response.status === 401) {
-    throw new Error("Your sign in has ended. Sign in again.");
-  }
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!response.ok) {
-    throw new Error(
-      typeof body.error === "string" ? body.error : `The notifications service answered ${response.status}.`,
-    );
-  }
-  return body;
-}
-
-function notificationOf(value: unknown): AppNotification | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const held = value as Record<string, unknown>;
-  const id = typeof held.id === "string" ? held.id : typeof held.id === "number" ? String(held.id) : "";
-  if (!id) {
-    return null;
-  }
-  return {
-    id,
-    kind: typeof held.kind === "string" ? held.kind : "update",
-    tone: held.tone === "negative" ? "negative" : "positive",
-    title: typeof held.title === "string" ? held.title : "Update",
-    body: typeof held.body === "string" ? held.body : "",
-    link: typeof held.link === "string" && held.link ? held.link : null,
-    read: held.read === true,
-    read_at: typeof held.read_at === "string" ? held.read_at : null,
-    created_at: typeof held.created_at === "string" ? held.created_at : "",
-  };
-}
-
-function notificationListOf(body: Record<string, unknown>): NotificationList {
-  const rows = Array.isArray(body.notifications) ? body.notifications : [];
-  const notifications = rows.map(notificationOf).filter((item): item is AppNotification => item !== null);
-  const unread = typeof body.unread === "number" ? body.unread : notifications.filter((item) => !item.read).length;
-  return { unread, notifications };
-}
-
-function notificationResultOf(body: Record<string, unknown>): NotificationReadResult {
-  return {
-    updated: typeof body.updated === "number" ? body.updated : 0,
-    unread: typeof body.unread === "number" ? body.unread : 0,
-  };
-}
-
-async function fetchFromWorker(url: string): Promise<Record<string, unknown>> {
-  const worker = workerUrl();
-  if (!worker) {
-    throw new Error(
-      "Page fetching is not set up in this build. Open a book from the Store or from a file. The deploy notes in docs/web-deploy.md show how to add the fetch service.",
-    );
-  }
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 45_000);
-  try {
-    const response = await fetch(`${worker}/?url=${encodeURIComponent(url)}`, {
-      headers: { accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      const words = (await response.text()).trim();
-      throw new Error(words || `The fetch service answered ${response.status}.`);
-    }
-    return (await response.json()) as Record<string, unknown>;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("The fetch service took too long to answer.");
-    }
-    if (error instanceof TypeError) {
-      throw new Error(
-        "The fetch service could not be reached. Check your connection. Store books and saved pages open on every device. Your own EPUB or PDF stays on the device where you opened it. Lumcroft needs a connection to open your shelf and save notes.",
-      );
-    }
-    throw error;
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
-async function fetchWebPage(raw: string): Promise<FetchedPage> {
-  const url = normalizeUrl(raw);
-  return fetchedPageOf(await fetchFromWorker(url));
-}
-
-function finalWebUrl(fallback: string, document: Document): string {
-  const source = document.metadata.source?.url;
-  if (!source) {
-    return fallback;
-  }
-  try {
-    return normalizeUrl(source);
-  } catch {
-    return fallback;
-  }
-}
 
 async function openWebBook(raw: string, keepPlace: boolean): Promise<OpenedBook> {
   const requested = normalizeUrl(raw);
@@ -847,10 +442,7 @@ export const webApi: Api = {
   stopSpeech: async (): Promise<void> => undefined,
 
   savePosition: async (path: string, position: ReadingPosition): Promise<LibraryEntry[]> => {
-    const state = await updateShelf((next) => {
-      setPosition(next, path, position);
-    });
-    return entries(state);
+    return saveReaderPosition(path, position);
   },
 
   readingSessions: async (): Promise<ReadingSession[]> => {
@@ -1004,62 +596,15 @@ export const webApi: Api = {
     if (!textClean(highlight.text)) {
       throw new Error("The highlight is empty.");
     }
-    let saved: Highlight | null = null;
-    await updateShelf((state) => {
-      if (!state.books[path]) {
-        throw new Error("This book is not on the shelf.");
-      }
-      const list = state.highlights ?? [];
-      const known = highlight.id
-        ? list.find((item) => item.id === highlight.id && item.book === path)
-        : undefined;
-      const nextId =
-        known?.id ?? `web-highlight-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      saved = {
-        id: nextId,
-        book: path,
-        chapter: highlight.chapter,
-        block: highlight.block,
-        start: highlight.start,
-        end: Math.max(highlight.start, highlight.end),
-        text: textClean(highlight.text),
-        colour: highlight.colour || "yellow",
-        created_at: known?.created_at ?? now(),
-      };
-      state.highlights = [...list.filter((item) => item.id !== nextId), saved];
-    });
-    if (!saved) {
-      throw new Error("The highlight was not saved.");
-    }
-    return saved;
+    return saveReaderHighlight(path, { ...highlight, text: textClean(highlight.text) });
   },
 
   updateHighlight: async (path: string, id: string, colour: string): Promise<Highlight> => {
-    let saved: Highlight | null = null;
-    await updateShelf((state) => {
-      const list = state.highlights ?? [];
-      const known = list.find((item) => item.id === id && item.book === path);
-      if (!known) {
-        throw new Error(`there is no highlight with the id ${id}`);
-      }
-      saved = { ...known, colour: colour || "yellow" };
-      state.highlights = list.map((item) => (item.id === id ? saved! : item));
-    });
-    if (!saved) {
-      throw new Error("The highlight was not changed.");
-    }
-    return saved;
+    return updateReaderHighlight(path, id, colour || "yellow");
   },
 
   removeHighlight: async (path: string, id: string): Promise<boolean> => {
-    let removed = false;
-    await updateShelf((state) => {
-      const list = state.highlights ?? [];
-      const next = list.filter((item) => !(item.id === id && item.book === path));
-      state.highlights = next;
-      removed = next.length !== list.length;
-    });
-    return removed;
+    return removeReaderHighlight(path, id);
   },
 
   notes: async (path: string): Promise<Note[]> => {
@@ -1084,42 +629,11 @@ export const webApi: Api = {
     if (!textClean(note.text)) {
       throw new Error("The note is empty.");
     }
-    let saved: Note | null = null;
-    await updateShelf((state) => {
-      const list = state.notes ?? [];
-      const known = note.id
-        ? list.find((item) => item.id === note.id && item.book === path)
-        : undefined;
-      const nextId =
-        known?.id ?? `web-note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      saved = {
-        id: nextId,
-        book: path,
-        chapter: note.chapter,
-        block: note.block,
-        start: note.start,
-        end: Math.max(note.start, note.end),
-        text: textClean(note.text),
-        highlight: note.highlight,
-        created_at: known?.created_at ?? now(),
-      };
-      state.notes = [...list.filter((item) => item.id !== nextId), saved];
-    });
-    if (!saved) {
-      throw new Error("The note was not saved.");
-    }
-    return saved;
+    return saveReaderNote(path, { ...note, text: textClean(note.text) });
   },
 
   removeNote: async (path: string, id: string): Promise<boolean> => {
-    let removed = false;
-    await updateShelf((state) => {
-      const list = state.notes ?? [];
-      const next = list.filter((item) => !(item.id === id && item.book === path));
-      state.notes = next;
-      removed = next.length !== list.length;
-    });
-    return removed;
+    return removeReaderNote(path, id);
   },
 
   writeClipboard: async (text: string): Promise<boolean> => {
@@ -1136,23 +650,7 @@ export const webApi: Api = {
   },
 
   addToCollection: async (path: string, collection: string): Promise<void> => {
-    const state = await shelf();
-    const chosen = state.collections.find(
-      (item) => item.id === collection || item.name === collection,
-    );
-    if (!chosen) {
-      throw new Error("There is no such collection.");
-    }
-    await updateShelf((next) => {
-      const members = next.members[chosen.id] ?? [];
-      if (!members.includes(path)) {
-        next.members[chosen.id] = [...members, path];
-      }
-      const book = next.books[path];
-      if (book && !book.entry.collections.includes(chosen.id)) {
-        book.entry.collections = [...book.entry.collections, chosen.id];
-      }
-    });
+    return addReaderToCollection(path, collection);
   },
 
   folders: async (): Promise<FolderState> => unsupportedFolderState(),
@@ -1188,33 +686,31 @@ export const webApi: Api = {
     return appearanceOf(state);
   },
 
-  storeSearch: async (query: string, subject: string | null): Promise<Catalog> => {
+  discoverHome,
+  discoverSearch,
+  discoverBook,
+
+  storeSearch: async (
+    query: string,
+    subject: string | null,
+    sort = "relevance",
+    tag: string | null = null,
+  ): Promise<Catalog> => {
     const bundled = await loadCatalog();
-    const published = await serverStoreBooks();
+    // Writer books come from server discovery: real search across title,
+    // author, pen name, tags and categories, fair sorting and free samples.
+    let published: CatalogBook[] = [];
+    try {
+      published = await discoverStoreBooks(query, subject, sort, tag);
+    } catch {
+      published = await serverStoreBooks();
+    }
     const books = [...published, ...bundled];
     const needle = query.trim().toLowerCase();
     const found = books.filter((book) => {
       if (book.source === "publisher") {
-        if (subject) {
-          const categories = book.categories ?? [];
-          const words = [book.title, book.publisher_name ?? ""];
-          if (!categories.some((name) => name.toLowerCase() === subject.toLowerCase())) {
-            return false;
-          }
-          if (needle && !words.some((word) => word.toLowerCase().includes(needle))) {
-            return false;
-          }
-          return true;
-        }
-        if (!needle) return true;
-        return (
-          book.title.toLowerCase().includes(needle) ||
-          book.authors.some((author) => author.toLowerCase().includes(needle)) ||
-          (book.publisher_name ?? "").toLowerCase().includes(needle) ||
-          (book.description ?? "").toLowerCase().includes(needle) ||
-          (book.categories ?? []).some((name) => name.toLowerCase().includes(needle)) ||
-          (book.tags ?? []).some((tag) => tag.toLowerCase().includes(needle))
-        );
+        // Server discovery already matched and filtered writer books.
+        return true;
       }
       if (subject && book.subject !== subject) {
         return false;
@@ -1282,7 +778,9 @@ export const webApi: Api = {
       }
       return entry;
     }
-    const bytes = await fetchBytes(book.download_url, book.id);
+    const bytes = await fetchBytes(book.download_url, book.id, (received, total) => {
+      progress?.(book.id, received, total);
+    });
     const pdf = isPdfFile(book.download_url) || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
     const document = pdf ? await parsePdf(bytes, book.title) : await parseEpub(bytes);
     // The store card knows the title and author even when the file carries no

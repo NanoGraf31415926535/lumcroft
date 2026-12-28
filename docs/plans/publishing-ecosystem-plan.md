@@ -1,337 +1,328 @@
 # Lumcroft publishing ecosystem implementation plan
 
-Status: draft for approval. No product code starts until this plan is approved.
-Baseline: `main` at `4549d94`, branch `dev/publishing-ecosystem`.
-Audit: [publishing-ecosystem-audit.md](publishing-ecosystem-audit.md).
+Status: approved. Baseline: `main` at `4549d94`, branch
+`dev/publishing-ecosystem`. Audit: [publishing-ecosystem-audit.md](publishing-ecosystem-audit.md).
 
-Mission: turn Lumcroft into a universal independent publishing ecosystem for
-authors and readers under the rule **"Your story. Your rights. Your readers."**
-Authors keep copyright; Lumcroft gets a non-exclusive distribution licence;
-basic publishing is free; authors choose free or paid prices, discounts and
-samples; discovery is fair to independent authors; net revenue is split 50:50
-with an immutable ledger; real payouts only when a provider supports them and
-is approved; everything else is clearly simulated and never shown as real
-sales.
+Mission: a universal independent publishing ecosystem under **"Your story. Your
+rights. Your readers."** Authors keep copyright. Lumcroft gets a non-exclusive
+distribution licence. Basic publishing is free. Authors choose free or paid
+prices, discounts and samples. Discovery is fair to independent authors. Net
+revenue is split 50:50 with an immutable ledger. Real payouts happen only when
+a payment provider supports them and is approved. Other money paths are clearly
+simulated and never shown as real sales.
 
-## 1. Ground rules for all work
+## 1. Ground rules
 
-1. **Adapt, do not rewrite.** Keep the own sign in, Postgres functions + thin
-   Worker pattern, RLS on every `pagefold_*` owner table, PGlite tests, the one
-   shelf document, the existing Stripe Checkout flow for paid books, the
-   current web pages and the Tauri desktop app.
-2. **New migrations start at `0024`**, one unique number per file, never edit
-   an old migration that production has run. Every migration must run twice
-   without harm (current `npm run migrate` re-runs all files).
-3. **Routes live under `/v1/`.** The Pages proxy in `apps/desktop/public/_worker.js`
-   accepts only `/health` and `/v1/*`. Every new public route gets a per-visitor
-   limit with `allowVisitor` and a daily cap with `allowDaily` from
-   `apps/worker/src/limits.ts`.
-4. **No trust in the browser for paid content, previews, prices or roles.**
-   Price, discount, sample boundary, access level and author role are checked
-   in SQL or the Worker.
-5. **No secrets in files or logs.** New Worker secrets go in Cloudflare and
-   GitHub secrets through the existing deploy workflow pattern. No paid
-   accounts, no production deploy, no release in this mission.
-6. **Every money row is append-only.** Corrections are new reversing entries,
-   never updates or deletes. The same trigger style as `audit_log` (0022)
-   protects the ledger.
-7. **Every new table is registered once** for erasure (`eraseAccount` in
-   `api.ts`), data export, RLS, and privacy text. A test will fail when a new
-   `pagefold_*` table has RLS missing.
-8. **Simulated money is labelled everywhere** in the API (`environment:
-   "simulated"`), in the page text, in notifications and in the database rows
-   (separate column and filter). It never appears in live statements, totals
-   or public storefront badges.
+1. **Adapt, do not rewrite.** Keep own sign in, Postgres functions + thin
+   Worker, RLS on every `pagefold_*` owner table, PGlite tests, the shelf
+   document, Stripe Checkout for paid books, current pages and the Tauri app.
+2. **New migrations start at `0024`**, unique numbers, never edit SQL that
+   production has run. Every migration runs twice without harm.
+3. **Routes live under `/v1/`.** The Pages proxy accepts only `/health` and
+   `/v1/*`. Every new public route gets `allowVisitor` and `allowDaily` limits.
+4. **No trust in the browser** for paid content, previews, prices, discounts,
+   samples or roles. Check them in SQL or the Worker.
+5. **No secrets in files or logs.** No paid accounts, no production deploy, no
+   release in this mission.
+6. **Money rows are append-only.** Corrections are new reversing entries.
+7. **Every new table is registered once** for RLS, erasure, export and privacy
+   text. A test fails when a new `pagefold_*` table lacks RLS.
+8. **Simulated money is labelled everywhere** in API, UI, notifications and
+   rows. It never mixes with live totals or the public storefront.
 
-## 2. Names and concepts used across slices
+## 2. Names
 
-| Concept | Meaning | Where it lives |
+| Concept | Meaning | Where |
 | --- | --- | --- |
-| Account | Login, email, password, role (`reader`, `publisher`, `admin`) | `pagefold_users`, `auth_*` (existing) |
-| Author profile | Public identity of a publisher account (name, slug, bio, links) | new `pagefold_author_profiles` |
-| Pen name | Public writing name under one author profile | new `pagefold_pen_names` |
-| Work | The abstract book (title, language, author/pen name) | new `pagefold_works` |
-| Edition | One published format/file and listing of a work | new `pagefold_editions`, linked 1:1 to existing `pagefold_publisher_books` during transition |
-| Listing | Existing publisher book row used by store and share URLs | `pagefold_publisher_books` (kept; new nullable `work_id`, `edition_id`, `pen_name_id`) |
-| Entitlement | A reader's right to read/download an edition | new `pagefold_entitlements` |
-| Ledger | Append-only money lines for live and simulated environments | new `pagefold_ledger_entries` etc. (P2) |
-| Simulated environment | Local/test sale flow with fake money, explicit label | new `pagefold_sim_*` + routes under `/v1/sim/` (P2) |
+| Account | Login, email, role (`reader`, `publisher`, `admin`) | `pagefold_users`, `auth_*` |
+| Author profile | Public identity of a publishing account | `pagefold_author_profiles` |
+| Pen name | Public writing name under one author profile | `pagefold_pen_names` |
+| Work | Abstract book (title, language, author/pen name) | `pagefold_works` |
+| Edition | One published format/listing of a work | `pagefold_editions` linked to `pagefold_publisher_books` |
+| Listing | Existing publisher book row used by store and share URLs | `pagefold_publisher_books` |
+| Entitlement | Reader's right to read/download an edition | `pagefold_entitlements` |
+| Ledger | Append-only money lines for `live` and `simulated` | `pagefold_ledger_txs`, `pagefold_ledger_entries` |
+| Simulated environment | Local/test sale flow with fake money, labelled | `environment='simulated'`, `/v1/sim/*` |
 
-A work URL is `/books/<work-slug>`; an author URL is `/authors/<author-slug>`.
-Existing `/b/<six-code>` share links and `/v1/store/books/:id` responses keep
-working unchanged.
+Work URL `/books/<work-slug>`; author URL `/authors/<author-slug>`. Existing
+`/b/<six-code>` and `/v1/store/books/:id` responses keep working.
 
 ## 3. Slice P0 — Foundation
 
-Goal: make the codebase safe to extend without changing what users see.
+Goal: make the codebase safe to extend without changing user behaviour.
 
-### P0.1 Migration and schema guards
-- **Tables/migrations:** `0024_foundation_guards.sql` adds no user data; it can
-  hold helper functions only if needed. A new `scripts/check-migrations.mjs`
-  (or a Worker test) checks: unique numeric prefixes, every `create table` name
-  starts with an expected prefix, every `pagefold_*` table has
-  `relrowsecurity = true`, and every new `pagefold_*` owner table has an owner
-  policy. Optionally add a `schema_migrations` table in `0024` and teach
-  `apps/worker/tools/migrate.mjs` to record applied files while still running
-  legacy files safely (idempotent SQL means re-running is allowed; recording
-  is for visibility and ordering).
-- **No database rewrite.** Do not rename old files or collapse duplicate
-  definitions in this slice.
-- **Routes/pages:** none.
-- **Tests:** Worker test that runs all migrations on a clean PGlite database
-  twice and asserts RLS flags for every `pagefold_*` table; a small node test
-  for the migration naming guard.
+### P0.1 Migration hygiene
+- `schema_migrations` table records each applied file once. `apps/worker/tools/migrate.mjs`
+  creates it, skips already-recorded files, runs each new file in a transaction,
+  records it, and still allows legacy idempotent re-runs for untracked
+  databases. Resolve duplicate prefixes: merge `0017_spread_default.sql` into
+  `0017_mail.sql`, merge `0022_device_auth.sql` into `0022_api_mcp.sql`, so
+  0001–0023 are unique. Remove duplicate function definitions from old files so
+  each live SQL function has one definition in one file (latest definition
+  stays, earlier copies and the triggers that needed them move to the file
+  where the function is finally defined). Add a check test for unique prefixes,
+  a clean run, a second no-op run, and that every `pagefold_*` table has RLS.
+- Verify the resulting schema against live Neon **read-only** (tables, RLS
+  flags, function presence, applied-file check) without deleting data.
 
 ### P0.2 Author identity, pen names and consent records
-- **Tables/migrations:** `0025_author_identity.sql`
-  - `pagefold_author_profiles`: `id text primary key` (`au_...`), `user_id
-    text unique references pagefold_users(id) on delete cascade`, `slug text
-    unique` (lowercase letters, digits, hyphens, 3–40), `display_name`,
-    `bio`, `website_url`, `status` (`active`, `hidden`), timestamps. RLS:
-    owner or `pagefold_is_admin()` for write; public read goes through a
-    security definer function returning only public columns of active rows.
-  - `pagefold_pen_names`: `id text primary key` (`pn_...`), `author_id`
-    references author profiles, `name`, `slug unique`, `bio`, `is_default`,
-    timestamps.
-  - `pagefold_consent_records`: **append-only** (`user_id`, `kind` such as
-    `publisher_terms` or `distribution_licence`, `version`, `text_hash`,
-    `accepted_at`). Trigger refuses update and delete, like `audit_log`.
-  - New terms text constants and versions live in `apps/worker/src/publisher.ts`
-    (`TERMS_VERSION` bumped) and the public terms page.
-- **Backfill:** one author profile per account that has role `publisher` or
-  `admin`, or at least one row in `pagefold_publisher_books`; slug from
-  `display_name` or email local part with a numeric suffix on conflict; one
-  default pen name with the same name. Insert existing
-  `pagefold_publisher_terms` rows into `pagefold_consent_records` as the older
-  version so old acceptance history is not lost. Do this inside `0025` with
-  `insert ... on conflict do nothing` so re-running is safe.
-- **Functions:** `pagefold_author_me()` (profile + pen names + licence state),
-  `pagefold_author_profile_save(...)` (validates slug format and reserved
-  slugs such as `admin`, `store`, `api`, `new`), `pagefold_pen_name_add/update/delete`,
-  `pagefold_author_public(p_slug)` and `pagefold_author_books_public(p_slug)`
-  (only `approved` listings, no private data).
-- **Routes:** `GET /v1/author/me`, `PUT /v1/author/profile`,
+- `0025_author_identity.sql`: `pagefold_author_profiles` (`id`, `user_id`
+  unique, `slug` unique, `display_name`, `bio`, `website_url`, `status`),
+  `pagefold_pen_names` (`id`, `author_id`, `name`, `slug`, `bio`, `is_default`),
+  append-only `pagefold_consent_records` (`user_id`, `kind`, `version`,
+  `text_hash`, `accepted_at`) with an update/delete-refusing trigger.
+- Backfill one profile + default pen name per publisher/admin account or
+  account with a publisher book; copy existing `pagefold_publisher_terms`
+  rows into consent records; all idempotent.
+- Functions: `pagefold_author_me()`, `pagefold_author_profile_save()`,
+  pen-name add/update/delete, public `pagefold_author_public(slug)` and
+  `pagefold_author_books_public(slug)` (only approved listings, public columns).
+- Routes: `GET /v1/author/me`, `PUT /v1/author/profile`,
   `GET/POST /v1/author/pen-names`, `PATCH/DELETE /v1/author/pen-names/:id`,
-  `GET /v1/authors/:slug` (public), `GET /v1/authors/:slug/books` (public).
-  All author routes require a signed-in session whose live role is publisher
-  or admin; no API key scope in P0/P1 unless a new scope is added later.
-- **Pages:** none yet (Author Studio comes in P1). The existing
-  `publisher.html` keeps working; `POST /v1/publisher/terms` now also writes a
-  row to `pagefold_consent_records`.
-- **Tests:** RLS isolation between two authors; slug conflicts; consent records
-  cannot be updated or deleted; public author function hides hidden profiles
-  and non-approved books; backfill test on a PGlite database with existing
-  publisher rows.
+  public `GET /v1/authors/:slug`, `GET /v1/authors/:slug/books`. Signed-in
+  publisher or admin only (live role from Postgres). `POST /v1/publisher/terms`
+  also appends a consent record. No new pages in P0.
 
 ### P0.3 Works and editions
-- **Tables/migrations:** `0026_works_editions.sql`
-  - `pagefold_works`: `id text primary key` (`wk_...`), `author_id`, `pen_name_id`,
-    `slug text unique`, `title`, `language`, `status` (`active`, `hidden`),
-    timestamps.
-  - `pagefold_editions`: `id text primary key` (`ed_...`), `work_id`,
-    `publisher_book_id text unique references pagefold_publisher_books(id) on
-    delete set null`, `format`, `edition_name`, `is_primary`, timestamps.
-  - Nullable columns `work_id`, `pen_name_id` on `pagefold_publisher_books`
-    with indexes. Backfill one work and one edition per existing publisher
-    book, defaulting the pen name to the author's default; backfill only where
-    `work_id is null`.
-  - Shelf mapping helper: `pagefold_edition_shelf_id(publisher_book_id)` and a
-    reverse lookup for the existing `store:pub-<id>.<format>` shelf ids, so
-    every existing rating, progress and stats query has one place to read the
-    key.
-- **Functions:** `pagefold_work_ensure(...)` (used when a listing is created
-  or updated in P1), public read functions for work + editions.
-- **Routes:** none public yet; internal use by P1 store/author endpoints.
-- **Tests:** backfill is idempotent; deleting a listing nulls the edition link
-  but keeps accounting; store id mapping returns the same string as before.
+- `0026_works_editions.sql`: `pagefold_works` (`id`, `author_id`,
+  `pen_name_id`, `slug` unique, `title`, `language`, `status`),
+  `pagefold_editions` (`id`, `work_id`, `publisher_book_id` unique, `format`,
+  `edition_name`, `is_primary`), nullable `work_id`/`pen_name_id` on
+  `pagefold_publisher_books`, backfill one work + edition per listing where
+  missing.
+- Helper `pagefold_edition_shelf_id(publisher_book_id)` returns the existing
+  `store:pub-<id>.<format>` key so rating/progress/stats SQL has one place to
+  read it; reverse lookup helper too.
 
-### P0.4 Security, erasure and delivery checklist
-- **Code/docs:**
-  - Add a short checklist file for new routes/pages to this folder and link it
-    from `docs/web-deploy.md`: route under `/v1/`, limit, RLS, erasure, export,
-    CSP host, proxy check, i18n strings in `locales/en.json` and `site.json`.
-  - Refactor `eraseAccount` in `apps/worker/src/api.ts` only enough to make the
-    table list explicit and testable (no behaviour change), or add a test that
-    snapshots the tables it deletes from so a missed new table fails a test.
-  - Remove stale claims from `apps/worker/README.md` and `docs/vibe-audit.md`
-    only if approved as part of documentation work (optional, no product code).
-- **Tests:** a Worker test with a paid purchase and a publisher erasure that
-  shows the current documented behaviour; a privacy test that the new P0
-  tables are erased when an account is deleted.
+### P0.4 Security, erasure and checklist
+- A checklist file for new routes/pages linked from `docs/web-deploy.md`:
+  route under `/v1/`, limit, RLS, erasure, export, CSP host, proxy check, i18n.
+- Make erasure cover every P0 table (author profiles, pen names, consent
+  records, works, editions, entitlements, ledger rules) and add a test that
+  snapshots the table list so a missed table fails.
+- Keep existing security behaviour and tests.
 
-**P0 dependencies:** none. **P0 external accounts:** none.
-**P0 legal:** privacy policy text for consent records (store licence
-acceptance history and lawful basis) is drafted but published only with P1.
+### P0.5 Shared ledger, money types, entitlements and upload gate
+(shared foundations moved into P0 so later slices build on them)
+- `0027_ledger_foundation.sql`:
+  - Money type: a `pagefold_money` domain over `integer` with a check
+    (`>= 0` where non-negative) or documented `*_pence integer` convention plus
+    helper functions for formatting/rounding. Currency `char(3)` default `gbp`.
+    Environment type `pagefold_money_env` as `text` check `live|simulated`.
+  - `pagefold_ledger_txs` (`id text`, `environment`, `kind`, `external_id`,
+    `purchase_id`, `book_id`, `author_id`, `currency`, `gross_pence`,
+    `processing_pence`, `refund_pence`, `net_pence`, `author_share_pence`,
+    `platform_share_pence`, `memo`, `created_at`); unique
+    `(environment, kind, external_id)` where `external_id` is present.
+  - `pagefold_ledger_entries` (`id bigserial`, `tx_id`, `account`
+    `author|platform|processing|buyer_refund`, `owner_id`, `amount_pence`
+    signed, `currency`, `line_kind`, `created_at`); append-only trigger
+    refusing update/delete.
+  - Split helper `pagefold_split_net(net_pence)` returns author/platform with
+    rounding rule: author = floor(net/2), platform = remainder. Example 1000
+    sale, 40 processing → net 960 → 480/480; 961 → 480/481. Posting function
+    `pagefold_ledger_post_sale(...)` writes sale, processing fee, author share
+    and platform share lines idempotently. Wiring into webhook remains P2;
+    manual/simulated posting tests in P0.
+- `0028_entitlements_foundation.sql`: `pagefold_entitlements` (`id`,
+  `user_id`, `edition_id`, `publisher_book_id`, `source`
+  `purchase|free_claim|simulated|gift`, `purchase_id`, `environment`,
+  `granted_at`, `revoked_at`, `revoked_reason`), unique active per user,
+  edition and environment; backfill from paid purchases; RLS owner/admin;
+  `pagefold_entitlement_list()`. Access function `pagefold_publisher_access()`
+  keeps its contract and additionally treats a live entitlement as `full`, so
+  unpublish/removal does not remove a buyer's right. Route
+  `GET /v1/me/entitlements`.
+- **Upload gate in P0** (moved from P1): `0029_upload_verification.sql` adds
+  `validation_status` (`pending|passed|failed`), `validation_note`,
+  `extracted_at`, `sample_percent`, `sample_mode`, `sample_chapter` to
+  `pagefold_publisher_books` and `pagefold_book_files` (`book_id`, `storage`,
+  `object_key`, `bytes`, `sha256`, `mime`). Server-side validation module
+  replaces trust in client `document`: EPUB ZIP caps (entries, uncompressed
+  size, encryption), PDF checks, cover magic bytes; server builds preview and
+  text from the uploaded file. Books uploaded while unverified stay blocked
+  from approval (`validation_status='passed'` required) so paid content and
+  previews cannot come from a client-supplied document. Existing rows are
+  marked `pending` until verified lazily by admin approval; no data is
+  destroyed.
+- Tests: money rounding example, ledger append-only, idempotent posting,
+  environment separation, entitlement survives unpublish, RLS isolation,
+  upload validation rejects zip bombs/bad types and ignores client document.
+
+**P0 external accounts:** none. **P0 legal:** consent record retention and
+privacy text are drafted but public page updates come with P1. **P0 blockers:**
+live Neon read access needs `DATABASE_URL` as a Freebuff project secret; Stripe
+Connect, VAT/seller-of-record, DMCA agent and malware scanning remain external
+and are not needed for P0.
 
 ## 4. Slice P1 — Publishing and Author Studio
 
-Goal: an author can create a profile and pen name, upload and edit a book with
-metadata, cover, price, discounts and sample, accept a clear non-exclusive
-licence, export their book and metadata, request removal, and see a proper
-Author Studio. Publishing stays free for basic publishing.
+Goal: author profile, pen names, upload, metadata, cover, pricing, discounts,
+samples, clear non-exclusive licence, export, removal request and Author
+Studio. Basic publishing is free.
 
-### P1.1 Server-side upload and text extraction
-- **Why:** today the browser sends `document` and the Worker only checks magic
-  bytes (`parseFileAndDocument` in `publisher.ts`). Paid text and samples must
-  come from the uploaded file.
-- **Tables/migrations:** `0027_upload_safety.sql`
-  - Add `validation_status` (`pending`, `passed`, `failed`), `validation_note`,
-    `extracted_at`, `sample_percent integer default 10`, `sample_mode`
-    (`percent` or `chapter`), `sample_chapter integer` to
-    `pagefold_publisher_books`.
-  - New `pagefold_book_files`: `book_id`, `storage` (`db_base64` for existing
-    rows, `r2` when available), `object_key`, `bytes`, `sha256`, `mime`,
-    timestamps. Existing rows are migrated lazily or by copy. List queries
-    never select file bytes.
-- **Worker:** add a server-side extraction module (EPUB ZIP reader with entry
-  count and uncompressed-size caps, XML/text extraction without script
-  execution; PDF size/page-cap check, no JS execution) used on upload. Keep
-  the existing `sanitizeDocument` shape so the reader and preview renderers
-  do not change. Reject: more than 16 MB file, more than 1,500 ZIP entries,
-  more than 64 MB uncompressed, encrypted EPUB, SVG cover, mismatched magic
-  bytes or extension. Run CPU-heavy work only where the plan allows within
-  the Worker limit; if extraction cannot fit the free plan limit, mark the
-  book `pending` and defer text generation to an approval step or a queue
-  (decide after measuring; do not fake a passing check).
-- **Cover:** magic-byte check for JPEG/PNG/WebP in addition to the declared
-  MIME type, dimension cap if cheap from headers, no SVG. Keep 1 MB cap.
-- **Routes:** existing `POST /v1/publisher/books` and `PUT
-  /v1/publisher/books/:id` keep their JSON shape for backwards compatibility
-  but ignore `body.document` when the file is present and always generate the
-  document and preview on the server. Add `POST /v1/publisher/books/:id/validate`
-  for a pre-submit check.
-- **Pages:** upload form in the new studio shows server validation results.
-- **Tests:** malicious EPUB with too many entries, oversized uncompressed
-  content, PDF with bad extension, client-sent fake preview is replaced by
-  server preview, sample generation boundaries, existing publisher tests.
+- **P1.1 Style and Studio pages:** `studio.html` + `src/studio/` modules.
+  Sections: Overview, Books (drafts, pending, approved, unpublished, removed),
+  editor (metadata, cover, file, pricing, sample), Sales placeholder, Stats,
+  Reviews placeholder, Settings (profile, pen names, licence & consent
+  history, export, removal). Loading/empty/error/retry states; i18n strings.
+  `publisher.html` stays the public pitch and admin review page with a Studio
+  link. Studio is web-only; Tauri stays the reader.
+- **P1.2 Licence, export and removal:** licence v2 text (copyright retained,
+  non-exclusive distribution licence, free basic publishing, export and
+  removal rights, buyers keep paid access); consent history; removal request
+  hides listing, stops sales, keeps paid entitlements; author book export and
+  `GET /v1/me/export`. Routes: `GET /v1/publisher/books/:id/export`,
+  `POST /v1/publisher/books/:id/removal`, `GET /v1/me/export`. Tables
+  `pagefold_removal_requests` (migration `0030_publishing_rights.sql`).
+- **P1.3 Pricing, samples and discounts** (`0031_pricing.sql`):
+  `pagefold_book_prices` (list/sale rows with dates and history, bounds 0 or
+  99–9999 pence, one active list and one active sale per book), server
+  `pagefold_book_price_current()`, `PUT /v1/publisher/books/:id/pricing`,
+  `POST/DELETE /v1/publisher/books/:id/discounts`; store shows sale and was
+  price, sample metadata from server text; Stripe price recreated on price
+  change.
+- **P1.4 Public pages and series:** `/authors/<slug>`, `/books/<slug>` with
+  server meta via `_worker.js` like `/b/<code>`; series tables
+  `pagefold_series` + items (`0032_series.sql`), routes
+  `GET/POST/PUT/DELETE /v1/author/series`, `GET /v1/series/:slug`.
+- **P1.5 Reviews management placeholder** (public reviews in P3).
+- **Tests:** studio page states, licence consent append, export ownership
+  isolation, removal keeps buyer access, pricing validation and pending rule,
+  sale window, server sample, public pages meta escaping, series order.
+- **Dependencies:** P0. **External:** R2 optional; virus scanning not available.
+- **Legal:** publish updated terms/licence/privacy pages (draft approved by
+  owner first), copyright complaint path, moderation of paid books stays.
 
-### P1.2 Licence, rights, export and removal
-- **Tables/migrations:** `0028_publishing_rights.sql`
-  - Licence version text in Worker; acceptance stored in
-    `pagefold_consent_records` (P0).
-  - `pagefold_removal_requests`: `id`, `book_id`, `author_id`, `reason`,
-    `status` (`requested`, `completed`, `rejected`), dates, admin note.
-    RLS owner/admin. A request marks the listing `removed` (new status added to
-    the check constraint) and keeps approved buyers' access while a paid
-    entitlement exists; new sales stop at once. Public share links and store
-    lists stop showing it.
-  - `pagefold_export_log`: optional small audit of export events.
-- **Functions:** `pagefold_publisher_terms_accept` becomes v2 (writes consent
-  record, keeps updating the convenience row); `pagefold_book_export(p_book_id)`
-  returns file bytes (base64) + JSON metadata including licence version,
-  creation date and checksum; `pagefold_author_export()` returns all author
-  data (profile, pen names, works, listings metadata, consent records, prices)
-  without other users' data.
-- **Routes:**
-  - `POST /v1/publisher/terms` (existing path; accepts licence version v2 and
-    returns the full plain-English points).
-  - `GET /v1/publisher/books/:id/export` (owner or admin; EPUB/PDF and JSON).
-  - `POST /v1/publisher/books/:id/removal` and
-    `GET /v1/publisher/removals` for the author; admin
-    `POST /v1/admin/removals/:id/complete` (optional; some removals complete
-    immediately).
-  - `GET /v1/me/export` for the whole account (shelf + author data, JSON zip or
-    JSON). This is the GDPR data export.
-- **Pages:** studio settings: licence summary, downloads/export buttons,
-  removal request form with a plain sentence about what happens to paid
-  buyers; public terms page updated; privacy page updated.
-- **Tests:** acceptance history appends; export contains every owned file and
-  metadata and no other user's rows; removal hides from store, blocks new
-  checkout, keeps buyer access; account erasure after removal; rate limits on
-export (per account and per day).
+## 5. Slice P2 — Revenue and immutable ledger
 
-### P1.3 Pricing, samples and discounts
-- **Tables/migrations:** `0029_pricing_promotions.sql`
-  - `pagefold_book_prices`: `id`, `book_id`, `currency` (`gbp` for now),
-    `amount_pence` (0 or 99..9999), `kind` (`list`, `sale`), `starts_at`,
-    `ends_at` (nullable for list), `created_by`, `created_at`. Exactly one
-    active list price and at most one active sale price per book at a time;
-    enforce in a function and a partial unique index. Price history is kept.
-  - Add `sample_percent`, `sample_mode`, `sample_chapter` (P1.1) to the public
-    book payload.
-  - Simulated price previews are computed by the same function on the server;
-    never trust client amounts.
-- **Functions:** `pagefold_book_price_current(book_id, at)` picks the active
-  sale price, else list; `pagefold_book_price_set(...)` validates and appends;
-  `pagefold_publisher_book_save` wrapper keeps the listing's `price_pence`
-  column in sync for existing code and Stripe product creation. Changing price
-  on an approved book still sends it back to `pending` (existing rule).
-  Stripe price is re-created through `ensureStripeProduct` on approval when
-  amount or currency changes (fix the known fragility: clear
-  `stripe_price_id` whenever price changes, not only when the file changes).
-  Sale prices are implemented in Stripe by creating a price at the sale
-  amount with an active-until window or by checking the active price server
-  side at checkout time and refusing/using the right price. Choose the server
-  check at checkout time with a Stripe price per amount; document it.
-- **Routes:** `PUT /v1/publisher/books/:id/pricing` (list price, free/paid,
-  sample settings), `POST /v1/publisher/books/:id/discounts` (sale price and
-  date range), `DELETE /v1/publisher/books/:id/discounts/:id`. Store responses
-  include current price, original price when a sale is active, sale end, and
-  sample metadata.
-- **Pages:** pricing section in studio: free or paid, amount, sale with start
-  and end, end, sample choice (first N percent or chapter N), live preview of
-  the reader-facing price. Store and book pages show sale price and "was"
-  price. Terms and store copy say prices are in GBP and include applicable
-  taxes only once VAT is decided (see legal note).
-- **Tests:** validation bounds (0 or 99..9999), one active sale per book,
-  expired sale ignored, price change sends book to pending, checkout uses
-  server-side active price, Stripe price recreated on amount change, sample
-  boundary honours chosen mode and is computed from server-extracted text,
-  store response matches listing.
+Goal: every sale, fee, refund, dispute and payout is an append-only ledger
+entry; split recorded at sale time; earnings dashboard reads the ledger; a
+clearly separate simulated environment; real payouts wait for Stripe Connect.
 
-### P1.4 Public author, work and book pages
-- **Backend:** public read functions return work, author, pen name, editions,
-  price, sample, licence and approved reviews (P3). Server meta for crawlers.
-- **Pages/routes:**
-  - New HTML entries in `apps/desktop/vite.web.config.ts`: `studio.html`
-    (Author Studio), `author.html` (public author page), `book.html` (public
-    book/work page) or reuse the app shell routes `/authors/<slug>` and
-    `/books/<slug>` with server meta injected in `_worker.js` (same pattern as
-    `/b/<code>` fetch to Worker). Prefer the `_worker.js` pattern to keep the
-    app shell and the 220 KiB budget; add a small Worker endpoint such as
-    `GET /v1/public/meta?path=/books/...` used only by `_worker.js`.
-  - `_worker.js` extends `shareCodeOf`-style handling to `/authors/<slug>` and
-    `/books/<slug>` with the same security headers as `/b/<code>`.
-  - CSP in `apps/desktop/public/_headers`: no new external hosts for these
-    pages unless cover hosting moves.
-- **Pages content:** author page with pen-name list, bio, link and book list;
-  work page with description, author, series (P1.5 if included), licence
-  statement, sample reader, price/buy/add actions, reviews (P3).
-- **Tests:** meta injection escapes HTML; hidden author returns 404 meta;
-  public functions expose only approved listings; page tests for author/book
-  pages and sign-in redirect for buy/add.
+- **P2.1 Live ledger posting:** wire `pagefold_purchase_paid`, refunds,
+  disputes (`charge.dispute.closed` webhook added), fee adjustments into the
+  P0 ledger functions with Stripe event idempotency; admin live refund must
+  call Stripe and refuse when Stripe is unset; never edit ledger rows.
+- **P2.2 Simulated environment** (`0033_simulated_payments.sql`): `environment`
+  on purchases and partial unique indexes per environment; `PAYMENTS_MODE`
+  (`live|simulated`, unset keeps today's behaviour); `/v1/sim/checkout/...`,
+  complete, refund, summary only in simulated mode; persistent "Simulated — no
+  real money" label; live sums exclude simulated rows. Never on by default.
+- **P2.3 Statements, earnings and payouts** (`0034_statements_payouts.sql`):
+  `pagefold_statements` closed month snapshots (immutable after close),
+  payout ledger entries; `GET /v1/publisher/earnings`,
+  `/earnings/transactions`, `/statements`, admin `POST
+  /v1/admin/statements/close`, upgraded `POST /v1/admin/payouts` (manual, live
+  only, no amount above payable balance). Studio Sales section; admin ledger
+  view. Real Stripe Connect behind a provider interface, not built until
+  approved.
+- **Tests:** 10.00 example (gross 1000, processing 40, net 960, 480/480),
+  odd penny rule, duplicate webhook idempotency, refund reversal, dispute
+  hold/close, statement immutability, payout cap, environment separation,
+  simulated checkout never calls Stripe.
+- **Dependencies:** P0 ledger/entitlements, P1 pricing. **External:** Stripe
+  Connect platform approval + author KYC; simulated mode replaces unapproved
+  paths. **Legal:** VAT/seller of record, 14-day withdrawal consent at
+  checkout, refunds, DAC7/1099, ledger retention after erasure, simulated
+  disclosure. Blockers: Connect approval, tax/legal advice.
 
-### P1.5 Series and collections (author side)
-- **Tables/migrations:** `0030_series_collections.sql`
-  - `pagefold_series`: `id`, `author_id`, `slug` per author, `title`,
-    `description`, `status`; `pagefold_series_items`: `series_id`, `work_id`,
-    `position`, unique `(series_id, work_id)`.
-  - Public curated collections (`pagefold_reading_lists`) are built in P4/P5;
-    in P1 only author-created series and a reader-facing series field on work
-    pages. Existing personal shelf folders in `pagefold_collections` stay as
-    they are and are not reused for public lists.
-- **Routes:** `GET/POST/PUT/DELETE /v1/author/series`, `GET /v1/series/:slug`.
-- **Pages:** series manager in studio; series list on work and author pages.
-- **Tests:** author isolation, ordering, publish visibility rules.
+## 6. Slice P3 — Reader ecosystem
 
-### P1.6 Author Studio
-- **Build:** `apps/desktop/studio.html` + `src/studio/` modules (not another
-  1,713-line file). Sections: Overview, Books (drafts, pending, approved,
-  unpublished, removed), Book editor (metadata, cover, file, pricing, sample),
-  Sales (placeholder in P1, live in P2), Stats (existing dashboard numbers),
-  Reviews (P3), Settings (author profile, pen names, licence & consent history,
-  export data, removal requests, account link). Every section has loading,
-  empty, error and retry states like the rest of the site. `locales/en.json`
-  and `site.json` strings.
-- **Navigation:** for publisher/admin accounts the rail shows Studio instead
-  of the old hidden Publisher link; `publisher.html` remains as the public
-  "Publish on Lumcroft" page and as the admin review/purchase/payout page for
-  now. Add a Studio link from the old page.
-- **Desktop app:** none in P1; the Tauri build stays the reader. Studio is
-  web-only until Tauri packaging of studio pages is separately approved.
-- **Tests:** page tests under `apps/desktop/tests/` for studio render states,
-  form validation, role gate; existing `publisher-main` tests stay green.
+- **Entitlements UI and export:** owned library view, `GET /v1/me/entitlements`
+  used by Library, reader export of highlights/notes.
+- **Public reviews** (`0035_reviews.sql`): `pagefold_reviews` (one per user per
+  work, stars, title, body, status, verified purchase from live entitlement),
+  `pagefold_review_reports`, `pagefold_review_replies`; public read functions
+  with public display names; routes `/v1/reviews/books/:bookId`, own
+  CRUD, report, author reply, admin moderation. Public aggregates stop using
+  private `pagefold_ratings`.
+- **Granular sync** (`0036_reader_sync.sql`): single-row functions for
+  position/highlight/note/book updates via `/v1/reader/...` additive to
+  `/v1/shelf`; stale whole-doc save protection; desktop/terminal unchanged.
+- **Rich public book page:** `/books/<slug>` with licence line, author, series,
+  sample, reviews, buy/add; `/b/<code>` keeps working.
+- **Tests:** verified badge, one review per user, hidden review absent from
+  public list, report limits, RLS, concurrent progress writes, shelf
+  compatibility regression, page tests.
+- **Dependencies:** P0, P1, P2. **External:** none. **Legal:** UGC moderation,
+  public name choice, GDPR export/erasure of reviews, age 13+.
 
-**P1 dependencies:** P0 (author identity, works/editions, consent). P1.4
-entitlements etc (unchanged).
+## 7. Slice P4 — Discovery and AI
 
+- **Discovery** (`0037_discovery.sql`): Postgres full-text + trigram index on
+  works; `pagefold_reading_lists` + items (editorial lists labelled); routes
+  `GET /v1/discover/search`, `/v1/discover/home`, `/v1/reading-lists/:slug`;
+  ranking rule published: relevance first, new independent authors get fair
+  rotation, top-rated needs minimum verified reviews, no paid placement.
+  Discover page, filters, pagination, series/author pages.
+- **Reading AI with citations** (`0038_ai_citations.sql`): `POST /v1/ai`
+  extended task or `/v1/ai/ask`; only selected passages + question leave the
+  client, never a whole book; server validates returned quotes/citations
+  against sent passage ranges (chapter/block/char); cache keyed by edition +
+  passage hash; locked books refused; panel shows citation jumps.
+- **Tests:** search fairness invariants, hidden books excluded, payload spy
+  shows only passage text, invented citation dropped, locked book refused,
+  cache key changes, existing AI tests green.
+- **Dependencies:** P1, P3. **External:** none new (AI proxy exists).
+  **Legal:** AI provider disclosure, no long copyrighted reproductions,
+  ranked discovery explanation.
+
+## 8. Slice P5 — Community
+
+- `0039_community.sql` (`pagefold_reader_profiles`, `pagefold_follows`,
+  public reading lists ownership), `0040_comments.sql` (`pagefold_comments`,
+  reports, blocks), `0041_author_posts.sql`; routes under `/v1/community/*`;
+  public reader profile, follow, reading lists, comments, report/block,
+  admin moderation queue using `pagefold_admin_audit`; notifications through
+  existing outbox.
+- **Tests:** privacy defaults (lists private until shared), follow/comment
+  rate limits, XSS escaping, block hides content, RLS, audit trail.
+- **Dependencies:** P3, P4. **External:** manual moderation only.
+  **Legal:** DSA/Wikimedia-like notice-and-action and Online Safety Act review
+  before wide comments, community guidelines, data retention, copyright
+  complaints extend to UGC.
+
+## 9. Cross-slice risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Migrations re-run / duplicate prefix | P0.1 version table, unique numbers, single function location, guard tests |
+| Client-supplied text and preview | P0.5 server extraction; approval blocked until `validation_status='passed'` |
+| Base64 files in Postgres | Caps, no bytes in list queries, R2 optional migration |
+| Mutable money | P0 ledger schema append-only; P2 wiring and reversals |
+| DB-only refund | P2 refuses live refund without Stripe transaction |
+| Whole-shelf lost updates | P3 granular functions + stale-save check |
+| Public meta pages and CSP | `_worker.js` pattern, CSP updates, page tests |
+| UGC XSS | `textContent` only, CSP unchanged, page tests |
+| Moderation load | Pre-review paid books, report queue, fast hide, audit |
+| Simulated/live confusion | Separate column/routes, persistent label, tests |
+| Web 220 KiB first-load budget | Separate entries, lazy modules, existing CI check |
+| Docs drift | Update README/worker README/privacy/terms per slice |
+
+## 10. External accounts, approvals and simulation
+
+| Item | External? | If not available |
+| --- | --- | --- |
+| Stripe live Checkout | Already configured | 503 `PAYMENTS_NOT_SET_UP` |
+| Stripe Connect payouts + author KYC | **Yes, approval** | Manual ledger payouts; simulated environment |
+| VAT/seller-of-record and tax advice | **External advice** | Keep current GBP sales; no tax claim; simulator |
+| Cloudflare R2 storage | **Yes, account** | Base64 in Postgres within caps |
+| Malware scanning | **Yes, service** | Structural validation; state gap; manual review |
+| US DMCA agent registration | **Yes, fee/address** | rights@pagefold.app workflow only |
+| Brevo sender domain | Optional existing account | Existing mail path; "off" when unset |
+| Legal review of terms/privacy | **Yes, advice** | Draft texts for approval before publishing |
+
+P0–P5 (except Connect payouts, R2 storage and scanning) can be built and
+tested without new external accounts.
+
+## 11. Blockers and open decisions (owner: Artem)
+
+1. Stripe Connect approval and platform legal entity before real payouts.
+2. Seller of record and VAT before tax-inclusive claims and EU/UK sales changes.
+3. DMCA agent registration (US address, fee).
+4. Malware scanning service choice; structural checks only until then.
+5. R2 decision and bucket policy.
+6. Legal-reviewed withdrawal-right wording and checkout consent.
+7. Public API/MCP free publish must require accepted licence v2.
+8. Live Neon read verification requires `DATABASE_URL` in project secrets.

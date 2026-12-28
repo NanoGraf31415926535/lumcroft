@@ -71,7 +71,7 @@ before(async () => {
     "0007_reading_stats.sql",
     "0008_admin.sql",
     "0009_translate.sql",
-  "0010_chosen_copy.sql",
+    "0010_chosen_copy.sql",
     "0011_book_page.sql",
     "0012_clear_empty_reader_talk.sql",
     "0013_publisher.sql",
@@ -82,7 +82,6 @@ before(async () => {
     "0018_security_hardening.sql",
     "0019_account_erasure_and_cleanup.sql",
     "0022_api_mcp.sql",
-    "0022_device_auth.sql",
     "0023_api_mcp_hardening.sql",
   ]) {
     await pg.exec(await readFile(join(folder, name), "utf8"));

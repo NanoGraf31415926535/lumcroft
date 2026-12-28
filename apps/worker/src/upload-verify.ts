@@ -23,12 +23,24 @@ export interface VerifyMeta {
   language: string;
 }
 
+export interface FileMetadata {
+  title?: string;
+  author?: string;
+  language?: string;
+}
+
 export type EpubResult =
-  | { ok: true; document: Record<string, unknown>; note: string; sampleChapter: string | null }
+  | {
+      ok: true;
+      document: Record<string, unknown>;
+      note: string;
+      sampleChapter: string | null;
+      metadata: FileMetadata;
+    }
   | { ok: false; note: string };
 
 export type PdfResult =
-  | { ok: true; pages: number; note: string }
+  | { ok: true; pages: number; note: string; metadata: FileMetadata }
   | { ok: false; note: string };
 
 interface ZipEntry {
@@ -56,8 +68,10 @@ function normalizePath(raw: string): string | null {
   if (!raw || raw.includes("\0") || raw.includes("\\") || raw.startsWith("/")) return null;
   const parts: string[] = [];
   for (const part of raw.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") return null;
+    if (part === "" || part === "." || part === "..") {
+      if (part === "..") return null;
+      continue;
+    }
     parts.push(part);
   }
   if (parts.length === 0) return null;
@@ -297,6 +311,24 @@ function firstMatch(source: string, pattern: RegExp): string | null {
   return match?.[1] ? decodeEntities(match[1]).replace(/\s+/g, " ").trim() || null : null;
 }
 
+/// Title, author and language carried by the EPUB package document.
+function opfMetadata(xml: string): FileMetadata {
+  const tag = (name: string): string => {
+    const pattern = new RegExp(`<(?:[A-Za-z0-9_-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_-]+:)?${name}\\s*>`, "i");
+    const found = pattern.exec(xml)?.[1];
+    if (!found) return "";
+    return plainText(found).slice(0, 200);
+  };
+  const title = tag("title");
+  const author = tag("creator");
+  const language = tag("language").toLowerCase();
+  const out: FileMetadata = {};
+  if (title) out.title = title;
+  if (author) out.author = author;
+  if (/^[a-z]{2,8}(-[a-z0-9]{2,8}){0,2}$/.test(language)) out.language = language;
+  return out;
+}
+
 export async function extractEpub(bytes: Uint8Array, meta: VerifyMeta): Promise<EpubResult> {
   const directory = readZipDirectory(bytes);
   if (!Array.isArray(directory)) return { ok: false, note: directory.error };
@@ -343,6 +375,7 @@ export async function extractEpub(bytes: Uint8Array, meta: VerifyMeta): Promise<
     return { ok: false, note: "The EPUB has no package document (OPF)." };
   }
   const opf = await readText(byName.get(opfPath)!);
+  const fileMeta = opfMetadata(opf);
   const baseDir = dirOf(opfPath);
 
   const manifest = new Map<string, { path: string | null; mediaType: string }>();
@@ -417,9 +450,9 @@ export async function extractEpub(bytes: Uint8Array, meta: VerifyMeta): Promise<
   const document = {
     schema_version: 2,
     metadata: {
-      title: meta.title,
-      author: meta.author,
-      language: meta.language,
+      title: fileMeta.title ?? meta.title,
+      author: fileMeta.author ?? meta.author,
+      language: fileMeta.language ?? meta.language,
       source: { kind: "path", path: "pagefold:publisher" },
       cover: null,
     },
@@ -430,16 +463,57 @@ export async function extractEpub(bytes: Uint8Array, meta: VerifyMeta): Promise<
     document,
     note: "EPUB structure checked and text extracted on the server.",
     sampleChapter: chapters.find((chapter) => chapter.title)?.title ?? null,
+    metadata: fileMeta,
   };
 }
 
+/// Title and author from the PDF Info dictionary when a simple string is
+/// present. A PDF may carry none; the uploader's values are used then.
+function pdfInfoString(bytes: Uint8Array, key: "Title" | "Author"): string {
+  const text = latin1.decode(bytes);
+  const at = new RegExp(`/${key}\\s*[<(]`).exec(text);
+  if (!at || at.index === undefined) return "";
+  const pattern = new RegExp(`^/${key}\\s*(?:\\(((?:\\\\[\\s\\S]|[^\\\\)])*)\\)|<([0-9A-Fa-f\\s]+)>)`);
+  const match = pattern.exec(text.slice(at.index));
+  if (!match) return "";
+  const literal = match[1];
+  if (literal !== undefined) {
+    const value = literal
+      .replace(/\\([nrtbf()\\])/g, (_, code: string) =>
+        code === "n" ? "\n" : code === "r" ? "\r" : code === "t" ? "\t" : code === "b" ? "\b" : code === "f" ? "\f" : code,
+      )
+      .replace(/\\\r?\n/g, "");
+    return value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  }
+  const hex = (match[2] ?? "").replace(/\s+/g, "");
+  if (!hex) return "";
+  const clean = hex.length % 2 === 0 ? hex : `${hex}0`;
+  const raw = new Uint8Array(clean.length / 2);
+  for (let index = 0; index < raw.length; index += 1) {
+    raw[index] = Number.parseInt(clean.slice(index * 2, index * 2 + 2), 16);
+  }
+  const decoded = raw[0] === 0xfe && raw[1] === 0xff
+    ? new TextDecoder("utf-16be").decode(raw.subarray(2))
+    : textEncoder.decode(raw);
+  return decoded.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+function pdfMetadata(bytes: Uint8Array): FileMetadata {
+  const title = pdfInfoString(bytes, "Title");
+  const author = pdfInfoString(bytes, "Author");
+  const out: FileMetadata = {};
+  if (title) out.title = title;
+  if (author) out.author = author;
+  return out;
+}
+
 export function checkPdf(bytes: Uint8Array): PdfResult {
+  const tail = latin1.decode(bytes.subarray(Math.max(0, bytes.length - 2048)));
   if (bytes.length < 8) return { ok: false, note: "The PDF file is too short or damaged." };
   const head = latin1.decode(bytes.subarray(0, Math.min(bytes.length, 1024)));
   if (!head.includes("%PDF-")) {
     return { ok: false, note: "The file is not a PDF." };
   }
-  const tail = latin1.decode(bytes.subarray(Math.max(0, bytes.length - 2048)));
   if (!tail.includes("%%EOF")) {
     return { ok: false, note: "The PDF is incomplete or damaged." };
   }
@@ -463,5 +537,6 @@ export function checkPdf(bytes: Uint8Array): PdfResult {
     ok: true,
     pages,
     note: "PDF structure checked on the server; text is confirmed at admin review.",
+    metadata: pdfMetadata(bytes),
   };
 }

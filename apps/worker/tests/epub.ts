@@ -9,6 +9,9 @@ export interface TestEpubOptions {
   entries?: { name: string; data: Uint8Array }[];
   spineChapters?: TestChapter[];
   encryptionXml?: string;
+  title?: string;
+  author?: string;
+  language?: string;
 }
 
 function crc32(bytes: Uint8Array): number {
@@ -131,10 +134,14 @@ export function makeEpub(chapters: TestChapter[], options: TestEpubOptions = {})
       ),
     });
   });
+  const meta: string[] = [];
+  if (options.title) meta.push(`<dc:title>${escapeXml(options.title)}</dc:title>`);
+  if (options.author) meta.push(`<dc:creator>${escapeXml(options.author)}</dc:creator>`);
+  if (options.language) meta.push(`<dc:language>${escapeXml(options.language)}</dc:language>`);
   entries.push({
     name: "OEBPS/content.opf",
     data: encoder.encode(
-      `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/><manifest>${items.join("")}</manifest><spine>${refs.join("")}</spine></package>`,
+      `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">${meta.join("")}</metadata><manifest>${items.join("")}</manifest><spine>${refs.join("")}</spine></package>`,
     ),
   });
   for (const extra of options.entries ?? []) entries.push(extra);

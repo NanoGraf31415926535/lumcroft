@@ -6,8 +6,25 @@
 
 import { initLanguage } from "./i18n";
 import { revealPage } from "./page-ready";
+import { signInHref } from "./post-signin";
 import { mountFrame } from "./site/frame";
 import { applyTheme, storedTheme } from "./theme";
+
+interface AuthorUpdate {
+  id: string;
+  body: string;
+  status?: string;
+  created_at?: string;
+}
+
+interface AuthorUpdatesAnswer {
+  author: { slug: string; display_name: string };
+  posts: AuthorUpdate[];
+  followers: number;
+  following: boolean;
+  is_owner: boolean;
+  can_post: boolean;
+}
 
 interface PublicAuthor {
   slug: string;
@@ -246,8 +263,184 @@ async function load(): Promise<void> {
       books = Array.isArray(booksData.books) ? booksData.books : [];
     }
     renderAuthor(authorData.author, books);
+    void loadUpdates(authorData.author);
   } catch {
     renderError("Lumcroft cannot be reached. Check your connection and try again.", () => void load());
+  }
+}
+
+// ---------------------------------------------------------------------------
+// P5 author updates and follows. Public reads work signed out. Posting is
+// offered to the owner, and the Worker plus Postgres decide whether they are
+// an approved author; the page only shows the answer.
+// ---------------------------------------------------------------------------
+
+let signedIn = false;
+
+function updatesMessage(text: string, isError = false): HTMLElement {
+  const line = el("p", isError ? "public-review-note is-error" : "public-review-note", text);
+  line.setAttribute("role", isError ? "alert" : "status");
+  return line;
+}
+
+function paintUpdates(author: PublicAuthor, answer: AuthorUpdatesAnswer): void {
+  const page = document.querySelector<HTMLElement>("#main");
+  if (!page) return;
+  page.querySelector("#updates")?.remove();
+  const section = el("section", "site-section public-updates");
+  section.id = "updates";
+  section.append(el("h2", "site-section-title", "Updates"));
+
+  const followRow = el("div", "public-follow-row");
+  const count = Number(answer.followers ?? 0);
+  followRow.append(
+    el("span", "public-muted", `${String(count)} ${count === 1 ? "follower" : "followers"}`),
+  );
+  if (signedIn && !answer.is_owner) {
+    const followButton = el("button", "site-button quiet", answer.following ? "Unfollow" : "Follow");
+    followButton.type = "button";
+    const followNote = el("div", "public-review-notes");
+    followButton.addEventListener("click", () => {
+      followNote.replaceChildren();
+      const run = async (): Promise<void> => {
+        try {
+          const response = await fetch("/api/v1/community/follows", {
+            method: "POST",
+            credentials: "include",
+            headers: { accept: "application/json", "content-type": "application/json" },
+            body: JSON.stringify({ slug: author.slug, follow: !answer.following }),
+          });
+          const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+          if (!response.ok) {
+            followNote.append(updatesMessage(String(data.error ?? "Your follow could not be saved."), true));
+            return;
+          }
+          void loadUpdates(author);
+        } catch {
+          followNote.append(updatesMessage("Lumcroft cannot be reached. Check your connection and try again.", true));
+        }
+      };
+      void run();
+    });
+    followRow.append(followButton, followNote);
+  } else if (!signedIn && !answer.is_owner) {
+    const signIn = el("a", "", "Sign in to follow this author");
+    signIn.href = signInHref({ next: window.location.pathname });
+    followRow.append(signIn);
+  }
+  section.append(followRow);
+
+  if (answer.is_owner) {
+    if (answer.can_post) {
+      const form = el("form", "public-review-form");
+      form.append(el("h3", "public-review-heading", "Post an update"));
+      const text = el("textarea", "public-review-text");
+      text.rows = 4;
+      text.maxLength = 500;
+      text.placeholder = "A short public update for your readers (up to 500 characters).";
+      text.setAttribute("aria-label", "Update text");
+      const button = el("button", "site-button", "Post update");
+      button.type = "submit";
+      const note = el("div", "public-review-notes");
+      form.append(text, button, note);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        note.replaceChildren();
+        const run = async (): Promise<void> => {
+          try {
+            const response = await fetch("/api/v1/community/authors/updates", {
+              method: "POST",
+              credentials: "include",
+              headers: { accept: "application/json", "content-type": "application/json" },
+              body: JSON.stringify({ body: text.value }),
+            });
+            const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+            if (!response.ok) {
+              if (data.needs_consent === true) {
+                const line = updatesMessage("Accept the community rules before posting an update. ", true);
+                const rules = el("a", "", "Read and accept the rules");
+                rules.href = "/community.html#rules";
+                line.append(rules);
+                note.append(line);
+              } else {
+                note.append(updatesMessage(String(data.error ?? "Your update could not be posted."), true));
+              }
+              return;
+            }
+            void loadUpdates(author);
+          } catch {
+            note.append(updatesMessage("Lumcroft cannot be reached. Check your connection and try again.", true));
+          }
+        };
+        void run();
+      });
+      section.append(form);
+    } else {
+      section.append(updatesMessage("Only approved authors can post updates. Updates appear once a book is approved."));
+    }
+  }
+
+  const list = el("div", "public-update-list");
+  const posts = Array.isArray(answer.posts) ? answer.posts : [];
+  if (posts.length === 0) {
+    list.append(el("p", "site-section-line", "No updates yet."));
+  }
+  for (const post of posts) {
+    const item = el("article", "public-update");
+    item.append(el("p", "public-update-body", post.body));
+    const actions = el("div", "public-review-actions");
+    if (post.status && post.status !== "visible") {
+      actions.append(el("span", "public-muted", `Hidden by a moderator (${post.status}).`));
+    }
+    if (answer.is_owner) {
+      const remove = el("button", "site-button quiet", "Delete");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        const run = async (): Promise<void> => {
+          try {
+            const response = await fetch(`/api/v1/community/authors/updates/${encodeURIComponent(post.id)}`, {
+              method: "DELETE",
+              credentials: "include",
+              headers: { accept: "application/json" },
+            });
+            if (response.ok) void loadUpdates(author);
+          } catch {
+            // Keep the list as it was when the network fails.
+          }
+        };
+        void run();
+      });
+      actions.append(remove);
+    } else if (post.status === undefined || post.status === "visible") {
+      const report = el("a", "public-review-report-link", "Report this update");
+      report.href = `/report.html?${new URLSearchParams({ type: "author_update", id: post.id }).toString()}#report`;
+      actions.append(report);
+    }
+    item.append(actions);
+    list.append(item);
+  }
+  section.append(list);
+  const works = page.querySelector(".public-works");
+  if (works) page.insertBefore(section, works);
+  else page.append(section);
+}
+
+async function loadUpdates(author: PublicAuthor): Promise<void> {
+  try {
+    const [updatesResponse, meResponse] = await Promise.all([
+      fetch(`/api/v1/community/authors/${encodeURIComponent(author.slug)}/updates`, {
+        credentials: "include",
+        cache: "no-store",
+        headers: { accept: "application/json" },
+      }),
+      fetch("/api/v1/auth/me", { credentials: "include", cache: "no-store", headers: { accept: "application/json" } }),
+    ]);
+    signedIn = meResponse.ok;
+    if (!updatesResponse.ok) return;
+    const data = (await updatesResponse.json()) as { updates?: AuthorUpdatesAnswer };
+    if (data.updates) paintUpdates(author, data.updates);
+  } catch {
+    // The author page keeps its profile and books even when updates fail.
   }
 }
 

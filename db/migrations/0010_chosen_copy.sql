@@ -50,7 +50,7 @@ as $$
         'size', 18,
         'line_height', 1.5,
         'margin', 1,
-        'layout', 'single',
+        'layout', 'spread',
         'extra', '{}'::jsonb
     )
 $$;

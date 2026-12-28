@@ -483,17 +483,20 @@ $$;
 
 
 create or replace function pagefold_purchase_has(p_book_id text) returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 as $$
-    select exists (
+begin
+    return exists (
         select 1 from pagefold_purchases p
         where p.book_id = p_book_id
           and p.buyer_id = auth.user_id()
           and p.status = 'paid'
-    )
+          and p.environment = 'live'
+    );
+end
 $$;
 
 create or replace function pagefold_purchase_by_session(p_session_id text) returns jsonb
@@ -733,11 +736,11 @@ begin
                 ), 0),
                 'copies_bought', coalesce((
                     select count(*)::int from pagefold_purchases pu
-                    where pu.book_id = b.id and pu.status = 'paid'
+                    where pu.book_id = b.id and pu.status = 'paid' and pu.environment = 'live'
                 ), 0),
                 'revenue_pence', coalesce((
                     select sum(pu.amount_pence)::int from pagefold_purchases pu
-                    where pu.book_id = b.id and pu.status = 'paid'
+                    where pu.book_id = b.id and pu.status = 'paid' and pu.environment = 'live'
                 ), 0),
                 'readers_finished', coalesce((
                     select count(*)::int
@@ -863,6 +866,7 @@ begin
         from pagefold_purchases p
         where to_char(coalesce(p.paid_at, p.created_at) at time zone 'UTC', 'YYYY-MM') = v_month
           and p.status in ('paid', 'refunded', 'disputed')
+          and p.environment = 'live'
           and (target is null or p.publisher_id = target)
         group by p.publisher_id
     ),
@@ -968,7 +972,7 @@ begin
         into v_purchases
         from (
             select * from pagefold_purchases
-            where status <> 'pending'
+            where status <> 'pending' and environment = 'live'
             order by created_at desc
             limit 200
         ) p
@@ -994,6 +998,7 @@ begin
             round(coalesce(sum(p.amount_pence - p.stripe_fee_pence - case when p.status in ('refunded', 'disputed') then p.amount_pence else 0 end), 0)::numeric * 0.5)::int as publisher_share_pence
         from pagefold_purchases p
         where p.status in ('paid', 'refunded', 'disputed')
+          and p.environment = 'live'
           and (target is null or p.publisher_id = target)
           and to_char(coalesce(p.paid_at, p.created_at) at time zone 'UTC', 'YYYY-MM') >= to_char((to_date(v_month || '-01', 'YYYY-MM-DD') - interval '5 months')::date, 'YYYY-MM')
           and to_char(coalesce(p.paid_at, p.created_at) at time zone 'UTC', 'YYYY-MM') <= v_month

@@ -399,10 +399,12 @@ function settingsColumn(
 ): Record<string, unknown> {
   return {
     theme: settings.theme ?? "light",
-    font: settings.font,
+    // The flat columns follow the Rust shelf contract: font is the family
+    // (serif, sans, mono), and margin is page_margin / 40, clamped to 0..4.
+    font: settings.font_family,
     size: settings.font_size,
     line_height: settings.line_height,
-    margin: 1,
+    margin: Math.min(4, Math.max(0, settings.page_margin / 40)),
     layout: settings.spread ? "spread" : "single",
     extra: {
       pagefold_web_settings: JSON.stringify(settings),
@@ -513,20 +515,31 @@ function fromDocument(document: ShelfDocument): WebShelf {
   // The flat columns are what a desktop shelf writes. Read them first, so a
   // shelf with no packed reading page still keeps its theme and type.
   const flat: Partial<Settings> = {};
-  if (
-    typeof columns.theme === "string" &&
-    ["light", "sepia", "dark", "black"].includes(columns.theme)
-  ) {
-    flat.theme = columns.theme as Settings["theme"];
+  if (typeof columns.theme === "string") {
+    const themeName =
+      columns.theme === "paper" ? "light" : columns.theme;
+    if (["light", "sepia", "dark", "black"].includes(themeName)) {
+      flat.theme = themeName as Settings["theme"];
+    }
   }
   if (typeof columns.font === "string" && columns.font) {
-    flat.font = columns.font;
+    if (["serif", "sans", "mono", "slab"].includes(columns.font)) {
+      // A desktop shelf stores the font family, not the face id. An empty face
+      // id lets faceOf pick the face of that family.
+      flat.font_family = columns.font === "slab" ? "serif" : (columns.font as Settings["font_family"]);
+      flat.font = "";
+    } else {
+      flat.font = columns.font;
+    }
   }
   if (typeof columns.size === "number" && Number.isFinite(columns.size)) {
     flat.font_size = columns.size;
   }
   if (typeof columns.line_height === "number" && Number.isFinite(columns.line_height)) {
     flat.line_height = columns.line_height;
+  }
+  if (typeof columns.margin === "number" && Number.isFinite(columns.margin)) {
+    flat.page_margin = Math.min(160, Math.max(0, Math.round(columns.margin * 40)));
   }
   if (typeof columns.layout === "string") {
     flat.spread = columns.layout === "spread";

@@ -1806,7 +1806,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lumcroft-account"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "keyring",
  "reqwest",
@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-app"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "lumcroft-core",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-catalog"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "reqwest",
  "roxmltree",
@@ -1840,7 +1840,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-cli"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "clap",
  "crossterm",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "ego-tree",
@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-shelf"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "lumcroft-core",
  "reqwest",
@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-store"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-wasm"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "lumcroft-core",
  "serde_json",
@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "lumcroft-web"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "ego-tree",

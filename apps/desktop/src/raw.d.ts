@@ -1,9 +1,14 @@
-declare module "*?raw" {
-  const content: string;
-  export default content;
+declare module "*.wasm?url" {
+  const url: string;
+  export default url;
 }
 
-declare module "*?url" {
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}
+
+declare module "*.css" {
   const url: string;
   export default url;
 }

@@ -29,6 +29,7 @@ import { handleMcp, mcpCorsOrigins } from "./mcp.ts";
 import { dispatchNotificationEmails, handleNotifications } from "./notifications.ts";
 import { handlePublicApi } from "./public-api.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
+import { handleReader } from "./reader.ts";
 import type { PublisherEnv } from "./publisher.ts";
 import { handlePublicSeries, handlePublicWork, handleStudio } from "./studio.ts";
 import { handleRevenue } from "./revenue.ts";
@@ -217,6 +218,12 @@ async function routeApi(
     const revenue = await handleRevenue(request, path, env, db, owner, cors);
     if (revenue) {
       return revenue;
+    }
+    // P3 reader routes: the live owned library, progress, highlights, notes,
+    // collections and admin gifts.
+    const reader = await handleReader(request, path, db, owner, cors);
+    if (reader) {
+      return reader;
     }
     // Author Studio routes: overview, pricing, discounts, export, removal
     // and series. Roles and ownership are read from Postgres.

@@ -19,6 +19,44 @@ function integerParam(value: string | null, fallback: number): number {
   return Number.isFinite(number) ? Math.trunc(number) : Number.NaN;
 }
 
+/// Merge live community review ratings over the older shelf rating aggregate
+/// for the books in one discovery answer. A book with no visible review keeps
+/// its existing numbers, so the store shows review ratings as soon as a book
+/// has one and the P4 numbers stay unchanged for books without reviews.
+async function withCommunityRatings(
+  db: Db,
+  answer: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  let ratings: Record<string, { average_rating?: number; rating_count?: number }> = {};
+  try {
+    const rows = await db.run(null, [{ text: "select pagefold_community_rating_map() as ratings" }]);
+    const held = parseRow(rows, 0, "ratings");
+    if (held && typeof held === "object" && !Array.isArray(held)) {
+      ratings = held as Record<string, { average_rating?: number; rating_count?: number }>;
+    }
+  } catch {
+    return answer;
+  }
+  const apply = (book: unknown): void => {
+    if (!book || typeof book !== "object" || Array.isArray(book)) return;
+    const row = book as Record<string, unknown>;
+    const id = typeof row.id === "string" ? row.id : "";
+    const found = id ? ratings[id] : undefined;
+    if (found && typeof found.rating_count === "number" && found.rating_count > 0) {
+      row.average_rating = found.average_rating ?? 0;
+      row.rating_count = found.rating_count;
+    }
+  };
+  if (Array.isArray(answer.books)) answer.books.forEach(apply);
+  if (answer.book) apply(answer.book);
+  if (answer.sections && typeof answer.sections === "object" && !Array.isArray(answer.sections)) {
+    for (const list of Object.values(answer.sections as Record<string, unknown>)) {
+      if (Array.isArray(list)) list.forEach(apply);
+    }
+  }
+  return answer;
+}
+
 /// Handle `/v1/discover/*`. Returns null when the address is another route.
 export async function handleDiscover(
   request: Request,
@@ -60,13 +98,13 @@ export async function handleDiscover(
         },
       ]);
       const answer = (parseRow(rows, 0, "result") as Record<string, unknown> | null) ?? {};
-      return json(200, answer, cors);
+      return json(200, await withCommunityRatings(db, answer), cors);
     }
 
     if (path === "/v1/discover/home") {
       const rows = await db.run(null, [{ text: "select pagefold_discover_home() as result" }]);
       const answer = (parseRow(rows, 0, "result") as Record<string, unknown> | null) ?? {};
-      return json(200, answer, cors);
+      return json(200, await withCommunityRatings(db, answer), cors);
     }
 
     const bookMatch = /^\/v1\/discover\/books\/([^/]+)$/.exec(path);
@@ -85,7 +123,7 @@ export async function handleDiscover(
       if (!book) {
         return json(404, { error: "This book is not in the store." }, cors);
       }
-      return json(200, { book }, cors);
+      return json(200, await withCommunityRatings(db, { book }), cors);
     }
 
     return json(404, { error: "There is no such discovery address." }, cors);

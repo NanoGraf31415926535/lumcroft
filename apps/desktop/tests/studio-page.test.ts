@@ -31,13 +31,16 @@ test("Author Studio is a built web page with its own entry and stylesheet", () =
   assert.match(read("src/shell.ts"), /\/studio\.html/);
 });
 
-test("Studio sections cover overview, books, sales placeholder, stats, reviews placeholder and settings", () => {
+test("Studio sections cover overview, books, sales, stats, reviews placeholder and settings", () => {
   const source = studioSources();
   for (const label of ["Overview", "Books", "Sales", "Stats", "Reviews", "Settings"]) {
     assert.ok(source.includes(label), `Studio has the ${label} section`);
   }
   assert.match(source, /Author Studio/);
-  assert.match(source, /Earnings are not shown yet/);
+  assert.match(source, /getEarnings\(\)/);
+  assert.match(source, /No paid sales yet/);
+  assert.match(source, /Simulation — no real money/);
+  assert.match(source, /Stripe Connect/);
   assert.match(source, /No review tools yet/);
   assert.match(source, /Public author page/);
   assert.match(source, /Pen names/);
@@ -102,6 +105,33 @@ test("Studio uses textContent and the app's styling, with no native dialogs or c
   assert.match(css, /var\(--/);
   assert.match(css, /@media \(max-width: 760px\)/);
   assert.match(read("studio.html"), /href="\/src\/leather\.css"/);
+});
+
+test("Studio calls the P2 earnings, transactions, statements and simulation routes", () => {
+  const source = studioSources();
+  for (const route of [
+    "/v1/publisher/earnings",
+    "/v1/publisher/earnings/transactions",
+    "/v1/publisher/statements",
+    "/v1/sim/summary",
+  ]) {
+    assert.ok(source.includes(route), `Studio calls ${route}`);
+  }
+  assert.match(source, /pending_pence/);
+  assert.match(source, /author_share_pence/);
+  assert.match(source, /provider_reference/);
+});
+
+test("Publisher page header and public Publish page get an Author Studio button", () => {
+  const html = read("publisher.html");
+  assert.match(html, /src="\/src\/studio-links\.ts"/);
+  const links = read("src/studio-links.ts");
+  assert.match(links, /\/studio\.html/);
+  assert.match(links, /Author Studio/);
+  assert.match(links, /\.publisher-public \.hero-actions/);
+  assert.match(links, /\.pub-controls/);
+  assert.match(links, /MutationObserver/);
+  assert.doesNotMatch(links, /\.innerHTML\b/);
 });
 
 test("Studio page shows loading, empty, error and retry states", () => {

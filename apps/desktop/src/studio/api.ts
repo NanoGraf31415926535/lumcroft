@@ -403,3 +403,116 @@ export async function saveSeries(payload: {
 export async function deleteSeries(id: string): Promise<void> {
   await request(`/v1/author/series/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+export interface EarningsTotals {
+  sales_count: number;
+  gross_pence: number;
+  processing_pence: number;
+  refunds_pence: number;
+  net_pence: number;
+  author_share_pence: number;
+  platform_share_pence: number;
+  paid_pence: number;
+  pending_pence: number;
+}
+
+export interface BookEarnings {
+  book_id: string;
+  title: string;
+  sales_count: number;
+  gross_pence: number;
+  processing_pence: number;
+  refunds_pence: number;
+  net_pence: number;
+  author_share_pence: number;
+  platform_share_pence: number;
+}
+
+export interface MonthEarnings {
+  month: string;
+  sales_count: number;
+  gross_pence: number;
+  processing_pence: number;
+  refunds_pence: number;
+  net_pence: number;
+  author_share_pence: number;
+  paid_pence: number;
+}
+
+export interface EarningsTransaction {
+  id: string;
+  kind: string;
+  status: string;
+  environment: string;
+  simulated: boolean;
+  provider_reference: string | null;
+  purchase_id: string | null;
+  book_id: string | null;
+  book_title: string;
+  currency: string;
+  gross_pence: number;
+  processing_pence: number;
+  refund_pence: number;
+  net_pence: number;
+  author_share_pence: number;
+  platform_share_pence: number;
+  memo: string;
+  created_at: string;
+}
+
+export interface Statement {
+  id: string;
+  publisher_id: string;
+  environment: string;
+  simulated: boolean;
+  month: string;
+  currency: string;
+  sales_count: number;
+  gross_pence: number;
+  processing_pence: number;
+  refunds_pence: number;
+  net_pence: number;
+  author_share_pence: number;
+  platform_share_pence: number;
+  closed_at: string;
+  closed_by: string | null;
+}
+
+export interface PublisherEarnings {
+  environment: "live";
+  simulated: false;
+  currency: string;
+  totals: EarningsTotals;
+  books: BookEarnings[];
+  months: MonthEarnings[];
+  payout_note: string;
+  payout_blocker: string;
+  simulated_mode: boolean;
+  label: string;
+}
+
+export interface SimSummary {
+  environment: "simulated";
+  simulated: true;
+  label: string;
+  totals: EarningsTotals;
+  books: BookEarnings[];
+}
+
+export async function getEarnings(): Promise<PublisherEarnings> {
+  return await request<PublisherEarnings>("/v1/publisher/earnings");
+}
+
+export async function getEarningsTransactions(): Promise<{ environment: string; simulated: boolean; transactions: EarningsTransaction[] }> {
+  return await request<{ environment: string; simulated: boolean; transactions: EarningsTransaction[] }>(
+    "/v1/publisher/earnings/transactions",
+  );
+}
+
+export async function getStatements(): Promise<{ statements: Statement[] }> {
+  return await request<{ statements: Statement[] }>("/v1/publisher/statements");
+}
+
+export async function getSimSummary(): Promise<SimSummary> {
+  return await request<SimSummary>("/v1/sim/summary");
+}

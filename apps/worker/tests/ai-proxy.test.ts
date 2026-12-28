@@ -194,19 +194,28 @@ test("the AI proxy rejects an unknown origin and keeps the site origin working",
   }
 });
 
-test("the portfolio origin may call without the shared secret, while other origins still need it", async () => {
+test("a spoofed portfolio origin without the shared secret gets 401", async () => {
   const store = makeStore();
   const { env } = makeEnv(store);
   const { calls } = groqStub();
   try {
-    const portfolio = await proxyWorker.fetch(
+    const spoofed = await proxyWorker.fetch(
       proxyRequest({ origin: PORTFOLIO_ORIGIN }),
       env,
     );
-    assert.equal(portfolio.status, 200);
-    assert.equal(portfolio.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
-    assert.equal(portfolio.headers.get("x-ai-provider"), "groq");
-    assert.equal(((await portfolio.json()) as { text: string }).text, "One answer.");
+    assert.equal(spoofed.status, 401, "Origin is client controlled and never replaces the secret");
+    assert.equal(spoofed.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
+    assert.equal(calls.length, 0, "a rejected caller never reaches the model");
+    assert.equal(store.map.size, 0, "a rejected caller never reaches the limiter");
+
+    const portfolioWithSecret = await proxyWorker.fetch(
+      proxyRequest({ origin: PORTFOLIO_ORIGIN, authorization: `Bearer ${proxySecret}` }),
+      env,
+    );
+    assert.equal(portfolioWithSecret.status, 200);
+    assert.equal(portfolioWithSecret.headers.get("access-control-allow-origin"), PORTFOLIO_ORIGIN);
+    assert.equal(portfolioWithSecret.headers.get("x-ai-provider"), "groq");
+    assert.equal(((await portfolioWithSecret.json()) as { text: string }).text, "One answer.");
     assert.equal(calls.length, 1);
 
     const lumcroftNoKey = await proxyWorker.fetch(
@@ -248,7 +257,7 @@ test("the portfolio origin gets a CORS preflight without a secret", async () => 
   assert.equal(response.headers.get("access-control-expose-headers"), "x-ai-provider");
 });
 
-test("the portfolio origin keeps the per-IP limit and Workers AI fallback without a secret", async () => {
+test("the portfolio origin keeps the per-IP limit and Workers AI fallback with the secret", async () => {
   const store = makeStore();
   const ai = aiStub("Portfolio fallback.");
   const { env } = makeEnv(
@@ -266,6 +275,7 @@ test("the portfolio origin keeps the per-IP limit and Workers AI fallback withou
       proxyWorker.fetch(
         proxyRequest({
           origin: PORTFOLIO_ORIGIN,
+          authorization: `Bearer ${proxySecret}`,
           "x-pagefold-client-ip": "ip:198.51.100.9",
         }),
         env,

@@ -215,8 +215,9 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }
-    const fromPortfolio = origin === PORTFOLIO_ORIGIN;
-    if (!fromPortfolio && !(await authorized(request, env))) {
+    // The shared secret is required for every model call. The Origin header is
+    // set by the caller, so it never replaces the secret; it only decides CORS.
+    if (!(await authorized(request, env))) {
       return json(401, { error: "Unauthorized." }, cors);
     }
     if (request.method !== "POST") {

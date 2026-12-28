@@ -46,6 +46,30 @@ export async function publicLimit(
 }
 
 export const TERMS_VERSION = "2026-12-16";
+// Distribution licence, version 2. Author Studio shows this plain wording
+// before an author accepts it, and acceptance is stored once per version.
+export const LICENCE_VERSION = "2026-12-28";
+export const LICENCE_SENTENCE = "You keep the copyright in your book. You give Lumcroft a limited, non-exclusive licence to store, show, sell and deliver your book in the store while you list it. You can publish the book elsewhere at any time. Basic publishing is free.";
+export const LICENCE_POINTS = [
+  "Your rights stay with you. You keep the copyright in your book.",
+  "You give Lumcroft a limited, non-exclusive licence to store, show, sell and deliver the book in the Lumcroft store while you list it.",
+  "The licence is non-exclusive. You can publish the same book elsewhere, in any form, at any time.",
+  "Basic publishing is free. Paid books share net revenue 50/50 as the publisher terms describe. Real payouts depend on a payment provider that can pay you.",
+  "You can unpublish the book, export the book and its metadata, and ask for it to be removed. Buyers who paid keep access to what they bought.",
+  "Lumcroft can hold or remove a book for rights, safety or abuse problems.",
+];
+export const LICENCE_TEXT = [
+  "Lumcroft distribution licence, version 2 (28 December 2026)",
+  "",
+  "1. Your rights stay with you. You keep the copyright in your book.",
+  "2. You give Lumcroft a limited, non-exclusive licence to store, show, sell and deliver your book in the Lumcroft store while you list it. This licence is only for running the Lumcroft store.",
+  "3. The licence is non-exclusive. You can publish the same book elsewhere, in any form, at any time.",
+  "4. Basic publishing is free. For a paid book, Lumcroft and you split net revenue 50/50 as the publisher terms describe. Real payouts depend on a payment provider that can pay you.",
+  "5. You can unpublish your book, export your book and its metadata, and ask for it to be removed. Buyers who paid keep access to what they bought.",
+  "6. Lumcroft can hold or remove a book for rights, safety or abuse problems.",
+  "",
+  "This is a plain summary of the distribution terms. It is not legal advice and does not replace the full terms.",
+].join("\n");
 export const TERMS_SENTENCE =
   "By publishing on Lumcroft you confirm that you own the book or control the rights to sell it. You allow Lumcroft to sell the book and deliver it to buyers. Lumcroft and the publisher split net revenue 50/50 each month. Lumcroft may remove a book or hold it from the store for rights or abuse problems.";
 export const TERMS_POINTS = [
@@ -69,7 +93,7 @@ export const BOOK_META_COLUMNS = `id, publisher_id, title, author, description, 
   price_pence, feedback_consent_reddit, status, reject_reason,
   stripe_product_id, stripe_price_id, share_code, submitted_at, reviewed_at, published_at,
   unpublished_at, created_at, updated_at, cover_data is not null as has_cover,
-  validation_status, validation_note, extracted_at, sample_percent, sample_mode, sample_chapter`;
+  validation_status, validation_note, extracted_at, sample_type, sample_percent, sample_mode, sample_chapter`;
 
 export function json(status: number, body: unknown, cors: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -123,6 +147,10 @@ export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
   const copy = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(copy).set(bytes);
   return hexOf(await crypto.subtle.digest("SHA-256", copy));
+}
+
+export async function sha256Text(value: string): Promise<string> {
+  return sha256HexBytes(new TextEncoder().encode(value));
 }
 
 export function base64Size(value: string): number {
@@ -373,8 +401,13 @@ export function truncateStyled(value: unknown, maxWords: number): { value: unkno
 }
 
 /// A small free preview: about 10% of the text, never more than half of it.
-export function buildPreview(document: Record<string, unknown>, totalWords: number): Record<string, unknown> {
-  const target = Math.max(1, Math.min(Math.ceil(totalWords * 0.1), Math.max(1, Math.floor(totalWords * 0.5))));
+export function buildPreview(
+  document: Record<string, unknown>,
+  totalWords: number,
+  percent = 10,
+): Record<string, unknown> {
+  const share = Math.max(1, Math.min(50, Math.round(percent))) / 100;
+  const target = Math.max(1, Math.min(Math.ceil(totalWords * share), Math.max(1, Math.floor(totalWords * 0.5))));
   const sourceChapters = Array.isArray(document.chapters)
     ? (document.chapters as { title: string | null; blocks: unknown[] }[])
     : [];
@@ -430,6 +463,63 @@ export function buildPreview(document: Record<string, unknown>, totalWords: numb
   };
 }
 
+export interface SampleChoice {
+  sample_type: "none" | "percent" | "first_chapter";
+  sample_percent: number;
+}
+
+/// Read the sample choice from a request. Old callers send none and get the
+/// default short sample of 10 percent.
+export function parseSample(body: Record<string, unknown>): SampleChoice | { error: string } {
+  const rawType = typeof body.sample_type === "string" ? body.sample_type.trim().toLowerCase() : "";
+  const sampleType = rawType === "" ? "percent" : rawType;
+  if (sampleType !== "none" && sampleType !== "percent" && sampleType !== "first_chapter") {
+    return { error: "Choose no sample, a short sample or the first chapter free." };
+  }
+  let percent = 10;
+  if (body.sample_percent !== undefined && body.sample_percent !== null && body.sample_percent !== "") {
+    const value = typeof body.sample_percent === "number" ? body.sample_percent : Number(body.sample_percent);
+    if (!Number.isInteger(value)) {
+      return { error: "Give the sample length as a whole percent." };
+    }
+    percent = value;
+  }
+  if (sampleType === "percent" && (percent < 1 || percent > 50)) {
+    return { error: "A short sample must be between 1 and 50 percent of the book." };
+  }
+  return { sample_type: sampleType, sample_percent: percent };
+}
+
+/// Build the public preview from the stored book text for one sample choice.
+export function samplePreview(
+  document: Record<string, unknown>,
+  totalWords: number,
+  sampleType: string,
+  percent: number,
+): { preview: Record<string, unknown>; sampleChapter: string | null } {
+  const chapters = Array.isArray(document.chapters)
+    ? (document.chapters as { title: string | null; blocks: unknown[] }[])
+    : [];
+  if (sampleType === "none" || chapters.length === 0) {
+    return { preview: { chapters: [], words: 0, total_words: totalWords, percent: 0 }, sampleChapter: null };
+  }
+  if (sampleType === "first_chapter") {
+    const first = chapters[0]!;
+    const words = countWords([first]);
+    return {
+      preview: {
+        chapters: [first],
+        words,
+        total_words: totalWords,
+        percent: totalWords > 0 ? Math.round((words / totalWords) * 100) : 0,
+      },
+      sampleChapter: first.title ?? null,
+    };
+  }
+  const preview = buildPreview(document, totalWords, percent);
+  return { preview, sampleChapter: chapters[0]?.title ?? null };
+}
+
 export function parsePrice(body: Record<string, unknown>): { pence: number } | { error: string } {
   const isFree = body.is_free === true || body.price_pence === 0 || body.price_pence === "0";
   if (isFree) {
@@ -448,6 +538,9 @@ export function parsePrice(body: Record<string, unknown>): { pence: number } | {
 
 export interface FileInput {
   format: "epub" | "pdf";
+  title: string;
+  author: string;
+  language: string;
   file_name: string;
   file_size: number;
   file_sha256: string;
@@ -457,6 +550,7 @@ export interface FileInput {
   word_count: number;
   validation_status: "pending" | "passed" | "failed";
   validation_note: string;
+  sample_type: "none" | "percent" | "first_chapter";
   sample_percent: number;
   sample_mode: "none" | "server_extract" | "admin_review" | "legacy";
   sample_chapter: string | null;
@@ -500,11 +594,15 @@ export async function parseFileAndDocument(
   // file and ignores body.document completely. A PDF is checked here and its
   // text comes from the browser parser until an admin confirms it, so it stays
   // pending and cannot be approved as verified without that review.
+  const sample = parseSample(body);
+  if ("error" in sample) {
+    return { error: sample.error };
+  }
   let rawDoc: unknown;
   let validationStatus: "pending" | "passed" | "failed";
   let validationNote: string;
-  let sampleMode: "none" | "server_extract" = "none";
-  let sampleChapter: string | null = null;
+  let fileMeta: { title?: string; author?: string; language?: string } = {};
+  let extractedSampleChapter: string | null = null;
   if (format === "epub") {
     const checked = await extractEpub(bytes, meta);
     if (!checked.ok) {
@@ -513,8 +611,8 @@ export async function parseFileAndDocument(
     rawDoc = checked.document;
     validationStatus = "passed";
     validationNote = checked.note;
-    sampleMode = "server_extract";
-    sampleChapter = checked.sampleChapter;
+    fileMeta = checked.metadata;
+    extractedSampleChapter = checked.sampleChapter;
   } else {
     const checked = checkPdf(bytes);
     if (!checked.ok) {
@@ -523,9 +621,15 @@ export async function parseFileAndDocument(
     rawDoc = body.document;
     validationStatus = "pending";
     validationNote = checked.note;
-    sampleMode = "none";
+    fileMeta = checked.metadata;
   }
-  const cleaned = sanitizeDocument(rawDoc, meta);
+  // Title and author come from the file metadata when the file carries them.
+  const effective = {
+    title: fileMeta.title ?? meta.title,
+    author: fileMeta.author ?? meta.author,
+    language: fileMeta.language ?? meta.language,
+  };
+  const cleaned = sanitizeDocument(rawDoc, effective);
   if ("error" in cleaned) {
     return cleaned;
   }
@@ -533,19 +637,29 @@ export async function parseFileAndDocument(
   if (documentJson.length > MAX_DOCUMENT_BYTES) {
     return { error: "The book text is too large to publish here. Choose a smaller book." };
   }
-  const preview = buildPreview(cleaned.document, cleaned.words);
+  const built = samplePreview(cleaned.document, cleaned.words, sample.sample_type, sample.sample_percent);
+  const sampleMode = sample.sample_type === "none"
+    ? "none"
+    : format === "epub"
+      ? "server_extract"
+      : "admin_review";
+  const sampleChapter = built.sampleChapter ?? extractedSampleChapter;
   return {
     format,
+    title: effective.title,
+    author: effective.author,
+    language: effective.language,
     file_name: safeFileName(body.file_name ?? `book.${format}`, format),
     file_size: bytes.byteLength,
     file_sha256: await sha256HexBytes(bytes),
     file_data: rawFile.replace(/\s+/g, ""),
     document_json: documentJson,
-    preview_json: JSON.stringify(preview),
+    preview_json: JSON.stringify(built.preview),
     word_count: cleaned.words,
     validation_status: validationStatus,
     validation_note: validationNote.slice(0, 500),
-    sample_percent: 10,
+    sample_type: sample.sample_type,
+    sample_percent: sample.sample_percent,
     sample_mode: sampleMode,
     sample_chapter: sampleChapter ? sampleChapter.slice(0, 200) : null,
   };

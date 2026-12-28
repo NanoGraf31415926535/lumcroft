@@ -410,6 +410,11 @@ begin
 end
 $$;
 
+drop trigger if exists audit_log_append_only on audit_log;
+create trigger audit_log_append_only
+before update or delete on audit_log
+for each row execute function audit_log_append_only();
+
 create or replace function audit_log_prune(p_before timestamptz)
 returns bigint
 language plpgsql

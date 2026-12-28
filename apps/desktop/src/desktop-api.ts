@@ -29,6 +29,9 @@ import type {
   BookRating,
   Catalog,
   CatalogBook,
+  DiscoverBook,
+  DiscoverHome,
+  DiscoverSearchResult,
   Collection,
   Document,
   FolderBrowse,
@@ -466,8 +469,36 @@ export const desktopApi = {
       },
       storage_sentence: "Local file on this computer",
     })),
-  storeSearch: (query: string, subject: string | null) =>
+  storeSearch: (query: string, subject: string | null, _sort?: string, _tag?: string | null) =>
     call<Catalog>("store_search", { query, subject }, () => demoCatalog(query, subject)),
+  /// P4 discovery is a web service call; the desktop window shows no
+  /// discovery spots until its own store search returns rows.
+  discoverHome: async (): Promise<DiscoverHome> => ({
+    new_releases: [],
+    fresh_voices: [],
+    hidden_gems: [],
+  }),
+  discoverSearch: async (params: {
+    q?: string;
+    sort?: string;
+    category?: string | null;
+    tag?: string | null;
+    free?: boolean;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<DiscoverSearchResult> => ({
+    books: [],
+    total: 0,
+    limit: params.limit ?? 20,
+    offset: params.offset ?? 0,
+    sort: params.sort ?? "relevance",
+    query: params.q ?? "",
+    category: params.category ?? null,
+    tag: params.tag ?? null,
+    free_only: params.free === true,
+    ranking: {},
+  }),
+  discoverBook: async (_id: string): Promise<DiscoverBook | null> => null,
   /// How far a download has come. It answers a function that stops listening.
   onStoreProgress: async (
     handler: (id: string, received: number, total: number | null) => void,

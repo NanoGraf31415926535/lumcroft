@@ -268,3 +268,10 @@ What is not covered:
 - Cloudflare Workers pricing: https://developers.cloudflare.com/workers/platform/pricing/
 - Neon Free plan limits: https://neon.com/faqs/free-plan-limits-and-quotas
 - Neon plans: https://neon.com/docs/introduction/plans
+
+## Publishing ecosystem checklist
+
+New routes, tables and pages follow [the publishing checklist](publishing-checklist.md).
+It lists each P0 route with its limit, RLS rule, erasure rule, export, CSP host,
+proxy check and i18n status, plus the read-only `npm run verify-schema` check
+for live Neon.

@@ -448,7 +448,12 @@ test("MCP tools/list is filtered by scopes and each tool works with its scope", 
     params: { name: "publish_book", arguments: { book_id: freeBook, access: "free" } },
   });
   assert.equal(publishedFree.status, 200);
-  assert.equal(toolResult(publishedFree).status, "live");
+  assert.equal(toolResult(publishedFree).status, "pending_review");
+  const freeReviews = await pg.query<{ count: number }>(
+    "select count(*)::int as count from publish_reviews where book_id = $1 and status = 'pending' and access = 'free'",
+    [freeBook],
+  );
+  assert.equal(freeReviews.rows[0]?.count, 1);
 
   const publishedPaid = await mcpPost(publishKey.full, {
     jsonrpc: "2.0",

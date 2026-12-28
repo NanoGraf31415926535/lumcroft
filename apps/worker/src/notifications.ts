@@ -8,6 +8,7 @@
 
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 import { mailReady, notificationEmail, sendMail } from "./mail.ts";
 import type { MailEnv } from "./mail.ts";
 
@@ -50,7 +51,18 @@ export async function handleNotifications(
       if (request.method !== "POST") {
         return json(405, { error: "The email preference is read with GET and saved with POST." }, cors);
       }
-      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const read = await readTextCapped(request, 8 * 1024, "That request is too large.");
+      let body: Record<string, unknown> | null = null;
+      if (read.ok) {
+        try {
+          const parsed = JSON.parse(read.text) as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            body = parsed as Record<string, unknown>;
+          }
+        } catch {
+          body = null;
+        }
+      }
       if (!body || typeof body.email !== "boolean") {
         return json(400, { error: "Choose whether notification emails are on or off." }, cors);
       }

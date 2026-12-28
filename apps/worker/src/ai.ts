@@ -15,6 +15,7 @@ import { visitorId } from "./client-ip.ts";
 import type { ProxyEnv } from "./client-ip.ts";
 import type { Db } from "./db.ts";
 import type { Query } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 
 /// The AI service, reached as a service binding when the account runs it.
 export interface AiBinding {
@@ -126,6 +127,9 @@ export async function handleAi(
   }
 
   try {
+    // Check the task payload before counting. A request that the model would
+    // never see must not spend the visitor's or the shared daily quota.
+    validateTask(task, body as Record<string, unknown>);
     const verdict = await withinLimit(request, env, open);
     if (!verdict.ok) {
       return json(
@@ -166,16 +170,41 @@ function refusal(error: unknown, cors: Record<string, string>): Response {
   return json(502, { error: "The AI helper did not answer. Try again in a moment." }, cors);
 }
 
+/// Check the fields that the task needs, using the same rules as the answer.
+/// This runs before any quota is counted and before any model is called.
+function validateTask(task: Task, body: Record<string, unknown>): void {
+  if (task === "explain") {
+    selectionOf(body.text);
+    return;
+  }
+  if (task === "translate") {
+    selectionOf(body.text);
+    languageOf(body.language);
+    return;
+  }
+  if (task === "summarise" || task === "recap") {
+    chapterOf(body.text);
+    return;
+  }
+  if (!nameOf(body.query, "")) {
+    throw new AiRefusal(400, "Say a few words about the passage you are looking for.");
+  }
+  if (chaptersOf(body.chapters).length === 0) {
+    throw new AiRefusal(400, "This book has no chapters to look through.");
+  }
+}
+
 /// Read the JSON body of one request, with a size cap.
 async function readBody(request: Request): Promise<unknown> {
-  const stated = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(stated) && stated > 2 * 1024 * 1024) {
-    throw new AiRefusal(413, "That text is too long for the AI helper.");
+  const read = await readTextCapped(
+    request,
+    2 * 1024 * 1024,
+    "That text is too long for the AI helper.",
+  );
+  if (!read.ok) {
+    throw new AiRefusal(413, read.detail);
   }
-  const raw = await request.text();
-  if (raw.length > 2 * 1024 * 1024) {
-    throw new AiRefusal(413, "That text is too long for the AI helper.");
-  }
+  const raw = read.text;
   try {
     const value = JSON.parse(raw) as unknown;
     if (!value || typeof value !== "object" || Array.isArray(value)) {

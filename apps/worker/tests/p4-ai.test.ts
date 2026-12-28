@@ -146,11 +146,11 @@ const PASSAGES = [
 
 async function ask(
   body: unknown,
-  options: { env?: AiAskEnv; owner?: string | null; cors?: Record<string, string> } = {},
+  options: { env?: AiAskEnv; owner?: string | null; cors?: Record<string, string>; ip?: string } = {},
 ): Promise<Response> {
   const request = new Request("https://shelf.test/v1/ai/ask", {
     method: "POST",
-    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" },
+    headers: { "content-type": "application/json", "cf-connecting-ip": options.ip ?? "203.0.113.9" },
     body: JSON.stringify(body),
   });
   // A different path answers null and belongs to another part of the Worker.
@@ -378,4 +378,34 @@ test("P4 AI: a failed provider falls back, and no provider answers honestly", as
   assert.equal(noneBody.configured, false);
   assert.match(noneBody.error, /not set up|No AI provider is configured/);
   assert.equal(calls.length, 0);
+});
+
+test("P4 AI: ask counts in shared Postgres limits, not one isolate map", async () => {
+  reply = () => modelJson("Alice sits by the bank.", [{ passage: 0, quote: "sitting by her sister" }]);
+  const tight = askEnv({
+    AI_ASK_RATE_PER_MINUTE: "2",
+    AI_ASK_RATE_PER_HOUR: "100",
+    AI_ASK_DAILY_CAP: "100",
+  });
+  const ip = "203.0.113.44";
+  assert.equal((await ask({ question: "One?", passages: PASSAGES }, { env: tight, ip })).status, 200);
+  assert.equal((await ask({ question: "Two?", passages: PASSAGES }, { env: tight, ip })).status, 200);
+  const third = await ask({ question: "Three?", passages: PASSAGES }, { env: tight, ip });
+  assert.equal(third.status, 429);
+  assert.equal(calls.length, 2, "the refused ask never reached a provider");
+  const counted = await pg.query<{ total: number }>(
+    "select coalesce(sum(used), 0)::int as total from ai_use where bucket like 'ai_ask:minute:%'",
+  );
+  assert.equal(Number(counted.rows[0]?.total), 2, "the count is kept in the shared table");
+
+  await pg.query("delete from ai_use");
+  const daily = askEnv({
+    AI_ASK_RATE_PER_MINUTE: "100",
+    AI_ASK_RATE_PER_HOUR: "100",
+    AI_ASK_DAILY_CAP: "1",
+  });
+  assert.equal((await ask({ question: "First today?", passages: PASSAGES }, { env: daily })).status, 200);
+  const capped = await ask({ question: "Second today?", passages: PASSAGES }, { env: daily });
+  assert.equal(capped.status, 429);
+  assert.match(((await capped.json()) as { error: string }).error, /limit for today/);
 });

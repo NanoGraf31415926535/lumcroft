@@ -8,6 +8,7 @@
 
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 import { checkPdf, extractEpub } from "./upload-verify.ts";
 import { sessionOwner } from "./auth.ts";
 import { allowDaily, allowVisitor, positive } from "./limits.ts";
@@ -712,17 +713,13 @@ export function parseCover(body: Record<string, unknown>, required: boolean): Co
 }
 
 export async function readObject(request: Request, maxBytes: number): Promise<Record<string, unknown>> {
-  const stated = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(stated) && stated > maxBytes) {
-    throw new BodyError(413, "That upload is too large.");
-  }
-  const raw = await request.text();
-  if (raw.length > maxBytes) {
-    throw new BodyError(413, "That upload is too large.");
+  const read = await readTextCapped(request, maxBytes, "That upload is too large.");
+  if (!read.ok) {
+    throw new BodyError(413, read.detail);
   }
   let value: unknown;
   try {
-    value = JSON.parse(raw);
+    value = JSON.parse(read.text);
   } catch {
     throw new BodyError(400, "That request is not JSON.");
   }

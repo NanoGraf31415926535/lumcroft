@@ -277,14 +277,38 @@ function htmlToBlocks(html: string): unknown[] {
   return blocks;
 }
 
+function wordsInText(value: unknown): number {
+  return typeof value === "string" ? value.split(/\s+/).filter(Boolean).length : 0;
+}
+
 function countWordsIn(blocks: unknown[]): number {
   let words = 0;
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const row = block as Record<string, unknown>;
     const content = row.content as { text?: unknown } | undefined;
-    if (typeof content?.text === "string") {
-      words += content.text.split(/\s+/).filter(Boolean).length;
+    const type = typeof row.type === "string" ? row.type : "";
+    if (type === "list" && Array.isArray(row.items)) {
+      for (const item of row.items) {
+        const text = (item as { text?: unknown } | null)?.text;
+        words += wordsInText(text);
+      }
+    } else if (type === "code") {
+      words += wordsInText(row.text);
+    } else if (type === "table") {
+      const header = Array.isArray(row.header) ? row.header : [];
+      const rows = Array.isArray(row.rows) ? row.rows : [];
+      for (const cell of header) {
+        words += wordsInText((cell as { text?: unknown } | null)?.text);
+      }
+      for (const line of rows) {
+        if (!Array.isArray(line)) continue;
+        for (const cell of line) {
+          words += wordsInText((cell as { text?: unknown } | null)?.text);
+        }
+      }
+    } else {
+      words += wordsInText(content?.text);
     }
   }
   return words;
@@ -469,8 +493,7 @@ export async function extractEpub(bytes: Uint8Array, meta: VerifyMeta): Promise<
 
 /// Title and author from the PDF Info dictionary when a simple string is
 /// present. A PDF may carry none; the uploader's values are used then.
-function pdfInfoString(bytes: Uint8Array, key: "Title" | "Author"): string {
-  const text = latin1.decode(bytes);
+function pdfInfoString(text: string, key: "Title" | "Author"): string {
   const at = new RegExp(`/${key}\\s*[<(]`).exec(text);
   if (!at || at.index === undefined) return "";
   const pattern = new RegExp(`^/${key}\\s*(?:\\(((?:\\\\[\\s\\S]|[^\\\\)])*)\\)|<([0-9A-Fa-f\\s]+)>)`);
@@ -498,9 +521,9 @@ function pdfInfoString(bytes: Uint8Array, key: "Title" | "Author"): string {
   return decoded.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
-function pdfMetadata(bytes: Uint8Array): FileMetadata {
-  const title = pdfInfoString(bytes, "Title");
-  const author = pdfInfoString(bytes, "Author");
+function pdfMetadata(text: string): FileMetadata {
+  const title = pdfInfoString(text, "Title");
+  const author = pdfInfoString(text, "Author");
   const out: FileMetadata = {};
   if (title) out.title = title;
   if (author) out.author = author;
@@ -537,6 +560,6 @@ export function checkPdf(bytes: Uint8Array): PdfResult {
     ok: true,
     pages,
     note: "PDF structure checked on the server; text is confirmed at admin review.",
-    metadata: pdfMetadata(bytes),
+    metadata: pdfMetadata(all),
   };
 }

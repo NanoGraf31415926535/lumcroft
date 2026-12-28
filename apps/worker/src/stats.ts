@@ -7,6 +7,7 @@
 
 import { AuthError } from "./auth.ts";
 import type { Db } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 
 /// One daily row of reading stats.
 export interface StatsDay {
@@ -93,17 +94,13 @@ export async function handleStats(
 }
 
 async function readStatsJson(request: Request): Promise<Record<string, unknown>> {
-  const stated = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(stated) && stated > MAX_STATS_BYTES) {
-    throw new AuthError("That stats entry is too large.", 413);
-  }
-  const text = await request.text();
-  if (text.length > MAX_STATS_BYTES) {
-    throw new AuthError("That stats entry is too large.", 413);
+  const read = await readTextCapped(request, MAX_STATS_BYTES, "That stats entry is too large.");
+  if (!read.ok) {
+    throw new AuthError(read.detail, 413);
   }
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(read.text);
   } catch {
     throw new AuthError("That stats entry is not JSON.", 400);
   }

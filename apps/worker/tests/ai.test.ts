@@ -369,3 +369,39 @@ test("AI use keeps one daily row per task with calls and tokens for the stats", 
   assert.equal(Number(sum.rows[0]?.used), 2);
   assert.equal(Number(sum.rows[0]?.tokens), 321 + Math.ceil(chars / 4));
 });
+
+test("a refused task payload does not spend the visitor or daily AI quota", async () => {
+  const tight = env({ AI_DAILY_CAP: "1", AI_RATE_PER_MINUTE: "100", AI_RATE_PER_HOUR: "100" });
+  reply = () => json({ text: "One sentence." });
+  const empty = await ask({ task: "explain", text: "   " }, { env: tight, ip: "203.0.113.24" });
+  assert.equal(empty.status, 400);
+  const emptyChapter = await ask({ task: "summarise", text: "  " }, { env: tight, ip: "203.0.113.24" });
+  assert.equal(emptyChapter.status, 400);
+  assert.equal(calls.length, 0);
+
+  // The one allowed question for the day is still there for a valid request.
+  const valid = await ask({ task: "explain", text: "The wind rose." }, { env: tight, ip: "203.0.113.24" });
+  assert.equal(valid.status, 200);
+  assert.equal(calls.length, 1);
+  const next = await ask({ task: "explain", text: "The rain fell." }, { env: tight, ip: "203.0.113.25" });
+  assert.equal(next.status, 429);
+});
+
+test("a chunked AI body over the cap is refused before it is read whole", async () => {
+  const chunk = new TextEncoder().encode("x".repeat(65_536));
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let index = 0; index < 40; index += 1) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  const request = new Request("https://shelf.test/v1/ai", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.26" },
+    body,
+    duplex: "half",
+  } as RequestInit);
+  const answer = await handleApi(request, env(), async () => db);
+  assert.equal(answer?.status, 413);
+  assert.equal(calls.length, 0);
+});

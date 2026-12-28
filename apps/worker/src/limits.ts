@@ -26,7 +26,8 @@ export type LimitKind =
   | "cover"
   | "share"
   | "file"
-  | "telegram";
+  | "telegram"
+  | "ai_ask";
 
 /// The environment values the limit routes read. Every value is optional.
 export interface LimitEnv extends ProxyEnv {

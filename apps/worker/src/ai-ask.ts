@@ -13,6 +13,8 @@ import { visitorId } from "./client-ip.ts";
 import type { ProxyEnv } from "./client-ip.ts";
 import type { Db } from "./db.ts";
 import { asDbError } from "./db.ts";
+import { readTextCapped } from "./http.ts";
+import { allowDaily, allowVisitor } from "./limits.ts";
 
 /// The AI service binding, shared with the rest of the Worker's AI helper.
 export interface AiAskBinding {
@@ -34,6 +36,10 @@ export interface AiAskEnv extends ProxyEnv {
   AI_FALLBACK_MODEL?: string;
   /// Most questions one visitor may ask in a minute. Default 40.
   AI_ASK_RATE_PER_MINUTE?: string;
+  /// Most questions one visitor may ask in an hour. Default 400.
+  AI_ASK_RATE_PER_HOUR?: string;
+  /// Most questions every visitor together may ask in a day. Default 1000.
+  AI_ASK_DAILY_CAP?: string;
 }
 
 /// One selected passage, as the browser sends it.
@@ -87,9 +93,6 @@ export class AskRefusal extends Error {
   }
 }
 
-/// The per-minute counter of one visitor, kept in this Worker process.
-const minuteUse = new Map<string, { start: number; count: number }>();
-
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -130,14 +133,15 @@ function refusalAnswer(error: unknown, cors: Record<string, string>): Response {
 // ---------------------------------------------------------------------------
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
-  const stated = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(stated) && stated > MAX_BODY_BYTES) {
-    throw new AskRefusal(413, "That selection is too long for one question. Select fewer passages.");
+  const read = await readTextCapped(
+    request,
+    MAX_BODY_BYTES,
+    "That selection is too long for one question. Select fewer passages.",
+  );
+  if (!read.ok) {
+    throw new AskRefusal(413, read.detail);
   }
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) {
-    throw new AskRefusal(413, "That selection is too long for one question. Select fewer passages.");
-  }
+  const raw = read.text;
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -669,15 +673,28 @@ export async function handleAiAsk(
       }
     }
 
-    const bucket = visitorId(request, env);
-    const minuteStart = Math.floor(Date.now() / 60_000) * 60_000;
-    const held = minuteUse.get(bucket);
-    const count = held && held.start === minuteStart ? held.count + 1 : 1;
-    minuteUse.set(bucket, { start: minuteStart, count });
-    if (count > positive(env.AI_ASK_RATE_PER_MINUTE, 40)) {
+    // Counted in Postgres so every isolate and every visitor share one
+    // allowance, with a separate daily cap for the service as a whole.
+    const open = async () => db;
+    const allowed = await allowVisitor(
+      request,
+      env,
+      "ai_ask",
+      positive(env.AI_ASK_RATE_PER_MINUTE, 40),
+      positive(env.AI_ASK_RATE_PER_HOUR, 400),
+      open,
+    );
+    if (!allowed) {
       return json(
         429,
         { error: "You have asked the AI a lot in a short time. Try again in a minute." },
+        cors,
+      );
+    }
+    if (!(await allowDaily("ai_ask", positive(env.AI_ASK_DAILY_CAP, 1000), open))) {
+      return json(
+        429,
+        { error: "The AI helper has reached its limit for today. Try again tomorrow." },
         cors,
       );
     }

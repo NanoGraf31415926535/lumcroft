@@ -20,6 +20,7 @@ import { AuthError, sessionOwner, sha256Hex, startSession } from "./auth.ts";
 import type { WaitUntil } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 import { allowVisitor, positive } from "./limits.ts";
 import type { LimitEnv } from "./limits.ts";
 import type { MailEnv } from "./mail.ts";
@@ -205,21 +206,12 @@ export async function verifyInitData(
 
 /// Read one JSON object from the request, with a size cap.
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const stated = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(stated) && stated > MAX_BODY_BYTES) {
-    return null;
-  }
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return null;
-  }
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+  const read = await readTextCapped(request, MAX_BODY_BYTES);
+  if (!read.ok) {
     return null;
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(read.text);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;

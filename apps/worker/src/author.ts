@@ -7,6 +7,7 @@
 
 import { asDbError } from "./db.ts";
 import type { Db } from "./db.ts";
+import { readTextCapped } from "./http.ts";
 
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -29,9 +30,9 @@ function firstRow(rows: Record<string, unknown>[][], key: string): Record<string
 
 async function readObject(request: Request): Promise<Record<string, unknown> | null> {
   try {
-    const raw = await request.text();
-    if (raw.length > 64 * 1024) return null;
-    const parsed = JSON.parse(raw) as unknown;
+    const read = await readTextCapped(request, 64 * 1024);
+    if (!read.ok) return null;
+    const parsed = JSON.parse(read.text) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     return parsed as Record<string, unknown>;
   } catch {

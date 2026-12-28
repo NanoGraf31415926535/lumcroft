@@ -201,6 +201,7 @@ begin
     select id into existing
     from pagefold_purchases
     where book_id = p_book_id and buyer_id = p_buyer_id and status = 'paid'
+      and environment = 'live'
     limit 1;
 
     if existing is not null and existing <> p_purchase_id then
@@ -239,6 +240,27 @@ begin
     end;
 
     if first_payment then
+        -- Every live sale writes one locked ledger transaction with the split
+        -- stored at sale time. The provider reference makes a repeated Stripe
+        -- event a no-op.
+        perform pagefold_ledger_post_sale(
+            saved.environment::text,
+            case
+                when coalesce(saved.stripe_payment_intent_id, '') <> ''
+                    then 'pi:' || saved.stripe_payment_intent_id
+                when coalesce(saved.stripe_checkout_session_id, '') <> ''
+                    then 'cs:' || saved.stripe_checkout_session_id
+                else 'purchase:' || saved.id
+            end,
+            saved.id,
+            saved.book_id,
+            saved.publisher_id,
+            saved.currency,
+            saved.amount_pence,
+            saved.stripe_fee_pence,
+            'Stripe sale ' || coalesce(p_event_id, ''),
+            'lt_' || left(md5('sale:' || saved.id), 20)
+        );
         perform pagefold_notification_add(
             saved.publisher_id,
             'new_sale',
@@ -265,7 +287,9 @@ create or replace function pagefold_purchase_refund_from_stripe(
     p_payment_intent text,
     p_status text,
     p_refund_id text,
-    p_refunded boolean
+    p_refunded boolean,
+    p_amount integer default null,
+    p_event_id text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -275,6 +299,12 @@ declare
     saved pagefold_purchases;
     before_row pagefold_purchases;
     book_title text;
+    v_amount integer;
+    v_total integer;
+    v_delta integer;
+    v_full boolean := false;
+    v_ledger jsonb := null;
+    v_ext text;
 begin
     if p_status not in ('refunded', 'disputed', 'paid') then
         raise exception 'unknown purchase status' using errcode = '22023';
@@ -287,15 +317,56 @@ begin
     where stripe_payment_intent_id = p_payment_intent
     limit 1
     for update;
-    update pagefold_purchases
-    set status = p_status,
-        refunded_at = case when p_status in ('refunded', 'disputed') then now() else refunded_at end,
-        stripe_refund_id = coalesce(p_refund_id, stripe_refund_id)
-    where stripe_payment_intent_id = p_payment_intent
-      and status in ('paid', 'refunded', 'disputed')
-    returning * into saved;
+    if not found then
+        return jsonb_build_object('updated', false);
+    end if;
 
-    if saved.id is not null and before_row.status = 'paid' and p_status in ('refunded', 'disputed') then
+    if p_status = 'disputed' then
+        update pagefold_purchases
+        set status = 'disputed',
+            refunded_at = coalesce(refunded_at, now()),
+            stripe_refund_id = coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+        if before_row.status <> 'disputed' then
+            v_ledger := pagefold_ledger_post_refund(
+                saved.environment::text, 'dispute_open',
+                coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), nullif(trim(coalesce(p_event_id, '')), ''), 'dispute:' || saved.id),
+                saved.id, saved.currency,
+                greatest(1, saved.amount_pence - saved.refunded_pence),
+                'Stripe dispute opened'
+            );
+        end if;
+    elsif p_status = 'refunded' then
+        v_amount := least(before_row.amount_pence, greatest(before_row.refunded_pence, coalesce(p_amount, before_row.amount_pence)));
+        v_total := v_amount;
+        v_delta := v_total - before_row.refunded_pence;
+        v_full := v_total >= before_row.amount_pence;
+        update pagefold_purchases
+        set refunded_pence = v_total,
+            status = case when v_full then 'refunded' else 'paid' end,
+            refunded_at = case when v_full then coalesce(refunded_at, now()) else refunded_at end,
+            stripe_refund_id = coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+        if v_delta > 0 and before_row.status in ('paid', 'refunded') then
+            v_ext := coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), nullif(trim(coalesce(p_event_id, '')), ''), 'refund:' || saved.id || ':' || v_total::text);
+            v_ledger := pagefold_ledger_post_refund(
+                saved.environment::text, 'refund', v_ext, saved.id, saved.currency,
+                v_delta, 'Stripe refund'
+            );
+        end if;
+    else
+        update pagefold_purchases
+        set status = 'paid',
+            refunded_at = null,
+            stripe_refund_id = coalesce(p_refund_id, stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+    end if;
+
+    if saved.id is not null and before_row.status = 'paid' and p_status in ('refunded', 'disputed')
+       and (p_status = 'disputed' or v_full) then
         select title into book_title from pagefold_publisher_books where id = saved.book_id;
         perform pagefold_notification_add(
             saved.publisher_id,
@@ -321,7 +392,10 @@ begin
         end if;
     end if;
 
-    return jsonb_build_object('updated', saved.id is not null, 'purchase_id', saved.id);
+    return jsonb_build_object(
+        'updated', true, 'purchase_id', saved.id, 'status', saved.status,
+        'refunded_pence', saved.refunded_pence, 'ledger', v_ledger
+    );
 end
 $$;
 

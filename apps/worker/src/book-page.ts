@@ -1,12 +1,12 @@
 // The book page: an Open Library description and what readers say.
 //
-// The browser never calls Open Library or Reddit. This Worker fetches both and
-// keeps the answers in Postgres. A description is fetched once. Reader talk is
-// kept per book and language for seven days.
+// The browser never calls Open Library or Hacker News. This Worker fetches
+// both and keeps the answers in Postgres. A description is fetched once.
+// Reader talk is kept per book and language for seven days.
 //
-// Reddit blocks many cloud addresses. When it refuses this Worker, the same
-// route asks Hacker News for real comments and says so in the answer. No review
-// is ever written by Lumcroft.
+// Reddit's JSON search refuses this Worker without an API key, so reader talk
+// comes from the free Hacker News search at hn.algolia.com. Every comment
+// links to its real source. No review is ever written by Lumcroft.
 
 import type { Db, Query } from "./db.ts";
 import {
@@ -52,31 +52,63 @@ export interface ReaderTalkAnswer {
 }
 
 const OPEN_LIBRARY_TIMEOUT_MS = 10_000;
-const REDDIT_TIMEOUT_MS = 10_000;
 const HACKER_NEWS_TIMEOUT_MS = 10_000;
 const TALK_LIMIT = 5;
 const TALK_TTL_DAYS = 7;
-const REDDIT_UA = "Lumcroft/1.0 (https://pagefold.app; reader talk; rights@pagefold.app)";
 
-/// The subreddits of each language, tried before the global search.
-const SUBREDDITS: Record<string, string[]> = {
-  en: ["books", "suggestmeabook"],
-  de: ["buecher", "de"],
-  ar: ["books", "arabicbooks"],
-  fr: ["livres", "france"],
-  es: ["libros", "es"],
-  it: ["libri", "italy"],
-  pt: ["livros", "portugal"],
-  nl: ["boeken", "thenetherlands"],
-  ru: ["books", "russia"],
-  uk: ["books", "ukraine"],
-  pl: ["ksiazki", "polska"],
-  tr: ["kitaplar", "turkey"],
-  ja: ["books", "japan"],
-  ko: ["books", "korea"],
-  hi: ["books", "india"],
-  "zh-hans": ["books", "china"],
-};
+/// Words that say little on their own. A title match ignores them, so one
+/// common word such as "and" cannot make an unrelated comment look related.
+const STOP_WORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "and",
+  "or",
+  "of",
+  "in",
+  "on",
+  "to",
+  "for",
+  "with",
+  "at",
+  "by",
+  "from",
+  "as",
+  "is",
+  "it",
+  "its",
+  "be",
+  "are",
+  "was",
+  "were",
+  "this",
+  "that",
+  "these",
+  "those",
+  "his",
+  "her",
+  "their",
+  "your",
+  "my",
+  "our",
+  "not",
+  "but",
+  "if",
+  "then",
+  "than",
+  "so",
+  "into",
+  "about",
+  "over",
+  "under",
+  "after",
+  "before",
+  "between",
+  "during",
+  "without",
+  "within",
+  "also",
+]);
 
 function json(status: number, body: unknown, cors: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -125,12 +157,52 @@ function searchPhrase(value: string): string {
     .trim();
 }
 
-/// An author name without middle initials such as `A.`, which trip a search.
-function authorSearchPhrase(value: string): string {
+/// The main title without a subtitle after a semicolon or colon, for a search.
+function mainTitle(value: string): string {
+  const clean = searchPhrase(value);
+  const cut = clean.split(/\s*[;:]\s*/)[0]?.trim() ?? "";
+  return cut || clean;
+}
+
+/// An author name without brackets, roles or dates such as `1797-1851`.
+function cleanAuthor(value: string): string {
   return searchPhrase(value)
-    .replace(/\b[A-Za-z]\./g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b\d{3,4}\s*[-–—]\s*\d{0,4}\b/g, " ")
+    .replace(/\b(?:1[0-9]{3}|20[0-9]{2})\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+interface AuthorParts {
+  /// The surname in lower case, for matching inside a normalized comment.
+  surname: string;
+  /// The surname as written, for the search query.
+  surnameRaw: string;
+}
+
+/// Split "Shelley, Mary Wollstonecraft, 1797-1851" or "Mary Shelley" into a
+/// clean surname for the search and for matching.
+function authorParts(value: string): AuthorParts {
+  const cleaned = cleanAuthor(value);
+  if (!cleaned) {
+    return { surname: "", surnameRaw: "" };
+  }
+  const first = cleaned.split(/\s*[;&]\s*/)[0] ?? cleaned;
+  const pieces = first
+    .split(/\s*,\s*/)
+    .map((piece) => piece.trim())
+    .filter(Boolean);
+  let surnameRaw = "";
+  if (pieces.length >= 2 && (pieces[0]?.split(/\s+/).length ?? 0) <= 2) {
+    surnameRaw = pieces[0] ?? "";
+  } else {
+    const words = (pieces[0] ?? "").split(/\s+/).filter(Boolean);
+    surnameRaw = words[words.length - 1] ?? "";
+  }
+  const surname = normalizeEditionText(surnameRaw).split(" ").filter(Boolean).pop() ?? "";
+  return { surname, surnameRaw: searchPhrase(surnameRaw) };
 }
 
 function descriptionOf(value: unknown): string | null {
@@ -326,39 +398,46 @@ export async function handleAbout(
 
 // Reader talk.
 
-function relevant(post: ReaderTalkPost, title: string, author: string): boolean {
-  const hay = normalizeEditionText(`${post.title} ${post.excerpt}`);
-  const titleKey = normalizeEditionText(title);
-  const authorKey = normalizeEditionText(author);
-  const authorTokens = authorKey.split(" ").filter((word) => word.length >= 4);
-  if (authorKey && (hay.includes(authorKey) || authorTokens.some((word) => hay.includes(word)))) {
-    return true;
+/// True when the normalized text contains the whole word or phrase.
+function hasPhrase(hay: string, phrase: string): boolean {
+  return Boolean(phrase) && ` ${hay} `.includes(` ${phrase} `);
+}
+
+function titleWords(title: string): string[] {
+  const all = normalizeEditionText(mainTitle(title)).split(" ").filter(Boolean);
+  const meaningful = all.filter((word) => word.length >= 2 && !STOP_WORDS.has(word));
+  return meaningful.length > 0 ? meaningful : all;
+}
+
+function bookContext(hay: string): boolean {
+  return /\b(book|books|novel|novels|read|reading|author|story|stories|recommend|recommended|classic|fiction|literature|written|writer|ebook|kindle|edition|translation)\b/.test(
+    hay,
+  );
+}
+
+/// True when a comment is about this book, not just one word of its title.
+function relevant(hay: string, title: string, author: string, strictAuthor: boolean): boolean {
+  const words = titleWords(title);
+  if (words.length === 0) {
+    return false;
   }
-  const words = titleKey.split(" ").filter((word) => word.length > 2);
-  if (titleKey.includes(" ") && words.length >= 2) {
-    // A long title must match all its meaningful words. One common word such
-    // as "arms" alone is not enough to call a comment about the book.
-    if (hay.includes(titleKey) || words.every((word) => hay.includes(word))) {
-      return true;
-    }
-  } else if (titleKey && !titleKey.includes(" ") && titleKey.length > 3) {
-    if (hay.includes(titleKey)) {
-      return true;
-    }
+  const parts = authorParts(author);
+  const authorHit = parts.surname.length >= 3 && hasPhrase(hay, parts.surname);
+  if (words.length >= 2) {
+    // A multi-word title needs every meaningful word. Stop words such as
+    // "and" or "the" are left out, so one common word is not enough.
+    return words.every((word) => hasPhrase(hay, word));
   }
-  if (titleKey && titleKey.length <= 3) {
-    // "We" is also an ordinary pronoun. Ask for the whole word near a book
-    // word, so a post about something else does not slip in.
-    const escaped = titleKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const word = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`);
-    return (
-      word.test(hay) &&
-      /\b(book|books|novel|by|read|reading|recommend|author|buch|buecher|gelesen|roman|libro|livre|libros|книга|كتاب|قراءة)\b/.test(
-        hay,
-      )
-    );
+  // One-word titles such as "Emma" or "We" also name other things. Ask for
+  // the author when there is one, or for a clear book word when there is not.
+  const titleHit = hasPhrase(hay, words[0] ?? "");
+  if (!titleHit) {
+    return false;
   }
-  return words.some((word) => hay.includes(word));
+  if (strictAuthor && parts.surname.length >= 3) {
+    return authorHit;
+  }
+  return authorHit || bookContext(hay);
 }
 
 function uniquePosts(posts: ReaderTalkPost[]): ReaderTalkPost[] {
@@ -372,110 +451,6 @@ function uniquePosts(posts: ReaderTalkPost[]): ReaderTalkPost[] {
     kept.push(post);
   }
   return kept;
-}
-
-function redditPost(child: unknown): ReaderTalkPost | null {
-  if (!child || typeof child !== "object") {
-    return null;
-  }
-  const data = (child as { data?: unknown }).data;
-  if (!data || typeof data !== "object") {
-    return null;
-  }
-  const row = data as Json;
-  const title = cleanText(row.title);
-  const body = cleanText(row.selftext);
-  if (!title) {
-    return null;
-  }
-  const permalink = typeof row.permalink === "string" ? row.permalink : "";
-  const url = permalink
-    ? `https://www.reddit.com${permalink.startsWith("/") ? "" : "/"}${permalink}`
-    : typeof row.url === "string"
-      ? row.url
-      : "";
-  const created = Number(row.created_utc);
-  return {
-    title,
-    subreddit: typeof row.subreddit === "string" ? row.subreddit : "reddit",
-    score: Number.isFinite(Number(row.score)) ? Math.trunc(Number(row.score)) : 0,
-    excerpt: (body || title).slice(0, 260),
-    date: Number.isFinite(created) && created > 0 ? new Date(created * 1000).toISOString() : "",
-    url,
-    translated: false,
-    source: "reddit",
-  };
-}
-
-async function redditSearch(query: string, subreddit?: string): Promise<ReaderTalkPost[]> {
-  const base = subreddit
-    ? `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/search.json?restrict_sr=1&`
-    : "https://www.reddit.com/search.json?";
-  const url =
-    `${base}q=${encodeURIComponent(query)}&limit=25&sort=relevance&t=all`;
-  let response: Response;
-  try {
-    response = await fetchWithTimeout(
-      url,
-      {
-        method: "GET",
-        headers: {
-          accept: "application/json",
-          "user-agent": REDDIT_UA,
-        },
-      },
-      REDDIT_TIMEOUT_MS,
-    );
-  } catch {
-    return [];
-  }
-  if (!response.ok) {
-    return [];
-  }
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return [];
-  }
-  const children =
-    payload &&
-    typeof payload === "object" &&
-    (payload as { data?: unknown }).data &&
-    typeof (payload as { data: unknown }).data === "object" &&
-    Array.isArray(((payload as { data: { children?: unknown } }).data).children)
-      ? (((payload as { data: { children: unknown[] } }).data).children as unknown[])
-      : [];
-  return children
-    .map(redditPost)
-    .filter((post): post is ReaderTalkPost => post !== null);
-}
-
-async function fetchReddit(
-  title: string,
-  author: string,
-  lang: string,
-  globalOnly = false,
-): Promise<ReaderTalkPost[]> {
-  const query = [searchPhrase(title), authorSearchPhrase(author)].filter(Boolean).join(" ").trim();
-  if (!query) {
-    return [];
-  }
-  const base = lang.split("-")[0] ?? "en";
-  const subs = SUBREDDITS[lang] ?? SUBREDDITS[base] ?? [];
-  const found: ReaderTalkPost[] = [];
-  if (!globalOnly) {
-    for (const subreddit of subs.slice(0, 2)) {
-      found.push(...(await redditSearch(query, subreddit)));
-      if (found.length >= 6) {
-        break;
-      }
-    }
-  }
-  if (globalOnly || found.length < 3) {
-    found.push(...(await redditSearch(query)));
-  }
-  return uniquePosts(found.filter((post) => relevant(post, title, author))).slice(0, TALK_LIMIT);
 }
 
 /// The English title and author, used only to find English posts when the
@@ -500,7 +475,7 @@ async function englishQuery(
   }
 }
 
-function hackerNewsPost(hit: unknown): ReaderTalkPost | null {
+function hackerNewsPost(hit: unknown): { post: ReaderTalkPost; hay: string } | null {
   if (!hit || typeof hit !== "object") {
     return null;
   }
@@ -513,7 +488,7 @@ function hackerNewsPost(hit: unknown): ReaderTalkPost | null {
   const objectId = typeof row.objectID === "string" ? row.objectID : "";
   const created = typeof row.created_at === "string" ? new Date(row.created_at) : null;
   const score = Number(row.points ?? row.story_points ?? 0);
-  return {
+  const post: ReaderTalkPost = {
     title: story || "Hacker News comment",
     subreddit: "Hacker News",
     score: Number.isFinite(score) ? Math.max(0, Math.trunc(score)) : 0,
@@ -523,13 +498,15 @@ function hackerNewsPost(hit: unknown): ReaderTalkPost | null {
     translated: false,
     source: "hacker-news",
   };
+  return { post, hay: normalizeEditionText(`${story} ${body}`) };
 }
 
-async function fetchHackerNews(title: string, author: string): Promise<ReaderTalkPost[]> {
-  const query = [searchPhrase(title), authorSearchPhrase(author)].filter(Boolean).join(" ").trim();
-  if (!query) {
-    return [];
-  }
+async function hackerNewsSearch(
+  query: string,
+  title: string,
+  author: string,
+  strictAuthor: boolean,
+): Promise<ReaderTalkPost[]> {
   const url =
     `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}` +
     `&tags=comment&hitsPerPage=25`;
@@ -541,27 +518,52 @@ async function fetchHackerNews(title: string, author: string): Promise<ReaderTal
       HACKER_NEWS_TIMEOUT_MS,
     );
   } catch {
-    return [];
+    throw new TranslateRefusal(502, "Reader talk is not available right now.");
   }
   if (!response.ok) {
-    return [];
+    throw new TranslateRefusal(502, "Reader talk is not available right now.");
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    return [];
+    throw new TranslateRefusal(502, "Reader talk is not available right now.");
   }
   const hits =
     payload && typeof payload === "object" && Array.isArray((payload as { hits?: unknown }).hits)
       ? ((payload as { hits: unknown[] }).hits as unknown[])
       : [];
-  return uniquePosts(
-    hits
-      .map(hackerNewsPost)
-      .filter((post): post is ReaderTalkPost => post !== null)
-      .filter((post) => relevant(post, title, author)),
-  ).slice(0, TALK_LIMIT);
+  const kept: ReaderTalkPost[] = [];
+  for (const hit of hits) {
+    const mapped = hackerNewsPost(hit);
+    if (!mapped || !mapped.post.url) {
+      continue;
+    }
+    if (relevant(mapped.hay, title, author, strictAuthor)) {
+      kept.push(mapped.post);
+    }
+  }
+  return uniquePosts(kept).slice(0, TALK_LIMIT);
+}
+
+async function fetchHackerNews(title: string, author: string): Promise<ReaderTalkPost[]> {
+  const core = searchPhrase(mainTitle(title));
+  if (!core) {
+    return [];
+  }
+  const parts = authorParts(author);
+  if (parts.surnameRaw) {
+    const withAuthor = await hackerNewsSearch(
+      `${core} ${parts.surnameRaw}`,
+      title,
+      author,
+      true,
+    );
+    if (withAuthor.length > 0) {
+      return withAuthor;
+    }
+  }
+  return hackerNewsSearch(core, title, author, false);
 }
 
 /// Translate the title and excerpt of each post into the reader's language.
@@ -612,71 +614,27 @@ async function fetchTalk(
   open: () => Promise<Db>,
 ): Promise<ReaderTalkAnswer> {
   const base = lang.split("-")[0] ?? "en";
-  let reddit = await fetchReddit(title, author, lang);
-  let english = { title, author };
-  // An author in another form can hide a book. Ask by its title alone when
-  // the title with the author finds nothing.
-  if (reddit.length === 0 && authorSearchPhrase(author)) {
-    reddit = await fetchReddit(title, "", lang);
+  let posts = await fetchHackerNews(title, author);
+  if (base !== "en" && posts.length < 3) {
+    const english = await englishQuery(title, author, open);
+    const more = await fetchHackerNews(english.title, english.author);
+    posts = uniquePosts([...posts, ...more]).slice(0, TALK_LIMIT);
   }
-  if (base !== "en" && reddit.length < 3) {
-    english = await englishQuery(title, author, open);
-    const more = await fetchReddit(english.title, english.author, lang, true);
-    reddit = uniquePosts([...reddit, ...more]).slice(0, TALK_LIMIT);
-    if (reddit.length === 0 && searchPhrase(english.title)) {
-      const byTitle = await fetchReddit(english.title, "", lang, true);
-      reddit = uniquePosts([...reddit, ...byTitle]).slice(0, TALK_LIMIT);
-    }
-  }
-  if (reddit.length > 0) {
-    const translated =
-      base === "en"
-        ? { posts: reddit, translated: false }
-        : await translatePosts(reddit, lang, open);
+  if (posts.length === 0) {
     return {
-      posts: translated.posts,
-      source: "reddit",
-      translated: translated.translated,
+      posts: [],
+      source: "none",
+      translated: false,
       cached: false,
       fetched_at: Math.floor(Date.now() / 1000),
     };
   }
-  let hackerNews = await fetchHackerNews(title, author);
-  if (hackerNews.length === 0 && authorSearchPhrase(author)) {
-    hackerNews = await fetchHackerNews(title, "");
-  }
-  if (base !== "en" && hackerNews.length < 3) {
-    hackerNews = uniquePosts([
-      ...hackerNews,
-      ...(await fetchHackerNews(english.title, english.author)),
-    ]).slice(0, TALK_LIMIT);
-  }
-  if (base !== "en" && hackerNews.length < 3 && english.author) {
-    hackerNews = uniquePosts([
-      ...hackerNews,
-      ...(await fetchHackerNews("", english.author)),
-    ]).slice(0, TALK_LIMIT);
-  }
-  if (base !== "en" && hackerNews.length < 3 && searchPhrase(english.title).length >= 2) {
-    hackerNews = uniquePosts([
-      ...hackerNews,
-      ...(await fetchHackerNews(english.title, "")),
-    ]).slice(0, TALK_LIMIT);
-  }
-  if (hackerNews.length > 0) {
-    const translated = await translatePosts(hackerNews, lang, open);
-    return {
-      posts: translated.posts,
-      source: "hacker-news",
-      translated: translated.translated,
-      cached: false,
-      fetched_at: Math.floor(Date.now() / 1000),
-    };
-  }
+  const translated =
+    base === "en" ? { posts, translated: false } : await translatePosts(posts, lang, open);
   return {
-    posts: [],
-    source: "none",
-    translated: false,
+    posts: translated.posts,
+    source: "hacker-news",
+    translated: translated.translated,
     cached: false,
     fetched_at: Math.floor(Date.now() / 1000),
   };
@@ -771,8 +729,8 @@ export async function handleReaderTalk(
   }
   try {
     const lang = languageCode(url.searchParams.get("lang"), "en") || "en";
-    // A publisher book carries its own Reddit consent. When consent is off,
-    // no Reddit or Hacker News lookup is made for that book at all.
+    // A publisher book carries its own external feedback consent. When
+    // consent is off, no Hacker News lookup is made for that book at all.
     let lookupTitle = title;
     let lookupAuthor = author;
     if (bookId) {
@@ -789,8 +747,8 @@ export async function handleReaderTalk(
       } catch {
         policy = null;
       }
-      // Only an approved book with Reddit consent on may reach an upstream
-      // lookup, and no draft or pending book returns its title or author.
+      // Only an approved book with consent on may reach an upstream lookup,
+      // and no draft or pending book returns its title or author.
       if (!policy || policy.status !== "approved" || policy.allowed !== true) {
         return json(200, {
           posts: [],
@@ -828,7 +786,7 @@ export async function handleReaderTalk(
       );
     }
     const hash = await sha256Hex(
-      `${normalizeEditionText(title2)}|${normalizeEditionText(author2)}|${lang}|4`,
+      `${normalizeEditionText(title2)}|${normalizeEditionText(author2)}|${lang}|5`,
     );
     const kept = await cachedTalk(hash, open);
     if (kept) {

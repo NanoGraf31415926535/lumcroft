@@ -234,7 +234,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   about.append(description);
   body.append(about);
 
-  // Lumcroft ratings are separate from the external Reddit comments below.
+  // Lumcroft ratings are separate from the external Hacker News comments below.
   const ratings = element("section", "pagefold-ratings");
   const pagefoldCount = book.rating_count ?? 0;
   const pagefoldRating =
@@ -248,9 +248,9 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
   body.append(ratings);
 
   const talk = element("section", "reader-talk");
-  talk.append(element("h2", "section-title", "From Reddit (external)"));
-  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Lumcroft reviews."));
-  const talkNote = element("p", "reader-talk-note", "Looking for Reddit comments.");
+  talk.append(element("h2", "section-title", "From Hacker News (external)"));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Hacker News, not Lumcroft reviews."));
+  const talkNote = element("p", "reader-talk-note", "Looking for Hacker News comments.");
   const talkList = element("div", "reader-talk-list");
   talk.append(talkNote, talkList);
   body.append(talk);
@@ -414,13 +414,10 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
           }
           talkList.replaceChildren();
           if (answer.posts.length === 0) {
-            talkNote.textContent = "No Reddit comments were found for this book.";
+            talkNote.textContent = "No Hacker News comments were found for this book.";
             return;
           }
-          talkNote.textContent =
-            answer.source === "hacker-news"
-              ? "From Hacker News. Reddit did not answer."
-              : "From Reddit.";
+          talkNote.textContent = "From Hacker News.";
           if (answer.translated) {
             talkNote.textContent += " Some comments are translated.";
           }
@@ -432,7 +429,7 @@ export function storeBookPage(book: CatalogBook, handlers: PageHandlers): HTMLEl
           if (!page.isConnected) {
             return;
           }
-          talkNote.textContent = "Reddit comments are not available right now.";
+          talkNote.textContent = "Hacker News comments are not available right now.";
         });
     }, 0);
   });
@@ -660,8 +657,8 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   body.append(previewSection);
 
   const talk = element("section", "reader-talk publisher-talk");
-  talk.append(element("h2", "section-title", "From Reddit (external)"));
-  talk.append(element("p", "reader-talk-disclaimer", "Comments from Reddit, not Lumcroft reviews."));
+  talk.append(element("h2", "section-title", "From Hacker News (external)"));
+  talk.append(element("p", "reader-talk-disclaimer", "Comments from Hacker News, not Lumcroft reviews."));
   const talkConsent = element("p", "publisher-talk-consent", "");
   const talkNote = element("p", "reader-talk-note", "");
   const talkList = element("div", "reader-talk-list");
@@ -798,13 +795,13 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
           previewSection.hidden = true;
         }
         talkConsent.textContent = info.feedback_consent_reddit
-          ? "Reddit feedback: allowed. The publisher lets Lumcroft pull public reader feedback about this book from Reddit."
-          : "Reddit feedback: not allowed. The publisher did not allow Lumcroft to pull public feedback about this book from Reddit, so no Reddit lookup is made.";
+          ? "External feedback: allowed. The publisher lets Lumcroft pull public reader feedback about this book from Hacker News."
+          : "External feedback: not allowed. The publisher did not allow Lumcroft to pull public feedback about this book from Hacker News, so no lookup is made.";
         talkConsent.classList.toggle("is-off", !info.feedback_consent_reddit);
         if (info.feedback_consent_reddit) {
           topicTalk(info);
         } else {
-          talkNote.textContent = "Reddit comments are off for this book.";
+          talkNote.textContent = "External comments are off for this book.";
           talkList.replaceChildren();
         }
       }
@@ -820,27 +817,26 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   };
 
   const topicTalk = (info: NonNullable<StoreBookDetails["publisher"]>) => {
-    talkNote.textContent = "Looking for Reddit comments.";
+    talkNote.textContent = "Looking for Hacker News comments.";
     void talkForPublisherBook(rawId, info.title, info.author, currentLanguage())
       .then((answer) => {
         if (!page.isConnected) return;
         talkList.replaceChildren();
         if (answer.allowed === false) {
-          talkNote.textContent = "Reddit comments are off for this book.";
+          talkNote.textContent = "External comments are off for this book.";
           return;
         }
         if (answer.posts.length === 0) {
-          talkNote.textContent = "No Reddit comments were found for this book.";
+          talkNote.textContent = "No Hacker News comments were found for this book.";
           return;
         }
-        talkNote.textContent =
-          answer.source === "hacker-news" ? "From Hacker News. Reddit did not answer." : "From Reddit.";
+        talkNote.textContent = "From Hacker News.";
         if (answer.translated) talkNote.textContent += " Some comments are translated.";
         for (const post of answer.posts) talkList.append(postOf(post));
       })
       .catch(() => {
         if (!page.isConnected) return;
-        talkNote.textContent = "Reddit comments are not available right now.";
+        talkNote.textContent = "Hacker News comments are not available right now.";
       });
   };
 

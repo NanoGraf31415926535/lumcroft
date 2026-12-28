@@ -444,6 +444,7 @@ begin
         select exists (
             select 1 from pagefold_purchases p
             where p.book_id = b.id and p.buyer_id = caller and p.status = 'paid'
+              and p.environment = 'live'
         ) into owned;
     end if;
     select coalesce(

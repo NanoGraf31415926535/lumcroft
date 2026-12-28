@@ -11,6 +11,7 @@
 
 import { handleAdmin } from "./admin.ts";
 import { handleAdminApiKeys, handleApiKeys } from "./api-keys.ts";
+import { handleAuthor, handleAuthorPublic } from "./author.ts";
 import { isApiKeyRequest } from "./api-auth.ts";
 import { handleAi } from "./ai.ts";
 import { handleAbout, handleReaderTalk } from "./book-page.ts";
@@ -161,6 +162,13 @@ async function routeApi(
         return share;
       }
     }
+    // Public author pages: profile and approved books, no sign in needed.
+    if (path.startsWith("/v1/authors/")) {
+      const publicAuthor = await handleAuthorPublic(request, path, open, cors);
+      if (publicAuthor) {
+        return publicAuthor;
+      }
+    }
     // Sign in, sign out, the session itself and the emailed code. These
     // routes need no session of their own.
     const auth = await handleAuth(request, path, env, cors, open, waitUntil);
@@ -191,6 +199,11 @@ async function routeApi(
     if (publisher) {
       return publisher;
     }
+    // Author identity and pen names for the signed in publisher or admin.
+    const author = await handleAuthor(request, path, db, owner, cors);
+    if (author) {
+      return author;
+    }
     // The notifications of the signed in account. Every query is scoped to
     // the session owner, never to an id from the request.
     const notifications = await handleNotifications(request, path, db, owner, cors);
@@ -205,6 +218,13 @@ async function routeApi(
         return await eraseAccount(db, owner, cors);
       }
       return json(405, { error: "Your account is read with GET and erased with DELETE." }, cors);
+    }
+    if (path === "/v1/me/entitlements") {
+      if (request.method !== "GET") {
+        return json(405, { error: "Your entitlements are read with GET." }, cors);
+      }
+      const rows = await db.run(owner, [{ text: "select pagefold_entitlement_list() as entitlements" }]);
+      return json(200, { entitlements: value(rows, 0, "entitlements") ?? [] }, cors);
     }
     if (path === "/v1/shelf") {
       return await shelf(request, db, owner, cors);
@@ -354,6 +374,32 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       throw error;
     }
   }
+  // The P0 tables arrive with migrations 0025 to 0029. A database without
+  // them skips these deletes; consent records and ledger rows are append-only
+  // and stay under the anonymous tombstone id, never under a name or email.
+  let hasP0Author = false;
+  let hasP0Entitlements = false;
+  let hasP0BookFiles = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_author_profiles') is not null
+                    and to_regclass('public.pagefold_pen_names') is not null
+                    and to_regclass('public.pagefold_works') is not null
+                    and to_regclass('public.pagefold_editions') is not null as author,
+                    to_regclass('public.pagefold_entitlements') is not null as entitlements,
+                    to_regclass('public.pagefold_book_files') is not null as files`,
+      },
+    ]);
+    hasP0Author = found[0]?.[0]?.author === true;
+    hasP0Entitlements = found[0]?.[0]?.entitlements === true;
+    hasP0BookFiles = found[0]?.[0]?.files === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     // Revoke every API key and drop API leftovers before the sign in goes.
@@ -375,6 +421,22 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
     { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
+    ...(hasP0Entitlements
+      ? [{ text: "delete from pagefold_entitlements where user_id = auth.user_id()" }]
+      : []),
+    ...(hasP0Author
+      ? [{ text: "delete from pagefold_author_profiles where user_id = auth.user_id()" }]
+      : []),
+    ...(hasP0BookFiles
+      ? [
+          {
+            text: `delete from pagefold_book_files
+                   where book_id in (
+                     select id from pagefold_publisher_books where publisher_id = auth.user_id()
+                   )`,
+          },
+        ]
+      : []),
     ...(hasDeviceCodes
       ? [{ text: "delete from auth_device_codes where user_id = auth.user_id()" }]
       : []),

@@ -23,6 +23,7 @@ import type { AuthEnv, WaitUntil } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
+import { handleCommunity } from "./community.ts";
 import { handleDiscover } from "./discovery.ts";
 import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
@@ -174,6 +175,17 @@ async function routeApi(
     const discover = await handleDiscover(request, path, env, open, cors);
     if (discover) {
       return discover;
+    }
+    // P5 community: rules, reviews, reports, reading lists, clubs, follows and
+    // author updates. Public reads work signed out; Postgres checks the
+    // session owner, the rules consent, the rate limits and the admin flag.
+    if (path === "/v1/community" || path.startsWith("/v1/community/")) {
+      const communityOwner = await sessionOwner(request, open).catch(() => null);
+      const communityDb = await open();
+      const community = await handleCommunity(request, path, communityDb, communityOwner, cors);
+      if (community) {
+        return community;
+      }
     }
     // Reading AI with citations. A signed-in owner sees owned books; a
     // signed-out visitor may ask about free books only. Only the selected
@@ -477,6 +489,26 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       throw error;
     }
   }
+  // P5 community: the tables arrive with migration 0039 to 0041, so an older
+  // database skips these deletes. Posts, reviews, comments, lists, clubs,
+  // follows, blocks, consents and the reader's own reports go with the account.
+  let hasP5Community = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_reviews') is not null
+                    and to_regclass('public.pagefold_reading_lists') is not null
+                    and to_regclass('public.pagefold_book_clubs') is not null
+                    and to_regclass('public.pagefold_community_reports') is not null as present`,
+      },
+    ]);
+    hasP5Community = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     // Revoke every API key and drop API leftovers before the sign in goes.
@@ -513,6 +545,24 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
                      select id from pagefold_author_profiles where user_id = auth.user_id()
                    )`,
           },
+        ]
+      : []),
+    ...(hasP5Community
+      ? [
+          { text: "delete from pagefold_review_comments where user_id = auth.user_id()" },
+          { text: "delete from pagefold_reviews where reviewer_id = auth.user_id()" },
+          { text: "delete from pagefold_author_posts where user_id = auth.user_id()" },
+          { text: "delete from pagefold_community_reports where reporter_id = auth.user_id()" },
+          {
+            text: `delete from pagefold_community_blocks
+                   where blocker_id = auth.user_id() or blocked_id = auth.user_id()`,
+          },
+          { text: "delete from pagefold_community_consents where user_id = auth.user_id()" },
+          { text: "delete from pagefold_follows where follower_id = auth.user_id()" },
+          { text: "delete from pagefold_reading_lists where owner_id = auth.user_id()" },
+          { text: "delete from pagefold_book_club_members where user_id = auth.user_id()" },
+          { text: "delete from pagefold_book_clubs where owner_id = auth.user_id()" },
+          { text: "delete from pagefold_reader_profiles where user_id = auth.user_id()" },
         ]
       : []),
     ...(hasP0Entitlements

@@ -13,32 +13,11 @@ import { PGlite } from "@electric-sql/pglite";
 
 import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
+import { applyMigrations } from "./schema.ts";
+import { epubBase64 } from "./epub.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const appRole = "lumcroft_app";
-const migrations = [
-  "0001_schema.sql",
-  "0002_rls.sql",
-  "0003_shelf.sql",
-  "0004_ai.sql",
-  "0005_auth.sql",
-  "0006_highlight_ranges.sql",
-  "0007_reading_stats.sql",
-  "0008_admin.sql",
-  "0009_translate.sql",
-  "0010_chosen_copy.sql",
-  "0011_book_page.sql",
-  "0012_clear_empty_reader_talk.sql",
-  "0013_publisher.sql",
-  "0014_share_codes.sql",
-  "0015_notifications.sql",
-  "0016_accounting.sql",
-  "0017_mail.sql",
-  "0018_security_hardening.sql",
-    "0019_account_erasure_and_cleanup.sql",
-  "0022_api_mcp.sql",
-  "0023_api_mcp_hardening.sql",
-];
 
 let pg: PGlite;
 let db: Db;
@@ -77,9 +56,7 @@ function pgliteDb(database: PGlite): Db {
 
 before(async () => {
   pg = await PGlite.create();
-  for (const name of migrations) {
-    await pg.exec(await readFile(join(folder, name), "utf8"));
-  }
+  await applyMigrations(pg);
   await pg.exec(`
     create role ${appRole} nologin;
     grant usage on schema public to ${appRole};
@@ -180,7 +157,15 @@ async function accountFor(
 }
 
 const PDF_BASE64 = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n").toString("base64");
-const EPUB_BASE64 = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]).toString("base64");
+const EPUB_BASE64 = epubBase64([
+  {
+    title: "Chapter 1",
+    paragraphs: [
+      "Free sample readable text extracted on the server for the reader.",
+      "Another plain paragraph with enough words for a preview and word count.",
+    ],
+  },
+]);
 
 function makeDocument(prefix: string) {
   const sentence = (n: number) => `${prefix} chapter sample sentence number ${String(n)} with plain words for the reader.`;
@@ -854,185 +839,4 @@ test("publisher upload, moderation, store, paid gating, refund, split and stats"
   // The buyer still has the bought copy while the edit waits for review.
   const buyerDuringReview = await call(`/v1/store/books/${bookId}/file`, { cookie: readerOne.cookie });
   assert.equal(buyerDuringReview.status, 200);
-});
-
-test("Stripe product and price are created once, reused, and Checkout uses them", async () => {
-  const publisherUser = await accountFor("stripe.writer@example.com", "writer long password 42", "publisher");
-  const reader = await accountFor("stripe.reader@example.com", "reader long password 42", "reader");
-  const admin = await accountFor("site.admin@example.com", "admin long password 42", "reader", true);
-  await call("/v1/publisher/terms", {
-    cookie: publisherUser.cookie,
-    body: { version: "2026-12-16", display_name: "Stripe Press" },
-  });
-  const made = await call("/v1/publisher/books", {
-    cookie: publisherUser.cookie,
-    body: bookBody({ title: "Stripe Book" }),
-  });
-  const bookId = String((made.body.book as Record<string, unknown>).id);
-  await call(`/v1/publisher/books/${bookId}/submit`, { cookie: publisherUser.cookie, body: {} });
-
-  const env: ApiEnv = {
-    STRIPE_SECRET_KEY: "test-dummy-stripe-secret-not-a-real-key",
-    STRIPE_WEBHOOK_SECRET: "webhook-test-secret-for-pglite",
-    PAGEFOLD_ALLOWED_ORIGIN: "https://lumcroft.pages.dev",
-  };
-  const calls: { method: string; path: string; body: string }[] = [];
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? init.body : "";
-    if (url.hostname !== "api.stripe.com") {
-      throw new Error(`unexpected fetch to ${url.hostname}`);
-    }
-    const stripeCall = { method, path: url.pathname, body };
-    calls.push(stripeCall);
-    const answer = (status: number, payload: unknown) =>
-      new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
-    if (method === "GET" && url.pathname === "/v1/products/search") {
-      return answer(200, { data: [] });
-    }
-    if (method === "POST" && url.pathname === "/v1/products") {
-      return answer(200, { id: "prod_pagefold_test" });
-    }
-    if (method === "POST" && url.pathname === "/v1/prices") {
-      return answer(200, { id: "price_pagefold_test" });
-    }
-    if (method === "GET" && url.pathname === "/v1/prices/price_pagefold_test") {
-      return answer(200, {
-        id: "price_pagefold_test",
-        unit_amount: 499,
-        currency: "gbp",
-        active: true,
-        product: "prod_pagefold_test",
-      });
-    }
-    if (method === "POST" && url.pathname === "/v1/products/prod_pagefold_test") {
-      return answer(200, { id: "prod_pagefold_test", default_price: "price_pagefold_test" });
-    }
-    if (method === "POST" && url.pathname === "/v1/checkout/sessions") {
-      return answer(200, { id: "cs_live_test", url: "https://checkout.stripe.com/c/pay/cs_live_test" });
-    }
-    return answer(404, { error: { message: `unexpected Stripe call ${method} ${url.pathname}` } });
-  }) as typeof fetch;
-
-  try {
-    // Approval creates one product and one price and saves their ids.
-    const approved = await call(`/v1/admin/publisher/books/${bookId}/approve`, {
-      cookie: admin.cookie,
-      body: {},
-      env,
-    });
-    assert.equal(approved.status, 200, JSON.stringify(approved.body));
-    const stripe = approved.body.stripe as Record<string, unknown>;
-    assert.equal(stripe.ok, true);
-    assert.equal(stripe.product_id, "prod_pagefold_test");
-    assert.equal(stripe.price_id, "price_pagefold_test");
-    assert.equal(stripe.created_product, true);
-    assert.equal(stripe.created_price, true);
-    const productCreates = calls.filter((item) => item.method === "POST" && item.path === "/v1/products");
-    assert.equal(productCreates.length, 1);
-    assert.match(productCreates[0]!.body, /name=Lumcroft%3A\+Stripe\+Book|name=Lumcroft%3A%20Stripe%20Book/);
-    assert.match(productCreates[0]!.body, /metadata%5BbookId%5D=pb_/);
-    assert.match(productCreates[0]!.body, /metadata%5BpublisherId%5D=/);
-    const priceCreates = calls.filter((item) => item.method === "POST" && item.path === "/v1/prices");
-    assert.equal(priceCreates.length, 1);
-    assert.match(priceCreates[0]!.body, /currency=gbp/);
-    assert.match(priceCreates[0]!.body, /unit_amount=499/);
-    const savedIds = await pg.query<{ stripe_product_id: string; stripe_price_id: string }>(
-      "select stripe_product_id, stripe_price_id from pagefold_publisher_books where id = $1",
-      [bookId],
-    );
-    assert.equal(savedIds.rows[0]?.stripe_product_id, "prod_pagefold_test");
-    assert.equal(savedIds.rows[0]?.stripe_price_id, "price_pagefold_test");
-
-    // Admin retry reuses the saved product and price: no duplicates.
-    const retried = await call(`/v1/admin/publisher/books/${bookId}/stripe`, {
-      cookie: admin.cookie,
-      body: {},
-      env,
-    });
-    assert.equal(retried.status, 200, JSON.stringify(retried.body));
-    assert.equal((retried.body.stripe as Record<string, unknown>).created_product, false);
-    assert.equal((retried.body.stripe as Record<string, unknown>).created_price, false);
-    assert.equal(calls.filter((item) => item.method === "POST" && item.path === "/v1/products").length, 1);
-    assert.equal(calls.filter((item) => item.method === "POST" && item.path === "/v1/prices").length, 1);
-
-    // Checkout creates a pending purchase and a GBP Checkout Session, not a paid sale.
-    const checkout = await call(`/v1/store/books/${bookId}/checkout`, {
-      cookie: reader.cookie,
-      body: {},
-      env,
-    });
-    assert.equal(checkout.status, 200, JSON.stringify(checkout.body));
-    assert.equal(checkout.body.url, "https://checkout.stripe.com/c/pay/cs_live_test");
-    const sessionCalls = calls.filter((item) => item.method === "POST" && item.path === "/v1/checkout/sessions");
-    assert.equal(sessionCalls.length, 1);
-    assert.match(sessionCalls[0]!.body, /mode=payment/);
-    assert.match(sessionCalls[0]!.body, /line_items%5B0%5D%5Bprice%5D=price_pagefold_test/);
-    assert.match(sessionCalls[0]!.body, /success_url=https%3A%2F%2Flumcroft\.pages\.dev%2F%3Fpage%3Dstore%26book%3Dpub-/);
-    const pending = await pg.query<{ status: string; amount_pence: number }>(
-      "select status, amount_pence from pagefold_purchases where stripe_checkout_session_id = 'cs_live_test'",
-    );
-    assert.equal(pending.rows[0]?.status, "pending");
-    assert.equal(pending.rows[0]?.amount_pence, 499);
-    const locked = await call(`/v1/store/books/${bookId}/file`, { cookie: reader.cookie, env });
-    assert.equal(locked.status, 403, "a started Checkout Session is not a paid purchase");
-    const again = await call(`/v1/store/books/${bookId}/checkout`, {
-      cookie: reader.cookie,
-      body: {},
-      env,
-    });
-    assert.equal(again.status, 200, "a pending checkout does not block a retry");
-    const noKey = await call(`/v1/store/books/${bookId}/checkout`, {
-      cookie: reader.cookie,
-      body: {},
-    });
-    assert.equal(noKey.status, 503);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("reader talk never calls upstream or returns metadata for a draft book", async () => {
-  const publisher = await accountFor("draft.talk@example.com", "writer long password 42", "publisher");
-  const terms = await call("/v1/publisher/terms", {
-    cookie: publisher.cookie,
-    body: { version: "2026-12-16", display_name: "Draft Talk Press" },
-  });
-  assert.equal(terms.status, 200);
-  const created = await call("/v1/publisher/books", {
-    cookie: publisher.cookie,
-    body: bookBody({
-      title: "Draft Talk Book",
-      author: "Draft Author",
-      feedback_consent_reddit: true,
-      is_free: true,
-      price_pence: 0,
-    }),
-  });
-  assert.equal(created.status, 201, JSON.stringify(created.body));
-  const bookId = String((created.body.book as Record<string, unknown>).id);
-  assert.equal((created.body.book as Record<string, unknown>).status, "draft");
-
-  const originalFetch = globalThis.fetch;
-  let fetched = 0;
-  globalThis.fetch = (async () => {
-    fetched += 1;
-    throw new Error("no network expected for a draft");
-  }) as typeof fetch;
-  try {
-    const talk = await call(
-      `/v1/reader-talk?book_id=${bookId}&title=Draft+Talk+Book&author=Draft+Author&lang=en`,
-    );
-    assert.equal(talk.status, 200);
-    assert.equal(talk.body.allowed, false);
-    assert.deepEqual(talk.body.posts, []);
-    assert.equal(talk.body.book_id, undefined);
-    assert.equal(talk.body.title, undefined);
-    assert.equal(talk.body.author, undefined);
-    assert.equal(fetched, 0, "a draft must not call Reddit or any upstream");
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
 });

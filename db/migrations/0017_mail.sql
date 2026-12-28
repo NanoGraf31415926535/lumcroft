@@ -157,3 +157,9 @@ begin
     return claimed;
 end
 $$;
+
+-- Two pages side by side are the default on a wide window.
+--
+-- The older default was one page, so a new shelf carried 'single' in its
+-- settings. Replace the default document for a shelf that has no settings row
+-- yet. Existing rows are migrated once by the reader settings version.

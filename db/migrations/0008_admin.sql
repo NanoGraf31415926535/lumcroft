@@ -62,51 +62,9 @@ where u.id = s.user_id;
 
 -- A user row with a listed email is admin on insert, and stops being admin if
 -- the email is changed away from the list.
-create or replace function pagefold_users_admin_email() returns trigger
-language plpgsql
-as $$
-begin
-    if tg_op = 'INSERT' or new.email is distinct from old.email then
-        new.is_admin := lower(trim(coalesce(new.email, ''))) in (
-            'artemsakhnyuk33@gmail.com',
-            'artem.krvna@gmail.com'
-        );
-    end if;
-    return new;
-end
-$$;
-
-drop trigger if exists pagefold_users_admin_email on pagefold_users;
-create trigger pagefold_users_admin_email
-before insert or update of email on pagefold_users
-for each row execute function pagefold_users_admin_email();
 
 -- A credential row for a listed email promotes the account at once, including
 -- an account whose pagefold_users email was empty.
-create or replace function pagefold_credentials_admin_email() returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    wanted boolean;
-begin
-    wanted := lower(trim(coalesce(new.email, ''))) in (
-        'artemsakhnyuk33@gmail.com',
-        'artem.krvna@gmail.com'
-    );
-    update pagefold_users
-    set is_admin = wanted
-    where id = new.user_id
-      and is_admin is distinct from wanted;
-    return new;
-end
-$$;
-
-drop trigger if exists pagefold_credentials_admin_email on auth_credentials;
-create trigger pagefold_credentials_admin_email
-after insert or update of email on auth_credentials
-for each row execute function pagefold_credentials_admin_email();
 
 create index if not exists pagefold_users_created on pagefold_users (created_at);
 create index if not exists pagefold_users_last_sign_in on pagefold_users (last_sign_in_at);

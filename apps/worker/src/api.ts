@@ -11,8 +11,11 @@
 
 import { handleAdmin } from "./admin.ts";
 import { handleAdminApiKeys, handleApiKeys } from "./api-keys.ts";
+import { handleAuthor, handleAuthorPublic } from "./author.ts";
 import { isApiKeyRequest } from "./api-auth.ts";
 import { handleAi } from "./ai.ts";
+import { handleAiAsk } from "./ai-ask.ts";
+import type { AiAskEnv } from "./ai-ask.ts";
 import { handleAbout, handleReaderTalk } from "./book-page.ts";
 import type { AiEnv } from "./ai.ts";
 import { AuthError, clearedCookie, handleAuth, sessionOwner } from "./auth.ts";
@@ -20,6 +23,8 @@ import type { AuthEnv, WaitUntil } from "./auth.ts";
 import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
+import { handleCommunity } from "./community.ts";
+import { handleDiscover } from "./discovery.ts";
 import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
@@ -28,7 +33,10 @@ import { handleMcp, mcpCorsOrigins } from "./mcp.ts";
 import { dispatchNotificationEmails, handleNotifications } from "./notifications.ts";
 import { handlePublicApi } from "./public-api.ts";
 import { handlePublisher, handleSharePublic, handleStorePublic } from "./publisher.ts";
+import { handleReader } from "./reader.ts";
 import type { PublisherEnv } from "./publisher.ts";
+import { handlePublicSeries, handlePublicWork, handleStudio } from "./studio.ts";
+import { handleRevenue } from "./revenue.ts";
 import { handleStats } from "./stats.ts";
 import { handleTelegram, shelfBotConfigured } from "./telegram.ts";
 import type { TelegramEnv } from "./telegram.ts";
@@ -38,7 +46,8 @@ import type { TranslateEnv } from "./translate.ts";
 
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
-export interface ApiEnv extends AiEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
+export interface ApiEnv
+  extends AiEnv, AiAskEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -161,6 +170,56 @@ async function routeApi(
         return share;
       }
     }
+    // P4 discovery: public search, section spots and rich book pages. No
+    // sign in is needed; free books and paid samples are open to everyone.
+    const discover = await handleDiscover(request, path, env, open, cors);
+    if (discover) {
+      return discover;
+    }
+    // P5 community: rules, reviews, reports, reading lists, clubs, follows and
+    // author updates. Public reads work signed out; Postgres checks the
+    // session owner, the rules consent, the rate limits and the admin flag.
+    if (path === "/v1/community" || path.startsWith("/v1/community/")) {
+      const communityOwner = await sessionOwner(request, open).catch(() => null);
+      const communityDb = await open();
+      const community = await handleCommunity(request, path, communityDb, communityOwner, cors);
+      if (community) {
+        return community;
+      }
+    }
+    // Reading AI with citations. A signed-in owner sees owned books; a
+    // signed-out visitor may ask about free books only. Only the selected
+    // passages and the question leave the Worker.
+    if (path === "/v1/ai/ask") {
+      const askOwner = await sessionOwner(request, open).catch(() => null);
+      const askDb = await open();
+      const ask = await handleAiAsk(request, path, env, askDb, askOwner, cors);
+      if (ask) {
+        return ask;
+      }
+    }
+    // Public author pages: profile and approved books, no sign in needed.
+    if (path.startsWith("/v1/authors/")) {
+      const publicAuthor = await handleAuthorPublic(request, path, open, cors);
+      if (publicAuthor) {
+        return publicAuthor;
+      }
+    }
+    // Public work pages: /v1/books/<work-slug> returns an approved listing.
+    // A shelf book id that matches no work slug falls through to the shelf.
+    if (path.startsWith("/v1/books/") && request.method === "GET") {
+      const publicWork = await handlePublicWork(request, path, env, cors, open);
+      if (publicWork) {
+        return publicWork;
+      }
+    }
+    // Public series pages: /v1/series/<slug> lists approved works only.
+    if (path.startsWith("/v1/series/")) {
+      const publicSeries = await handlePublicSeries(request, path, env, cors, open);
+      if (publicSeries) {
+        return publicSeries;
+      }
+    }
     // Sign in, sign out, the session itself and the emailed code. These
     // routes need no session of their own.
     const auth = await handleAuth(request, path, env, cors, open, waitUntil);
@@ -185,11 +244,36 @@ async function routeApi(
     if (adminKeys) {
       return adminKeys;
     }
+    // P2 revenue routes: the immutable ledger earnings, closed statements,
+    // manual payouts, admin refunds and the admin ledger view, plus the
+    // separate simulated environment. The simulator is off unless
+    // PAYMENTS_MODE=simulated.
+    const revenue = await handleRevenue(request, path, env, db, owner, cors);
+    if (revenue) {
+      return revenue;
+    }
+    // P3 reader routes: the live owned library, progress, highlights, notes,
+    // collections and admin gifts.
+    const reader = await handleReader(request, path, db, owner, cors);
+    if (reader) {
+      return reader;
+    }
+    // Author Studio routes: overview, pricing, discounts, export, removal
+    // and series. Roles and ownership are read from Postgres.
+    const studio = await handleStudio(request, path, env, db, owner, cors);
+    if (studio) {
+      return studio;
+    }
     // Hidden publisher page and the publisher part of the admin page. Roles are
     // read from Postgres in the handler, never from the request body.
     const publisher = await handlePublisher(request, path, env, db, owner, cors);
     if (publisher) {
       return publisher;
+    }
+    // Author identity and pen names for the signed in publisher or admin.
+    const author = await handleAuthor(request, path, db, owner, cors);
+    if (author) {
+      return author;
     }
     // The notifications of the signed in account. Every query is scoped to
     // the session owner, never to an id from the request.
@@ -205,6 +289,13 @@ async function routeApi(
         return await eraseAccount(db, owner, cors);
       }
       return json(405, { error: "Your account is read with GET and erased with DELETE." }, cors);
+    }
+    if (path === "/v1/me/entitlements") {
+      if (request.method !== "GET") {
+        return json(405, { error: "Your entitlements are read with GET." }, cors);
+      }
+      const rows = await db.run(owner, [{ text: "select pagefold_entitlement_list() as entitlements" }]);
+      return json(200, { entitlements: value(rows, 0, "entitlements") ?? [] }, cors);
     }
     if (path === "/v1/shelf") {
       return await shelf(request, db, owner, cors);
@@ -299,12 +390,14 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
         text: `select exists (
                  select 1 from pagefold_purchases
                  where publisher_id = auth.user_id() and status in ('paid', 'disputed')
+                   and environment = 'live'
                ) as paid_sales`,
       },
       {
         text: `select exists (
                  select 1 from pagefold_publisher_payouts
                  where publisher_id = auth.user_id() and status = 'pending'
+                   and environment = 'live'
                ) as pending_payout`,
       },
     ]);
@@ -354,6 +447,68 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       throw error;
     }
   }
+  // The P0 tables arrive with migrations 0025 to 0029. A database without
+  // them skips these deletes; consent records and ledger rows are append-only
+  // and stay under the anonymous tombstone id, never under a name or email.
+  let hasP0Author = false;
+  let hasP0Entitlements = false;
+  let hasP0BookFiles = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_author_profiles') is not null
+                    and to_regclass('public.pagefold_pen_names') is not null
+                    and to_regclass('public.pagefold_works') is not null
+                    and to_regclass('public.pagefold_editions') is not null as author,
+                    to_regclass('public.pagefold_entitlements') is not null as entitlements,
+                    to_regclass('public.pagefold_book_files') is not null as files`,
+      },
+    ]);
+    hasP0Author = found[0]?.[0]?.author === true;
+    hasP0Entitlements = found[0]?.[0]?.entitlements === true;
+    hasP0BookFiles = found[0]?.[0]?.files === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
+  let hasP1Studio = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_removal_requests') is not null
+                    and to_regclass('public.pagefold_book_prices') is not null
+                    and to_regclass('public.pagefold_series') is not null as present`,
+      },
+    ]);
+    hasP1Studio = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
+  // P5 community: the tables arrive with migration 0039 to 0041, so an older
+  // database skips these deletes. Posts, reviews, comments, lists, clubs,
+  // follows, blocks, consents and the reader's own reports go with the account.
+  let hasP5Community = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_reviews') is not null
+                    and to_regclass('public.pagefold_reading_lists') is not null
+                    and to_regclass('public.pagefold_book_clubs') is not null
+                    and to_regclass('public.pagefold_community_reports') is not null as present`,
+      },
+    ]);
+    hasP5Community = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     // Revoke every API key and drop API leftovers before the sign in goes.
@@ -375,6 +530,57 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
              (select email from auth_credentials where user_id = auth.user_id())`,
     },
     { text: "delete from pagefold_notifications where user_id = auth.user_id()" },
+    ...(hasP1Studio
+      ? [
+          { text: "delete from pagefold_removal_requests where user_id = auth.user_id()" },
+          {
+            text: `delete from pagefold_book_prices
+                   where book_id in (
+                     select id from pagefold_publisher_books where publisher_id = auth.user_id()
+                   )`,
+          },
+          {
+            text: `delete from pagefold_series
+                   where author_id in (
+                     select id from pagefold_author_profiles where user_id = auth.user_id()
+                   )`,
+          },
+        ]
+      : []),
+    ...(hasP5Community
+      ? [
+          { text: "delete from pagefold_review_comments where user_id = auth.user_id()" },
+          { text: "delete from pagefold_reviews where reviewer_id = auth.user_id()" },
+          { text: "delete from pagefold_author_posts where user_id = auth.user_id()" },
+          { text: "delete from pagefold_community_reports where reporter_id = auth.user_id()" },
+          {
+            text: `delete from pagefold_community_blocks
+                   where blocker_id = auth.user_id() or blocked_id = auth.user_id()`,
+          },
+          { text: "delete from pagefold_community_consents where user_id = auth.user_id()" },
+          { text: "delete from pagefold_follows where follower_id = auth.user_id()" },
+          { text: "delete from pagefold_reading_lists where owner_id = auth.user_id()" },
+          { text: "delete from pagefold_book_club_members where user_id = auth.user_id()" },
+          { text: "delete from pagefold_book_clubs where owner_id = auth.user_id()" },
+          { text: "delete from pagefold_reader_profiles where user_id = auth.user_id()" },
+        ]
+      : []),
+    ...(hasP0Entitlements
+      ? [{ text: "delete from pagefold_entitlements where user_id = auth.user_id()" }]
+      : []),
+    ...(hasP0Author
+      ? [{ text: "delete from pagefold_author_profiles where user_id = auth.user_id()" }]
+      : []),
+    ...(hasP0BookFiles
+      ? [
+          {
+            text: `delete from pagefold_book_files
+                   where book_id in (
+                     select id from pagefold_publisher_books where publisher_id = auth.user_id()
+                   )`,
+          },
+        ]
+      : []),
     ...(hasDeviceCodes
       ? [{ text: "delete from auth_device_codes where user_id = auth.user_id()" }]
       : []),

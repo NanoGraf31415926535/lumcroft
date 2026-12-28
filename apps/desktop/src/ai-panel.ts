@@ -9,8 +9,8 @@
 // the web.
 
 import "./ai-panel.css";
-import { askAi } from "./ai";
-import type { AiAnswer } from "./ai";
+import { askAi, askAiAbout } from "./ai";
+import type { AiAnswer, AiAskCitation, AiAskPassage } from "./ai";
 import { button, listBox, textField } from "./controls";
 import { AI_LANGUAGES, aiLanguageName } from "./i18n";
 import { playMotion } from "./motion";
@@ -93,6 +93,7 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
 
   // A failed answer offers one button that runs the same question again.
   let lastWork: { action: HTMLButtonElement; work: () => Promise<void> } | null = null;
+  let askedQuestion = "";
   const retry = button("Try again", { tone: "plain" });
   retry.hidden = true;
   retry.addEventListener("click", () => {
@@ -123,6 +124,29 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
     if (action) {
       action.disabled = on;
     }
+  };
+
+  /// The checked passages an answer came from. Each one jumps to its place.
+  const citationsOf = (citations: AiAskCitation[]): HTMLElement => {
+    const list = document.createElement("ol");
+    list.className = "ai-citations";
+    const heading = document.createElement("p");
+    heading.className = "ai-citations-title";
+    heading.textContent = "Passages this answer came from";
+    list.append(heading);
+    for (const citation of citations) {
+      const item = document.createElement("li");
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "ai-citation";
+      jump.textContent = `Chapter ${String(citation.chapter + 1)}: “${citation.quote}”`;
+      jump.addEventListener("click", () => {
+        options.goTo(citation.chapter, citation.quote, askedQuestion);
+      });
+      item.append(jump);
+      list.append(item);
+    }
+    return list;
   };
 
   /// Show one answer, with the line that says who wrote it.
@@ -157,6 +181,10 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
       kept.className = "ai-kept";
       kept.textContent = "This answer was made earlier for this chapter.";
       answerText.append(kept);
+    }
+    const citations = answer.citations ?? [];
+    if (citations.length > 0) {
+      answerText.append(citationsOf(citations));
     }
     answerBox.hidden = false;
     playMotion(answerBox, "ai-answer");
@@ -343,7 +371,59 @@ export function aiPanel(options: AiPanelOptions): AiPanelControl {
   actions.push(find);
   findGroup.append(describe.element, find);
 
-  panel.append(chapterGroup, selectionGroup, chapterLanguage, findGroup, wait, answerBox, note, retry);
+  // 5. A question about the open book. Only a few selected passages and the
+  // question are sent, and each answer names the chapter and words it used.
+  const askGroup = group("Ask about this book");
+  const askField = textField({
+    label: "Your question",
+    placeholder: "Why does the letter change the family's plans?",
+  });
+  const ask = button("Ask about the passages", { tone: "plain" });
+  ask.addEventListener("click", () => {
+    const here = options.context();
+    if (!here) {
+      say("Open a chapter first.");
+      return;
+    }
+    const question = askField.input.value.trim();
+    if (!question) {
+      say("Write a question about this book first.");
+      return;
+    }
+    const passages: AiAskPassage[] = [];
+    const text = here.text;
+    for (let start = 0; start < text.length && passages.length < 4; start += 1800) {
+      const end = Math.min(text.length, start + 1800);
+      const slice = text.slice(start, end);
+      if (slice.trim()) {
+        passages.push({
+          chapter: here.chapter,
+          block: 0,
+          start,
+          end,
+          text: slice,
+        });
+      }
+    }
+    if (passages.length === 0) {
+      say("This chapter has no words to ask about.");
+      return;
+    }
+    askedQuestion = question;
+    run(ask, async () => {
+      const answer = await askAiAbout(question, passages, { id: here.book, title: here.book });
+      show(
+        answer,
+        answer.citations && answer.citations.length > 0
+          ? "Answer from the passages below."
+          : "Answer from this book. No checked citation was found.",
+      );
+    });
+  });
+  actions.push(ask);
+  askGroup.append(askField.element, ask);
+
+  panel.append(chapterGroup, selectionGroup, chapterLanguage, findGroup, askGroup, wait, answerBox, note, retry);
 
   return {
     element: panel,

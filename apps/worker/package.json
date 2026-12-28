@@ -15,7 +15,8 @@
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit -p .",
     "migrate": "node tools/migrate.mjs",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "verify-schema": "node tools/verify-schema.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

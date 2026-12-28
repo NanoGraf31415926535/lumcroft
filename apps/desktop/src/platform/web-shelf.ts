@@ -1092,6 +1092,101 @@ export function setPosition(state: WebShelf, path: string, position: ReadingPosi
   };
 }
 
+// Cache-only updates after a single-row `/v1/reader/*` write. The Worker has
+// already saved the row, so nothing here sends the whole shelf again.
+
+/// Remember a saved reading place in this visit's shelf.
+export function rememberPosition(path: string, position: ReadingPosition): LibraryEntry[] {
+  if (!cache) {
+    return [];
+  }
+  const book = cache.books[path];
+  if (!book) {
+    return entries(cache);
+  }
+  book.entry = {
+    ...book.entry,
+    position,
+    last_opened: Math.floor(Date.now() / 1000),
+  };
+  return entries(cache);
+}
+
+/// Remember a saved highlight, replacing the row with the same id.
+export function rememberHighlight(highlight: Highlight): void {
+  if (!cache) {
+    return;
+  }
+  cache.highlights = [
+    ...(cache.highlights ?? []).filter(
+      (item) => !(item.id === highlight.id && item.book === highlight.book),
+    ),
+    highlight,
+  ];
+}
+
+/// Forget a removed highlight in this visit's shelf, and drop a note link.
+export function forgetHighlight(id: string, path: string): boolean {
+  if (!cache) {
+    return false;
+  }
+  const list = cache.highlights ?? [];
+  const next = list.filter((item) => !(item.id === id && item.book === path));
+  cache.highlights = next;
+  cache.notes = (cache.notes ?? []).map((note) =>
+    note.highlight === id && note.book === path ? { ...note, highlight: null } : note,
+  );
+  return next.length !== list.length;
+}
+
+/// Remember a saved note, replacing the row with the same id.
+export function rememberNote(note: Note): void {
+  if (!cache) {
+    return;
+  }
+  cache.notes = [
+    ...(cache.notes ?? []).filter((item) => !(item.id === note.id && item.book === note.book)),
+    note,
+  ];
+}
+
+/// Forget a removed note in this visit's shelf.
+export function forgetNote(id: string, path: string): boolean {
+  if (!cache) {
+    return false;
+  }
+  const list = cache.notes ?? [];
+  const next = list.filter((item) => !(item.id === id && item.book === path));
+  cache.notes = next;
+  return next.length !== list.length;
+}
+
+/// Remember collection membership in this visit's shelf.
+export function rememberMembership(collectionId: string, path: string, member: boolean): void {
+  if (!cache) {
+    return;
+  }
+  const members = cache.members[collectionId] ?? [];
+  cache.members[collectionId] = member
+    ? members.includes(path)
+      ? members
+      : [...members, path]
+    : members.filter((item) => item !== path);
+  const book = cache.books[path];
+  if (!book) {
+    return;
+  }
+  const has = book.entry.collections.includes(collectionId);
+  if (member && !has) {
+    book.entry = { ...book.entry, collections: [...book.entry.collections, collectionId] };
+  } else if (!member && has) {
+    book.entry = {
+      ...book.entry,
+      collections: book.entry.collections.filter((item) => item !== collectionId),
+    };
+  }
+}
+
 export function entries(state: WebShelf): LibraryEntry[] {
   return Object.values(state.books)
     .map((book) => book.entry)

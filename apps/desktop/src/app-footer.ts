@@ -25,6 +25,7 @@ export const APP_FOOTER_COLUMNS: AppFooterColumn[] = [
     title: "Product",
     links: [
       { label: "What's new", href: SITE.whatsNew },
+      { label: "Community", href: SITE.community },
       { label: "Help", href: SITE.help, guide: true },
     ],
   },
@@ -34,6 +35,8 @@ export const APP_FOOTER_COLUMNS: AppFooterColumn[] = [
       { label: "About the developer", href: SITE.developer },
       { label: "Contact", href: SITE.contact },
       { label: "Privacy", href: SITE.privacy },
+      { label: "Community rules", href: SITE.rules },
+      { label: "Report abuse or copyright", href: SITE.report },
     ],
   },
   {

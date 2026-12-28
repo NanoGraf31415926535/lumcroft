@@ -321,6 +321,15 @@ function publishError(code: string): ServiceError {
       detail: "Only a publisher or admin account can publish books.",
     };
   }
+  if (code === "book_not_verified") {
+    return {
+      ok: false,
+      status: 409,
+      code,
+      title: "Book not verified",
+      detail: "The uploaded file must pass server validation before the book can be published.",
+    };
+  }
   return {
     ok: false,
     status: 400,
@@ -338,6 +347,26 @@ export async function publishBook(
   input: PublishInput,
   requestId: string,
 ): Promise<PublishOk | ServiceError> {
+  // An unverified or failed upload cannot go live through the API. A
+  // database without migration 0029 has no validation column and skips this
+  // check, so older tests remain valid.
+  try {
+    const check = await db.run(owner, [
+      {
+        text: "select validation_status from pagefold_publisher_books where id = $1",
+        values: [bookId],
+      },
+    ]);
+    const status = check[0]?.[0]?.validation_status;
+    if (typeof status === "string" && status !== "passed") {
+      return publishError("book_not_verified");
+    }
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42703" && failure.code !== "42P01") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     {
       text: "select pagefold_api_publish($1, $2, $3, $4, $5) as result",

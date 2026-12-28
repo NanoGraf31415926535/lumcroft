@@ -4,7 +4,9 @@ Lumcroft has three account roles in `pagefold_users`: reader, publisher and admi
 
 ## Publisher page
 
-The publisher page is `publisher.html` (for example `https://lumcroft.pages.dev/publisher.html`). It is linked publicly as \"Publish on Lumcroft\" in the site footer and in the store. Signed-out visitors and readers see the public page with the worked money example and the publishing terms; publishers see only their own books, real numbers from Postgres and their read-only monthly statement. Admins see all books, the review queue, monthly split reports and payouts. Admins can open a publisher's books from the admin page. The `/v1/publisher/*` APIs check the role on the server.
+P1 adds Author Studio at `/studio.html` on the same works, editions and author identity: books list with drafts and status, metadata and cover edit, file upload with server verification, price and sale or discount, sample choice, licence acceptance, submit for review, unpublish, export and removal request. Public pages are `/author.html?slug=...` and `/book.html?slug=...`; they show approved works only. The distribution licence (version `2026-12-28`) is shown and accepted before publishing; basic publishing is free and rights stay with the author.
+
+The publisher page is `publisher.html` (for example `https://lumcroft.pages.dev/publisher.html`). It is linked publicly as "Publish on Lumcroft" in the site footer and in the store. Signed-out visitors and readers see the public page with the worked money example and the publishing terms; publishers see only their own books, real numbers from Postgres and their read-only monthly statement. Admins see all books, the review queue, monthly split reports and payouts. Admins can open a publisher's books from the admin page. The `/v1/publisher/*` APIs check the role on the server.
 
 Before the first upload a publisher accepts the plain-English publisher terms. The acceptance is stored with its time and version.
 

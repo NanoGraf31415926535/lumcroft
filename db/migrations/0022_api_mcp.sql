@@ -147,18 +147,6 @@ create policy publish_reviews_owner on publish_reviews
     with check (account_id = auth.user_id() or pagefold_is_admin());
 
 -- Audit records can never be changed or removed.
-create or replace function audit_log_append_only() returns trigger
-language plpgsql
-as $$
-begin
-    raise exception 'audit_log is append-only' using errcode = '42501';
-end
-$$;
-
-drop trigger if exists audit_log_append_only on audit_log;
-create trigger audit_log_append_only
-before update or delete on audit_log
-for each row execute function audit_log_append_only();
 
 -- Write one audit record. This is the only path for a normal database role.
 create or replace function audit_log_write(
@@ -192,114 +180,6 @@ $$;
 
 -- Look up one key by its hash and say whether it may be used now.
 -- The answer is one JSON object so the Worker reads a single value.
-create or replace function api_key_authenticate(p_hash text, p_ip text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    k api_keys;
-    u pagefold_users;
-    account_email text;
-    role_text text;
-    touched_at timestamptz;
-    touched_ip text;
-begin
-    if p_hash is null or length(p_hash) <> 64 then
-        return jsonb_build_object('ok', false, 'code', 'invalid_key');
-    end if;
-    select * into k from api_keys where key_hash = p_hash;
-    if not found then
-        return jsonb_build_object('ok', false, 'code', 'invalid_key');
-    end if;
-    select * into u from pagefold_users where id = k.account_id;
-    if not found then
-        return jsonb_build_object('ok', false, 'code', 'invalid_key');
-    end if;
-    select c.email into account_email from auth_credentials c where c.user_id = u.id;
-    role_text := case when u.is_admin then 'admin' else coalesce(u.role, 'reader') end;
-
-    if k.revoked_at is not null then
-        return jsonb_build_object(
-            'ok', false,
-            'code', 'key_revoked',
-            'key_id', k.id,
-            'account_id', k.account_id,
-            'key', jsonb_build_object(
-                'id', k.id, 'name', k.name, 'key_prefix', k.key_prefix,
-                'scopes', to_jsonb(k.scopes), 'expires_at', k.expires_at,
-                'revoked_at', k.revoked_at, 'revoked_reason', k.revoked_reason
-            ),
-            'account', jsonb_build_object(
-                'id', u.id, 'email', account_email, 'display_name', u.display_name,
-                'role', role_text, 'is_admin', u.is_admin
-            )
-        );
-    end if;
-
-    if k.expires_at <= now() then
-        return jsonb_build_object(
-            'ok', false,
-            'code', 'key_expired',
-            'key_id', k.id,
-            'account_id', k.account_id,
-            'key', jsonb_build_object(
-                'id', k.id, 'name', k.name, 'key_prefix', k.key_prefix,
-                'scopes', to_jsonb(k.scopes), 'expires_at', k.expires_at
-            ),
-            'account', jsonb_build_object(
-                'id', u.id, 'email', account_email, 'display_name', u.display_name,
-                'role', role_text, 'is_admin', u.is_admin
-            )
-        );
-    end if;
-
-    if u.api_blocked_at is not null then
-        return jsonb_build_object(
-            'ok', false,
-            'code', 'account_blocked',
-            'key_id', k.id,
-            'account_id', k.account_id,
-            'key', jsonb_build_object(
-                'id', k.id, 'name', k.name, 'key_prefix', k.key_prefix,
-                'scopes', to_jsonb(k.scopes), 'expires_at', k.expires_at
-            ),
-            'account', jsonb_build_object(
-                'id', u.id, 'email', account_email, 'display_name', u.display_name,
-                'role', role_text, 'is_admin', u.is_admin
-            )
-        );
-    end if;
-
-    -- Last use is written at most once every five minutes.
-    update api_keys
-    set last_used_at = now(),
-        last_used_ip = left(coalesce(p_ip, ''), 64)
-    where id = k.id
-      and (last_used_at is null or last_used_at < now() - interval '5 minutes')
-    returning last_used_at, last_used_ip into touched_at, touched_ip;
-
-    return jsonb_build_object(
-        'ok', true,
-        'code', null,
-        'key_id', k.id,
-        'account_id', k.account_id,
-        'key', jsonb_build_object(
-            'id', k.id, 'name', k.name, 'key_prefix', k.key_prefix,
-            'scopes', to_jsonb(k.scopes), 'created_at', k.created_at,
-            'created_by', k.created_by, 'expires_at', k.expires_at,
-            'last_used_at', coalesce(touched_at, k.last_used_at),
-            'last_used_ip', coalesce(touched_ip, k.last_used_ip),
-            'rotated_at', k.rotated_at, 'replaced_by', k.replaced_by
-        ),
-        'account', jsonb_build_object(
-            'id', u.id, 'email', account_email, 'display_name', u.display_name,
-            'role', role_text, 'is_admin', u.is_admin
-        )
-    );
-end
-$$;
 
 -- Add one approved store book to the caller's shelf.
 -- The access check is the same paid-book rule as the store: a paid book is
@@ -397,173 +277,8 @@ $$;
 -- Publish one publisher book as free (live at once after checks) or paid
 -- (pending review, with one review row). Only the owner account may publish
 -- its own book, and only a publisher or admin account may publish at all.
-create or replace function pagefold_api_publish(
-    p_book_id text,
-    p_access text,
-    p_price_minor integer,
-    p_key_id text,
-    p_request_id text
-) returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    caller text := auth.user_id();
-    caller_role text;
-    b pagefold_publisher_books;
-    review_id bigint;
-    new_price integer;
-begin
-    if caller is null then
-        raise exception 'no signed in user' using errcode = '28000';
-    end if;
-    select case when u.is_admin then 'admin' else coalesce(u.role, 'reader') end
-    into caller_role
-    from pagefold_users u where u.id = caller;
-    if caller_role not in ('publisher', 'admin') then
-        return jsonb_build_object('ok', false, 'code', 'publisher_role_required');
-    end if;
-    if p_access not in ('free', 'paid') then
-        return jsonb_build_object('ok', false, 'code', 'invalid_access');
-    end if;
-    if p_access = 'paid' and (
-        p_price_minor is null or p_price_minor < 99 or p_price_minor > 9999
-    ) then
-        return jsonb_build_object('ok', false, 'code', 'invalid_price');
-    end if;
-
-    select * into b
-    from pagefold_publisher_books
-    where id = p_book_id and publisher_id = caller
-    for update;
-    if not found then
-        return jsonb_build_object('ok', false, 'code', 'book_not_found');
-    end if;
-    if b.status not in ('draft', 'rejected', 'unpublished') then
-        return jsonb_build_object('ok', false, 'code', 'invalid_book_state');
-    end if;
-    if trim(coalesce(b.title, '')) = ''
-       or trim(coalesce(b.author, '')) = ''
-       or coalesce(length(b.file_data), 0) = 0
-       or b.format not in ('epub', 'pdf') then
-        return jsonb_build_object('ok', false, 'code', 'book_incomplete');
-    end if;
-
-    if p_access = 'free' then
-        new_price := 0;
-        update pagefold_publisher_books
-        set price_pence = 0,
-            stripe_price_id = case when price_pence = 0 then stripe_price_id else null end,
-            status = 'approved',
-            reject_reason = null,
-            submitted_at = coalesce(submitted_at, now()),
-            reviewed_at = now(),
-            reviewed_by = caller,
-            published_at = coalesce(published_at, now()),
-            unpublished_at = null,
-            updated_at = now()
-        where id = b.id;
-        perform audit_log_write(
-            caller, caller, 'book_publish', b.id,
-            jsonb_build_object(
-                'access', 'free', 'price_minor', 0, 'status', 'live', 'key_id', p_key_id
-            ),
-            p_request_id
-        );
-        return jsonb_build_object(
-            'ok', true, 'book_id', b.id, 'status', 'live',
-            'access', 'free', 'price_minor', 0
-        );
-    end if;
-
-    new_price := p_price_minor;
-    update pagefold_publisher_books
-    set price_pence = new_price,
-        stripe_price_id = case when price_pence = new_price then stripe_price_id else null end,
-        status = 'pending',
-        reject_reason = null,
-        submitted_at = now(),
-        updated_at = now()
-    where id = b.id;
-
-    insert into publish_reviews (book_id, account_id, key_id, access, price_minor, status)
-    values (b.id, caller, p_key_id, 'paid', new_price, 'pending')
-    returning id into review_id;
-
-    perform audit_log_write(
-        caller, caller, 'book_publish', b.id,
-        jsonb_build_object(
-            'access', 'paid', 'price_minor', new_price,
-            'status', 'pending_review', 'key_id', p_key_id, 'review_id', review_id
-        ),
-        p_request_id
-    );
-    return jsonb_build_object(
-        'ok', true, 'book_id', b.id, 'status', 'pending_review',
-        'access', 'paid', 'price_minor', new_price, 'review_id', review_id
-    );
-end
-$$;
 
 -- Remove one published or pending book from the public store at once.
-create or replace function pagefold_api_unpublish(
-    p_book_id text,
-    p_key_id text,
-    p_request_id text
-) returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    caller text := auth.user_id();
-    caller_role text;
-    b pagefold_publisher_books;
-    previous text;
-begin
-    if caller is null then
-        raise exception 'no signed in user' using errcode = '28000';
-    end if;
-    select case when u.is_admin then 'admin' else coalesce(u.role, 'reader') end
-    into caller_role
-    from pagefold_users u where u.id = caller;
-    if caller_role not in ('publisher', 'admin') then
-        return jsonb_build_object('ok', false, 'code', 'publisher_role_required');
-    end if;
-
-    select * into b
-    from pagefold_publisher_books
-    where id = p_book_id and publisher_id = caller
-    for update;
-    if not found then
-        return jsonb_build_object('ok', false, 'code', 'book_not_found');
-    end if;
-    if b.status not in ('approved', 'pending') then
-        return jsonb_build_object('ok', false, 'code', 'invalid_book_state');
-    end if;
-    previous := b.status;
-
-    update pagefold_publisher_books
-    set status = 'unpublished',
-        unpublished_at = now(),
-        updated_at = now()
-    where id = b.id;
-
-    update publish_reviews
-    set status = 'cancelled', reviewed_at = now(), reviewed_by = caller
-    where book_id = b.id and status = 'pending';
-
-    perform audit_log_write(
-        caller, caller, 'book_unpublish', b.id,
-        jsonb_build_object(
-            'previous_status', previous, 'status', 'unpublished', 'key_id', p_key_id
-        ),
-        p_request_id
-    );
-    return jsonb_build_object('ok', true, 'book_id', b.id, 'status', 'unpublished');
-end
-$$;
 
 -- Keep publish review rows in step when an admin approves or rejects the book
 -- through the existing publisher review endpoints.
@@ -751,3 +466,30 @@ begin
     return jsonb_build_object('ok', true, 'account_id', target.id);
 end
 $$;
+
+-- Sign in from the Lumcroft terminal app.
+--
+-- The terminal asks for a short code, the reader approves it on the website
+-- while signed in, and the terminal collects a session token. The device code
+-- is a high entropy secret and only its SHA-256 hash is kept. The short user
+-- code is stored hashed too, because it only has to be found for ten minutes
+-- and never needs to be read back from the database.
+
+create table if not exists auth_device_codes (
+    device_code_hash text primary key,
+    user_code_hash text not null,
+    user_id text references pagefold_users (id) on delete cascade,
+    client text not null default '',
+    created_at timestamptz not null default now(),
+    expires_at timestamptz not null,
+    approved_at timestamptz,
+    used_at timestamptz,
+    failed_attempts integer not null default 0
+);
+
+create index if not exists auth_device_codes_user
+    on auth_device_codes (user_code_hash)
+    where used_at is null;
+
+create index if not exists auth_device_codes_expires
+    on auth_device_codes (expires_at);

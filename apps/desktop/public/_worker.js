@@ -12,6 +12,8 @@
 const WORKER = "https://pagefold-fetch.artemsakhnyuk33.workers.dev";
 const SHARE_CODE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 const SHARE_PATH = /^\/b(?:\/([^/]*))?\/?$/;
+const AUTHOR_PATH = /^\/authors\/([^/]+)\/?$/;
+const BOOK_PATH = /^\/books\/([^/]+)\/?$/;
 
 // The same security headers the Pages project sends from _headers. Share pages
 // are built here by the worker, so they carry the headers themselves.
@@ -235,12 +237,194 @@ async function serveShare(request, env, url, code) {
   });
 }
 
+function slugOfPath(pathname, pattern) {
+  const match = pattern.exec(pathname);
+  if (!match) {
+    return null;
+  }
+  try {
+    const slug = decodeURIComponent(match[1] ?? "").trim().toLowerCase();
+    return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug) && !slug.includes("--") ? slug : "";
+  } catch {
+    return "";
+  }
+}
+
+async function fetchJson(url) {
+  try {
+    const response = await fetch(url, { headers: { accept: "application/json" } });
+    if (!response.ok) {
+      return null;
+    }
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function genericNotFoundMeta(url, kind, slug) {
+  const isAuthor = kind === "author";
+  const title = isAuthor ? "Author not found - Lumcroft" : "Book not found - Lumcroft";
+  const description = isAuthor
+    ? "This author page does not exist, or the author has hidden their page."
+    : "This book is not published in the Lumcroft store. Check the address or browse the store.";
+  const canonical = `${url.origin}/${isAuthor ? "authors" : "books"}/${encodeURIComponent(slug)}`;
+  const image = new URL("/social.png", url.origin).toString();
+  const tags = [
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<meta name="robots" content="noindex" />`,
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+    `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:card" content="summary" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+  ];
+  return { title, tags };
+}
+
+function authorMeta(author, books, slug, origin) {
+  const name = plainText(author.display_name, 120) || "Author";
+  const title = `${name} - Lumcroft`;
+  const bio = plainText(author.bio, 240);
+  const count = Array.isArray(books) ? books.length : 0;
+  const description = bio || `${name} on Lumcroft. ${count === 1 ? "One published book." : `${String(count)} published books.`}`;
+  const firstCover = Array.isArray(books) ? books.find((book) => book && book.cover_url) : null;
+  const image = firstCover ? absoluteUrl(firstCover.cover_url, origin) : new URL("/social.png", origin).toString();
+  const canonical = `${origin}/authors/${encodeURIComponent(slug)}`;
+  const tags = [
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
+    `<meta property="og:type" content="profile" />`,
+    `<meta property="og:title" content="${escapeHtml(name)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+    `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(`Books by ${name}`)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(name)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+  ];
+  return { title, tags };
+}
+
+function bookPageMeta(book, slug, origin) {
+  const title = plainText(book.title, 200) || "Book";
+  const author = plainText(book.author, 200) || "Lumcroft author";
+  const description = shareDescription(book);
+  const cover = book.cover_url
+    ? absoluteUrl(book.cover_url, origin)
+    : new URL("/social.png", origin).toString();
+  const canonical = `${origin}/books/${encodeURIComponent(slug)}`;
+  const tags = [
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
+    `<meta property="og:type" content="book" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+    `<meta property="og:image" content="${escapeHtml(cover)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(`Cover of ${title}`)}" />`,
+    `<meta property="book:author" content="${escapeHtml(author)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(cover)}" />`,
+  ];
+  return { title: `${title} by ${author} - Lumcroft`, tags };
+}
+
+async function assetTemplate(url, env, path) {
+  try {
+    const response = await env.ASSETS.fetch(
+      new Request(new URL(path, url).toString(), {
+        method: "GET",
+        headers: { accept: "text/html" },
+      }),
+    );
+    if (response && response.ok) {
+      return await response.text();
+    }
+  } catch {
+    // fall through to the plain shell
+  }
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8" /></head><body><div id="app"></div></body></html>';
+}
+
+async function servePublicMeta(request, env, url, kind, slug) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", {
+      status: 405,
+      headers: { allow: "GET, HEAD" },
+    });
+  }
+  const isHead = request.method === "HEAD";
+  const template = await assetTemplate(url, env, kind === "author" ? "/author.html" : "/book.html");
+  let meta = null;
+  if (slug) {
+    const encoded = encodeURIComponent(slug);
+    if (kind === "author") {
+      const authorData = await fetchJson(`${WORKER}/v1/authors/${encoded}`);
+      const author = authorData && authorData.author && typeof authorData.author === "object" ? authorData.author : null;
+      if (author) {
+        const booksData = await fetchJson(`${WORKER}/v1/authors/${encoded}/books`);
+        const books = booksData && Array.isArray(booksData.books) ? booksData.books : [];
+        meta = authorMeta(author, books, slug, url.origin);
+      }
+    } else {
+      const bookData = await fetchJson(`${WORKER}/v1/books/${encoded}`);
+      const book = bookData && bookData.book && typeof bookData.book === "object" ? bookData.book : null;
+      if (book) {
+        meta = bookPageMeta(book, slug, url.origin);
+      }
+    }
+  }
+  if (!meta) {
+    const missing = genericNotFoundMeta(url, kind, slug || "unknown");
+    const body = withHead(template, missing.title, missing.tags);
+    return new Response(isHead ? null : body, {
+      status: 404,
+      headers: {
+        ...SECURITY_HEADERS,
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex",
+      },
+    });
+  }
+  const body = withHead(template, meta.title, meta.tags);
+  return new Response(isHead ? null : body, {
+    status: 200,
+    headers: {
+      ...SECURITY_HEADERS,
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "public, max-age=0, must-revalidate",
+    },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const shareCode = shareCodeOf(url.pathname);
     if (shareCode !== null) {
       return serveShare(request, env, url, shareCode);
+    }
+    const authorSlug = slugOfPath(url.pathname, AUTHOR_PATH);
+    if (authorSlug !== null) {
+      return servePublicMeta(request, env, url, "author", authorSlug);
+    }
+    const bookSlug = slugOfPath(url.pathname, BOOK_PATH);
+    if (bookSlug !== null) {
+      return servePublicMeta(request, env, url, "book", bookSlug);
     }
     // Pages answers 308 when a page is asked for at its .html address. Serve
     // the page itself there, so /signin.html and /shelf.html are 200 HTML.

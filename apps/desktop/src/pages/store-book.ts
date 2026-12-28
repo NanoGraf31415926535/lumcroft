@@ -9,6 +9,7 @@ import { icon, ICON_SIZE } from "../icons";
 import { decodeText, magnetize, markSaved, setButtonProgress } from "../transitions";
 import { openShareSheet } from "../share-book";
 import type { Block, CatalogBook, Chapter, LibraryEntry, ReaderTalk, ReaderTalkPost, StoreBookDetails } from "../types";
+import type { DiscoverBook } from "../types";
 import { element } from "./mod";
 import type { PageHandlers } from "./mod";
 import {
@@ -537,7 +538,11 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   body.append(pubTitleEl);
   decodeText(pubTitleEl, book.title);
   const author = (book.authors ?? []).join(", ");
-  if (author) body.append(element("p", "details-author", author));
+  const authorLine = element("p", "details-author");
+  if (author) {
+    authorLine.textContent = author;
+    body.append(authorLine);
+  }
   const publisherLine = element(
     "p",
     "publisher-book-byline",
@@ -588,7 +593,51 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
   if ((book.tags ?? []).length > 0) {
     facts.append(...fact("Tags", (book.tags ?? []).join(", ")));
   }
+  // Rich book page data comes from the stored book and its metadata.
+  const seriesValue = element("span", "discover-series");
+  const seriesFacts = fact("Series", seriesValue);
+  const authorPageValue = element("span", "discover-author-page");
+  const authorPageFacts = fact("Author page", authorPageValue);
+  const verifiedValue = element("span", "discover-verified");
+  const verifiedFacts = fact("Verified", verifiedValue);
+  facts.append(...seriesFacts, ...authorPageFacts, ...verifiedFacts);
   body.append(facts);
+
+  const paintRich = (info: DiscoverBook | null) => {
+    if (!info) return;
+    if (info.series?.title) {
+      const label = info.series.position
+        ? `${info.series.title} · book ${String(info.series.position)}`
+        : info.series.title;
+      seriesValue.append(linkOf(label, info.series.url));
+    } else {
+      seriesFacts[0]?.remove();
+      seriesFacts[1]?.remove();
+    }
+    if (info.author_url) {
+      const link = element("a", "discover-author-link", info.pen_name || info.author || author);
+      link.href = info.author_url;
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        handlers.openUrl(info.author_url ?? "");
+      });
+      authorPageValue.append(link);
+      if (info.pen_name || info.author) {
+        authorLine.replaceChildren(link);
+      }
+    } else {
+      authorPageFacts[0]?.remove();
+      authorPageFacts[1]?.remove();
+    }
+    verifiedValue.textContent = info.verified
+      ? "Title and author checked against the stored file"
+      : "Not yet verified";
+    // P5 community reviews feed the store book page rating when a book has
+    // at least one visible reader review.
+    if (typeof info.rating_count === "number" && info.rating_count > 0) {
+      ratingText.textContent = `${String(info.rating_count)} Lumcroft ${info.rating_count === 1 ? "rating" : "ratings"} · average ★ ${(info.average_rating ?? 0).toFixed(1)}`;
+    }
+  };
 
   const about = element("section", "details-about store-book-about");
   about.append(element("h2", "section-title", "About this book"));
@@ -717,6 +766,14 @@ function publisherStoreBookPage(book: CatalogBook, handlers: PageHandlers): HTML
 
   const refreshDetails = async (quiet = false): Promise<StoreBookDetails | null> => {
     try {
+      if (typeof api.discoverBook === "function") {
+        void api
+          .discoverBook(rawId)
+          .then((info: DiscoverBook | null) => {
+            if (page.isConnected) paintRich(info);
+          })
+          .catch(() => undefined);
+      }
       const answer = await api.storeBook(book);
       details = answer;
       entry = answer.entry;

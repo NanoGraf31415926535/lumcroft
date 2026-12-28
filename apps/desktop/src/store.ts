@@ -14,7 +14,8 @@ import { countsText } from "./counts";
 import { shareCodeForm } from "./share-book";
 import { SITE } from "./site-info";
 import type { PageHandlers, PageState } from "./pages/mod";
-import type { Catalog, CatalogBook, LibraryEntry } from "./types";
+import type { Catalog, CatalogBook, DiscoverHome, LibraryEntry } from "./types";
+import { catalogOfDiscover } from "./platform/web-discover";
 
 const SUBJECTS = ["Fiction", "Poetry", "History", "Philosophy", "Travel", "Science", "Drama"];
 
@@ -293,6 +294,8 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   const page = element("div", "page");
   let query = "";
   let subject: string | null = null;
+  let sort = "relevance";
+  let tag = "";
   let catalog: Catalog | null = null;
   let loading = false;
   let line = "";
@@ -339,9 +342,83 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
   search.append(searchButton, input);
   wireSearchExpand(search, input);
   const status = element("p", "toolbar-note");
-  toolbar.append(search, status);
+  const filters = element("div", "store-filters");
+  const sortLabel = element("label", "store-filter");
+  sortLabel.append(document.createTextNode("Sort"));
+  const sortSelect = element("select", "store-sort");
+  sortSelect.setAttribute("aria-label", "Sort the store");
+  for (const [value, label] of [
+    ["relevance", "Best match"],
+    ["fair", "Fair to new writers"],
+    ["newest", "Newest"],
+    ["price_low", "Price: low to high"],
+    ["price_high", "Price: high to low"],
+    ["title", "Title A to Z"],
+  ] as const) {
+    const option = element("option", undefined, label);
+    option.value = value;
+    sortSelect.append(option);
+  }
+  sortSelect.addEventListener("change", () => {
+    sort = sortSelect.value;
+    void load();
+  });
+  sortLabel.append(sortSelect);
+  const tagInput = element("input", "store-tag");
+  tagInput.type = "search";
+  tagInput.placeholder = "Filter by tag";
+  tagInput.setAttribute("aria-label", "Filter by tag");
+  let tagTimer = 0;
+  tagInput.addEventListener("input", () => {
+    tag = tagInput.value.trim();
+    window.clearTimeout(tagTimer);
+    tagTimer = window.setTimeout(() => {
+      void load();
+    }, 400);
+  });
+  filters.append(sortLabel, tagInput);
+  toolbar.append(search, filters, status);
   page.append(toolbar);
   page.append(shareCodeForm({ onFound: handlers.openStoreBook, className: "store-share-code" }));
+
+  // Discovery spots: new releases, fresh independent voices and hidden gems.
+  // Each book sits in one spot only, and no writer can pay for a place.
+  const discover = element("section", "store-discover");
+  discover.hidden = true;
+  page.append(discover);
+  const paintDiscover = (home: DiscoverHome) => {
+    const spots: [string, string, CatalogBook[]][] = [
+      ["New releases", "Newly published books, with complete pages first.", home.new_releases.map(catalogOfDiscover)],
+      ["Fresh voices", "New independent writers, rotated each week.", home.fresh_voices.map(catalogOfDiscover)],
+      ["Hidden gems", "Complete books that few readers have found yet.", home.hidden_gems.map(catalogOfDiscover)],
+    ];
+    discover.replaceChildren();
+    for (const [name, note, books] of spots) {
+      if (books.length === 0) continue;
+      const section = element("section", "store-spot");
+      const head = element("div", "section-head");
+      head.append(element("h2", "section-title", name), element("p", "toolbar-note", note));
+      const row = element("div", "store-grid store-spot-grid");
+      for (const book of books) {
+        row.append(
+          cardOf(book, adding, failed, progress, paint, retry, (entry) => {
+            handlers.storeAdded(entry);
+          }, languages, handlers.openStoreBook),
+        );
+      }
+      section.append(head, row);
+      discover.append(section);
+    }
+    discover.hidden = discover.childElementCount === 0;
+  };
+  if (typeof api.discoverHome === "function") {
+    void api
+      .discoverHome()
+      .then((home) => {
+        if (page.isConnected) paintDiscover(home);
+      })
+      .catch(() => undefined);
+  }
 
   const subjects = element("div", "subject-row");
   const subjectPill = createTabPill(subjects);
@@ -566,7 +643,7 @@ export function storePage(state: PageState, handlers: PageHandlers): HTMLElement
     shown = PAGE;
     paint();
     try {
-      catalog = await api.storeSearch(query, subject);
+      catalog = await api.storeSearch(query, subject, sort, tag || null);
       const shelfPaths = new Set(state.books.map((entry) => entry.path));
       for (const book of catalog.books) {
         const ending =

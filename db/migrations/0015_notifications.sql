@@ -37,44 +37,6 @@ create policy pagefold_notifications_owner on pagefold_notifications
 
 -- Add one notification for one account. Internal only: the user facing
 -- functions below never accept a user id from the caller.
-create or replace function pagefold_notification_add(
-    p_user_id text,
-    p_kind text,
-    p_tone text,
-    p_title text,
-    p_body text,
-    p_link text
-) returns void
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    clean_link text;
-begin
-    if p_user_id is null or p_user_id = '' then
-        return;
-    end if;
-    if p_tone not in ('positive', 'negative') then
-        return;
-    end if;
-    clean_link := nullif(left(trim(coalesce(p_link, '')), 300), '');
-    if clean_link is not null and left(clean_link, 1) <> '/' then
-        clean_link := null;
-    end if;
-    insert into pagefold_notifications (user_id, kind, tone, title, body, link)
-    values (
-        p_user_id,
-        left(coalesce(nullif(trim(p_kind), ''), 'update'), 60),
-        p_tone,
-        left(coalesce(nullif(trim(p_title), ''), 'Update'), 160),
-        left(trim(coalesce(p_body, '')), 500),
-        clean_link
-    );
-end
-$$;
-
-revoke all on function pagefold_notification_add(text, text, text, text, text, text) from public;
 
 -- The welcome notification of a brand new account. It can only ever write for
 -- the signed in account that calls it.
@@ -199,84 +161,6 @@ $$;
 -- Event hooks: moderation approvals and rejections
 -- ---------------------------------------------------------------------------
 
-create or replace function pagefold_admin_review_book(
-    p_book_id text,
-    p_action text,
-    p_reason text
-) returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    caller text := auth.user_id();
-    b pagefold_publisher_books;
-    clean_reason text;
-begin
-    if not pagefold_is_admin() then
-        raise exception 'admin only' using errcode = '42501';
-    end if;
-    select * into b from pagefold_publisher_books where id = p_book_id for update;
-    if not found then
-        raise exception 'no such book' using errcode = 'P0002';
-    end if;
-    if b.status <> 'pending' then
-        raise exception 'book is not waiting for review' using errcode = 'P0001';
-    end if;
-    if p_action = 'approve' then
-        update pagefold_publisher_books
-        set status = 'approved',
-            reject_reason = null,
-            reviewed_at = now(),
-            reviewed_by = caller,
-            published_at = coalesce(published_at, now()),
-            unpublished_at = null,
-            updated_at = now()
-        where id = p_book_id
-        returning * into b;
-        insert into pagefold_admin_audit (actor_id, action, target, detail)
-        values (caller, 'approve_book', b.id, jsonb_build_object('title', b.title));
-        perform pagefold_notification_add(
-            b.publisher_id,
-            'book_approved',
-            'positive',
-            'Book approved',
-            format('Your book "%s" is approved and published in the store.', b.title),
-            case when b.share_code is not null then '/b/' || b.share_code else '/publisher.html' end
-        );
-    elsif p_action = 'reject' then
-        clean_reason := left(trim(regexp_replace(coalesce(p_reason, ''), '[[:cntrl:]]', ' ', 'g')), 500);
-        if clean_reason = '' then
-            raise exception 'a reason is needed' using errcode = '22023';
-        end if;
-        update pagefold_publisher_books
-        set status = 'rejected',
-            reject_reason = clean_reason,
-            reviewed_at = now(),
-            reviewed_by = caller,
-            updated_at = now()
-        where id = p_book_id
-        returning * into b;
-        insert into pagefold_admin_audit (actor_id, action, target, detail)
-        values (caller, 'reject_book', b.id, jsonb_build_object('title', b.title, 'reason', clean_reason));
-        perform pagefold_notification_add(
-            b.publisher_id,
-            'book_rejected',
-            'negative',
-            'Book not approved',
-            format('Your book "%s" was not approved. Reason: %s', b.title, clean_reason),
-            '/publisher.html'
-        );
-    else
-        raise exception 'unknown review action' using errcode = '22023';
-    end if;
-
-    return jsonb_build_object(
-        'id', b.id, 'status', b.status, 'reject_reason', b.reject_reason,
-        'reviewed_at', b.reviewed_at, 'reviewed_by', b.reviewed_by
-    );
-end
-$$;
 
 -- ---------------------------------------------------------------------------
 -- Event hooks: paid sales, refunds, disputes
@@ -317,6 +201,7 @@ begin
     select id into existing
     from pagefold_purchases
     where book_id = p_book_id and buyer_id = p_buyer_id and status = 'paid'
+      and environment = 'live'
     limit 1;
 
     if existing is not null and existing <> p_purchase_id then
@@ -355,6 +240,27 @@ begin
     end;
 
     if first_payment then
+        -- Every live sale writes one locked ledger transaction with the split
+        -- stored at sale time. The provider reference makes a repeated Stripe
+        -- event a no-op.
+        perform pagefold_ledger_post_sale(
+            saved.environment::text,
+            case
+                when coalesce(saved.stripe_payment_intent_id, '') <> ''
+                    then 'pi:' || saved.stripe_payment_intent_id
+                when coalesce(saved.stripe_checkout_session_id, '') <> ''
+                    then 'cs:' || saved.stripe_checkout_session_id
+                else 'purchase:' || saved.id
+            end,
+            saved.id,
+            saved.book_id,
+            saved.publisher_id,
+            saved.currency,
+            saved.amount_pence,
+            saved.stripe_fee_pence,
+            'Stripe sale ' || coalesce(p_event_id, ''),
+            'lt_' || left(md5('sale:' || saved.id), 20)
+        );
         perform pagefold_notification_add(
             saved.publisher_id,
             'new_sale',
@@ -381,7 +287,9 @@ create or replace function pagefold_purchase_refund_from_stripe(
     p_payment_intent text,
     p_status text,
     p_refund_id text,
-    p_refunded boolean
+    p_refunded boolean,
+    p_amount integer default null,
+    p_event_id text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -391,6 +299,12 @@ declare
     saved pagefold_purchases;
     before_row pagefold_purchases;
     book_title text;
+    v_amount integer;
+    v_total integer;
+    v_delta integer;
+    v_full boolean := false;
+    v_ledger jsonb := null;
+    v_ext text;
 begin
     if p_status not in ('refunded', 'disputed', 'paid') then
         raise exception 'unknown purchase status' using errcode = '22023';
@@ -403,15 +317,56 @@ begin
     where stripe_payment_intent_id = p_payment_intent
     limit 1
     for update;
-    update pagefold_purchases
-    set status = p_status,
-        refunded_at = case when p_status in ('refunded', 'disputed') then now() else refunded_at end,
-        stripe_refund_id = coalesce(p_refund_id, stripe_refund_id)
-    where stripe_payment_intent_id = p_payment_intent
-      and status in ('paid', 'refunded', 'disputed')
-    returning * into saved;
+    if not found then
+        return jsonb_build_object('updated', false);
+    end if;
 
-    if saved.id is not null and before_row.status = 'paid' and p_status in ('refunded', 'disputed') then
+    if p_status = 'disputed' then
+        update pagefold_purchases
+        set status = 'disputed',
+            refunded_at = coalesce(refunded_at, now()),
+            stripe_refund_id = coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+        if before_row.status <> 'disputed' then
+            v_ledger := pagefold_ledger_post_refund(
+                saved.environment::text, 'dispute_open',
+                coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), nullif(trim(coalesce(p_event_id, '')), ''), 'dispute:' || saved.id),
+                saved.id, saved.currency,
+                greatest(1, saved.amount_pence - saved.refunded_pence),
+                'Stripe dispute opened'
+            );
+        end if;
+    elsif p_status = 'refunded' then
+        v_amount := least(before_row.amount_pence, greatest(before_row.refunded_pence, coalesce(p_amount, before_row.amount_pence)));
+        v_total := v_amount;
+        v_delta := v_total - before_row.refunded_pence;
+        v_full := v_total >= before_row.amount_pence;
+        update pagefold_purchases
+        set refunded_pence = v_total,
+            status = case when v_full then 'refunded' else 'paid' end,
+            refunded_at = case when v_full then coalesce(refunded_at, now()) else refunded_at end,
+            stripe_refund_id = coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+        if v_delta > 0 and before_row.status in ('paid', 'refunded') then
+            v_ext := coalesce(nullif(trim(coalesce(p_refund_id, '')), ''), nullif(trim(coalesce(p_event_id, '')), ''), 'refund:' || saved.id || ':' || v_total::text);
+            v_ledger := pagefold_ledger_post_refund(
+                saved.environment::text, 'refund', v_ext, saved.id, saved.currency,
+                v_delta, 'Stripe refund'
+            );
+        end if;
+    else
+        update pagefold_purchases
+        set status = 'paid',
+            refunded_at = null,
+            stripe_refund_id = coalesce(p_refund_id, stripe_refund_id)
+        where id = before_row.id
+        returning * into saved;
+    end if;
+
+    if saved.id is not null and before_row.status = 'paid' and p_status in ('refunded', 'disputed')
+       and (p_status = 'disputed' or v_full) then
         select title into book_title from pagefold_publisher_books where id = saved.book_id;
         perform pagefold_notification_add(
             saved.publisher_id,
@@ -437,7 +392,10 @@ begin
         end if;
     end if;
 
-    return jsonb_build_object('updated', saved.id is not null, 'purchase_id', saved.id);
+    return jsonb_build_object(
+        'updated', true, 'purchase_id', saved.id, 'status', saved.status,
+        'refunded_pence', saved.refunded_pence, 'ledger', v_ledger
+    );
 end
 $$;
 

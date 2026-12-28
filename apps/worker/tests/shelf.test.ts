@@ -205,7 +205,7 @@ test("a new user gets an empty shelf with the default settings", async () => {
   assert.equal(doc.settings.theme, "paper");
   assert.equal(doc.settings.font, "serif");
   assert.equal(doc.settings.size, 18);
-  assert.equal(doc.settings.layout, "single");
+  assert.equal(doc.settings.layout, "spread");
 });
 
 test("a saved shelf comes back whole", async () => {

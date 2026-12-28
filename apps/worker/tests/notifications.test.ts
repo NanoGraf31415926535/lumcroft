@@ -509,3 +509,78 @@ test("real events create positive and negative notifications for the affected ac
   assert.ok(afterAll.notifications.every((item) => item.read === true));
   assert.equal((await listFor(admin.cookie)).unread, 1, "the admin still has their own welcome");
 });
+
+test("a replayed checkout webhook cannot make a refunded purchase paid again", async () => {
+  const publisherUser = await accountFor("replay.writer@example.com", "writer long password 42", "publisher");
+  const reader = await accountFor("replay.reader@example.com", "reader long password 42", "reader");
+  const admin = await accountFor("replay.admin@example.com", "admin long password 42", "reader", true);
+  await call("/v1/publisher/terms", {
+    cookie: publisherUser.cookie,
+    body: { version: "2026-12-16", display_name: "Replay Press" },
+  });
+  const made = await call("/v1/publisher/books", {
+    cookie: publisherUser.cookie,
+    body: bookBody({ title: "Replay Book" }),
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const bookId = String((made.body.book as Record<string, unknown>).id);
+  await call(`/v1/publisher/books/${bookId}/submit`, { cookie: publisherUser.cookie, body: {} });
+  const approved = await call(`/v1/admin/publisher/books/${bookId}/approve`, {
+    cookie: admin.cookie,
+    body: {},
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+
+  const hookEnv: ApiEnv = { STRIPE_WEBHOOK_SECRET: "webhook-test-secret-for-pglite" };
+  const saleEvent = {
+    id: "evt_replay_sale_one",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: "cs_replay_one",
+        payment_status: "paid",
+        currency: "gbp",
+        amount_total: 499,
+        payment_intent: "pi_replay_one",
+        metadata: {
+          bookId,
+          buyerId: reader.userId,
+          publisherId: publisherUser.userId,
+          purchaseId: "pur_replay_one",
+        },
+      },
+    },
+  };
+  assert.equal((await sendWebhook(saleEvent, hookEnv)).status, 200);
+  const refundEvent = {
+    id: "evt_replay_refund_one",
+    type: "charge.refunded",
+    data: {
+      object: {
+        id: "re_replay_one",
+        payment_intent: "pi_replay_one",
+        refunded: true,
+        amount: 499,
+        amount_refunded: 499,
+      },
+    },
+  };
+  assert.equal((await sendWebhook(refundEvent, hookEnv)).status, 200);
+
+  // The late or retried checkout webhook arrives after the refund.
+  assert.equal((await sendWebhook(saleEvent, hookEnv)).status, 200);
+
+  const purchase = await pg.query<{ status: string; refunded_at: string | null }>(
+    "select status, refunded_at from pagefold_purchases where id = 'pur_replay_one'",
+  );
+  assert.equal(purchase.rows[0]?.status, "refunded");
+  assert.ok(purchase.rows[0]?.refunded_at, "the refund time is kept");
+  const access = await pg.query<{ access: string }>(
+    "select pagefold_publisher_access($1) as access",
+    [bookId],
+  );
+  assert.notEqual(access.rows[0]?.access, "full");
+  const list = await listFor(publisherUser.cookie);
+  const sales = list.notifications.filter((item) => item.kind === "new_sale");
+  assert.equal(sales.length, 1, "the replay adds no second sale notice");
+});

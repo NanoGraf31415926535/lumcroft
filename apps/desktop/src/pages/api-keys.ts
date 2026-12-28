@@ -1,491 +1,459 @@
-// Settings: the API keys card.
-//
-// Every key belongs to the signed in account. The full key is shown once, in
-// the answer to create or rotate, and never in the list. All controls are the
-// app's own buttons, fields and marks, so no native checkbox or picker shows.
-
-import { currentLanguage } from "../i18n";
-import { authMe } from "../account/browser";
-import {
-  createApiKey,
-  exposeApiKey,
-  listApiKeys,
-  revokeAllApiKeys,
-  revokeApiKey,
-  rotateApiKey,
-} from "../account/api-keys";
 import type { ApiKeyRow } from "../account/api-keys";
-import { button, checkMark, confirmDialog, askText, textField } from "../controls";
-import { element } from "./mod";
+import type { AppApi } from "../app-api";
+import { el, clear } from "../dom";
+import type { Shell } from "../shell";
+import { toast } from "../components/toast";
+import { copyToClipboard } from "../share";
+import { keyStatusCode, keyStatusLabel, maskApiKey, maskKeyPrefix } from "../api-key-view";
 
-const EXPIRY_DAYS = [1, 7, 30, 90, 365];
-const SCOPES = [
-  { id: "shelf:read", label: "shelf:read", note: "Read your shelf and its books." },
-  { id: "shelf:write", label: "shelf:write", note: "Add books to your shelf and remove them." },
-  { id: "books:publish", label: "books:publish", note: "Publish and unpublish your own books." },
-];
+export const API_SCOPES = [
+  { id: "library:read", label: "Read library", desc: "See shelves, books and reading progress." },
+  { id: "library:write", label: "Change library", desc: "Add, remove and update shelves and books." },
+  { id: "account:read", label: "Read account", desc: "See profile and account settings." },
+] as const;
 
-function when(value: unknown): string {
-  if (typeof value !== "string" || !value) {
-    return "Never";
-  }
+const EXPIRY_OPTIONS = [
+  { id: "30d", label: "In 30 days", days: 30 },
+  { id: "90d", label: "In 90 days", days: 90 },
+  { id: "1y", label: "In 1 year", days: 365 },
+  { id: "never", label: "Never expires", days: 0 },
+] as const;
+
+let keyStylesRequested = false;
+
+function loadKeyStyles(): void {
+  if (keyStylesRequested) return;
+  keyStylesRequested = true;
+  void import("../api-keys.css").catch(() => {
+    keyStylesRequested = false;
+  });
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return "—";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString(currentLanguage(), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-function choiceChip(label: string, onPick: () => void): HTMLButtonElement {
-  const node = element("button", "ctl-chip", label);
-  node.type = "button";
-  node.setAttribute("aria-pressed", "false");
-  node.addEventListener("click", () => {
-    node.setAttribute("aria-pressed", "true");
-    onPick();
-  });
-  return node;
+function formatRelative(value: string | null | undefined): string {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Never";
+  const diff = Date.now() - date.getTime();
+  if (diff < 60_000) return "Just now";
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return formatDate(value);
 }
 
-function sentenceOf(error: unknown): string {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Something went wrong. Try again.";
+async function copySecret(value: string): Promise<boolean> {
+  const api = (window as unknown as { __lumcroft_api?: AppApi }).__lumcroft_api;
+  try {
+    if (api?.writeClipboard) {
+      const ok = await api.writeClipboard(value);
+      if (ok !== false) return true;
+    }
+  } catch {
+    // Fall through to the web clipboard helper.
+  }
+  try {
+    return await copyToClipboard(value);
+  } catch {
+    return false;
+  }
 }
 
-function statusLabel(key: ApiKeyRow): string {
-  if (key.status === "revoked") {
-    return key.revoked_reason === "exposed" ? "Revoked · exposed" : "Revoked";
-  }
-  return key.status === "expired" ? "Expired" : "Active";
-}
+export function apiKeysSection(
+  shell: Shell,
+  opts: {
+    listKeys: () => Promise<ApiKeyRow[]>;
+    createKey: (body: { name: string; scopes: string[]; expires_at: string | null }) => Promise<{
+      key: string;
+      record: ApiKeyRow;
+    }>;
+    revokeKey: (id: string) => Promise<void>;
+  },
+): HTMLElement {
+  loadKeyStyles();
 
-/// The API keys card for the Settings page.
-export function apiKeysSection(): HTMLElement {
-  const panel = element("section", "card-panel is-wide api-keys-panel");
-  panel.append(element("h2", undefined, "API keys"));
-  panel.append(
-    element(
-      "p",
-      "subtle api-keys-intro",
-      "API keys let other tools read your shelf, change it, or publish your books. A key starts with lum_live_ and is shown once. Lumcroft keeps only a hash, so copy it when it is made. Keep keys out of public code and never put one in a shared repository.",
-    ),
-  );
+  let rows: ApiKeyRow[] = [];
+  let loading = true;
+  let loadError = "";
+  let creating = false;
+  let createError = "";
+  let nameValue = "";
+  let expiryValue: string = EXPIRY_OPTIONS[1].id;
+  let scopesValue: string[] = ["library:read"];
+  let reveal: { name: string; key: string; shown: boolean; copyLabel: string; error: string } | null = null;
+  let pendingRevoke: ApiKeyRow | null = null;
+  let revokingId = "";
 
-  const message = element("p", "account-error api-keys-message");
-  message.setAttribute("role", "status");
-  message.hidden = true;
-  const say = (text: string, tone: "ok" | "error" = "error") => {
-    message.textContent = text;
-    message.dataset.tone = tone;
-    message.setAttribute("role", tone === "error" ? "alert" : "status");
-    message.hidden = !text;
-  };
+  const panel = el("section", "api-keys-panel");
 
-  // The full key, shown once after a create or a rotate.
-  const reveal = element("div", "api-key-reveal");
-  reveal.hidden = true;
-  const revealTitle = element("p", "api-key-reveal-title", "Your new API key");
-  const revealNote = element("p", "api-key-reveal-note");
-  const revealCode = element("code", "api-key-reveal-value");
-  const revealRow = element("div", "api-key-reveal-row");
-  const copyButton = button("Copy key", { tone: "primary" });
-  const dismissButton = button("I have copied it", { tone: "quiet" });
-  revealRow.append(copyButton, dismissButton);
-  reveal.append(revealTitle, revealNote, revealCode, revealRow);
-
-  const showReveal = (key: string, warning: string) => {
-    revealCode.textContent = key;
-    revealNote.textContent =
-      warning || "Copy this key now. It is shown once and cannot be shown again.";
-    reveal.hidden = false;
-    copyButton.textContent = "Copy key";
-    reveal.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  };
-  copyButton.addEventListener("click", () => {
-    const key = revealCode.textContent ?? "";
-    if (!key) {
-      return;
-    }
-    const done = () => {
-      copyButton.textContent = "Copied";
-      window.setTimeout(() => {
-        copyButton.textContent = "Copy key";
-      }, 1600);
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(key).then(done, () => {
-        revealCode.focus();
-      });
-    } else {
-      revealCode.focus();
-    }
-  });
-  dismissButton.addEventListener("click", () => {
-    revealCode.textContent = "";
-    reveal.hidden = true;
-  });
-  if (!revealCode.hasAttribute("tabindex")) {
-    revealCode.tabIndex = 0;
+  function scopesLabel(scopes: string[]): string {
+    if (!scopes.length) return "No scopes";
+    return scopes.join(", ");
   }
 
-  // Create form.
-  const form = element("div", "api-key-form");
-  form.append(element("h3", "api-key-form-title", "Create a key"));
-  const nameField = textField({
-    label: "Key name",
-    placeholder: "For example: Claude Desktop",
-  });
-  form.append(nameField.element);
-
-  const scopesRow = element("div", "api-key-field");
-  scopesRow.append(element("p", "api-key-field-label", "Scopes"));
-  const scopeChecks = new Map<string, HTMLButtonElement>();
-  for (const scope of SCOPES) {
-    const check = checkMark({
-      label: `${scope.label}: ${scope.note}`,
-      checked: scope.id === "shelf:read",
-      onChange: () => undefined,
-    });
-    scopeChecks.set(scope.id, check);
-    const row = element("div", "api-key-scope");
-    const words = element("span", "api-key-scope-words");
-    words.append(
-      element("span", "api-key-scope-name", scope.label),
-      element("span", "api-key-scope-note", scope.note),
-    );
-    row.append(check, words);
-    scopesRow.append(row);
-  }
-  form.append(scopesRow);
-
-  // A reader account cannot hold books:publish, so that mark is off and
-  // disabled. The Worker checks the same rule on the server.
-  void authMe()
-    .then((me) => {
-      if (me.signed_in && me.role === "reader") {
-        const publish = scopeChecks.get("books:publish");
-        if (publish) {
-          publish.disabled = true;
-          publish.setAttribute("aria-disabled", "true");
-          publish.title = "Only a publisher or admin account can publish books.";
-        }
-      }
-    })
-    .catch(() => undefined);
-
-  const expiryRow = element("div", "api-key-field");
-  expiryRow.append(element("p", "api-key-field-label", "Expiry (required)"));
-  const chipsHost = element("div", "api-key-expiry-chips");
-  const customDate = textField({
-    label: "Custom end date (YYYY-MM-DD)",
-    placeholder: "2030-12-31",
-  });
-  customDate.element.hidden = true;
-  let chosenDays: number | null = 7;
-  let customChosen = false;
-  const presetChips: { days: number | null; chip: HTMLButtonElement }[] = [];
-  const paintExpiry = () => {
-    for (const item of presetChips) {
-      const pressed = item.days === null ? customChosen : !customChosen && item.days === chosenDays;
-      item.chip.setAttribute("aria-pressed", String(pressed));
-    }
-    customDate.element.hidden = !customChosen;
-  };
-  for (const days of EXPIRY_DAYS) {
-    const chip = choiceChip(days === 1 ? "1 day" : `${days} days`, () => {
-      customChosen = false;
-      chosenDays = days;
-      paintExpiry();
-    });
-    presetChips.push({ days, chip });
-    chipsHost.append(chip);
-  }
-  const customChip = choiceChip("Custom date", () => {
-    customChosen = true;
-    chosenDays = null;
-    paintExpiry();
-    customDate.input.focus();
-  });
-  presetChips.push({ days: null, chip: customChip });
-  chipsHost.append(customChip);
-  expiryRow.append(chipsHost, customDate.element);
-  form.append(expiryRow);
-  paintExpiry();
-
-  const confirmRow = element("div", "api-key-confirm");
-  let confirmed = false;
-  const confirm = checkMark({
-    label: "I understand the full key is shown once and cannot be recovered",
-    checked: false,
-    onChange: (value) => {
-      confirmed = value;
-      createButton.disabled = !confirmed;
-    },
-  });
-  confirmRow.append(
-    confirm,
-    element(
-      "span",
-      "api-key-confirm-text",
-      "I understand this key is shown once. I will keep it private and out of public code.",
-    ),
-  );
-  form.append(confirmRow);
-
-  const createButton = button("Create key", { tone: "primary" });
-  createButton.disabled = true;
-  form.append(createButton);
-
-  createButton.addEventListener("click", () => {
-    const name = nameField.input.value.trim();
-    if (!name) {
-      say("Give the key a name.", "error");
-      nameField.input.focus();
-      return;
-    }
-    const scopes: string[] = [];
-    for (const [id, check] of scopeChecks) {
-      if (check.getAttribute("aria-checked") === "true" && !check.disabled) {
-        scopes.push(id);
-      }
-    }
-    if (scopes.length === 0) {
-      say("Choose at least one scope.", "error");
-      return;
-    }
-    if (!confirmed) {
-      say("Confirm that you will keep the key private.", "error");
-      return;
-    }
-    let expiry: { expiry_days?: number; expires_at?: string };
-    if (customChosen) {
-      const date = customDate.input.value.trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
-        say("Enter the custom end date as YYYY-MM-DD.", "error");
-        customDate.input.focus();
-        return;
-      }
-      expiry = { expires_at: date };
-    } else {
-      expiry = { expiry_days: chosenDays ?? 7 };
-    }
-    say("");
-    createButton.disabled = true;
-    void createApiKey({ name, confirmed: true, scopes, ...expiry })
-      .then(async (made) => {
-        nameField.input.value = "";
-        confirm.setAttribute("aria-checked", "false");
-        confirmed = false;
-        createButton.disabled = true;
-        customDate.input.value = "";
-        showReveal(made.api_key, made.warning);
-        say("API key created. Copy it now.", "ok");
-        await refresh();
-      })
-      .catch((error: unknown) => {
-        createButton.disabled = !confirmed;
-        say(sentenceOf(error), "error");
-      });
-  });
-
-  panel.append(form, reveal, message);
-
-  // The list of keys and its actions.
-  const listHead = element("div", "api-key-list-head");
-  listHead.append(element("h3", "api-key-form-title", "Your keys"));
-  const revokeAllButton = button("Revoke all keys", { tone: "danger" });
-  revokeAllButton.disabled = true;
-  revokeAllButton.addEventListener("click", () => {
-    void (async () => {
-      const yes = await confirmDialog({
-        title: "Revoke all API keys?",
-        text: "Every active key of this account stops working on its next request. This cannot be undone.",
-        confirm: "Revoke all",
-        danger: true,
-      });
-      if (!yes) {
-        return;
-      }
-      revokeAllButton.disabled = true;
-      try {
-        const count = await revokeAllApiKeys();
-        say(count === 0 ? "There were no active keys to revoke." : `Revoked ${String(count)} ${count === 1 ? "key" : "keys"}.`, "ok");
-        await refresh();
-      } catch (error) {
-        revokeAllButton.disabled = false;
-        say(sentenceOf(error), "error");
-      }
-    })();
-  });
-  listHead.append(revokeAllButton);
-  const listHost = element("div", "api-key-list");
-  panel.append(listHead, listHost);
-
-  const rowFor = (key: ApiKeyRow): HTMLElement => {
-    const row = element("article", "api-key-row");
-    const top = element("div", "api-key-row-top");
-    const title = element("div", "api-key-row-title");
-    title.append(element("span", "api-key-name", key.name || "Unnamed key"));
-    const pill = element("span", "api-key-status", statusLabel(key));
-    pill.dataset.status = key.status;
-    if (key.revoked_reason === "exposed") {
-      pill.dataset.status = "exposed";
-    }
-    title.append(pill);
-    top.append(title);
-
-    const prefix = element("p", "mono api-key-prefix", key.key_prefix);
-    const meta = element("div", "api-key-meta");
-    meta.append(
-      element("span", "api-key-meta-item", `Scopes: ${key.scopes.join(", ") || "none"}`),
-      element("span", "api-key-meta-item", `Expires: ${when(key.expires_at)}`),
-      element("span", "api-key-meta-item", `Last used: ${when(key.last_used_at)}`),
-    );
-    if (key.status === "revoked") {
-      meta.append(
-        element(
-          "span",
-          "api-key-meta-item",
-          `Revoked: ${when(key.revoked_at)}${key.revoked_reason ? ` (${key.revoked_reason})` : ""}`,
-        ),
-      );
-    } else if (key.rotated_at) {
-      meta.append(
-        element(
-          "span",
-          "api-key-meta-item",
-          `Rotated: ${when(key.rotated_at)}. This old key ends no later than 24 hours after rotation.`,
-        ),
-      );
-    }
-    row.append(top, prefix, meta);
-
-    if (key.status !== "revoked") {
-      const actions = element("div", "api-key-actions");
-      const rotate = button("Rotate", { tone: "plain" });
-      rotate.addEventListener("click", () => {
-        void (async () => {
-          const answer = await askText({
-            title: "Rotate API key",
-            text: "Lumcroft makes a new key now. The old key keeps working for up to 24 hours, then stops. Choose the expiry of the new key in days: 1, 7, 30, 90 or 365.",
-            label: "Expiry days",
-            value: "30",
-            confirm: "Rotate key",
-          });
-          if (answer === null) {
-            return;
-          }
-          const days = Number(answer.trim());
-          if (!EXPIRY_DAYS.includes(days)) {
-            say("Choose 1, 7, 30, 90 or 365 days for the new key.", "error");
-            return;
-          }
-          rotate.disabled = true;
-          try {
-            const made = await rotateApiKey(key.id, { expiry_days: days });
-            showReveal(made.api_key, made.warning);
-            say("Key rotated. Copy the new key now.", "ok");
-            await refresh();
-          } catch (error) {
-            rotate.disabled = false;
-            say(sentenceOf(error), "error");
-          }
-        })();
-      });
-
-      const revoke = button("Revoke", { tone: "plain" });
-      revoke.addEventListener("click", () => {
-        void (async () => {
-          const yes = await confirmDialog({
-            title: "Revoke this API key?",
-            text: `"${key.name || "Unnamed key"}" stops working on its next request. This cannot be undone.`,
-            confirm: "Revoke key",
-            danger: true,
-          });
-          if (!yes) {
-            return;
-          }
-          revoke.disabled = true;
-          try {
-            await revokeApiKey(key.id);
-            say("API key revoked.", "ok");
-            await refresh();
-          } catch (error) {
-            revoke.disabled = false;
-            say(sentenceOf(error), "error");
-          }
-        })();
-      });
-
-      actions.append(rotate, revoke);
-      if (key.status === "active") {
-        const exposed = button("This key is exposed", { tone: "danger" });
-        exposed.addEventListener("click", () => {
-          void (async () => {
-            const yes = await confirmDialog({
-              title: "This key is exposed?",
-              text: "If the key was posted, shared or committed by mistake, revoke it now. It stops working on the next request. Make a new key for the tool that needs one.",
-              confirm: "Revoke exposed key",
-              danger: true,
-            });
-            if (!yes) {
-              return;
-            }
-            exposed.disabled = true;
-            try {
-              await exposeApiKey(key.id);
-              say("The exposed key is revoked. Make a new key for the tool that needs one.", "ok");
-              await refresh();
-            } catch (error) {
-              exposed.disabled = false;
-              say(sentenceOf(error), "error");
-            }
-          })();
-        });
-        actions.append(exposed);
-      }
-      row.append(actions);
-    }
-    return row;
-  };
-
-  const render = (keys: ApiKeyRow[]) => {
-    if (keys.length === 0) {
-      listHost.replaceChildren(
-        element("p", "api-key-empty", "No API keys yet. Create one above when a tool needs access to your shelf."),
-      );
-      revokeAllButton.disabled = true;
-      return;
-    }
-    listHost.replaceChildren(...keys.map(rowFor));
-    revokeAllButton.disabled = !keys.some((key) => key.status !== "revoked");
-  };
-
-  let refreshTicket = 0;
   async function refresh(): Promise<void> {
-    refreshTicket += 1;
-    const ticket = refreshTicket;
+    loading = true;
+    loadError = "";
+    render();
     try {
-      const keys = await listApiKeys();
-      if (ticket === refreshTicket) {
-        render(keys);
+      const next = await opts.listKeys();
+      rows = next.filter((row) => !row.revoked_at);
+    } catch (error) {
+      loadError = error instanceof Error ? error.message : "Could not load API keys.";
+    } finally {
+      loading = false;
+      render();
+    }
+  }
+
+  function openCreate(): void {
+    if (creating) return;
+    creating = true;
+    createError = "";
+    nameValue = "";
+    expiryValue = EXPIRY_OPTIONS[1].id;
+    scopesValue = ["library:read"];
+    render();
+    const input = panel.querySelector<HTMLInputElement>(".api-key-input");
+    input?.focus();
+  }
+
+  function closeCreate(): void {
+    if (creating) return;
+    // no-op: form stays open until created
+  }
+
+  async function submitCreate(): Promise<void> {
+    if (creating) return;
+    const name = nameValue.trim();
+    if (!name) {
+      createError = "Give the key a name first.";
+      render();
+      return;
+    }
+    if (!scopesValue.length) {
+      createError = "Pick at least one scope.";
+      render();
+      return;
+    }
+    const option = EXPIRY_OPTIONS.find((item) => item.id === expiryValue) ?? EXPIRY_OPTIONS[1];
+    const expiresAt = option.days > 0 ? new Date(Date.now() + option.days * 86_400_000).toISOString() : null;
+    creating = true;
+    createError = "";
+    render();
+    try {
+      const result = await opts.createKey({ name, scopes: scopesValue, expires_at: expiresAt });
+      reveal = { name: result.record.name, key: result.key, shown: true, copyLabel: "Copy", error: "" };
+      rows = [result.record, ...rows];
+      creating = false;
+      render();
+      toast(shell, "API key created");
+    } catch (error) {
+      createError = error instanceof Error ? error.message : "Could not create the key.";
+      creating = false;
+      render();
+    }
+  }
+
+  async function confirmRevoke(): Promise<void> {
+    const row = pendingRevoke;
+    if (!row || revokingId) return;
+    revokingId = row.id;
+    render();
+    try {
+      await opts.revokeKey(row.id);
+      rows = rows.filter((item) => item.id !== row.id);
+      if (reveal && reveal.name === row.name) reveal = null;
+      pendingRevoke = null;
+      toast(shell, "API key revoked");
+      try {
+        const next = await opts.listKeys();
+        rows = next.filter((item) => !item.revoked_at);
+      } catch {
+        // Keep the optimistic removal when the refresh is unavailable.
       }
     } catch (error) {
-      if (ticket === refreshTicket) {
-        say(sentenceOf(error), "error");
-      }
+      pendingRevoke = null;
+      toast(shell, error instanceof Error ? error.message : "Could not revoke the key.");
+    } finally {
+      revokingId = "";
+      render();
     }
   }
 
-  listHost.append(element("p", "api-key-empty", "Loading your API keys…"));
-  void refresh();
+  function renderCreateForm(): HTMLElement {
+    const form = el("form", "api-key-form");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitCreate();
+    });
 
+    const head = el("div", "api-key-form-head");
+    head.append(
+      el("h4", "api-key-form-title", "Create a key"),
+      el("p", "api-key-form-sub", "Pick a name, scope and expiry. The full key is shown once after creation."),
+    );
+
+    const nameField = el("div", "api-key-field");
+    const nameLabel = el("label", "", "Key name");
+    nameLabel.htmlFor = "api-key-name";
+    const nameInput = el("input", "api-key-input") as HTMLInputElement;
+    nameInput.id = "api-key-name";
+    nameInput.type = "text";
+    nameInput.autocomplete = "off";
+    nameInput.maxLength = 80;
+    nameInput.placeholder = "For example: sync script";
+    nameInput.value = nameValue;
+    nameInput.addEventListener("input", () => {
+      nameValue = nameInput.value;
+    });
+    nameField.append(nameLabel, nameInput);
+
+    const expiryField = el("div", "api-key-field");
+    const expiryLabel = el("label", "", "Expires");
+    expiryLabel.htmlFor = "api-key-expiry";
+    const selectWrap = el("div", "api-key-select-wrap");
+    const select = el("select", "api-key-select") as HTMLSelectElement;
+    select.id = "api-key-expiry";
+    select.value = expiryValue;
+    for (const option of EXPIRY_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = option.id;
+      opt.textContent = option.label;
+      select.append(opt);
+    }
+    select.addEventListener("change", () => {
+      expiryValue = select.value;
+    });
+    selectWrap.append(select);
+    expiryField.append(expiryLabel, selectWrap);
+
+    const scopesField = el("fieldset", "api-key-checks");
+    const legend = document.createElement("legend");
+    legend.className = "api-key-field-label";
+    legend.textContent = "Scopes";
+    scopesField.append(legend);
+    for (const scope of API_SCOPES) {
+      const label = el("label", "api-key-check");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = scope.id;
+      box.checked = scopesValue.includes(scope.id);
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          if (!scopesValue.includes(scope.id)) scopesValue = [...scopesValue, scope.id];
+        } else {
+          scopesValue = scopesValue.filter((item) => item !== scope.id);
+        }
+      });
+      const text = el("span", "api-key-check-text");
+      text.append(
+        el("span", "api-key-check-label", scope.label),
+        el("span", "api-key-check-desc", scope.desc),
+      );
+      label.append(box, text);
+      scopesField.append(label);
+    }
+
+    const actions = el("div", "api-key-form-actions");
+    const submit = el("button", "api-key-btn api-key-btn-primary", creating ? "Creating..." : "Create key") as HTMLButtonElement;
+    submit.type = "submit";
+    submit.disabled = creating;
+    const cancel = el("button", "api-key-btn", "Cancel") as HTMLButtonElement;
+    cancel.type = "button";
+    cancel.disabled = creating;
+    cancel.addEventListener("click", () => {
+      creating = false;
+      createError = "";
+      render();
+    });
+    actions.append(submit, cancel);
+
+    form.append(head, nameField, expiryField, scopesField, actions);
+    if (createError) {
+      const error = el("p", "api-key-form-error", createError);
+      error.setAttribute("role", "alert");
+      form.append(error);
+    }
+    return form;
+  }
+
+  function renderReveal(): HTMLElement {
+    const box = el("div", "api-key-reveal");
+    box.setAttribute("role", "status");
+    const title = el("p", "api-key-reveal-title", `${reveal?.name ?? "API key"} is ready`);
+    const keyLine = el("code", "api-key-reveal-key", reveal ? (reveal.shown ? reveal.key : maskApiKey(reveal.key)) : "");
+    keyLine.setAttribute("aria-label", reveal?.shown ? "Full API key" : "Masked API key");
+    const note = el("p", "api-key-reveal-note", "Copy it now. This is the only time the full key is shown.");
+    const actions = el("div", "api-key-actions");
+    const toggle = el("button", "api-key-btn", reveal?.shown ? "Hide" : "Show") as HTMLButtonElement;
+    toggle.type = "button";
+    toggle.addEventListener("click", () => {
+      if (!reveal) return;
+      reveal.shown = !reveal.shown;
+      render();
+    });
+    const copy = el("button", "api-key-btn api-key-btn-primary", reveal?.copyLabel ?? "Copy") as HTMLButtonElement;
+    copy.type = "button";
+    copy.addEventListener("click", async () => {
+      if (!reveal) return;
+      const ok = await copySecret(reveal.key);
+      reveal.copyLabel = ok ? "Copied" : "Copy failed";
+      reveal.error = ok ? "" : "Copy failed. Select the key and copy it manually.";
+      render();
+    });
+    actions.append(toggle, copy);
+    box.append(title, keyLine, note, actions);
+    if (reveal?.error) {
+      const error = el("p", "api-key-reveal-error", reveal.error);
+      error.setAttribute("role", "alert");
+      box.append(error);
+    }
+    return box;
+  }
+
+  function renderRow(row: ApiKeyRow): HTMLElement {
+    const status = keyStatusCode(row.expires_at);
+    const item = el("article", `api-key-row${status === "expired" ? " is-expired" : ""}`);
+    const top = el("div", "api-key-row-top");
+    top.append(
+      el("span", "api-key-name", row.name || "Unnamed key"),
+      el("span", `api-key-status is-${status}`, keyStatusLabel(status)),
+    );
+    const prefix = el("code", "api-key-prefix", maskKeyPrefix(row.key_prefix));
+    const meta = el("dl", "api-key-meta");
+    const addMeta = (label: string, value: string) => {
+      const item = el("div", "api-key-meta-item");
+      item.append(el("dt", "", label), el("dd", "", value));
+      meta.append(item);
+    };
+    addMeta("Scopes", scopesLabel(row.scopes));
+    addMeta("Created", formatDate(row.created_at));
+    addMeta("Expires", row.expires_at ? formatDate(row.expires_at) : "Never");
+    addMeta("Last used", formatRelative(row.last_used_at));
+    const actions = el("div", "api-key-actions");
+    const revoke = el("button", "api-key-btn api-key-btn-danger", revokingId === row.id ? "Revoking..." : "Revoke") as HTMLButtonElement;
+    revoke.type = "button";
+    revoke.disabled = Boolean(revokingId);
+    revoke.addEventListener("click", () => {
+      pendingRevoke = row;
+      render();
+    });
+    actions.append(revoke);
+    item.append(top, prefix, meta, actions);
+    return item;
+  }
+
+  function renderConfirm(): HTMLElement | null {
+    if (!pendingRevoke) return null;
+    const backdrop = el("div", "api-key-confirm-backdrop");
+    const box = el("div", "api-key-confirm");
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "api-key-confirm-title");
+    const title = el("h4", "api-key-confirm-title", "Revoke this API key?");
+    title.id = "api-key-confirm-title";
+    const text = el(
+      "p",
+      "api-key-confirm-text",
+      `${pendingRevoke.name || "This key"} will stop working immediately. This cannot be undone.`,
+    );
+    const actions = el("div", "api-key-confirm-actions");
+    const cancel = el("button", "api-key-btn", "Cancel") as HTMLButtonElement;
+    cancel.type = "button";
+    cancel.disabled = Boolean(revokingId);
+    cancel.addEventListener("click", () => {
+      pendingRevoke = null;
+      render();
+    });
+    const confirm = el(
+      "button",
+      "api-key-btn api-key-btn-danger",
+      revokingId ? "Revoking..." : "Revoke key",
+    ) as HTMLButtonElement;
+    confirm.type = "button";
+    confirm.disabled = Boolean(revokingId);
+    confirm.addEventListener("click", () => void confirmRevoke());
+    actions.append(cancel, confirm);
+    box.append(title, text, actions);
+    backdrop.append(box);
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop && !revokingId) {
+        pendingRevoke = null;
+        render();
+      }
+    });
+    return backdrop;
+  }
+
+  function render(): void {
+    clear(panel);
+    const focused = document.activeElement as HTMLElement | null;
+    const focusClass = focused && panel.contains(focused) ? focused.className : "";
+    const focusId = focused && panel.contains(focused) ? focused.id : "";
+
+    const head = el("div", "api-keys-head");
+    head.append(
+      el("h3", "api-keys-title", "API keys"),
+      el(
+        "p",
+        "api-keys-lede",
+        "Use API keys to let scripts and apps read your Lumcroft library without sharing your password.",
+      ),
+    );
+
+    const list = el("div", "api-keys-list");
+    if (loading) {
+      list.append(el("p", "api-key-empty", "Loading API keys..."));
+    } else if (loadError) {
+      const error = el("p", "api-key-empty", loadError);
+      error.setAttribute("role", "alert");
+      list.append(error);
+    } else {
+      const shown = rows.filter((row) => !row.revoked_at);
+      if (!shown.length) {
+        list.append(el("p", "api-key-empty", "No API keys yet."));
+      } else {
+        for (const row of shown) list.append(renderRow(row));
+      }
+    }
+
+    const createActions = el("div", "api-key-form-actions");
+    if (!creating) {
+      const create = el("button", "api-key-btn api-key-btn-primary", "Create key") as HTMLButtonElement;
+      create.type = "button";
+      create.addEventListener("click", openCreate);
+      createActions.append(create);
+    }
+
+    panel.append(head);
+    if (reveal) panel.append(renderReveal());
+    panel.append(list);
+    if (creating) panel.append(renderCreateForm());
+    else panel.append(createActions);
+
+    const confirm = renderConfirm();
+    if (confirm) panel.append(confirm);
+
+    if (focusId) {
+      panel.querySelector<HTMLElement>(`#${focusId}`)?.focus();
+    } else if (focusClass) {
+      const target = panel.querySelector<HTMLElement>(`.${focusClass.split(" ")[0]}`);
+      target?.focus();
+    }
+  }
+
+  render();
+  void refresh();
+  void closeCreate;
   return panel;
 }

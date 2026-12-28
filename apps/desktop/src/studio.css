@@ -185,19 +185,24 @@
   gap: var(--space-md);
 }
 
+.studio-intro > * {
+  min-width: 0;
+}
+
 .studio-heading {
   margin: 0 0 var(--space-xs);
-  color: var(--studio-ink);
+  color: var(--ink);
   font-family: var(--serif);
   font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .studio-lead {
   margin: 0;
   max-width: 62ch;
-  color: var(--studio-muted);
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.55;
 }

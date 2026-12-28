@@ -19,6 +19,7 @@ import {
 import { renderBooks } from "./studio/books";
 import { button, card, el, emptyState, errorState, link, loadingState, say } from "./studio/dom";
 import { renderOverview, renderStats } from "./studio/overview";
+import { renderSales } from "./studio/sales";
 import { renderSettings } from "./studio/settings";
 import type { SectionContext, StudioActions } from "./studio/types";
 
@@ -188,27 +189,6 @@ function renderError(text: string): void {
   );
 }
 
-function renderSales(): HTMLElement {
-  const host = el("div", "studio-section");
-  const intro = el("div", "studio-intro");
-  const words = el("div");
-  words.append(
-    el("h2", "studio-heading", "Sales"),
-    el("p", "studio-lead", "Sales, statements, the 50/50 split and payouts will appear here in the next release. Nothing on this screen is a real sale or a real payout."),
-  );
-  intro.append(words);
-  host.append(intro);
-  const { wrap, body } = card("Earnings placeholder", "The ledger foundation already records nothing until the sales wiring arrives.");
-  body.append(
-    emptyState(
-      "Earnings are not shown yet",
-      "When sales are connected, this section will show paid copies, refunds, net revenue, your 50% share and monthly statements. Until then, basic publishing stays free and no money moves through this page.",
-    ),
-  );
-  host.append(wrap);
-  return host;
-}
-
 function renderReviews(): HTMLElement {
   const host = el("div", "studio-section");
   const intro = el("div", "studio-intro");
@@ -242,7 +222,7 @@ function render(): void {
   } else if (tab === "settings") {
     bodyHost.append(renderSettings(ctx));
   } else if (tab === "sales") {
-    bodyHost.append(renderSales());
+    bodyHost.append(renderSales(actions));
   } else if (tab === "reviews") {
     bodyHost.append(renderReviews());
   } else {

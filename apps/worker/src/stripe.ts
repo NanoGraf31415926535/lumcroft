@@ -16,6 +16,9 @@ export interface StripeEnv {
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   PAGEFOLD_ALLOWED_ORIGIN?: string;
+  /// "simulated" turns on the separate simulated money routes. Unset or any
+  /// other value keeps them off. Simulation is never on by default.
+  PAYMENTS_MODE?: string;
 }
 
 export class StripeError extends Error {
@@ -348,15 +351,29 @@ export async function stripeFeeForPaymentIntent(env: StripeEnv, paymentIntent: s
   return 0;
 }
 
-/// Refund one payment in Stripe and return the refund id.
-export async function refundStripePayment(env: StripeEnv, paymentIntent: string): Promise<string> {
+/// Refund one payment in Stripe, in full or in part, and return the refund id.
+/// The idempotency key makes a retry of the same refund return the same refund.
+export async function refundStripePayment(
+  env: StripeEnv,
+  paymentIntent: string,
+  amountPence?: number,
+  idempotencyKey?: string,
+): Promise<string> {
+  const params: Record<string, unknown> = { payment_intent: paymentIntent };
+  if (typeof amountPence === "number" && Number.isFinite(amountPence) && amountPence > 0) {
+    params.amount = Math.round(amountPence);
+  }
   const refund = await stripeRequest<{ id?: string }>(
     "POST",
     "/refunds",
     env,
-    { payment_intent: paymentIntent },
+    params,
+    idempotencyKey,
   );
-  return typeof refund.id === "string" ? refund.id : "";
+  if (typeof refund.id !== "string" || !refund.id) {
+    throw new StripeError(502, "Stripe did not return a refund id.");
+  }
+  return refund.id;
 }
 
 // Webhook signature checking.
@@ -516,16 +533,25 @@ export async function handleStripeWebhook(
     }
     if (type === "charge.refunded") {
       const paymentIntent = asString(object.payment_intent);
+      const amountRefunded = Number(object.amount_refunded ?? 0);
+      const chargeAmount = Number(object.amount ?? 0);
       const refunded =
         object.refunded === true ||
-        Number(object.amount_refunded ?? 0) >= Number(object.amount ?? Number.MAX_SAFE_INTEGER);
+        (Number.isFinite(amountRefunded) && amountRefunded > 0) ||
+        (Number.isFinite(amountRefunded) && Number.isFinite(chargeAmount) && chargeAmount > 0 && amountRefunded >= chargeAmount);
       if (paymentIntent && refunded) {
-        await db.run(null, [
+        const refunds = asRecord(object.refunds);
+        const list = Array.isArray(refunds.data) ? refunds.data : [];
+        const lastRefund = asRecord(list[list.length - 1]);
+        const refundId = asString(lastRefund.id) || asString(object.id);
+        const amount = Number.isFinite(amountRefunded) && amountRefunded > 0 ? Math.round(amountRefunded) : null;
+        const rows = await db.run(null, [
           {
-            text: "select pagefold_purchase_refund_from_stripe($1, 'refunded', $2, true) as result",
-            values: [paymentIntent, asString(object.id)],
+            text: "select pagefold_purchase_refund_from_stripe($1, 'refunded', $2, true, $3, $4) as result",
+            values: [paymentIntent, refundId, amount, eventId],
           },
         ]);
+        return json(200, { received: true, result: rows[0]?.[0]?.result ?? null }, cors);
       }
       return json(200, { received: true }, cors);
     }
@@ -534,10 +560,24 @@ export async function handleStripeWebhook(
       if (paymentIntent) {
         await db.run(null, [
           {
-            text: "select pagefold_purchase_refund_from_stripe($1, 'disputed', $2, true) as result",
-            values: [paymentIntent, asString(object.id)],
+            text: "select pagefold_purchase_refund_from_stripe($1, 'disputed', $2, true, null, $3) as result",
+            values: [paymentIntent, asString(object.id) || eventId, eventId],
           },
         ]);
+      }
+      return json(200, { received: true }, cors);
+    }
+    if (type === "charge.dispute.closed") {
+      const paymentIntent = asString(object.payment_intent);
+      const outcome = asString(object.status) === "won" ? "won" : "lost";
+      if (paymentIntent) {
+        const rows = await db.run(null, [
+          {
+            text: "select pagefold_purchase_dispute_close_from_stripe($1, $2, $3, $4) as result",
+            values: [paymentIntent, outcome, asString(object.id), eventId],
+          },
+        ]);
+        return json(200, { received: true, result: rows[0]?.[0]?.result ?? null }, cors);
       }
       return json(200, { received: true }, cors);
     }

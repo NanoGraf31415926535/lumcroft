@@ -58,7 +58,7 @@ database tables still use the old name.
   choose Get link code to link your account.
 - **iPhone**: the same app builds for iOS from source. There is no App Store
   listing and no phone app to download; on a phone, use the web reader or the
-  Telegram mini app. The build guide is in [docs/ios.md](docs/ios.md).
+  Telegram mini app. See [docs/stack.md](docs/stack.md) for the stack and the manual steps.
 
 ## Download and install
 
@@ -78,8 +78,8 @@ The Linux AppImage also carries AppImage update information, and each release
 includes `Lumcroft-Linux-x86_64.AppImage.zsync`. AppImageUpdate and similar
 tools can update the app with them (issue #2 from xmha97).
 
-The download page follows the newest release on its own. [docs/desktop-downloads.md](docs/desktop-downloads.md)
-has the file names, release steps and the same install steps.
+The download page follows the newest release on its own. [docs/stack.md](docs/stack.md)
+has the release steps and the same install steps.
 
 ## The terminal app
 
@@ -137,7 +137,7 @@ The web reader, desktop app, terminal and Telegram mini app share one account
 and one shelf. The web app, the desktop app and the mini app sign in through
 the same Cloudflare Worker, and the shelf lives in Neon Postgres. Sign in with an email address and a password; the
 Worker also supports a six-digit email sign-in code and password reset through
-email. [docs/accounts.md](docs/accounts.md) has the account and database setup.
+email. [docs/stack.md](docs/stack.md) has the account and database setup.
 
 ## Releases
 
@@ -157,7 +157,7 @@ to restart.
 
 The workflow is [.github/workflows/release.yml](.github/workflows/release.yml).
 The apps themselves stay unsigned; only the updater packages are signed with the
-repository's Tauri signing key. [docs/desktop-downloads.md](docs/desktop-downloads.md)
+repository's Tauri signing key. [docs/stack.md](docs/stack.md)
 covers the release details.
 
 ## Project layout
@@ -199,8 +199,8 @@ sh scripts/dev.sh
 
 To see what it would do without changing anything, run
 `sh scripts/dev.sh --dry-run`. The full guide, including connectors, is in
-[docs/local-setup.md](docs/local-setup.md). Deployment is in
-[docs/web-deploy.md](docs/web-deploy.md).
+the shared document [docs/stack.md](docs/stack.md). Deployment is in
+[docs/stack.md](docs/stack.md).
 
 Run the desktop app from source:
 
@@ -216,7 +216,7 @@ Run the CLI from source:
 cargo run -p lumcroft-cli -- read book.epub
 ```
 
-These sizes come from a Linux test machine in [docs/local-setup.md](docs/local-setup.md).
+These sizes come from a Linux test machine; setup notes are in [docs/stack.md](docs/stack.md).
 A checkout from git is small; the build output is what takes space.
 
 | What | Size |

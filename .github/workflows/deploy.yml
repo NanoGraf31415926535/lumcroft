@@ -13,7 +13,7 @@ name: Deploy
 # turns on the Telegram mini app sign in, menu button and commands (shelf bot
 # @lumcroft_shelf_bot). Without the shelf token the deploy still succeeds and
 # warns; only the shelf bot steps are skipped.
-# docs/web-deploy.md section 2 says what each one is.
+# docs/stack.md section 2 says what each one is.
 #
 # Without CLOUDFLARE_API_TOKEN the run stops at the first step with a notice
 # and deploys nothing, so a push with no secrets is still green.

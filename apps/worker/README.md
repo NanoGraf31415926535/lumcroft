@@ -6,7 +6,7 @@ This Worker does two things:
   This is the browser side of the reader, with the same limits and the same
   blocks as the desktop app.
 - It serves the shelf: one account owns every row in Neon Postgres, and
-  row level security keeps each account to its own rows. `docs/accounts.md` has
+  row level security keeps each account to its own rows. `docs/stack.md` has
   the account, database and key steps.
 
 Nothing is deployed. The app has no address of a deployed Worker in it, so the
@@ -41,7 +41,7 @@ The Worker reads two names:
 | `PAGEFOLD_ALLOWED_ORIGIN` | plain value in `wrangler.toml`, optional |
 
 There is no provider key: passwords are PBKDF2-SHA256 with 210000 iterations
-and salts, and sessions are rows in Postgres. `docs/accounts.md` has the full
+and salts, and sessions are rows in Postgres. `docs/stack.md` has the full
 plan.
 
 ### Run the migrations
@@ -191,6 +191,6 @@ Without it, any origin may call the Worker.
 
 `VITE_PAGEFOLD_FETCH_URL` empty means the Read link feature is off. The reader
 says: "Page fetching is not set up in this build. Open a book from the Store or
-from a file. The deploy notes in docs/web-deploy.md show how to add the fetch
+from a file. The deploy notes in docs/stack.md show how to add the fetch
 service." Books, the store, the file picker and read aloud do not use this
 Worker, so the rest of the app works without it.

@@ -1,5 +1,5 @@
 # The Lumcroft service, as a Cloudflare Worker: page fetching and the shelf.
-# `.github/workflows/deploy.yml` deploys it, and `docs/web-deploy.md` says how.
+# `.github/workflows/deploy.yml` deploys it, and `docs/stack.md` says how.
 
 name = "pagefold-fetch"
 main = "src/index.ts"

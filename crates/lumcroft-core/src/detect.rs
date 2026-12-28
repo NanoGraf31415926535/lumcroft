@@ -336,7 +336,7 @@ fn is_image(bytes: &[u8]) -> bool {
     if bytes.starts_with(b"BM") {
         return true;
     }
-    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*\0") {
+    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
         return true;
     }
     let head = &bytes[..bytes.len().min(512)];

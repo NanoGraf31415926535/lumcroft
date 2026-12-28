@@ -48,7 +48,10 @@ pub fn margin(width: u16) -> usize {
 /// The rows of a whole book, in order, ready to scroll.
 pub fn build_rows(document: &Document, settings: &Settings, width: u16) -> Vec<Row> {
     let palette = palette(&settings.theme);
-    let margin = margin(width);
+    // The saved margin scales the screen-width margin. A default of 1.0 keeps
+    // the same layout as before; 0 removes the margin and 4 widens it.
+    let scale = settings.margin.clamp(0.0, 4.0);
+    let margin = ((margin(width) as f32) * scale).round() as usize;
     let room = (width as usize).saturating_sub(margin * 2).max(20);
     let line = max_line(settings).min(room);
     let pad = margin + (room.saturating_sub(line)) / 2;

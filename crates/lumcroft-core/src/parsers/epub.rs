@@ -213,13 +213,35 @@ fn directory_of(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Decode percent escapes in an href (`Chapter%201.xhtml` -> `Chapter 1.xhtml`).
+fn percent_decode(href: &str) -> String {
+    let bytes = href.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let high = (bytes[index + 1] as char).to_digit(16);
+            let low = (bytes[index + 2] as char).to_digit(16);
+            if let (Some(high), Some(low)) = (high, low) {
+                out.push((high * 16 + low) as u8);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn resolve_path(base_dir: &str, href: &str) -> String {
     let mut parts: Vec<&str> = if base_dir.is_empty() {
         Vec::new()
     } else {
         base_dir.split('/').collect()
     };
-    for part in href.split('/') {
+    let decoded = percent_decode(href);
+    for part in decoded.split('/') {
         match part {
             "" | "." => {}
             ".." => {

@@ -96,6 +96,12 @@ pub fn data_dir() -> Option<PathBuf> {
 pub(crate) fn migrate(value: serde_json::Value) -> Result<(serde_json::Value, bool)> {
     let mut value = value;
     let mut changed = false;
+    if !value.is_object() {
+        return Err(ShelfError::Json {
+            path: "shelf".to_string(),
+            message: "the shelf file is not a JSON object".to_string(),
+        });
+    }
     loop {
         let found = value
             .get("schema_version")
@@ -154,7 +160,7 @@ fn version_one_to_two(mut value: serde_json::Value) -> serde_json::Value {
         object
             .entry("collections")
             .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-        object.insert("schema_version".to_string(), SCHEMA_VERSION.into());
+        object.insert("schema_version".to_string(), 2.into());
     }
     value
 }

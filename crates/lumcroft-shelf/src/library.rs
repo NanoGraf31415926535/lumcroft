@@ -100,6 +100,9 @@ impl Shelf {
             database
                 .sessions
                 .retain(|session| !wanted.contains(session.book.as_str()));
+            database
+                .chosen_copies
+                .retain(|copy| !wanted.contains(copy.book.as_str()));
             Ok(removed)
         })
     }
@@ -118,6 +121,7 @@ impl Shelf {
             database.bookmarks.retain(|bookmark| bookmark.book != id);
             database.ratings.retain(|rating| rating.book != id);
             database.sessions.retain(|session| session.book != id);
+            database.chosen_copies.retain(|copy| copy.book != id);
             Ok(true)
         })
     }

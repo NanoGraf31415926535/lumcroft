@@ -87,7 +87,7 @@ export async function handleAuthorPublic(
     const db = await open();
     if (match[2] === "books") {
       const rows = await db.run(null, [
-        { text: "select pagefold_author_books_public($1) as books", values: [slug] },
+        { text: "select pagefold_author_books_public_list($1) as books", values: [slug] },
       ]);
       const books = rows[0]?.[0]?.books;
       return json(200, { slug, books: Array.isArray(books) ? books : [] }, cors);

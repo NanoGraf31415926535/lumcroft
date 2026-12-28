@@ -352,44 +352,7 @@ $$;
 -- Storefront access and content gating
 -- ---------------------------------------------------------------------------
 
-create or replace function pagefold_publisher_checkout_book(p_book_id text) returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-    b pagefold_publisher_books;
-    buyer_email text;
-begin
-    select * into b from pagefold_publisher_books where id = p_book_id;
-    if not found then
-        return null;
-    end if;
-    select coalesce(nullif(u.email, ''), c.email, '') into buyer_email
-    from pagefold_users u
-    left join auth_credentials c on c.user_id = u.id
-    where u.id = b.publisher_id;
-    return jsonb_build_object(
-        'id', b.id,
-        'title', b.title,
-        'publisher_id', b.publisher_id,
-        'publisher_email', coalesce(buyer_email, ''),
-        'price_pence', b.price_pence,
-        'status', b.status,
-        'stripe_product_id', b.stripe_product_id,
-        'stripe_price_id', b.stripe_price_id
-    );
-end
-$$;
-
--- How much of one publisher book the caller may read:
---   full    - the publisher, an admin, a paid buyer, or anyone for an approved free book
---   preview - any visitor for an approved paid book
---   none    - otherwise (draft, pending, rejected, unpublished)
-
-
-
+-- pagefold_publisher_checkout_book now has one definition in a later migration.
 
 create or replace function pagefold_publisher_content(p_book_id text) returns jsonb
 language plpgsql

@@ -10,6 +10,7 @@ import type { PageHandlers, PageState } from "./mod";
 import { listBox, slider as kitSlider, textField, toggle } from "../controls";
 import { telegramLinkCode, telegramLinkStatus, telegramUnlink } from "../account/browser";
 import { apiKeysSection } from "./api-keys";
+import { versionLine } from "../version";
 
 let fieldNumber = 0;
 
@@ -468,7 +469,7 @@ export function settingsPage(state: PageState, handlers: PageHandlers): HTMLElem
   about.append(element("h2", undefined, "About"));
   const aboutLines = element("div", "about-lines");
   aboutLines.append(
-    element("p", "about-line", "Lumcroft 0.1.0"),
+    element("p", "about-line", versionLine()),
     element(
       "p",
       "about-line",

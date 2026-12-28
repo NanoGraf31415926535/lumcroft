@@ -17,6 +17,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 import { handleApi, type ApiEnv } from "../src/api.ts";
 import type { Db, Query } from "../src/db.ts";
+import { applyMigrations } from "./schema.ts";
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db", "migrations");
 const appRole = "lumcroft_app";
@@ -24,31 +25,6 @@ const appRole = "lumcroft_app";
 const SHELF_BOT_TOKEN = "9207385927:TEST-SHELF-BOT-TOKEN-FOR-UNIT-TESTS";
 // The contact bot @artems_ai_assistent_bot sends contact form messages only.
 const CONTACT_BOT_TOKEN = "8857616749:TEST-CONTACT-BOT-TOKEN-FOR-UNIT-TESTS";
-const migrations = [
-  "0001_schema.sql",
-  "0002_rls.sql",
-  "0003_shelf.sql",
-  "0004_ai.sql",
-  "0005_auth.sql",
-  "0006_highlight_ranges.sql",
-  "0007_reading_stats.sql",
-  "0008_admin.sql",
-  "0009_translate.sql",
-  "0010_chosen_copy.sql",
-  "0011_book_page.sql",
-  "0012_clear_empty_reader_talk.sql",
-  "0013_publisher.sql",
-  "0014_share_codes.sql",
-  "0015_notifications.sql",
-  "0016_accounting.sql",
-  "0017_mail.sql",
-  "0018_security_hardening.sql",
-  "0019_account_erasure_and_cleanup.sql",
-  "0020_brand_name.sql",
-  "0021_telegram.sql",
-  "0022_api_mcp.sql",
-  "0023_api_mcp_hardening.sql",
-];
 
 let pg: PGlite;
 let db: Db;
@@ -87,9 +63,7 @@ function pgliteDb(database: PGlite): Db {
 
 before(async () => {
   pg = await PGlite.create();
-  for (const name of migrations) {
-    await pg.exec(await readFile(join(folder, name), "utf8"));
-  }
+  await applyMigrations(pg);
   await pg.exec(`
     create role ${appRole} nologin;
     grant usage on schema public to ${appRole};

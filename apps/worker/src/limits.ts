@@ -27,6 +27,7 @@ export type LimitKind =
   | "share"
   | "file"
   | "telegram"
+  | "donation"
   | "ai_ask";
 
 /// The environment values the limit routes read. Every value is optional.

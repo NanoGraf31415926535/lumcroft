@@ -503,6 +503,32 @@ export async function handleStripeWebhook(
         return json(200, { received: true, ignored: "not paid" }, cors);
       }
       const metadata = asRecord(object.metadata);
+      // A donation is a gift, not a book sale. It is recorded in its own table
+      // and never reaches the purchase, ledger or payout functions.
+      if (asString(metadata.kind) === "donation") {
+        const sessionId = asString(object.id);
+        const currency = asString(object.currency).toLowerCase();
+        const amount = Number(object.amount_total ?? 0);
+        if (!sessionId || currency !== "gbp" || !Number.isFinite(amount) || amount <= 0) {
+          return json(400, { error: "The donation session is missing its session, currency or amount." }, cors);
+        }
+        const donationInterval = asString(metadata.interval) === "monthly" ? "monthly" : "one_time";
+        const rows = await db.run(null, [
+          {
+            text: "select pagefold_donation_record($1, $2, $3, $4, $5, $6, $7) as donation",
+            values: [
+              sessionId,
+              asString(object.payment_intent),
+              asString(object.subscription),
+              donationInterval,
+              Math.round(amount),
+              currency,
+              eventId,
+            ],
+          },
+        ]);
+        return json(200, { received: true, donation: rows[0]?.[0]?.donation ?? null }, cors);
+      }
       const bookId = asString(metadata.bookId);
       const buyerId = asString(metadata.buyerId);
       const purchaseId = asString(metadata.purchaseId) || `pur_${asString(object.id)}`;

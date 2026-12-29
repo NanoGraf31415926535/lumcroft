@@ -12,6 +12,16 @@
       ]
     },
     {
+      "date": "2026-12-29",
+      "title": "Donate to Lumcroft",
+      "audience": "Everyone",
+      "lines": [
+        "Lumcroft is a one-person project. A donations page is now open at /donate.html, linked from the footer and this Help page.",
+        "Choose a preset amount or enter your own, one time or monthly, and pay by card with Stripe Checkout. Apple Pay and Google Pay appear where Stripe supports them.",
+        "Donations go to the developer's Stripe account and are kept separate from book sales and publisher earnings."
+      ]
+    },
+    {
       "date": "2026-12-27",
       "title": "Masked Telegram link code",
       "audience": "Reader",

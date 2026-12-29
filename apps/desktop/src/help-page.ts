@@ -171,6 +171,12 @@ if (root) {
   updates.append(updatesLink);
   body.append(updates);
 
+  const support = el("p", "page-note");
+  const supportLink = el("a", undefined, "Support Lumcroft with a donation");
+  supportLink.href = SITE.donate;
+  support.append("Lumcroft is a one-person project. ", supportLink, " to help develop the app further.");
+  body.append(support);
+
   const searchWrap = el("div", "help-web-search");
   const label = el("label", "help-web-search-label", "Search help");
   label.htmlFor = "help-web-search-input";

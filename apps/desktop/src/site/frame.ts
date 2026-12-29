@@ -28,7 +28,8 @@ export type SitePage =
   | "whats-new"
   | "download"
   | "community"
-  | "report";
+  | "report"
+  | "donate";
 
 interface FrameOptions {
   /// The link that is where the visitor is now.
@@ -139,6 +140,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
       { label: "Download", href: SITE.download },
       { label: "Store", href: portal ? "/?page=store" : "/#store" },
       { label: "Publish on Lumcroft", href: SITE.publisher },
+      { label: "Donate", href: SITE.donate },
       { label: "Community", href: SITE.community },
       { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },

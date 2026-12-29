@@ -33,7 +33,7 @@ test("the app footer carries the site footer page links once, in the same words"
   assert.deepEqual(
     APP_FOOTER_COLUMNS.map((column) => [column.title, column.links.map((link) => link.label)]),
     [
-      ["Product", ["What's new", "Community", "Help"]],
+      ["Product", ["What's new", "Community", "Help", "Donate"]],
       ["Company", ["About the developer", "Contact", "Privacy", "Community rules", "Report abuse or copyright"]],
       ["Code", ["GitHub repository", "MIT license"]],
     ],
@@ -46,6 +46,7 @@ test("the app footer carries the site footer page links once, in the same words"
       ["What's new", "/whats-new.html"],
       ["Community", "/community.html"],
       ["Help", "/help.html"],
+      ["Donate", "/donate.html"],
       ["About the developer", "/developer.html"],
       ["Contact", "/contact.html"],
       ["Privacy", "/privacy.html"],

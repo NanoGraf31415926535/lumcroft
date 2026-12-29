@@ -98,6 +98,7 @@ export default defineConfig({
         developers: resolve(root, "developers.html"),
         download: resolve(root, "download.html"),
         whatsNew: resolve(root, "whats-new.html"),
+        donate: resolve(root, "donate.html"),
         notfound: resolve(root, "404.html"),
       },
     },

@@ -100,16 +100,28 @@ checked against the book access function and uses the shared `ai_ask` limits
 and daily cap.
 
 For book translation (`POST /v1/translate`), the Worker calls the free Google
-translation endpoint with MyMemory as fallback and caches each paragraph by a
-hash of text, source language and target language. Paid publisher books need
-full access before translation; a raw id, `pub-` id or shelf id all resolve to
-the same book.
+  translation endpoint with MyMemory as fallback and caches each paragraph by a
+  hash of text, source language and target language. Paid publisher books need
+  full access before translation; a raw id, `pub-` id or shelf id all resolve to
+  the same book.
+
+For donations (`POST /v1/donations/checkout`), anyone without an account may
+start a Stripe Checkout Session. The Worker checks the amount in whole pence
+(£1 to £1,000) and the interval (`one_time` or `monthly`), counts the request
+by address in the shared `donation` limit, and builds the session with
+`price_data` in GBP, so no Stripe product is needed. Metadata is only
+`kind=donation` and the interval. The success and cancel addresses come from
+the allowed site origin, never from the request. The signed webhook
+(`POST /v1/stripe/webhook`, `checkout.session.completed`) records a paid
+donation in `lumcroft_donations` through `pagefold_donation_record`, apart
+from purchases, the ledger and publisher payouts. The page is at
+`/donate.html`.
 
 ## Where the data lives
 
-- **Accounts, shelf sync, store, publishing, payments, notifications, AI
-  caches, stats, community data**: Neon Postgres. The schema and SQL functions
-  are in `db/migrations/0001` through `0042`. Migrations are applied in order
+- **Accounts, shelf sync, store, publishing, payments, donations,
+  notifications, AI caches, stats, community data**: Neon Postgres. The schema
+  and SQL functions are in `db/migrations/0001` through `0043`. Migrations are applied in order
   and are the only way to change the database. Row level security restricts
   rows to the signed-in account. Some public reads and file fetches go through
   `security definer` functions with fixed `search_path`.
@@ -240,6 +252,13 @@ GitHub Release with updater files.
   checkout, refunds and payouts need real sandbox/live verification with keys
   set in Cloudflare. Migration `0042` fixes replayed refunded purchases staying
   refunded, but live webhook replay was not run here.
+- **Donations**: the Worker endpoint is tested with Stripe mocked, and the
+  donation webhook is tested with PGlite. A real Checkout payment was not run
+  here. The existing Stripe webhook endpoint (`/v1/stripe/webhook`) must listen
+  to `checkout.session.completed`; that event already carries the donation
+  marker, so the same endpoint records book sales and donations. Monthly
+  renewal payments after the first one show in Stripe and do not add a second
+  row to `lumcroft_donations`. Test one small live payment by hand.
 - **Mail**: Brevo/Resend sending was tested only with a stub fetch. Real
   deliverability and sender verification are manual.
 - **Desktop packaging and signing**: not built here. Tauri installers,
@@ -266,7 +285,7 @@ GitHub Release with updater files.
 apps/desktop        frontend (TypeScript, Vite) + src-tauri (Rust)
 apps/worker         Cloudflare Worker API (TypeScript)
 crates/             Rust workspace: core, web, shelf, account, app, catalog, wasm, store, cli
-db/migrations/      SQL migrations 0001..0042
+db/migrations/      SQL migrations 0001..0043
 tools/              helper scripts and tools/ai-proxy Worker
 scripts/            dev launcher and locale helpers
 locales/            interface translations

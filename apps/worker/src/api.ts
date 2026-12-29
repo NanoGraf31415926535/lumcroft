@@ -25,6 +25,8 @@ import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
 import { handleCommunity } from "./community.ts";
 import { handleDiscover } from "./discovery.ts";
+import { handleDonations } from "./donations.ts";
+import type { DonationEnv } from "./donations.ts";
 import type { ContactEnv } from "./contact.ts";
 import { handleFileFetch } from "./file-fetch.ts";
 import { corsHeaders } from "./http.ts";
@@ -47,7 +49,7 @@ import type { TranslateEnv } from "./translate.ts";
 /// The values this service reads from its environment. The database address
 /// stays here: it is never sent to a browser.
 export interface ApiEnv
-  extends AiEnv, AiAskEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv {
+  extends AiEnv, AiAskEnv, AuthEnv, TranslateEnv, PublisherEnv, ContactEnv, TelegramEnv, DonationEnv {
   /// The Neon Postgres address. A Worker secret.
   DATABASE_URL?: string;
   /// The one origin that may call this service.
@@ -160,6 +162,11 @@ async function routeApi(
     // dispute with a signed event. Only a valid signature can change a purchase.
     if (path === "/v1/stripe/webhook") {
       return await handleStripeWebhook(request, env, open, cors);
+    }
+    // Donations to Lumcroft need no account. The amount is checked in the
+    // Worker, the route is counted by address and Stripe Checkout takes the card.
+    if (path === "/v1/donations/checkout") {
+      return await handleDonations(request, path, env, cors, open);
     }
     // Publisher books in the store: list, details, cover, preview, gated file
     // and text, and one-time GBP Checkout. Listing and previews are open.
@@ -361,6 +368,7 @@ async function health(
       telegram_shelf: shelfBotConfigured(env) ? "set" : "unset",
       stripe_key: stripeConfigured(env) ? "set" : "unset",
       stripe_webhook: stripeWebhookConfigured(env) ? "set" : "unset",
+      donations: stripeConfigured(env) ? "set" : "unset",
     },
     cors,
   );

@@ -69,6 +69,16 @@ const PARTS: Part[] = [
     ],
   },
   {
+    title: "Fanbases and user content",
+    lines: [
+      "A fanbase is an author's public page on Lumcroft. Only the fanbase author creates posts. Any signed in reader can comment; reading is public. Fanbases are for book talk and friendly discussion.",
+      "Fanbases do not allow image or file uploads. Do not post spam, adverts, abuse, threats, hate, private information, nudity or sexual content, or links to such content. Links in comments are limited, and a comment with links goes to the author for review first.",
+      "An account must have a verified email address before it can comment. Comments are rate limited per account and per connection. New accounts have tighter limits. A built-in filter blocks spam, slurs and nudity before a comment is posted.",
+      "Comments from new or flagged accounts wait in a review queue for the fanbase author. Every comment has a Report button with the reasons spam, abuse, nudity or sexual content, and other. Reports go to the fanbase author and to the Lumcroft admin.",
+      "The fanbase author can delete comments and ban accounts from their fanbase. An admin can hide comments, ban accounts from commenting and see every report. Repeated fanbase bans lock commenting on the account. A moderator records the reason when a comment is hidden or removed.",
+    ],
+  },
+  {
     title: "The service",
     lines: [
       "Lumcroft is free and open source under the MIT licence. Some features depend on other services, such as translation, search, book descriptions and payments, and may be unavailable at times. Lumcroft tries to keep the service working but does not promise it will always be available.",
@@ -88,7 +98,7 @@ export function termsPage(): HTMLElement {
     el(
       "p",
       "page-lead",
-      "Plain rules for using Lumcroft, buying a book and publishing a book. Last changed 23 December 2026.",
+      "Plain rules for using Lumcroft, buying a book and publishing a book. Last changed 2 January 2027.",
     ),
   );
   page.append(head);

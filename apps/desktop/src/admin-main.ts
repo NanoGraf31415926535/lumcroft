@@ -163,6 +163,249 @@ async function fetchStats(key: RangeKey): Promise<AdminStats> {
   return body as unknown as AdminStats;
 }
 
+interface AdminFunbaseComment {
+  id: string;
+  post_id: string;
+  post_title: string;
+  body: string;
+  status: string;
+  link_count: number;
+  commenter_name: string;
+  commenter_id: string;
+  created_at: string;
+}
+
+interface AdminFunbaseReport {
+  id: string;
+  fanbase_slug: string;
+  fanbase_name: string;
+  reason: string;
+  detail: string;
+  status: string;
+  resolution: string;
+  created_at: string;
+  comment: { id: string; body: string; status: string; user_id: string; commenter_name: string; post_title: string } | null;
+}
+
+interface AdminFunbaseLock {
+  user_id: string;
+  reason: string;
+  created_at: string;
+  email: string | null;
+  name: string;
+}
+
+interface AdminFunbaseQueue {
+  pending: AdminFunbaseComment[];
+  reports: AdminFunbaseReport[];
+  locked: AdminFunbaseLock[];
+}
+
+async function fetchFunbaseQueue(): Promise<AdminFunbaseQueue> {
+  const empty: AdminFunbaseQueue = { pending: [], reports: [], locked: [] };
+  try {
+    const response = await fetch(`${API_BASE}/v1/funbase/queue`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return empty;
+    const body = (await response.json().catch(() => null)) as { queue?: Partial<AdminFunbaseQueue> } | null;
+    const queue = body?.queue ?? {};
+    return {
+      pending: Array.isArray(queue.pending) ? queue.pending : [],
+      reports: Array.isArray(queue.reports) ? queue.reports : [],
+      locked: Array.isArray(queue.locked) ? queue.locked : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+async function funbasePost(path: string, payload: Record<string, unknown>): Promise<string | null> {
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!response.ok) {
+      return typeof body?.error === "string" && body.error.trim() ? body.error.trim() : "That action could not be saved.";
+    }
+    return null;
+  } catch {
+    return "Lumcroft cannot be reached. Check your connection and try again.";
+  }
+}
+
+function funbaseCard(queue: AdminFunbaseQueue): HTMLElement {
+  const note = "Fanbase comments reported by readers, comments waiting for review, and accounts with commenting locked.";
+  const open = queue.reports.filter((report) => report.status === "open");
+  if (open.length === 0 && queue.pending.length === 0 && queue.locked.length === 0) {
+    return card("Fanbases", note, emptyNote(), true);
+  }
+  const list = el("div", "admin-api-list");
+  const refresh = (): void => {
+    void load();
+  };
+  const act = async (report: AdminFunbaseReport, action: string, title: string, confirm: string): Promise<void> => {
+    const answer = await askText({
+      title,
+      text: `Report for ${report.reason} in ${report.fanbase_name}. Give the reason for the record.`,
+      label: "Reason",
+      value: action === "dismiss" ? "No action needed" : "",
+      placeholder: "Why this action is taken",
+      confirm,
+    });
+    if (answer === null) return;
+    const failure = await funbasePost(`/v1/funbase/admin/reports/${encodeURIComponent(report.id)}/act`, {
+      action,
+      reason: answer.trim(),
+    });
+    if (failure) toast(failure, { tone: "danger" });
+    else {
+      toast(`Report handled: ${action}.`);
+      refresh();
+    }
+  };
+  for (const report of open) {
+    const box = el("section", "admin-api-account");
+    const top = el("header", "admin-api-account-head");
+    const who = el("div", "admin-api-account-who");
+    who.append(
+      el("h3", "admin-api-account-name", `${report.fanbase_name} · ${report.reason}`),
+      el("p", "admin-api-account-role", `/f/${report.fanbase_slug} · ${formatWhen(report.created_at)}`),
+    );
+    top.append(who);
+    box.append(top);
+    if (report.comment) {
+      box.append(
+        el("p", "admin-api-block-note", `${report.comment.commenter_name} on ${report.comment.post_title}: ${report.comment.body}`),
+      );
+    }
+    if (report.detail) box.append(el("p", "admin-api-block-note", `Reporter note: ${report.detail}`));
+    const actions = el("div", "admin-api-actions");
+    const hide = el("button", "ctl-button", "Hide comment");
+    hide.type = "button";
+    hide.addEventListener("click", () => void act(report, "hide", "Hide fanbase comment", "Hide"));
+    const restore = el("button", "ctl-button", "Restore comment");
+    restore.type = "button";
+    restore.addEventListener("click", () => void act(report, "restore", "Restore fanbase comment", "Restore"));
+    const remove = el("button", "ctl-button", "Delete comment");
+    remove.type = "button";
+    remove.addEventListener("click", () => void act(report, "delete", "Delete fanbase comment", "Delete"));
+    const dismiss = el("button", "ctl-button", "Dismiss report");
+    dismiss.type = "button";
+    dismiss.addEventListener("click", () => void act(report, "dismiss", "Dismiss fanbase report", "Dismiss"));
+    actions.append(hide, restore, remove, dismiss);
+    if (report.comment?.user_id) {
+      const banUser = report.comment.user_id;
+      const ban = el("button", "ctl-button", "Ban account from commenting");
+      ban.type = "button";
+      ban.addEventListener("click", () => {
+        void (async () => {
+          const answer = await askText({
+            title: "Ban account from commenting",
+            text: "Commenting is locked on this account in every fanbase.",
+            label: "Reason",
+            value: "",
+            placeholder: "Why commenting is locked",
+            confirm: "Ban",
+          });
+          if (answer === null) return;
+          const failure = await funbasePost("/v1/funbase/admin/lock", {
+            user_id: banUser,
+            locked: true,
+            reason: answer.trim(),
+          });
+          if (failure) toast(failure, { tone: "danger" });
+          else {
+            toast("Commenting is locked on the account.");
+            refresh();
+          }
+        })();
+      });
+      actions.append(ban);
+    }
+    box.append(actions);
+    list.append(box);
+  }
+  for (const item of queue.pending) {
+    const box = el("section", "admin-api-account");
+    const top = el("header", "admin-api-account-head");
+    const who = el("div", "admin-api-account-who");
+    who.append(
+      el("h3", "admin-api-account-name", `Waiting for review · ${item.post_title}`),
+      el("p", "admin-api-account-role", `${item.commenter_name} · ${formatWhen(item.created_at)}`),
+    );
+    top.append(who);
+    box.append(top, el("p", "admin-api-block-note", item.body));
+    const actions = el("div", "admin-api-actions");
+    const approve = el("button", "ctl-button", "Approve");
+    approve.type = "button";
+    approve.addEventListener("click", () => {
+      void (async () => {
+        const failure = await funbasePost(`/v1/funbase/comments/${encodeURIComponent(item.id)}/moderate`, {
+          action: "approve",
+          reason: "Approved by an admin",
+        });
+        if (failure) toast(failure, { tone: "danger" });
+        else {
+          toast("Comment approved.");
+          refresh();
+        }
+      })();
+    });
+    const remove = el("button", "ctl-button", "Delete");
+    remove.type = "button";
+    remove.addEventListener("click", () => {
+      void (async () => {
+        const failure = await funbasePost(`/v1/funbase/comments/${encodeURIComponent(item.id)}/moderate`, {
+          action: "delete",
+          reason: "Deleted by an admin",
+        });
+        if (failure) toast(failure, { tone: "danger" });
+        else {
+          toast("Comment deleted.");
+          refresh();
+        }
+      })();
+    });
+    actions.append(approve, remove);
+    box.append(actions);
+    list.append(box);
+  }
+  for (const account of queue.locked) {
+    const box = el("section", "admin-api-account");
+    const top = el("header", "admin-api-account-head");
+    const who = el("div", "admin-api-account-who");
+    who.append(
+      el("h3", "admin-api-account-name", account.email || account.name || account.user_id),
+      el("p", "admin-api-account-role", `Commenting locked · ${formatWhen(account.created_at)} · ${account.reason}`),
+    );
+    top.append(who);
+    box.append(top);
+    const actions = el("div", "admin-api-actions");
+    const unlock = el("button", "ctl-button", "Unlock commenting");
+    unlock.type = "button";
+    unlock.addEventListener("click", () => {
+      void (async () => {
+        const failure = await funbasePost("/v1/funbase/admin/lock", { user_id: account.user_id, locked: false });
+        if (failure) toast(failure, { tone: "danger" });
+        else {
+          toast("Commenting is unlocked on the account.");
+          refresh();
+        }
+      })();
+    });
+    actions.append(unlock);
+    box.append(actions);
+    list.append(box);
+  }
+  return card("Fanbases", note, list, true);
+}
+
 async function fetchApiKeys(): Promise<AdminApiAccount[]> {
   let response: Response;
   try {
@@ -631,7 +874,12 @@ function drawLoading(target: HTMLElement): void {
   target.replaceChildren(loading);
 }
 
-function drawStats(target: HTMLElement, stats: AdminStats, accounts: AdminApiAccount[]): void {
+function drawStats(
+  target: HTMLElement,
+  stats: AdminStats,
+  accounts: AdminApiAccount[],
+  funbase: AdminFunbaseQueue,
+): void {
   target.removeAttribute("aria-busy");
   target.replaceChildren(
     accountsCard(stats),
@@ -642,6 +890,7 @@ function drawStats(target: HTMLElement, stats: AdminStats, accounts: AdminApiAcc
     readingCard(stats),
     readersCard(stats),
     apiKeysCard(accounts),
+    funbaseCard(funbase),
   );
 }
 
@@ -673,11 +922,15 @@ async function load(): Promise<void> {
   }
   drawLoading(target);
   try {
-    const [stats, accounts] = await Promise.all([fetchStats(currentRange), fetchApiKeys()]);
+    const [stats, accounts, funbase] = await Promise.all([
+      fetchStats(currentRange),
+      fetchApiKeys(),
+      fetchFunbaseQueue(),
+    ]);
     if (ticket !== loadTicket) {
       return;
     }
-    drawStats(target, stats, accounts);
+    drawStats(target, stats, accounts, funbase);
   } catch (error) {
     if (ticket !== loadTicket) {
       return;

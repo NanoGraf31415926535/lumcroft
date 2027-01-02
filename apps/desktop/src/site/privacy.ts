@@ -44,6 +44,17 @@ const PARTS: Part[] = [
     ],
   },
   {
+    title: "Fanbases and comments",
+    lines: [
+      "Your fanbase: if you are an author, the fanbase name, short description, public address and dates. Membership: the fanbases you join and when. Posts: the author's post title, text and pin state.",
+      "Your comments: the comment text, the post, one level of reply, the time, whether it is visible, waiting for review, hidden or removed, and whether it had links. Reactions: which comment you reacted to and whether it was like or love.",
+      "Moderation: reports you send or receive (the reason, any note, the status and the outcome), bans from a fanbase (who banned, the reason and the date), and an account comment lock set by an admin. Moderators record the reason for a hidden or removed comment.",
+      "Email check: the time your email address was verified. The six digit check code is stored as a hash only, like a sign in code.",
+      "Public view: your comment display name is your public reader profile name when you have made that profile public, otherwise the display name on your account, otherwise 'A Lumcroft reader'. Fanbase posts and visible comments are public. Pending, hidden and removed comments are not shown publicly.",
+      "Rate limits: comment counts are kept per account and per connection address in the same counter table as sign in limits. Fanbases have no image or file uploads in this version.",
+    ],
+  },
+  {
     title: "Caches that are not tied to your account",
     lines: [
       "Translation cache: the hash of a paragraph, its source and target language, the translated text, and the detected language.",

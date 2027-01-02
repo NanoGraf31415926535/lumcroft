@@ -609,6 +609,31 @@ async function loadReviews(book: PublicBook): Promise<void> {
   }
 }
 
+// A link from the book page to the author's fanbase when the author has one.
+async function loadFanbaseLink(book: PublicBook): Promise<void> {
+  const authorSlug = book.author_slug;
+  if (!authorSlug) return;
+  try {
+    const response = await fetch(`/api/v1/funbase/author/${encodeURIComponent(authorSlug)}`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return;
+    const data = (await response.json()) as { fanbase?: { slug?: string; name?: string } };
+    const slug = typeof data.fanbase?.slug === "string" ? data.fanbase.slug : "";
+    if (!slug) return;
+    const actions = document.querySelector<HTMLElement>("#main .hero-actions");
+    if (!actions || actions.querySelector("[data-fanbase-link]")) return;
+    const link = el("a", "site-button quiet", "Author fanbase");
+    link.href = `/f/${encodeURIComponent(slug)}`;
+    link.dataset.fanbaseLink = "1";
+    actions.append(link);
+  } catch {
+    // The book page keeps its own content when the fanbase link cannot load.
+  }
+}
+
 async function load(): Promise<void> {
   if (!root) return;
   if (!slug) {
@@ -637,6 +662,7 @@ async function load(): Promise<void> {
     }
     renderBook(data.book);
     void loadReviews(data.book);
+    void loadFanbaseLink(data.book);
   } catch {
     renderError("Lumcroft cannot be reached. Check your connection and try again.", () => void load());
   }

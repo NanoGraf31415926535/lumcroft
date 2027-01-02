@@ -264,6 +264,7 @@ async function load(): Promise<void> {
     }
     renderAuthor(authorData.author, books);
     void loadUpdates(authorData.author);
+    void loadFanbaseTab(authorData.author);
   } catch {
     renderError("Lumcroft cannot be reached. Check your connection and try again.", () => void load());
   }
@@ -423,6 +424,49 @@ function paintUpdates(author: PublicAuthor, answer: AuthorUpdatesAnswer): void {
   const works = page.querySelector(".public-works");
   if (works) page.insertBefore(section, works);
   else page.append(section);
+}
+
+// The Fanbase tab on the author page: a link to the fanbase when the author
+// has opened one. The public fanbase page lives at /f/<slug>.
+async function loadFanbaseTab(author: PublicAuthor): Promise<void> {
+  try {
+    const response = await fetch(`/api/v1/funbase/author/${encodeURIComponent(author.slug)}`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return;
+    const data = (await response.json()) as {
+      fanbase?: { slug?: string; name?: string };
+      posts_count?: number;
+      members?: number;
+    };
+    const slug = typeof data.fanbase?.slug === "string" ? data.fanbase.slug : "";
+    if (!slug) return;
+    const page = document.querySelector<HTMLElement>("#main");
+    if (!page || page.querySelector("#fanbase-tab")) return;
+    const posts = Number(data.posts_count ?? 0);
+    const members = Number(data.members ?? 0);
+    const tab = el("nav", "site-section public-fanbase-tab");
+    tab.id = "fanbase-tab";
+    tab.setAttribute("aria-label", "Fanbase");
+    tab.append(el("h2", "site-section-title", "Fanbase"));
+    tab.append(
+      el(
+        "p",
+        "site-section-line",
+        `${data.fanbase?.name || "Author fanbase"} · ${String(posts)} ${posts === 1 ? "post" : "posts"} · ${String(members)} ${members === 1 ? "member" : "members"}`,
+      ),
+    );
+    const open = el("a", "site-button", "Open the fanbase");
+    open.href = `/f/${encodeURIComponent(slug)}`;
+    tab.append(open);
+    const works = page.querySelector(".public-works");
+    if (works) page.insertBefore(tab, works);
+    else page.append(tab);
+  } catch {
+    // The author page keeps its profile and books without the fanbase tab.
+  }
 }
 
 async function loadUpdates(author: PublicAuthor): Promise<void> {

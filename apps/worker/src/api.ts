@@ -535,7 +535,7 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       throw error;
     }
   }
-  // Funbase tables (migration 0043). Erasure removes the fanbase rows, so a
+  // Funbase tables (migration 0044). Erasure removes the fanbase rows, so a
   // reader's comments and reports and an author's fanbase do not outlive the
   // account.
   let hasFunbase = false;

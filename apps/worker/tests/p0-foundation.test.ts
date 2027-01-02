@@ -616,7 +616,7 @@ test("erasure covers every P0 table and keeps only append-only records", async (
     "pagefold_community_reports",
     "pagefold_community_blocks",
     "pagefold_author_posts",
-    // Funbase tables (migration 0043).
+    // Funbase tables (migration 0044).
     "pagefold_fanbases",
     "pagefold_fanbase_members",
     "pagefold_fanbase_posts",

@@ -57,7 +57,8 @@ const migrations = [
   "0040_comments.sql",
   "0041_author_posts.sql",
   "0042_hardening.sql",
-  "0043_funbase.sql",
+  "0043_donations.sql",
+  "0044_funbase.sql",
 ];
 
 let pg: PGlite;

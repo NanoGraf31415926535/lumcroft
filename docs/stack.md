@@ -121,7 +121,7 @@ from purchases, the ledger and publisher payouts. The page is at
 
 - **Accounts, shelf sync, store, publishing, payments, donations,
   notifications, AI caches, stats, community data**: Neon Postgres. The schema
-  and SQL functions are in `db/migrations/0001` through `0043`. Migrations are applied in order
+  and SQL functions are in `db/migrations/0001` through `0044`. Migrations are applied in order
   and are the only way to change the database. Row level security restricts
   rows to the signed-in account. Some public reads and file fetches go through
   `security definer` functions with fixed `search_path`.
@@ -285,7 +285,7 @@ GitHub Release with updater files.
 apps/desktop        frontend (TypeScript, Vite) + src-tauri (Rust)
 apps/worker         Cloudflare Worker API (TypeScript)
 crates/             Rust workspace: core, web, shelf, account, app, catalog, wasm, store, cli
-db/migrations/      SQL migrations 0001..0043
+db/migrations/      SQL migrations 0001..0044
 tools/              helper scripts and tools/ai-proxy Worker
 scripts/            dev launcher and locale helpers
 locales/            interface translations

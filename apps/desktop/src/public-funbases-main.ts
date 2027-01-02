@@ -147,17 +147,19 @@ function renderFrame(): void {
   statusNote.hidden = true;
   page.append(statusNote);
 
+  const listHost = el("div", "funbase-directory-list");
   countHost = el("p", "public-muted funbase-directory-count");
-  page.append(countHost);
+  listHost.append(countHost);
 
   gridHost = el("div", "funbase-directory-grid");
-  page.append(gridHost);
+  listHost.append(gridHost);
 
   stateHost = el("div", "funbase-directory-state");
-  page.append(stateHost);
+  listHost.append(stateHost);
 
   moreHost = el("div", "hero-actions funbase-directory-more");
-  page.append(moreHost);
+  listHost.append(moreHost);
+  page.append(listHost);
 
   root?.replaceChildren(page);
   revealPage();

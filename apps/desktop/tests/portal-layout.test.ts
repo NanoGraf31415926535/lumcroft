@@ -8,9 +8,13 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { installFakeDom } from "./fake-dom.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 const { document } = installFakeDom();
 const { mountFrame } = await import("../src/site/frame.ts");
@@ -241,6 +245,14 @@ test("the portal frame removes the public site header and mounts no landing foot
   assert.equal(document.body.querySelectorAll(".site-nav").length, 0, "no public site links inside the app");
   assert.equal(document.body.querySelectorAll(".site-foot").length, 0);
   assert.equal(document.body.querySelectorAll(".skip-link").length, 1);
+});
+
+test("the site navigation wraps on a phone instead of scrolling sideways", () => {
+  const css = readFileSync(join(root, "src", "site", "site.css"), "utf8");
+  const phone = css.slice(css.indexOf("/* ---------- the modern phone layout ---------- */"));
+  const nav = /\.site-nav \{([\s\S]*?)\}/.exec(phone)?.[1] ?? "";
+  assert.match(nav, /flex-wrap: wrap/);
+  assert.doesNotMatch(nav, /overflow-x: auto|flex-wrap: nowrap/);
 });
 
 test("a non-portal page keeps the public navigation and footer", () => {

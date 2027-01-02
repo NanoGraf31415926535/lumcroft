@@ -424,9 +424,21 @@
   min-width: 0;
 }
 
+.funbase-directory-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
 .funbase-directory-count {
   margin: 0;
   font-size: 14px;
+}
+
+.funbase-directory-grid:empty,
+.funbase-directory-state:empty,
+.funbase-directory-more:empty {
+  display: none;
 }
 
 .funbase-directory-grid {
@@ -501,7 +513,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-sm);
-  padding: var(--space-xl) 0;
+  padding: 0;
 }
 
 .funbase-directory-more {

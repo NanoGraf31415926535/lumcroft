@@ -167,6 +167,12 @@ test("the fanbase directory page lists, searches and links to each fanbase", () 
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "public-pages.css has no colour literals");
   assert.match(css, /\.funbase-directory-grid/);
   assert.match(css, /\.funbase-directory-grid \{[\s\S]*grid-template-columns: 1fr/);
+  // The count and the empty state sit in one list column with a small gap,
+  // and empty hosts take no room, so the empty state stays close below it.
+  assert.match(source, /funbase-directory-list/);
+  assert.match(css, /\.funbase-directory-list \{[\s\S]*gap: var\(--space-lg\)/);
+  assert.match(css, /\.funbase-directory-grid:empty,\s*\.funbase-directory-state:empty,\s*\.funbase-directory-more:empty \{\s*display: none;/);
+  assert.match(css, /\.funbase-directory-empty \{[\s\S]*padding: 0;/);
 
   const info = read("src/site-info.ts");
   assert.match(info, /fanbases: "\/funbases\.html"/);

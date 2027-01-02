@@ -18,6 +18,7 @@ const READING_PAGES = new Set([
   "home",
   "library",
   "store",
+  "fanbases",
   "browser",
   "reading",
   "notifications",
@@ -52,7 +53,11 @@ function groupForItem(item: HTMLElement): RailGroup {
   }
   const page = url.searchParams.get("page");
   if (!page) {
-    return url.pathname === "/" || url.pathname === "/index.html" ? "reading" : "more";
+    return url.pathname === "/" ||
+    url.pathname === "/index.html" ||
+    url.pathname === "/funbases.html"
+    ? "reading"
+    : "more";
   }
   return groupForPage(page);
 }

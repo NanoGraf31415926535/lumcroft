@@ -16,6 +16,7 @@ export type IconName =
   | "mail"
   | "chart"
   | "person"
+  | "users"
   | "emptyBooks"
   | "emptyReading"
   | "read"
@@ -58,6 +59,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   chart: "M4 20h16M7.5 17v-4.5M12 17V8.5M16.5 17v-7",
   person:
     "M12 4.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20.5a7.5 7.5 0 0 1 15 0",
+  users:
+    "M9 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM2.5 20a6.5 6.5 0 0 1 13 0M16 11a2.6 2.6 0 1 0 0-5.2M17 14.2a5.5 5.5 0 0 1 4.5 5.3",
   emptyBooks:
     "M3 20.5h18M4.5 20.5V10h3.5v10.5M9.5 20.5V7.5h3.5v13M14.5 20.5V11h3.5v9.5M5.5 12.5h1.5M10.5 10h1.5M15.5 13h1.5",
   emptyReading:

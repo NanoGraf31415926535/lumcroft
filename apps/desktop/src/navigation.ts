@@ -28,6 +28,7 @@ export interface RailItem {
     | "browser"
     | "reading"
     | "store"
+    | "fanbases"
     | "settings"
     | "themes"
     | "notifications"
@@ -37,12 +38,14 @@ export interface RailItem {
   group: NavGroupId;
 }
 
-/// The rail entries, in order. The reading group holds the book places; the
-/// more group holds the account and app places.
+/// The rail entries, in order. The reading group holds the book places and the
+/// public places (Home, Store and Fanbases); the more group holds the account
+/// and app places.
 export const RAIL_ITEMS: RailItem[] = [
   { route: "home", label: "Home", icon: "home", group: "reading" },
   { route: "library", label: "Library", icon: "library", group: "reading" },
   { route: "store", label: "Store", icon: "store", group: "reading" },
+  { route: "fanbases", label: "Fanbases", icon: "users", group: "reading" },
   { route: "browser", label: "Browser", icon: "globe", group: "reading" },
   { route: "reading", label: "Reading", icon: "chart", group: "reading" },
   { route: "notifications", label: "Notifications", icon: "bell", group: "reading" },

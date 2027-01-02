@@ -5,6 +5,7 @@
 // own works, drafts, private stats and licence history. The Worker checks the
 // role, ownership and licence on every request; the page never decides.
 
+import { siteSession } from "./account/session";
 import { initLanguage } from "./i18n";
 import { revealPage } from "./page-ready";
 import { applyTheme, storedTheme } from "./theme";
@@ -39,6 +40,8 @@ const TABS: [string, string][] = [
 ];
 
 let me: PublisherMe | null = null;
+let signedInNow = false;
+let accountName: string | null = null;
 let overview: StudioOverview | null = null;
 let tab = "overview";
 let bookId = "";
@@ -72,10 +75,8 @@ function mountShell(title: string, signedIn: boolean): void {
   const name = el("h1", "app-top-title", "Author Studio");
   const links = el("div", "app-top-action studio-top-links");
   if (signedIn) {
-    links.append(
-      link("Your shelf", "/shelf.html", "is-quiet"),
-      link("Publisher page", "/publisher.html", "is-quiet"),
-    );
+    links.append(link(accountName || "Your shelf", "/shelf.html", "is-quiet"));
+    if (me) links.append(link("Publisher page", "/publisher.html", "is-quiet"));
   } else {
     links.append(link("Sign in", "/signin.html?next=/studio.html", "is-quiet"));
   }
@@ -157,6 +158,7 @@ const actions: StudioActions = {
 function showSignedOut(): void {
   me = null;
   overview = null;
+  signedInNow = false;
   mountShell("Sign in", false);
   if (!bodyHost) return;
   bodyHost.replaceChildren(
@@ -171,7 +173,7 @@ function showSignedOut(): void {
 function showForbidden(): void {
   me = null;
   overview = null;
-  mountShell("Author Studio", false);
+  mountShell("Author Studio", signedInNow);
   if (!bodyHost) return;
   bodyHost.replaceChildren(
     emptyState(
@@ -235,7 +237,10 @@ function render(): void {
 }
 
 async function load(): Promise<void> {
-  mountShell("Author Studio", false);
+  const session = await siteSession();
+  signedInNow = session.signed_in;
+  accountName = session.name;
+  mountShell("Author Studio", signedInNow);
   if (!bodyHost) return;
   bodyHost.replaceChildren(loadingState("Author Studio"));
   try {

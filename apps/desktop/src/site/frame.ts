@@ -9,6 +9,7 @@
 // Every colour comes from `themes.json` through `theme.ts`. The site wears the
 // paper palette of the brand.
 
+import { siteSession } from "../account/session";
 import { languagePicker } from "../language-picker";
 import { signInHref } from "../post-signin";
 import { SITE } from "../site-info";
@@ -79,7 +80,25 @@ function navLink(label: string, href: string, active: boolean): HTMLAnchorElemen
   return link;
 }
 
-/// The header of every page: the brand, the four links and the two buttons.
+/// The account area of the header: the two buttons for a visitor, or the
+/// account link for a signed in reader.
+function authArea(options: FrameOptions = {}, name: string | null = null): HTMLElement {
+  const auth = el("div", "site-auth");
+  if (name !== null) {
+    const account = el("a", "site-button quiet site-account", name || "Account");
+    account.href = "/shelf.html";
+    auth.append(account);
+    return auth;
+  }
+  const signIn = el("a", "site-button quiet", "Sign in");
+  signIn.href = signInHref({ next: options.next });
+  const create = el("a", "site-button", "Create account");
+  create.href = signInHref({ create: true, next: options.next });
+  auth.append(signIn, create);
+  return auth;
+}
+
+/// The header of every page: the brand, the four links and the account area.
 export function siteHeader(options: FrameOptions = {}): HTMLElement {
   const active = options.active ?? null;
   const portal = options.portal === true;
@@ -97,14 +116,7 @@ export function siteHeader(options: FrameOptions = {}): HTMLElement {
       navLink("Contact", SITE.contact, active === "contact"),
     );
     header.append(nav);
-
-    const auth = el("div", "site-auth");
-    const signIn = el("a", "site-button quiet", "Sign in");
-    signIn.href = signInHref({ next: options.next });
-    const create = el("a", "site-button", "Create account");
-    create.href = signInHref({ create: true, next: options.next });
-    auth.append(signIn, create);
-    header.append(auth);
+    header.append(authArea(options));
   }
   return header;
 }
@@ -200,8 +212,37 @@ export function mountFrame(options: FrameOptions = {}): void {
   skip.href = "#main";
   if (options.portal) {
     body.prepend(skip);
-  } else {
-    body.prepend(skip, siteHeader(options));
-    body.append(siteFooter(options));
+    return;
   }
+  const header = siteHeader(options);
+  body.prepend(skip, header);
+  body.append(siteFooter(options));
+  const refresh = () => {
+    if (!header.isConnected) {
+      return;
+    }
+    void siteSession().then((session) => {
+      if (!header.isConnected) {
+        return;
+      }
+      const next = authArea(options, session.signed_in ? session.name ?? "Account" : null);
+      const current = header.querySelector(".site-auth");
+      if (current) {
+        current.replaceWith(next);
+      } else {
+        header.append(next);
+      }
+    });
+  };
+  refresh();
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!header.isConnected) {
+      window.removeEventListener("pageshow", onPageShow);
+      return;
+    }
+    if (event.persisted) {
+      refresh();
+    }
+  };
+  window.addEventListener("pageshow", onPageShow);
 }

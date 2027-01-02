@@ -13,6 +13,7 @@ export interface WebAccount {
   user_id: string | null;
   is_admin: boolean;
   role: AccountRole;
+  display_name?: string | null;
 }
 
 /// The address of the service on this site. The Pages worker on the same
@@ -58,7 +59,7 @@ export async function authMe(): Promise<WebAccount> {
   if (answer.status !== 200) {
     throw new Error(sentenceOf(answer.body, answer.status));
   }
-  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown; is_admin?: unknown; role?: unknown };
+  const user = (answer.body?.user ?? {}) as { id?: unknown; email?: unknown; is_admin?: unknown; role?: unknown; display_name?: unknown };
   const isAdmin = user.is_admin === true;
   const rawRole = typeof user.role === "string" ? user.role : "";
   const role: AccountRole = isAdmin
@@ -72,6 +73,7 @@ export async function authMe(): Promise<WebAccount> {
     user_id: typeof user.id === "string" ? user.id : null,
     is_admin: isAdmin,
     role,
+    display_name: typeof user.display_name === "string" ? user.display_name : null,
   };
 }
 

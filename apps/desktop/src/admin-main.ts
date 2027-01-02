@@ -1022,6 +1022,7 @@ function mountAdmin(): void {
   addRail("Home", "home", "/");
   addRail("Library", "library", "/?page=library");
   addRail("Store", "store", "/?page=store");
+  addRail("Fanbases", "users", "/funbases.html");
   addRail("Browser", "globe", "/?page=browser");
   addRail("Reading", "chart", "/?page=reading");
   const notificationsLink = addRail("Notifications", "bell", "/?page=notifications");

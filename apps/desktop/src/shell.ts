@@ -34,6 +34,7 @@ import { liftCover, settleCover } from "./motion";
 import { collapseRow, skeletonHandoff } from "./transitions";
 import { createBellBadge, startUnreadWatch } from "./notification-bell";
 import { ADMIN_NAV_ITEM, PUBLISHER_NAV_ITEM, adminNavVisible, publisherNavVisible, RAIL_ITEMS, RAIL_READ } from "./navigation";
+import { SITE } from "./site-info";
 import { publisherCatalogFromServer } from "./publisher-api";
 import { resolveShareCode, shareCodeFromPath, shareNotFoundPanel } from "./share-book";
 import { resetFirstFive } from "./first-five";
@@ -170,7 +171,7 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   closeButton.append(icon("close", { size: ICON_SIZE.inline }));
   railHead.append(brand, closeButton);
   rail.append(railHead);
-  const railButtons: { route: Route; button: HTMLButtonElement }[] = [];
+  const railButtons: { route: string; button: HTMLElement }[] = [];
   let notificationsRailButton: HTMLButtonElement | null = null;
   let notificationsRailBadge: HTMLElement | null = null;
 
@@ -183,7 +184,18 @@ export function mountShell(root: HTMLElement, hooks: ShellActions, start?: Shell
   menuButton.addEventListener("click", () => setNavOpen(!navOpen));
   closeButton.addEventListener("click", () => setNavOpen(false));
 
-  const addRail = (name: Route, label: string, iconName: IconName) => {
+  const addRail = (name: Route | "fanbases", label: string, iconName: IconName) => {
+    if (name === "fanbases") {
+      const link = document.createElement("a");
+      link.className = "rail-item";
+      link.href = SITE.fanbases;
+      link.dataset.route = name;
+      link.append(icon(iconName, { size: ICON_SIZE.rail }), document.createTextNode(label));
+      link.addEventListener("click", () => setNavOpen(false));
+      rail.append(link);
+      railButtons.push({ route: name, button: link });
+      return;
+    }
     const button = document.createElement("button");
     button.className = "rail-item";
     button.type = "button";

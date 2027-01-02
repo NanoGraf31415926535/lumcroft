@@ -616,6 +616,15 @@ test("erasure covers every P0 table and keeps only append-only records", async (
     "pagefold_community_reports",
     "pagefold_community_blocks",
     "pagefold_author_posts",
+    // Funbase tables (migration 0043).
+    "pagefold_fanbases",
+    "pagefold_fanbase_members",
+    "pagefold_fanbase_posts",
+    "pagefold_fanbase_comments",
+    "pagefold_fanbase_comment_reactions",
+    "pagefold_fanbase_reports",
+    "pagefold_fanbase_bans",
+    "pagefold_fanbase_locks",
   ];
   assert.deepEqual([...p0Tables].sort(), [...expected].sort());
 

@@ -339,6 +339,12 @@ export async function handleAuth(
     if (path === "/v1/auth/code/verify") {
       return await verifyCode(request, env, cors, open);
     }
+    if (path === "/v1/auth/email/verify/request") {
+      return await requestVerifyEmail(request, env, cors, open, waitUntil);
+    }
+    if (path === "/v1/auth/email/verify/confirm") {
+      return await confirmVerifyEmail(request, cors, open);
+    }
     if (path === "/v1/auth/device/start") {
       return await startDevice(request, env, cors, open);
     }
@@ -691,14 +697,141 @@ async function me(
     { text: "select pagefold_user_ensure() as user" },
     { text: "select email from auth_credentials where user_id = auth.user_id()" },
     {
-      text: "select (select is_admin from pagefold_users where id = auth.user_id()) as is_admin, role, display_name from pagefold_users where id = auth.user_id()",
+      text: "select (select is_admin from pagefold_users where id = auth.user_id()) as is_admin, role, display_name, (email_verified_at is not null) as email_verified from pagefold_users where id = auth.user_id()",
     },
   ]);
   const email = String(rows[1]?.[0]?.email ?? "");
   const admin = rows[2]?.[0]?.is_admin === true;
   const role = admin ? "admin" : String(rows[2]?.[0]?.role ?? "reader");
   const displayName = typeof rows[2]?.[0]?.display_name === "string" ? rows[2]?.[0]?.display_name : null;
-  return json(200, { signed_in: true, user: { id: owner, email, is_admin: admin, role, display_name: displayName } }, cors);
+  const verified = rows[2]?.[0]?.email_verified === true;
+  return json(
+    200,
+    { signed_in: true, user: { id: owner, email, is_admin: admin, role, display_name: displayName, email_verified: verified } },
+    cors,
+  );
+}
+
+// Email verification for accounts that comment in fanbases. A signed in
+// account asks for a six digit code at its own address, and confirming the
+// code marks the address verified. A one-time email sign in code also proves
+// the address, so verifyCode marks it verified too.
+
+async function requestVerifyEmail(
+  request: Request,
+  env: AuthEnv,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+  waitUntil?: WaitUntil,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "An email check code is asked for with POST." }, cors);
+  }
+  const owner = await sessionOwner(request, open);
+  if (!owner) {
+    return json(401, { error: NEED_SIGN_IN }, cors);
+  }
+  if (!mailReady(env)) {
+    return json(503, { error: CODE_NOT_SET_UP, mail: "off" }, cors);
+  }
+  const db = await open();
+  if (
+    !(await allowVisitor(
+      request,
+      env,
+      "code:request",
+      positive(env.CODE_REQUEST_PER_MINUTE, 5),
+      positive(env.CODE_REQUEST_PER_HOUR, 20),
+      open,
+    ))
+  ) {
+    return json(429, { error: TOO_MANY }, cors);
+  }
+  const account = await db.run(null, [
+    { text: "select email from auth_credentials where user_id = $1", values: [owner] },
+  ]);
+  const email = normalizeEmail(account[0]?.[0]?.email);
+  if (!emailLooksRight(email)) {
+    return json(400, { error: "Your account has no email address to check." }, cors);
+  }
+  const already = await db.run(null, [
+    { text: "select email_verified_at is not null as verified from pagefold_users where id = $1", values: [owner] },
+  ]);
+  if (already[0]?.[0]?.verified === true) {
+    return json(200, { ok: true, verified: true, message: "Your email address is already verified." }, cors);
+  }
+  const digits = crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
+  const code = String(digits).padStart(6, "0");
+  const expires = new Date(Date.now() + 10 * 60 * 1000);
+  await db.run(null, [
+    { text: "update auth_codes set used_at = now() where email = $1 and used_at is null", values: [email] },
+    {
+      text: "insert into auth_codes (email, code_hash, expires_at) values ($1, $2, $3)",
+      values: [email, await sha256Hex(`${email}:${code}`), expires.toISOString()],
+    },
+    { text: "delete from auth_codes where expires_at < now() - interval '1 day'" },
+  ]);
+  const text = `Your Lumcroft email check code is ${code}. It works for ten minutes. If you did not ask for it, ignore this email.`;
+  const html = `<p>Your Lumcroft email check code is <strong>${code}</strong>.</p><p>It works for ten minutes. If you did not ask for it, ignore this email.</p>`;
+  const answer = json(200, { ok: true, message: "We sent a six digit code to your email." }, cors);
+  afterAnswer(Promise.resolve().then(() => sendMail(email, "Check your Lumcroft email address", text, html, env)), waitUntil);
+  return answer;
+}
+
+async function confirmVerifyEmail(
+  request: Request,
+  cors: Record<string, string>,
+  open: () => Promise<Db>,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return json(405, { error: "An email check code is confirmed with POST." }, cors);
+  }
+  const owner = await sessionOwner(request, open);
+  if (!owner) {
+    return json(401, { error: NEED_SIGN_IN }, cors);
+  }
+  const body = await readBody(request);
+  const code = String(body.code ?? "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) {
+    return json(400, { error: "Enter the six digit code from your email." }, cors);
+  }
+  const db = await open();
+  const account = await db.run(null, [
+    { text: "select email from auth_credentials where user_id = $1", values: [owner] },
+  ]);
+  const email = normalizeEmail(account[0]?.[0]?.email);
+  if (!emailLooksRight(email)) {
+    return json(400, { error: "Your account has no email address to check." }, cors);
+  }
+  const rows = await db.run(null, [
+    {
+      text: `select code_hash from auth_codes
+             where email = $1 and used_at is null and expires_at > now()
+             order by created_at desc limit 1`,
+      values: [email],
+    },
+  ]);
+  const row = rows[0]?.[0];
+  const wanted = await sha256Hex(`${email}:${code}`);
+  if (!row || String(row.code_hash) !== wanted) {
+    if (row) {
+      await db.run(null, [
+        {
+          text: `update auth_codes
+                 set failed_attempts = failed_attempts + 1,
+                     used_at = case when failed_attempts + 1 >= 5 then now() else used_at end
+                 where code_hash = $1 and used_at is null`,
+          values: [String(row.code_hash)],
+        },
+      ]);
+    }
+    return json(401, { error: "That code is wrong or has expired. Ask for a new one." }, cors);
+  }
+  await db.run(owner, [
+    { text: "update auth_codes set used_at = now() where code_hash = $1", values: [wanted] },
+    { text: "update pagefold_users set email_verified_at = coalesce(email_verified_at, now()) where id = auth.user_id()" },
+  ]);
+  return json(200, { ok: true, verified: true, message: "Your email address is verified." }, cors);
 }
 
 // The emailed login code. Built, and hidden while mail is not set up.
@@ -828,6 +961,10 @@ async function verifyCode(
     // email has an account.
     return json(401, { error: "That code is wrong or has expired. Ask for a new one." }, cors);
   }
+  // A one-time email code proves control of the address.
+  await db.run(String(userId), [
+    { text: "update pagefold_users set email_verified_at = coalesce(email_verified_at, now()) where id = auth.user_id()" },
+  ]);
   return startSession(
     db,
     String(userId),

@@ -24,6 +24,7 @@ import { asDbError } from "./db.ts";
 import type { Db, Query } from "./db.ts";
 import { handleContact, telegramConfigured } from "./contact.ts";
 import { handleCommunity } from "./community.ts";
+import { handleFunbase } from "./funbase.ts";
 import { handleDiscover } from "./discovery.ts";
 import { handleDonations } from "./donations.ts";
 import type { DonationEnv } from "./donations.ts";
@@ -198,6 +199,17 @@ async function routeApi(
       const community = await handleCommunity(request, path, communityDb, communityOwner, cors);
       if (community) {
         return community;
+      }
+    }
+    // Funbase: author fanbases, author posts, reader comments, reactions,
+    // reports and moderation. Public reads work signed out; Postgres checks
+    // the session owner, the verified email, the rate limits and the admin flag.
+    if (path === "/v1/funbase" || path.startsWith("/v1/funbase/")) {
+      const funbaseOwner = await sessionOwner(request, open).catch(() => null);
+      const funbaseDb = await open();
+      const funbase = await handleFunbase(request, path, funbaseDb, funbaseOwner, cors, env);
+      if (funbase) {
+        return funbase;
       }
     }
     // Reading AI with citations. A signed-in owner sees owned books; a
@@ -523,6 +535,24 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
       throw error;
     }
   }
+  // Funbase tables (migration 0043). Erasure removes the fanbase rows, so a
+  // reader's comments and reports and an author's fanbase do not outlive the
+  // account.
+  let hasFunbase = false;
+  try {
+    const found = await db.run(owner, [
+      {
+        text: `select to_regclass('public.pagefold_fanbases') is not null
+                    and to_regclass('public.pagefold_fanbase_comments') is not null as present`,
+      },
+    ]);
+    hasFunbase = found[0]?.[0]?.present === true;
+  } catch (error) {
+    const failure = asDbError(error);
+    if (failure.code !== "42P01" && failure.code !== "42883" && failure.code !== "42703") {
+      throw error;
+    }
+  }
   const rows = await db.run(owner, [
     { text: "select pagefold_shelf_erase() as removed" },
     // Revoke every API key and drop API leftovers before the sign in goes.
@@ -577,6 +607,23 @@ async function eraseAccount(db: Db, owner: string, cors: Record<string, string>)
           { text: "delete from pagefold_book_club_members where user_id = auth.user_id()" },
           { text: "delete from pagefold_book_clubs where owner_id = auth.user_id()" },
           { text: "delete from pagefold_reader_profiles where user_id = auth.user_id()" },
+        ]
+      : []),
+    ...(hasFunbase
+      ? [
+          { text: "delete from pagefold_fanbase_reports where reporter_user_id = auth.user_id()" },
+          {
+            text: `delete from pagefold_fanbase_reports
+                   where target_id in (
+                     select id from pagefold_fanbase_comments where user_id = auth.user_id()
+                   )`,
+          },
+          { text: "delete from pagefold_fanbases where owner_user_id = auth.user_id()" },
+          { text: "delete from pagefold_fanbase_comments where user_id = auth.user_id()" },
+          { text: "delete from pagefold_fanbase_comment_reactions where user_id = auth.user_id()" },
+          { text: "delete from pagefold_fanbase_members where user_id = auth.user_id()" },
+          { text: "delete from pagefold_fanbase_bans where user_id = auth.user_id()" },
+          { text: "delete from pagefold_fanbase_locks where user_id = auth.user_id()" },
         ]
       : []),
     ...(hasP0Entitlements

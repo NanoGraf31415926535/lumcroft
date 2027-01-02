@@ -253,6 +253,7 @@ test("a non-portal page keeps the public navigation and footer", () => {
   const links = header.querySelectorAll(".site-link");
   assert.equal(links.find((link) => link.textContent === "Home")?.href, "/");
   assert.equal(links.find((link) => link.textContent === "Store")?.href, "/#store");
+  assert.equal(links.find((link) => link.textContent === "Fanbases")?.href, "/funbases.html");
   assert.equal(links.find((link) => link.textContent === "Help")?.href, "/help.html");
   assert.equal(links.find((link) => link.textContent === "Contact")?.href, "/contact.html");
 });

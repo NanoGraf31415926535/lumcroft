@@ -763,3 +763,100 @@ test("connections: comment activity creates in-app notifications for the author 
   );
   assert.equal(comments.length, 2);
 });
+
+// ---------------------------------------------------------------------------
+// Slice 5: public Funbase directory
+// ---------------------------------------------------------------------------
+
+test("directory: public list shows every fanbase with counts, search, sort and paging", async () => {
+  const empty = await call("/v1/funbase/list");
+  assert.equal(empty.status, 200, JSON.stringify(empty.body));
+  assert.deepEqual(empty.body.fanbases, []);
+  assert.equal(empty.body.total, 0);
+  assert.equal(empty.body.limit, 24);
+  assert.equal(empty.body.offset, 0);
+
+  const ada = await authorFor("ada-dir@example.com", "ada-dir", "Ada Writer");
+  const bob = await authorFor("bob-dir@example.com", "bob-dir", "Bob Writer");
+  const carol = await authorFor("carol-dir@example.com", "carol-dir", "Carol Writer");
+  const reader = await accountFor("reader-dir@example.com");
+
+  await createFanbase(ada.cookie, "Ada's Corner", "ada-corner", "Notes from the desk.");
+  await createFanbase(bob.cookie, "Bob's Books", "bobs-books", "Reading lists and more.");
+  await createFanbase(carol.cookie, "Aardvark Room", "aardvark-room", "Quiet pages.");
+
+  const joined = await call("/v1/funbase/join", { cookie: reader.cookie, body: { slug: "ada-corner", join: true } });
+  assert.equal(joined.status, 200);
+
+  const adaFirst = await createPost(ada.cookie, "Welcome", "First post.");
+  const adaSecond = await createPost(ada.cookie, "Second", "Second post.");
+  const bobPost = await createPost(bob.cookie, "Hello", "Bob's first post.");
+  const carolPost = await createPost(carol.cookie, "Morning", "Carol's first post.");
+  await pg.query("update pagefold_fanbase_posts set created_at = $1 where id = $2", ["2027-01-01T10:00:00Z", adaFirst.id]);
+  await pg.query("update pagefold_fanbase_posts set created_at = $1 where id = $2", ["2027-01-02T10:00:00Z", adaSecond.id]);
+  await pg.query("update pagefold_fanbase_posts set created_at = $1 where id = $2", ["2027-01-01T12:00:00Z", bobPost.id]);
+  await pg.query("update pagefold_fanbase_posts set created_at = $1 where id = $2", ["2027-01-01T12:00:00Z", carolPost.id]);
+
+  // Public read, signed out: every fanbase with its author, counts and time.
+  const listed = await call("/v1/funbase/list");
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  assert.equal(listed.body.total, 3);
+  const items = listed.body.fanbases as Record<string, unknown>[];
+  assert.deepEqual(
+    items.map((item) => item.slug),
+    ["ada-corner", "aardvark-room", "bobs-books"],
+    "latest activity first, then name",
+  );
+  const first = items[0]!;
+  assert.equal(first.name, "Ada's Corner");
+  assert.equal(first.description, "Notes from the desk.");
+  assert.equal(first.author_name, "Ada Writer");
+  assert.equal(first.author_slug, "ada-dir");
+  assert.equal(first.members, 1);
+  assert.equal(first.posts_count, 2);
+  assert.equal(first.url, "/f/ada-corner");
+  assert.ok(String(first.latest_post_at).startsWith("2027-01-02"), String(first.latest_post_at));
+  assert.equal(items[1]!.members, 0);
+  assert.equal(items[1]!.posts_count, 1);
+  assert.equal(items[2]!.author_name, "Bob Writer");
+  assert.ok(String(items[2]!.latest_post_at).startsWith("2027-01-01"));
+  // No private fields leave the list.
+  assert.equal("owner_user_id" in first, false);
+  assert.equal("email" in first, false);
+  assert.doesNotMatch(JSON.stringify(listed.body), /@example\.com|password/i);
+
+  // Search by fanbase name, author name and description, and an empty result.
+  const byName = await call("/v1/funbase/list?q=ADA");
+  assert.equal(byName.status, 200);
+  assert.deepEqual((byName.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["ada-corner"]);
+  assert.equal(byName.body.total, 1);
+  const byAuthor = await call("/v1/funbase/list?q=Carol");
+  assert.deepEqual((byAuthor.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["aardvark-room"]);
+  const byDesc = await call("/v1/funbase/list?q=reading");
+  assert.deepEqual((byDesc.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["bobs-books"]);
+  const none = await call("/v1/funbase/list?q=not-a-fanbase-here");
+  assert.equal(none.status, 200);
+  assert.deepEqual(none.body.fanbases, []);
+  assert.equal(none.body.total, 0);
+  // Search text with LIKE wildcards matches literally.
+  const wildcard = await call("/v1/funbase/list?q=%25");
+  assert.deepEqual(wildcard.body.fanbases, []);
+
+  // Pagination with limit and offset, and clamped limit.
+  const pageOne = await call("/v1/funbase/list?limit=1&offset=0");
+  assert.equal(pageOne.body.total, 3);
+  assert.equal(pageOne.body.limit, 1);
+  assert.deepEqual((pageOne.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["ada-corner"]);
+  const pageTwo = await call("/v1/funbase/list?limit=1&offset=1");
+  assert.deepEqual((pageTwo.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["aardvark-room"]);
+  const rest = await call("/v1/funbase/list?limit=2&offset=1");
+  assert.deepEqual((rest.body.fanbases as Record<string, unknown>[]).map((item) => item.slug), ["aardvark-room", "bobs-books"]);
+  const big = await call("/v1/funbase/list?limit=500&offset=-3");
+  assert.equal(big.body.limit, 50);
+  assert.equal(big.body.offset, 0);
+  assert.equal((big.body.fanbases as unknown[]).length, 3);
+
+  // The list is a read only route.
+  const refused = await call("/v1/funbase/list", { method: "POST", body: {} });
+  assert.equal(refused.status, 405);
+});

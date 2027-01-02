@@ -28,6 +28,7 @@ export type SitePage =
   | "whats-new"
   | "download"
   | "community"
+  | "fanbases"
   | "report"
   | "donate";
 
@@ -91,6 +92,7 @@ export function siteHeader(options: FrameOptions = {}): HTMLElement {
     nav.append(
       navLink("Home", "/", active === "home"),
       navLink("Store", "/#store", active === "store"),
+      navLink("Fanbases", SITE.fanbases, active === "fanbases"),
       navLink("Help", SITE.help, active === "help"),
       navLink("Contact", SITE.contact, active === "contact"),
     );
@@ -142,6 +144,7 @@ export function siteFooter(options: FrameOptions = {}): HTMLElement {
       { label: "Publish on Lumcroft", href: SITE.publisher },
       { label: "Donate", href: SITE.donate },
       { label: "Community", href: SITE.community },
+      { label: "Fanbases", href: SITE.fanbases },
       { label: "What's new", href: SITE.whatsNew },
       { label: "Help", href: SITE.help },
     ]),

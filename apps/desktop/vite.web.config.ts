@@ -88,6 +88,7 @@ export default defineConfig({
         studio: resolve(root, "studio.html"),
         author: resolve(root, "author.html"),
         funbase: resolve(root, "funbase.html"),
+        funbases: resolve(root, "funbases.html"),
         book: resolve(root, "book.html"),
         community: resolve(root, "community.html"),
         report: resolve(root, "report.html"),

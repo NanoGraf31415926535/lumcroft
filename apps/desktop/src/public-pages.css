@@ -409,7 +409,115 @@
   background: var(--surface);
 }
 
+/* Funbase directory: search, fanbase cards and paging. */
+
+.funbase-directory-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.funbase-directory-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.funbase-directory-count {
+  margin: 0;
+  font-size: 14px;
+}
+
+.funbase-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-lg);
+}
+
+.funbase-directory-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.funbase-directory-name {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.funbase-directory-name:hover {
+  color: var(--accent);
+}
+
+.funbase-directory-author {
+  margin: 0;
+  font-size: 14px;
+}
+
+.funbase-directory-desc {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.funbase-directory-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  margin: 0;
+  font-size: 13px;
+}
+
+.funbase-directory-stat {
+  white-space: nowrap;
+}
+
+.funbase-directory-open {
+  margin-top: var(--space-xs);
+}
+
+.funbase-directory-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.funbase-directory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-xl) 0;
+}
+
+.funbase-directory-more {
+  justify-content: center;
+}
+
 @media (max-width: 640px) {
+  .funbase-directory-grid {
+    grid-template-columns: 1fr;
+  }
+  .funbase-directory-card {
+    padding: var(--space-md);
+  }
+  .funbase-directory-stat {
+    white-space: normal;
+  }
   .funbase-comment.is-reply {
     margin-left: var(--space-sm);
   }

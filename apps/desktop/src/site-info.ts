@@ -22,6 +22,7 @@ export const SITE = {
   releases: "https://github.com/NanoGraf31415926535/lumcroft/releases/latest",
   publisher: "/publisher.html",
   community: "/community.html",
+  fanbases: "/funbases.html",
   rules: "/community.html#rules",
   report: "/report.html",
   rightsEmail: "rights@pagefold.app",

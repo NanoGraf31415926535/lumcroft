@@ -107,17 +107,75 @@ test("Terms and Privacy have a user content section for fanbases", () => {
 test("the locales keep the new fanbase strings in step", () => {
   const root = join(app, "..", "..");
   const en = JSON.parse(readFileSync(join(root, "locales", "en.json"), "utf8")) as Record<string, string>;
-  for (const key of ["Fanbase", "Author fanbase", "Create fanbase", "Save fanbase", "Open the fanbase", "Author fanbase", "Waiting for review", "Ban account from commenting"]) {
+  for (const key of ["Fanbase", "Fanbases", "Find an author fanbase", "Search fanbases", "No fanbases yet", "Load more", "Author fanbase", "Create fanbase", "Save fanbase", "Open the fanbase", "Waiting for review", "Ban account from commenting"]) {
     assert.equal(en[key], key, `en.json has ${key}`);
   }
   const folders = readdirSync(join(root, "locales")).filter((name) => name.endsWith(".json") && name !== "en.json" && name !== "site.json" && name !== "overrides.json");
   assert.ok(folders.length >= 15, "all locale files are present");
   for (const name of folders) {
     const table = JSON.parse(readFileSync(join(root, "locales", name), "utf8")) as Record<string, string>;
-    for (const key of ["Fanbase", "Author fanbase", "Create fanbase", "Save fanbase"]) {
+    for (const key of ["Fanbase", "Fanbases", "Find an author fanbase", "Author fanbase", "Create fanbase", "Save fanbase"]) {
       assert.ok(typeof table[key] === "string" && table[key].length > 0, `${name} has ${key}`);
     }
   }
+});
+
+test("the fanbase directory page lists, searches and links to each fanbase", () => {
+  const html = read("funbases.html");
+  assert.match(html, /<div id="app"><\/div>/);
+  assert.ok(html.includes('src="/src/public-funbases-main.ts"'));
+  assert.ok(html.includes('href="/src/public-pages.css"'));
+  assert.ok(html.includes('href="/src/leather.css"'));
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /html\.is-booting body\{visibility:hidden\}/);
+  assert.match(read("vite.web.config.ts"), /funbases: resolve\(root, "funbases\.html"\)/);
+
+  const source = read("src/public-funbases-main.ts");
+  assert.doesNotMatch(source, /\.innerHTML\b/);
+  assert.doesNotMatch(source, /\binsertAdjacentHTML\b|\bdocument\.write\b/);
+  assert.doesNotMatch(source, /\balert\(|\bconfirm\(|\bprompt\(/);
+  assert.doesNotMatch(source, /type\s*=\s*"file"|FormData|multipart/i, "the directory has no uploads");
+  assert.doesNotMatch(source, /\/v1\/publisher|\/v1\/studio|\/v1\/author\/me/);
+  for (const needed of [
+    "/v1/funbase/list",
+    'get("q")',
+    "history.replaceState",
+    "replaceChildren",
+    "/f/",
+    "/authors/",
+    "Loading fanbases",
+    "No fanbases yet",
+    "Open Author Studio",
+    "No fanbases match your search",
+    "Clear search",
+    "Fanbases",
+    "Find an author fanbase",
+    "Search fanbases",
+    "Latest post",
+    "No posts yet",
+    "member",
+    "post",
+    "Load more",
+  ]) {
+    assert.ok(source.includes(needed), `the directory page has ${needed}`);
+  }
+  for (const words of ["Fanbases", "Find an author fanbase", "Search fanbases", "No fanbases yet", "Load more"]) {
+    assert.ok(source.toLowerCase().includes(words.toLowerCase()), `the directory page has ${words}`);
+  }
+
+  const css = read("src/public-pages.css");
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "public-pages.css has no colour literals");
+  assert.match(css, /\.funbase-directory-grid/);
+  assert.match(css, /\.funbase-directory-grid \{[\s\S]*grid-template-columns: 1fr/);
+
+  const info = read("src/site-info.ts");
+  assert.match(info, /fanbases: "\/funbases\.html"/);
+  const frame = read("src/site/frame.ts");
+  assert.match(frame, /navLink\("Fanbases", SITE\.fanbases, active === "fanbases"\)/);
+  assert.match(frame, /label: "Fanbases", href: SITE\.fanbases/);
+  assert.match(read("src/app-footer.ts"), /label: "Fanbases", href: SITE\.fanbases/);
+  assert.match(frame, /\| "fanbases"/);
+  assert.ok(read("public/sitemap.xml").includes("https://lumcroft.pages.dev/funbases.html"));
 });
 
 interface StubEnv {

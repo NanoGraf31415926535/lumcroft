@@ -26,6 +26,7 @@ export const APP_FOOTER_COLUMNS: AppFooterColumn[] = [
     links: [
       { label: "What's new", href: SITE.whatsNew },
       { label: "Community", href: SITE.community },
+      { label: "Fanbases", href: SITE.fanbases },
       { label: "Help", href: SITE.help, guide: true },
       { label: "Donate", href: SITE.donate },
     ],

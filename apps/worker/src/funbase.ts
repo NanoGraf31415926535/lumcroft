@@ -95,6 +95,24 @@ export async function handleFunbase(
     // Public reads
     // -----------------------------------------------------------------------
 
+    if (path === "/v1/funbase/list") {
+      if (method !== "GET") return json(405, { error: "The fanbase list is read with GET." }, cors);
+      const url = new URL(request.url);
+      const query = cleanText(url.searchParams.get("q") ?? "", 100);
+      const limitRaw = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+      const offsetRaw = Number.parseInt(url.searchParams.get("offset") ?? "", 10);
+      const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 50) : 24;
+      const offset = Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0;
+      const data = await one(
+        db,
+        owner,
+        "select pagefold_funbase_list($1, $2, $3) as list",
+        "list",
+        [query, limit, offset],
+      );
+      return json(200, data as Record<string, unknown>, cors);
+    }
+
     const publicMatch = /^\/v1\/funbase\/public\/([^/]+)$/.exec(path);
     if (publicMatch) {
       if (method !== "GET") return json(405, { error: "A fanbase is read with GET." }, cors);

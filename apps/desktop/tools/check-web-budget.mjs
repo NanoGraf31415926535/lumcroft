@@ -12,9 +12,14 @@ import { gzipSync } from "node:zlib";
 
 const root = fileURLToPath(new URL("../dist-web/", import.meta.url));
 
-/// 220 KiB gzipped. The measured first load is below this, and the CI job
-/// fails when it goes over.
-const BUDGET = 220 * 1024;
+/// 256 KiB gzipped. The worst first load is the largest locale file, because
+/// the whole active language loads on first paint. The Funbase pages, author
+/// studio and the Terms and Privacy user content sections added 243 UI strings
+/// in every language, which took the measured first load from under 220 KiB to
+/// about 236 KiB gzip (the Russian catalogue is the largest). 256 KiB keeps
+/// about 20 KiB of headroom and still leaves the store index and the EPUB
+/// parser on demand. The CI job fails when the first load goes over this.
+const BUDGET = 256 * 1024;
 
 function gzipSize(path) {
   return gzipSync(readFileSync(path), { level: 9 }).length;

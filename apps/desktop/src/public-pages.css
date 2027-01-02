@@ -283,3 +283,140 @@
     width: 160px;
   }
 }
+
+/* Funbase: author posts, comments, reactions and the moderation queue. */
+
+.funbase-join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.funbase-post-card,
+.funbase-composer-card,
+.funbase-comment,
+.funbase-queue-item {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--space-lg);
+  margin-top: var(--space-lg);
+  background: var(--surface);
+}
+
+.funbase-post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.funbase-post-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.funbase-post-meta,
+.funbase-comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+}
+
+.funbase-badge {
+  display: inline-block;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.funbase-badge.quiet {
+  border-color: var(--line);
+  color: var(--muted);
+  background: transparent;
+}
+
+.funbase-badge.warn {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.funbase-author-mark {
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.funbase-post-body,
+.funbase-comment-body {
+  margin: var(--space-md) 0 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.funbase-post-actions,
+.funbase-comment-actions,
+.funbase-report-form,
+.funbase-verify {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.funbase-comments {
+  margin-top: var(--space-md);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-md);
+}
+
+.funbase-comment {
+  margin-top: var(--space-md);
+}
+
+.funbase-comment.is-reply {
+  margin-left: var(--space-xl);
+  border-left: 3px solid var(--line);
+}
+
+.funbase-comment-compose {
+  margin-top: var(--space-lg);
+}
+
+.funbase-react.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.funbase-queue {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--space-lg);
+  background: var(--surface);
+}
+
+@media (max-width: 640px) {
+  .funbase-comment.is-reply {
+    margin-left: var(--space-sm);
+  }
+  .funbase-post-card,
+  .funbase-composer-card,
+  .funbase-comment,
+  .funbase-queue-item {
+    padding: var(--space-md);
+  }
+}

@@ -516,3 +516,33 @@ export async function getStatements(): Promise<{ statements: Statement[] }> {
 export async function getSimSummary(): Promise<SimSummary> {
   return await request<SimSummary>("/v1/sim/summary");
 }
+
+export interface StudioFanbase {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FanbaseMine {
+  fanbase: StudioFanbase | null;
+  author: { slug: string; display_name: string } | null;
+  can_create: boolean;
+  is_publisher: boolean;
+}
+
+export async function funbaseMine(): Promise<FanbaseMine> {
+  return await request<FanbaseMine>("/v1/funbase/mine");
+}
+
+export async function saveFanbase(payload: {
+  id?: string;
+  name: string;
+  description: string;
+  slug: string;
+}): Promise<{ fanbase: StudioFanbase }> {
+  return await request("/v1/funbase/save", { method: "POST", body: JSON.stringify(payload) });
+}

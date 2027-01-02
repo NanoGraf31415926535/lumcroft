@@ -17,6 +17,7 @@ import {
   type StudioOverview,
 } from "./studio/api";
 import { renderBooks } from "./studio/books";
+import { renderFanbase } from "./studio/fanbase";
 import { button, card, el, emptyState, errorState, link, loadingState, say } from "./studio/dom";
 import { renderOverview, renderStats } from "./studio/overview";
 import { renderSales } from "./studio/sales";
@@ -33,6 +34,7 @@ const TABS: [string, string][] = [
   ["sales", "Sales"],
   ["stats", "Stats"],
   ["reviews", "Reviews"],
+  ["fanbase", "Fanbase"],
   ["settings", "Settings"],
 ];
 
@@ -225,6 +227,8 @@ function render(): void {
     bodyHost.append(renderSales(actions));
   } else if (tab === "reviews") {
     bodyHost.append(renderReviews());
+  } else if (tab === "fanbase") {
+    bodyHost.append(renderFanbase(actions));
   } else {
     bodyHost.append(renderOverview(ctx));
   }

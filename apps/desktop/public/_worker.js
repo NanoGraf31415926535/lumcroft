@@ -14,6 +14,7 @@ const SHARE_CODE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 const SHARE_PATH = /^\/b(?:\/([^/]*))?\/?$/;
 const AUTHOR_PATH = /^\/authors\/([^/]+)\/?$/;
 const BOOK_PATH = /^\/books\/([^/]+)\/?$/;
+const FUNBASE_PATH = /^\/f\/([^/]+)\/?$/;
 
 // The same security headers the Pages project sends from _headers. Share pages
 // are built here by the worker, so they carry the headers themselves.
@@ -264,11 +265,18 @@ async function fetchJson(url) {
 
 function genericNotFoundMeta(url, kind, slug) {
   const isAuthor = kind === "author";
-  const title = isAuthor ? "Author not found - Lumcroft" : "Book not found - Lumcroft";
-  const description = isAuthor
-    ? "This author page does not exist, or the author has hidden their page."
-    : "This book is not published in the Lumcroft store. Check the address or browse the store.";
-  const canonical = `${url.origin}/${isAuthor ? "authors" : "books"}/${encodeURIComponent(slug)}`;
+  const isFanbase = kind === "fanbase";
+  const title = isFanbase
+    ? "Fanbase not found - Lumcroft"
+    : isAuthor
+      ? "Author not found - Lumcroft"
+      : "Book not found - Lumcroft";
+  const description = isFanbase
+    ? "This fanbase does not exist, or the author has not opened one yet."
+    : isAuthor
+      ? "This author page does not exist, or the author has hidden their page."
+      : "This book is not published in the Lumcroft store. Check the address or browse the store.";
+  const canonical = `${url.origin}/${isFanbase ? "f" : isAuthor ? "authors" : "books"}/${encodeURIComponent(slug)}`;
   const image = new URL("/social.png", url.origin).toString();
   const tags = [
     `<meta name="description" content="${escapeHtml(description)}" />`,
@@ -313,6 +321,32 @@ function authorMeta(author, books, slug, origin) {
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
   ];
   return { title, tags };
+}
+
+function fanbaseMeta(fanbase, author, origin) {
+  const slug = plainText(fanbase.slug, 80);
+  const name = plainText(fanbase.name, 120) || "Fanbase";
+  const authorName = author ? plainText(author.display_name, 120) : "";
+  const description =
+    plainText(fanbase.description, 240) ||
+    `${name} is an author fanbase on Lumcroft.${authorName ? ` Posts by ${authorName}.` : ""}`;
+  const canonical = `${origin}/f/${encodeURIComponent(slug)}`;
+  const image = new URL("/social.png", origin).toString();
+  const tags = [
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    `<meta property="og:site_name" content="Lumcroft" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${escapeHtml(name)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+    `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:card" content="summary" />`,
+    `<meta name="twitter:title" content="${escapeHtml(name)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+  ];
+  return { title: `${name} - Lumcroft`, tags };
 }
 
 function bookPageMeta(book, slug, origin) {
@@ -367,11 +401,22 @@ async function servePublicMeta(request, env, url, kind, slug) {
     });
   }
   const isHead = request.method === "HEAD";
-  const template = await assetTemplate(url, env, kind === "author" ? "/author.html" : "/book.html");
+  const template = await assetTemplate(
+    url,
+    env,
+    kind === "author" ? "/author.html" : kind === "fanbase" ? "/funbase.html" : "/book.html",
+  );
   let meta = null;
   if (slug) {
     const encoded = encodeURIComponent(slug);
-    if (kind === "author") {
+    if (kind === "fanbase") {
+      const fanbaseData = await fetchJson(`${WORKER}/v1/funbase/public/${encoded}`);
+      const fanbase = fanbaseData && fanbaseData.fanbase && typeof fanbaseData.fanbase === "object" ? fanbaseData.fanbase : null;
+      const author = fanbaseData && fanbaseData.author && typeof fanbaseData.author === "object" ? fanbaseData.author : null;
+      if (fanbase) {
+        meta = fanbaseMeta(fanbase, author, url.origin);
+      }
+    } else if (kind === "author") {
       const authorData = await fetchJson(`${WORKER}/v1/authors/${encoded}`);
       const author = authorData && authorData.author && typeof authorData.author === "object" ? authorData.author : null;
       if (author) {
@@ -425,6 +470,10 @@ export default {
     const bookSlug = slugOfPath(url.pathname, BOOK_PATH);
     if (bookSlug !== null) {
       return servePublicMeta(request, env, url, "book", bookSlug);
+    }
+    const fanbaseSlug = slugOfPath(url.pathname, FUNBASE_PATH);
+    if (fanbaseSlug !== null) {
+      return servePublicMeta(request, env, url, "fanbase", fanbaseSlug);
     }
     // Pages answers 308 when a page is asked for at its .html address. Serve
     // the page itself there, so /signin.html and /shelf.html are 200 HTML.
